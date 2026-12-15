@@ -15,7 +15,7 @@ import {
   type ChangeContext,
 } from "../../src/domain/suggestion-change";
 import { projectWorkstreams } from "../../src/domain/project";
-import type { Split, TidyEdit } from "../../src/domain/tidy";
+import type { TidyEdit } from "../../src/domain/tidy";
 import type { SuggestionsStateWire } from "../../src/server/contract";
 import { GalleryNotes, Section, Stage, Variant } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
@@ -227,15 +227,11 @@ const context: ChangeContext = {
 };
 
 /** A suggestion as the server would send it: the change, its delta, its sentence. */
-function suggest(
-  id: string,
-  body: TidyEdit | Split,
-  reason: string,
-): Suggestion {
+function suggest(id: string, body: TidyEdit, reason: string): Suggestion {
   const change = suggestionChange(body, context)!;
   return {
     id,
-    kind: "workstreams" in body ? "split" : "edit",
+    kind: "edit",
     summary: changeHeadline(change),
     reason,
     status: "pending",
@@ -258,7 +254,8 @@ const supportThreads = (from: number, to: number) =>
 const split = suggest(
   "split",
   {
-    workstreamId: "support",
+    op: "split",
+    workstream: "support",
     workstreams: [
       { name: "Triage", description: "", threadIds: supportThreads(0, 6) },
       { name: "Macros", description: "", threadIds: supportThreads(6, 10) },

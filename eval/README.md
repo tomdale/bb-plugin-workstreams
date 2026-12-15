@@ -54,15 +54,15 @@ flagged cases that fail names joining scopes with "and" or commas; stability
 cases also require the model's explicit keep decision. The score covers the
 supplied threads and is no estimate of production category accuracy.
 
-- `EVAL_MODEL`: defaults to the Arrange categories model's shipped default
+- `EVAL_MODEL`: defaults to the Organize model's shipped default
 - `EVAL_REASONING_LEVEL`: defaults to that model's shipped reasoning level
 - `EVAL_KIND`: `rearrange` (default) or `fit`, the Category check call that
   tests changed threads against the current categories. `fit` runs only the
-  cases that have current categories and a changed thread, defaults to the Name
-  and organize new threads model, and uses reasoning `none` unless
-  `EVAL_REASONING_LEVEL` is set. A `fit` case passes when the check puts every
-  changed thread into the expected categories, or sends the case to a full
-  rearrangement when the current categories can't reach the expected ones.
+  cases that have current categories and a changed thread, defaults to the
+  Thread model, and uses reasoning `none` unless `EVAL_REASONING_LEVEL` is set.
+  A `fit` case passes when the check puts every changed thread into the expected
+  categories, or sends the case to a full rearrangement when the current
+  categories can't reach the expected ones.
 - `EVAL_REPETITIONS`: 1–3; default `1`
 - `EVAL_BUDGET`: reported-cost budget in dollars; default `5`, maximum `10`. The
   runner stops starting calls once reported cost reaches 75% of the budget, to
@@ -72,10 +72,8 @@ supplied threads and is no estimate of production category accuracy.
 The runner makes one call at a time, bounds output and call duration, and keeps
 responses, validation errors, costs, and latency in its report. It exits nonzero
 when a case fails or the budget stops the run. Keep private baseline and
-candidate reports outside the public repository. You can compare a
-split-suggestion prompt on creation partitions. It implements no category keep,
-persistence, or discard contract, so it is no baseline for those. Add up spend
-across separate runs when applying an overall spending limit.
+candidate reports outside the public repository. Add up spend across separate
+runs when applying an overall spending limit.
 
 ## Group drops
 
@@ -86,7 +84,7 @@ question cards while the thread's previous workstream, project, and checkout
 point elsewhere. Every answer must choose an existing workstream inside the
 destination group; the report checks it against the expected workstream.
 
-- `EVAL_MODEL`: defaults to the Name and organize new threads model
+- `EVAL_MODEL`: defaults to the Thread model
 - `EVAL_REPETITIONS`: 1–20; default `3`
 - `EVAL_OUTPUT`: default `/tmp/group-drops-eval.json`
 
@@ -152,20 +150,25 @@ accuracy or reader-comprehension estimate.
 
 ## Suggested changes
 
-`node eval/tidy.ts` runs the Suggest changes prompt, schema, and parser (the
+`node eval/tidy.ts` runs the unified organizing prompt, schema, and parser (the
 `tidy` call, shown as Suggested changes in model traces) on synthetic
 workstreams and groups, and drops edits the structure's rules refuse, as
 production does. Each case in `eval/tidy-cases.ts` lists edits that must appear
 (moving a workstream into the product it is part of, a capability joining its
 product's group rather than a third level, renames that remove a repeated parent
 name, one home for a near-duplicate, refiling a clearly misfiled thread using
-its work summary) and edits that must not (moving a personal tool into a work
-product, merging distinct archived-only products, moving user-created top-level
-plugin workstreams into a group whose description keeps them outside). Every
-case is a valid two-level tree. A run fails when any edit would be refused by
-production rules (`refused`), when any reason fails to mention a workstream or
-thread from its own edit (`offWorkstream`), when a clean-tree case exceeds
-`maxEdits`, or when a rename misses its expected name.
+its work summary, splitting a broad top-level product into lasting child
+workstreams over visible threads, honoring supported split hints, combining
+splits with other edits in one pass, and repairing groups holding stray visible
+threads) and edits that must not (moving a personal tool into a work product,
+merging distinct archived-only products, moving user-created top-level plugin
+workstreams into a group whose description keeps them outside, splitting a
+single-purpose tool or nested workstream, or acting on a stage-only split hint).
+Every case is a valid two-level tree. A run fails when any edit would be refused
+by production rules (`refused`), when any reason fails to mention a workstream
+or thread from its own edit (`offWorkstream`), when a split's thread partition
+or child naming misses expectations (`badSplits`), when a clean-tree case
+exceeds `maxEdits`, or when a rename misses its expected name.
 
 - `EVAL_MODEL`: model ID; default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `medium`

@@ -12,7 +12,7 @@
  *
  * `changeDelta` states the same change as data, for drawing the sidebar after.
  */
-import type { Split, TidyEdit } from "./tidy.ts";
+import type { TidyEdit } from "./tidy.ts";
 import { assertWorkstreamLevels, workstreamAncestors } from "./workstreams.ts";
 
 type PathPart = {
@@ -151,7 +151,7 @@ export const newWorkstreamId = (parentId: string | null, name: string) =>
  * workstream store does for each kind of change, which a test holds it to.
  */
 export function changeDelta(
-  body: TidyEdit | Split,
+  body: TidyEdit,
   context: ChangeContext,
 ): ChangeDelta | null {
   try {
@@ -161,7 +161,7 @@ export function changeDelta(
   }
 }
 
-function delta(body: TidyEdit | Split, context: ChangeContext): ChangeDelta {
+function delta(body: TidyEdit, context: ChangeContext): ChangeDelta {
   const before = new Map(
     context.workstreams.map((t) => [
       t.id,
@@ -185,87 +185,87 @@ function delta(body: TidyEdit | Split, context: ChangeContext): ChangeDelta {
     placed.set(threadId, to);
   };
 
-  if ("workstreams" in body) {
-    const parent = workstream(body.workstreamId)!;
-    for (const splitWorkstream of body.workstreams) {
-      // A workstream with no threads is not created.
-      if (splitWorkstream.threadIds.length === 0) continue;
-      const aliasesOf = (id: string) =>
-        context.workstreams.find((t) => t.id === id)?.aliases ?? [];
-      const existing = childrenOf(parent.id).find(
-        (child) =>
-          normalize(child.name) === normalize(splitWorkstream.name) ||
-          aliasesOf(child.id).some(
-            (alias) => normalize(alias) === normalize(splitWorkstream.name),
-          ),
-      );
-      const id =
-        existing?.id ?? newWorkstreamId(parent.id, splitWorkstream.name);
-      if (!existing)
-        workstreams.set(id, {
-          id,
-          name: splitWorkstream.name.trim(),
-          parentId: parent.id,
-        });
-      for (const threadId of splitWorkstream.threadIds) file(threadId, id);
+  switch (body.op) {
+    case "split": {
+      const parent = workstream(body.workstream)!;
+      for (const splitWorkstream of body.workstreams) {
+        // A workstream with no threads is not created.
+        if (splitWorkstream.threadIds.length === 0) continue;
+        const aliasesOf = (id: string) =>
+          context.workstreams.find((t) => t.id === id)?.aliases ?? [];
+        const existing = childrenOf(parent.id).find(
+          (child) =>
+            normalize(child.name) === normalize(splitWorkstream.name) ||
+            aliasesOf(child.id).some(
+              (alias) => normalize(alias) === normalize(splitWorkstream.name),
+            ),
+        );
+        const id =
+          existing?.id ?? newWorkstreamId(parent.id, splitWorkstream.name);
+        if (!existing)
+          workstreams.set(id, {
+            id,
+            name: splitWorkstream.name.trim(),
+            parentId: parent.id,
+          });
+        for (const threadId of splitWorkstream.threadIds) file(threadId, id);
+      }
+      break;
     }
-  } else {
-    switch (body.op) {
-      case "move-thread":
-        workstream(body.workstream);
-        file(body.thread, body.workstream);
-        break;
-      case "rename":
-        edit(body.workstream, { name: body.name.trim() });
-        break;
-      case "move-workstream":
-        workstream(body.parent);
-        edit(body.workstream, {
-          parentId: body.parent,
-          ...(body.name === undefined ? {} : { name: body.name.trim() }),
-        });
-        break;
-      case "group": {
-        workstream(body.parent);
-        const id = newWorkstreamId(body.parent, body.name);
-        workstreams.set(id, {
-          id,
-          name: body.name.trim(),
-          parentId: body.parent,
-        });
-        for (const child of body.children) edit(child, { parentId: id });
-        break;
-      }
-      case "merge": {
-        const into = workstream(body.into)!;
-        const from = workstream(body.from)!;
-        // A target inside the source takes the source's place first.
-        if (
-          workstreamAncestors(into.id, [...workstreams.values()]).includes(
-            from.id,
-          )
+    case "move-thread":
+      workstream(body.workstream);
+      file(body.thread, body.workstream);
+      break;
+    case "rename":
+      edit(body.workstream, { name: body.name.trim() });
+      break;
+    case "move-workstream":
+      workstream(body.parent);
+      edit(body.workstream, {
+        parentId: body.parent,
+        ...(body.name === undefined ? {} : { name: body.name.trim() }),
+      });
+      break;
+    case "group": {
+      workstream(body.parent);
+      const id = newWorkstreamId(body.parent, body.name);
+      workstreams.set(id, {
+        id,
+        name: body.name.trim(),
+        parentId: body.parent,
+      });
+      for (const child of body.children) edit(child, { parentId: id });
+      break;
+    }
+    case "merge": {
+      const into = workstream(body.into)!;
+      const from = workstream(body.from)!;
+      // A target inside the source takes the source's place first.
+      if (
+        workstreamAncestors(into.id, [...workstreams.values()]).includes(
+          from.id,
         )
-          edit(into.id, { parentId: from.parentId });
-        // The merged side's threads and workstreams join the target's; a
-        // workstream whose name matches one of the target's own merges into it.
-        const fold = (source: string, target: string) => {
-          for (const [threadId, at] of placed)
-            if (at === source) placed.set(threadId, target);
-          for (const child of childrenOf(source)) {
-            if (child.id === target) continue;
-            const twin = childrenOf(target).find(
-              (other) =>
-                other.id !== child.id &&
-                normalize(other.name) === normalize(child.name),
-            );
-            if (twin) fold(child.id, twin.id);
-            else edit(child.id, { parentId: target });
-          }
-          workstreams.delete(source);
-        };
-        fold(from.id, into.id);
-        break;
-      }
+      )
+        edit(into.id, { parentId: from.parentId });
+      // The merged side's threads and workstreams join the target's; a
+      // workstream whose name matches one of the target's own merges into it.
+      const fold = (source: string, target: string) => {
+        for (const [threadId, at] of placed)
+          if (at === source) placed.set(threadId, target);
+        for (const child of childrenOf(source)) {
+          if (child.id === target) continue;
+          const twin = childrenOf(target).find(
+            (other) =>
+              other.id !== child.id &&
+              normalize(other.name) === normalize(child.name),
+          );
+          if (twin) fold(child.id, twin.id);
+          else edit(child.id, { parentId: target });
+        }
+        workstreams.delete(source);
+      };
+      fold(from.id, into.id);
+      break;
     }
   }
   assertWorkstreamLevels([...workstreams.values()]);
@@ -331,7 +331,7 @@ export function applyDelta(
  * names no longer exists; the suggestion's problem then says why.
  */
 export function suggestionChange(
-  body: TidyEdit | Split,
+  body: TidyEdit,
   context: ChangeContext,
 ): SuggestionChange | null {
   try {
@@ -341,10 +341,7 @@ export function suggestionChange(
   }
 }
 
-function describe(
-  body: TidyEdit | Split,
-  context: ChangeContext,
-): SuggestionChange {
+function describe(body: TidyEdit, context: ChangeContext): SuggestionChange {
   const { workstreams, threadWorkstream } = context;
   const byId = new Map(
     workstreams.map((workstream) => [workstream.id, workstream]),
@@ -397,48 +394,47 @@ function describe(
     place(ref).at(-1)!,
   ];
 
-  if ("workstreams" in body) {
-    const group = place(body.workstreamId);
-    const children = workstreams.filter(
-      (t) => t.parentId === body.workstreamId,
-    );
-    const exists = (name: string) =>
-      children.some(
-        (child) =>
-          normalize(child.name) === normalize(name) ||
-          (child.aliases ?? []).some(
-            (alias) => normalize(alias) === normalize(name),
-          ),
-      );
-    return {
-      op: body.repair ? "repair" : "split",
-      moves: body.workstreams.flatMap((workstream) => {
-        const to = [
-          ...group,
-          { name: workstream.name, created: !exists(workstream.name) },
-        ];
-        // A thread that left the workstream since moves from where it is now,
-        // and a gone one drops out; the suggestion's problem says so.
-        const moves = new Map<string | null, ChangeMove>();
-        for (const id of workstream.threadIds) {
-          if (!(id in threadWorkstream)) continue;
-          const workstream = threadWorkstream[id] ?? null;
-          const move = moves.get(workstream);
-          moves.set(workstream, {
-            from: move?.from ?? (workstream ? place(workstream) : null),
-            to,
-            threads: [...(move?.threads ?? []), thread(id)],
-            carried: 0,
-          });
-        }
-        return moves.size
-          ? [...moves.values()]
-          : [{ from: group, to, threads: [], carried: 0 }];
-      }),
-    };
-  }
-
   switch (body.op) {
+    case "split": {
+      const group = place(body.workstream);
+      const children = workstreams.filter(
+        (t) => t.parentId === body.workstream,
+      );
+      const exists = (name: string) =>
+        children.some(
+          (child) =>
+            normalize(child.name) === normalize(name) ||
+            (child.aliases ?? []).some(
+              (alias) => normalize(alias) === normalize(name),
+            ),
+        );
+      return {
+        op: body.repair ? "repair" : "split",
+        moves: body.workstreams.flatMap((workstream) => {
+          const to = [
+            ...group,
+            { name: workstream.name, created: !exists(workstream.name) },
+          ];
+          // A thread that left the workstream since moves from where it is now,
+          // and a gone one drops out; the suggestion's problem says so.
+          const moves = new Map<string | null, ChangeMove>();
+          for (const id of workstream.threadIds) {
+            if (!(id in threadWorkstream)) continue;
+            const current = threadWorkstream[id] ?? null;
+            const move = moves.get(current);
+            moves.set(current, {
+              from: move?.from ?? (current ? place(current) : null),
+              to,
+              threads: [...(move?.threads ?? []), thread(id)],
+              carried: 0,
+            });
+          }
+          return moves.size
+            ? [...moves.values()]
+            : [{ from: group, to, threads: [], carried: 0 }];
+        }),
+      };
+    }
     case "move-thread": {
       const from = thread(body.thread);
       const workstream = threadWorkstream[body.thread];

@@ -14,8 +14,8 @@ prompt on phones).
 
 1. Start typing your request as usual.
 2. Pause briefly (`1,500 ms`, or `1,800 ms` while the draft is `20` characters
-   or fewer) for the **Name and organize new threads** model to preview the
-   matching workstream in the composer.
+   or fewer) for the **Thread model** to preview the matching workstream in the
+   composer.
 3. Press **Enter** or click send. When you send the previewed draft unchanged,
    Workstreams applies that workstream and title (`automatic` source) without
    running a second model call. If you send before a preview finishes or after
@@ -117,7 +117,7 @@ thread later.
 ## How titles and goals evolve over a thread's life
 
 After each turn in a visible, non-archived thread finishes (`5 s` debounce), the
-**Update threads after each turn** model updates these fields:
+**Thread model** updates these fields:
 
 1. **Title:** The model writes an `-ing` verb and its subject (such as
    `Fixing webhook retry loop` or `Reviewing Phase 1 security`), aiming under

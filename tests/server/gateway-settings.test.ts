@@ -166,7 +166,7 @@ it("forwards saved Pi Gateway controls through host RPC and traces the direct pr
     savePrefs(db, {
       advanced: { debugRecord: true },
       analysis: {
-        turnEndModel: {
+        model: {
           kind: "provider",
           providerId: "pi",
           model: "vercel-ai-gateway/openai/test",
@@ -202,7 +202,7 @@ it("sends a gateway choice's service tier with its call", async () => {
     world.addThread("analysis");
     savePrefs(world.bb.storage.database(), {
       analysis: {
-        turnEndModel: {
+        model: {
           kind: "gateway",
           model: "openai/test",
           reasoningLevel: "none",

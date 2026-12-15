@@ -11,7 +11,8 @@ const tree = (
 });
 
 const split: Split = {
-  workstreamId: "auto",
+  op: "split",
+  workstream: "auto",
   workstreams: [
     { name: "PR Upkeep", description: "", threadIds: ["a1", "a2"] },
     { name: "Design", description: "", threadIds: ["a3", "a4"] },
@@ -67,14 +68,29 @@ describe("splitNow", () => {
       "None of its threads are in Automations anymore.",
     );
     expect(
-      splitNow({ ...split, workstreamId: "gone" }, tree({ a1: "auto" }))
-        .problem,
+      splitNow({ ...split, workstream: "gone" }, tree({ a1: "auto" })).problem,
     ).toBe("Its group is gone.");
+  });
+
+  it("ignores historical archived threads when visibleThreads is provided", () => {
+    const now = splitNow(split, {
+      ...tree({
+        a1: "auto",
+        a2: "auto",
+        a3: "auto",
+        a4: "auto",
+        archived1: "auto",
+        archived2: "auto",
+      }),
+      visibleThreads: new Set(["a1", "a2", "a3", "a4"]),
+    });
+    expect(now).toEqual({ split, arrivals: [], problem: null, moot: false });
   });
 
   it("lets a move of threads beside workstreams go ahead with one workstream, until none are left", () => {
     const repair: Split = {
-      workstreamId: "auto",
+      op: "split",
+      workstream: "auto",
       repair: true,
       workstreams: [
         { name: "Alerts", description: "", threadIds: ["a1"] },

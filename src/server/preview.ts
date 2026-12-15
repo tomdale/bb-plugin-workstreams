@@ -132,7 +132,7 @@ export class ComposerPreview {
       proposed?.parentId &&
       workstreams.some((entry) => entry.id === proposed.parentId) &&
       takesThreads(proposed.parentId, workstreams) &&
-      this.deps.workstreamStore.heldThreads(proposed.parentId) > 0
+      this.deps.workstreamStore.visibleHeldThreads(proposed.parentId) > 0
         ? proposed.parentId
         : null;
     const workstreamId = workstream?.workstreamId ?? heldParentId;

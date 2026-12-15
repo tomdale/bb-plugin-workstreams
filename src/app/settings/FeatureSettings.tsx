@@ -572,7 +572,7 @@ export function ThreadsSettings({
         <SectionRows>
           <SettingRow
             label="Name and organize as you write"
-            description="Preview a new thread's workstream in the composer after you pause typing, using the new-thread model. Sending the previewed draft reuses that result without a second call."
+            description="Preview a new thread's workstream in the composer after you pause typing, using the thread model. Sending the previewed draft reuses that result without a second call."
             control={
               <SettingSwitch
                 size="sm"
@@ -606,16 +606,6 @@ export function ThreadsSettings({
               />
             }
           />
-          <div className="border-t border-border/60 pt-4">
-            <ModelField
-              label="Name and organize new threads"
-              description="Titles a new thread and chooses its workstream (in the composer preview and when its first request is sent). Also chooses the workstream for a thread you move into a group, and checks whether threads fit their workstream's categories."
-              choice={prefs.analysis.newThreadModel}
-              onChange={(newThreadModel) =>
-                update({ analysis: { newThreadModel } })
-              }
-            />
-          </div>
         </SectionRows>
       </SettingsGroup>
 
@@ -634,32 +624,22 @@ export function ThreadsSettings({
             }
           />
           <ModelField
-            label="Update threads after each turn"
-            description="When a turn ends, updates the thread's goal, its title while Keep titles current is on, and its status when the agent didn't report one. After a new request, it also decides whether the thread moves to another workstream."
-            choice={prefs.analysis.turnEndModel}
-            onChange={(turnEndModel) => update({ analysis: { turnEndModel } })}
+            label="Thread model"
+            description="Fast per-thread model: titles new threads, chooses workstreams (including composer previews and group moves), settles turn-end goals and fallback status, checks category fit, and judges waiting subagents."
+            choice={prefs.analysis.model}
+            onChange={(model) => update({ analysis: { model } })}
           />
           <div className="space-y-4 border-t border-border/60 pt-4">
             <ModelField
-              label="Suggest changes"
-              description="Suggests splits and other changes to your workstreams and groups, for you to accept or decline. Categories update on their own either way."
-              choice={prefs.organize.suggestionModel}
-              onChange={(suggestionModel) =>
-                update({ organize: { suggestionModel } })
-              }
+              label="Organize model"
+              description="Suggests changes to your workstreams and groups (including splits) for you to accept or decline, and arranges busy workstreams into categories. Categories update on their own even when suggestions are off."
+              choice={prefs.organize.model}
+              onChange={(model) => update({ organize: { model } })}
               enabled={{
                 checked: prefs.organize.suggestions,
                 onChange: (suggestions) =>
                   update({ organize: { suggestions } }),
               }}
-            />
-            <ModelField
-              label="Arrange categories"
-              description="Arranges a workstream's threads into categories when it reaches six, and rearranges them when a thread fits none."
-              choice={prefs.organize.categoryModel}
-              onChange={(categoryModel) =>
-                update({ organize: { categoryModel } })
-              }
             />
           </div>
         </SectionRows>

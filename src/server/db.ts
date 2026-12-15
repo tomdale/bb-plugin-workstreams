@@ -1079,6 +1079,14 @@ export const MIGRATIONS = [
     embedded_at INTEGER NOT NULL
   )`,
   "CREATE INDEX ws_thread_embedding_model ON ws_thread_embedding (model, dimensions)",
+  // Splits are now proposed inside the unified tidy pass over visible threads
+  // (`op: "split"`). Retire standalone split traces and any pending legacy
+  // split suggestions, and normalize historical split rows to `edit`.
+  "DELETE FROM ws_trace_link WHERE trace_id IN (SELECT id FROM ws_trace WHERE kind = 'split')",
+  "DELETE FROM ws_trace WHERE kind = 'split'",
+  `UPDATE ws_suggestion SET status = 'stale', detail = 'Superseded by unified organizing suggestions.'
+   WHERE kind = 'split' AND status = 'pending'`,
+  "UPDATE ws_suggestion SET kind = 'edit' WHERE kind = 'split'",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

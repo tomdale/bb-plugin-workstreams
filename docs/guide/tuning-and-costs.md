@@ -8,15 +8,13 @@ inspect model decisions.
 ## Picking models: Gateway vs. provider worker threads
 
 Each model picker lives beside the feature it powers under **Settings →
-Workstreams** (search `model` in the settings bar to view all five together):
+Workstreams** (search `model` in the settings bar to view all three together):
 
-| Model slot                         | Location                          | Default                                  | What it does                                                                                                                                                                                                          |
-| ---------------------------------- | --------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Name and organize new threads**  | **Threads → New threads**         | `openai/gpt-6.2-sol` (`none`)            | Previews a draft's workstream after a pause, titles new threads and picks their workstream on send, chooses a workstream when you move a thread into a group, previews automatic moves, and runs category-fit checks. |
-| **Update threads after each turn** | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`none`)            | Settles a thread's title, goal, and context digest when a turn ends, provides fallback status when an agent omits a recap, and detects scope shifts.                                                                  |
-| **Suggest changes**                | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`medium`)          | Generates organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review.                                                                                                            |
-| **Arrange categories**             | **Threads → Titles & organizing** | `anthropic/claude-sonnet-5.5` (`medium`) | Creates and rearranges categories inside workstreams holding `6+` visible threads.                                                                                                                                    |
-| **Enhanced responses**             | **Recaps → Enhanced responses**   | `Off`, `openai/gpt-6-luna`               | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs.                                              |
+| Model slot             | Location                          | Default                         | What it does                                                                                                                                                                                                                   |
+| ---------------------- | --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Thread model**       | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`none`)   | Fast per-thread model: previews drafts, titles new threads, picks workstreams (starts, turn ends, group drops, and split arrivals), settles goals and fallback status, runs category-fit checks, and judges waiting subagents. |
+| **Organize model**     | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`medium`) | Proposes organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review, and creates or rearranges categories inside workstreams holding `6+` visible threads.                                |
+| **Enhanced responses** | **Recaps → Enhanced responses**   | `Off`, `openai/gpt-6-luna`      | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs.                                                       |
 
 ### AI Gateway models vs. BB provider worker models
 

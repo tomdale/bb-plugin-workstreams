@@ -306,6 +306,7 @@ const PROMPT_TAGS = [
   "thread_digest",
   "checkout",
   "hint",
+  "split_hints",
   "group",
   "workstream",
   "threads",

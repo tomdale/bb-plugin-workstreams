@@ -45,12 +45,10 @@ const SURFACES = [
   "Thread Info and context card",
 ];
 
-/** The 4 co-located model pickers in Threads, in order, with their defaults. */
+/** The 2 co-located model pickers in Threads, in order, with their defaults. */
 const THREAD_MODELS = [
-  ["Name and organize new threads", "vercel-ai-gateway/openai/gpt-6.2-sol"],
-  ["Update threads after each turn", "vercel-ai-gateway/openai/gpt-6.2-sol"],
-  ["Suggest changes", "vercel-ai-gateway/openai/gpt-6.2-sol"],
-  ["Arrange categories", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
+  ["Thread model", "vercel-ai-gateway/openai/gpt-6.2-sol"],
+  ["Organize model", "vercel-ai-gateway/openai/gpt-6.2-sol"],
 ] as const;
 
 afterEach(cleanup);
@@ -621,7 +619,7 @@ it("describes the recent-thread window dynamically in Up Next", async () => {
   ).toBeTruthy();
 });
 
-it("co-locates New threads, Titles & organizing (with 4 models), Action buttons, Heading, and Context card inside Threads", async () => {
+it("co-locates New threads, Titles & organizing (with 2 models), Action buttons, Heading, and Context card inside Threads", async () => {
   const slot = await mount("threads");
   await slot.findByRole("switch", { name: "Name and organize as you write" });
   const pickers = await slot.findAllByTestId("bb-provider-model-picker");
@@ -873,9 +871,8 @@ it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at t
 
   // Search "model" surfaces all co-located models + Where models run together.
   fireEvent.change(search, { target: { value: "model" } });
-  expect(
-    await slot.findByText("Name and organize new threads", { selector: "p" }),
-  ).toBeTruthy();
+  expect(await slot.findByText("Thread model", { selector: "p" })).toBeTruthy();
+  expect(slot.getByText("Organize model", { selector: "p" })).toBeTruthy();
   expect(slot.getByText("Enhanced responses", { selector: "p" })).toBeTruthy();
 
   // Clear search and test Modified filter (stored sidebar.rows = "full").

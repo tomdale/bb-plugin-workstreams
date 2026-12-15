@@ -172,4 +172,14 @@ describe("debugThreadMessage", () => {
     expect(blank).toBe(message);
     expect(blank).not.toContain("## Question");
   });
+
+  it("truncates oversized trace prompts so the brief stays below debugThread's 400k limit", () => {
+    const hugePrompt = "x".repeat(500_000);
+    const brief = debugThreadMessage(subject(), [
+      trace({ id: "trace-huge", prompt: hugePrompt }),
+    ]);
+    expect(brief.length).toBeLessThan(400_000);
+    expect(brief).toContain("bb workstreams trace trace-huge");
+    expect(brief).toContain("more characters truncated");
+  });
 });

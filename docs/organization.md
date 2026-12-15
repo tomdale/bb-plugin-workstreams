@@ -8,13 +8,14 @@ go wherever their parent goes.
 
 ## Workstreams and groups
 
-A workstream holds threads and a group holds workstreams. Groups don't nest, so
-a path has at most two levels: `Vertex`, `Vercel Agent › Code Review`,
+A workstream holds visible threads and a group holds workstreams. Groups don't
+nest, so a path has at most two levels: `Vertex`, `Vercel Agent › Code Review`,
 `bb › Workstreams Plugin`, or `Toolbelt › Skills`. The two levels can represent
 a product and feature or a category and product. Generated workstream and group
 names use Title Case and join scopes with "&" instead of "and". A workstream
-that holds threads, including archived ones, becomes a group only through a
-reviewed split that says where each of its threads goes.
+that holds visible threads becomes a group only through a reviewed split that
+places each visible thread into a child workstream; historical archived threads
+stay on the parent group.
 
 The organizer makes no model calls itself. After relevant facts change, it:
 
@@ -99,9 +100,8 @@ their members are renamed. It does not force equal sizes or a General/Other
 catch-all. A new arrangement needs at least two categories; an active one can
 shrink as its collection changes. Every eligible thread must appear exactly
 once. Unknown IDs, omissions, duplicate memberships, empty categories, and
-duplicate names make a replacement invalid. The classifier uses the **Arrange
-categories** model; the fit check uses the **Name and organize new threads**
-model.
+duplicate names make a replacement invalid. The classifier uses the **Organize
+model**; the fit check uses the **Thread model**.
 
 Workstreams stores category state in plugin database metadata, separately from
 thread workstreams: the arrangement's ID, category IDs and names, member thread
@@ -161,6 +161,12 @@ workstream.
 
 ## Reviewed changes to workstreams and groups
 
+One organizing pass (`tidy`, powered by the **Organize model**) proposes at most
+eight edits to your workstreams and groups: merge a workstream into another,
+move a workstream into or out of a group, rename, group workstreams, move a
+thread, or **split** a top-level workstream into two or more lasting child
+workstreams (turning it into a group).
+
 Splits depend on lasting scope, not thread count or recurring category names. A
 useful split has:
 
@@ -169,39 +175,39 @@ useful split has:
 - Descriptions that place a future thread without reference to its neighbors.
 - Useful specificity within a broad workstream; a single-purpose tool already
   covers its fixes, refactors, and reviews.
-- A complete, supported answer for where each thread goes, with meaningful names
-  rather than catch-alls.
+- A complete, supported assignment for every visible thread shown under that
+  workstream, with meaningful names rather than catch-alls.
 
-A split request asks for that answer. **Suggest now** (or
-`bb workstreams suggestions run`) also considers splitting any top-level
-workstream with threads. Evidence includes the requests, titles, and checkouts
-of every thread in the workstream, including archived ones. The model can
-decline to split. Acceptance rechecks the current collection, leaves out threads
-that moved to another workstream, and asks where threads that arrived since go
-before applying. A workstream inside a group cannot be split. Changes to
-workstreams and groups wait for acceptance; categories update independently even
-when **Suggest changes** is off.
+Archived threads stay on the parent group and do not move during a split. When
+thread routing proposes a new sub-area inside a populated top-level workstream,
+Workstreams records a split hint for the next organizing pass to assess.
+Acceptance rechecks the current visible threads, leaves out threads that moved
+or archived since, and routes any newly arrived visible threads into the split's
+child workstreams with the **Thread model** before applying. A workstream inside
+a group cannot be split. Changes to workstreams and groups wait for acceptance;
+categories update independently even when organizing suggestions are off.
 
-Tidy proposes at most eight edits: merge a workstream into another, move a
-workstream into or out of a group, rename, group workstreams, or move a thread.
 Automatic checks debounce changes for two seconds. A change to the workstreams
-and groups or to which visible threads are in them starts a pass, even when
-pending tidy edits await review. While the Organizing suggestions review pane is
-open, it renews a pause lease so automatic passes defer until the pane closes or
-the lease expires; state-driven retirement still runs when a thread or
-workstream changes. Once a new pass answers for the current tree, it replaces
-removed pending tidy edits and updates matching ones in place, while a failed,
-paused, or superseded pass leaves them pending. Titles and statuses alone do not
-trigger a pass. **Suggest now** runs a pass explicitly. Tidy sees at most twelve
-current threads per workstream (with stored summaries when available), up to
-three non-movable archived context samples for sparse workstreams, and twelve
-threads in No workstream, plus user-created markers, still-matching accepted
-decisions, recent manual moves, and declined suggestions. Tidy favors concise,
-meaningful names in context without losing recognizable identities or
-distinctions between workstreams, and suggests disambiguating renames when
-distinct sibling workstreams share a base name. Workstreams automatically
-retires a split to stale when fewer than two proposed workstreams keep threads
-or newer threads outnumber the remaining ones.
+and groups, to which visible threads are in them, or to pending split hints
+starts a pass, even when pending edits await review. While the Organizing
+suggestions review pane is open, it renews a pause lease so automatic passes
+defer until the pane closes or the lease expires; state-driven retirement still
+runs when a thread or workstream changes. Once a new pass answers for the
+current tree, it replaces removed pending edits and updates matching ones in
+place, while a failed, paused, or superseded pass leaves them pending. Titles
+and statuses alone do not trigger a pass. **Suggest now** runs a pass
+explicitly. Each pass shows up to twenty-four visible threads per top-level
+workstream, twelve per nested workstream or No workstream (with stored summaries
+when available), and up to three non-movable archived context samples for sparse
+workstreams. The prompt builder tightens work-summary length and thread caps
+automatically to stay within a 240,000-character budget. Passes also see
+user-created markers, still-matching accepted decisions, recent manual moves,
+and declined suggestions. Tidy favors concise, meaningful names in context
+without losing recognizable identities or distinctions between workstreams, and
+suggests disambiguating renames when distinct sibling workstreams share a base
+name. Workstreams automatically retires a split to stale when fewer than two
+proposed workstreams keep visible threads or newer threads outnumber the
+remaining ones.
 
 Each waiting suggestion reaches the app with its `change` (what moves, as the
 sentence and the CLI state it) and a `delta`: the workstreams the change

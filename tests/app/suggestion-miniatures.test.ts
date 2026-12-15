@@ -155,7 +155,8 @@ describe("miniature", () => {
     const m = miniature(
       input({
         delta: delta({
-          workstreamId: "docs",
+          op: "split",
+          workstream: "docs",
           workstreams: [
             { name: "Guides", description: "", threadIds: ["d1", "d2"] },
             { name: "Reference", description: "", threadIds: ["d3"] },
@@ -280,7 +281,8 @@ describe("miniature", () => {
       sort: "manual",
       manualOrder: ["sec_docs", "sec_infra", "sec_invoices", "sec_payments"],
       delta: delta({
-        workstreamId: "docs",
+        op: "split",
+        workstream: "docs",
         workstreams: [
           { name: "Guides", description: "", threadIds: ["d1", "d2"] },
           { name: "Reference", description: "", threadIds: ["d3"] },
@@ -331,7 +333,8 @@ describe("miniature", () => {
       ...withMany,
       delta: changeDelta(
         {
-          workstreamId: "docs",
+          op: "split",
+          workstream: "docs",
           workstreams: [
             {
               name: "Small",
@@ -426,7 +429,8 @@ describe("work outside the sidebar", () => {
   it("draws a split of a workstream whose threads are snoozed, as dashed ticks with titles", () => {
     const m = miniature(
       sidebarWith({
-        workstreamId: "snoozed",
+        op: "split",
+        workstream: "snoozed",
         workstreams: [
           { name: "Old", description: "", threadIds: ["s1", "s2"] },
           { name: "Older", description: "", threadIds: ["s3"] },
@@ -449,7 +453,8 @@ describe("work outside the sidebar", () => {
   it("draws a workstream of archived threads as a name alone, and counts them", () => {
     const m = miniature(
       sidebarWith({
-        workstreamId: "gone",
+        op: "split",
+        workstream: "gone",
         workstreams: [
           { name: "Old", description: "", threadIds: ["x1"] },
           { name: "Older", description: "", threadIds: ["x2"] },

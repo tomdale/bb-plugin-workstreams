@@ -41,15 +41,10 @@ const EVENT: Record<TraceKind, { label: string; description: string }> = {
     description:
       "The model checked whether threads that arrived in the workstream, or whose work changed, fit its current categories. When one didn't, the categories were rearranged.",
   },
-  split: {
-    label: "Split suggestion",
-    description:
-      "The model assessed whether a top-level workstream splits into lasting workstreams, and where each thread would go, for you to accept or decline.",
-  },
   tidy: {
     label: "Suggested changes",
     description:
-      "The model proposed changes to your workstreams and groups, each with a reason, for you to accept or decline.",
+      "The model proposed changes to your workstreams and groups (including splits), each with a reason, for you to accept or decline.",
   },
   "workstream-choice": {
     label: "Workstream choice",

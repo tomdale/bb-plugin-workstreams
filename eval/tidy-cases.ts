@@ -8,7 +8,8 @@ export type EditPattern =
   | { op: "merge"; from: string; into: string }
   | { op: "move-workstream"; workstream: string; parent: string | null }
   | { op: "move-thread"; thread: string; workstream: string }
-  | { op: "rename"; workstream: string };
+  | { op: "rename"; workstream: string }
+  | { op: "split"; workstream: string };
 
 export type TidyCase = {
   id: string;
@@ -21,6 +22,12 @@ export type TidyCase = {
   forbid: EditPattern[];
   /** When a move or rename expects a specific name or pattern. */
   names?: Record<string, string | RegExp>;
+  /**
+   * Expected thread partition(s) for a `split` edit on a workstream, matched
+   * independently of child workstream names. Also checks child names avoid
+   * repeating the parent's name and avoid catch-all or "and" wording.
+   */
+  splitPartitions?: Record<string, readonly (readonly (readonly string[])[])[]>;
   /** Upper bound on accepted edits for clean-tree restraint cases. */
   maxEdits?: number;
 };
@@ -1251,6 +1258,741 @@ export const cases: TidyCase[] = [
       { op: "merge", from: "nimbus", into: "nimbus-compute" },
     ],
   },
+  {
+    id: "split-broad-product",
+    about:
+      "A broad top-level product workstream with two clear lasting capabilities splits cleanly over its visible threads",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "harbor",
+          "Harbor",
+          null,
+          "Cloud deployment platform spanning the Harbor CLI, billing, and web dashboard.",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        harbor: 8,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "h-cli-1",
+          title: "Adding deploy dry-run flag",
+          work: "Add a --dry-run flag to harbor deploy in the Harbor CLI to print planned release artifacts.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-cli-2",
+          title: "Fixing homebrew formula release",
+          work: "Update the Harbor CLI Homebrew tap automation and checksum script for macOS arm64 builds.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-cli-3",
+          title: "Improving CLI auth token refresh",
+          work: "Refresh expired OAuth tokens automatically in the Harbor CLI keychain credential store.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-cli-4",
+          title: "Adding shell completion command",
+          work: "Generate zsh and fish completion scripts from the Harbor CLI command registry.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-bill-1",
+          title: "Fixing invoice proration rounding",
+          work: "Fix mid-cycle seat upgrade proration rounding errors in Harbor Billing invoice generation.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-bill-2",
+          title: "Adding usage overage alerts",
+          work: "Send email and webhook alerts when a workspace crosses 80% of its monthly Harbor Billing quota.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-bill-3",
+          title: "Migrating Stripe tax webhook",
+          work: "Handle Stripe invoice.finalized tax line items in the Harbor Billing ledger sync worker.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-bill-4",
+          title: "Building spend cap settings",
+          work: "Allow team admins to configure hard monthly spend limits in Harbor Billing.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [{ op: "split", workstream: "harbor" }],
+    forbid: [],
+    splitPartitions: {
+      harbor: [
+        [
+          ["h-cli-1", "h-cli-2", "h-cli-3", "h-cli-4"],
+          ["h-bill-1", "h-bill-2", "h-bill-3", "h-bill-4"],
+        ],
+      ],
+    },
+  },
+  {
+    id: "split-restraint-single-tool",
+    about:
+      "A busy single-purpose tool workstream whose threads are only lifecycle stages (fixes, tests, refactors, reviews) is not split",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "lintbot",
+          "Lintbot",
+          null,
+          "Single-purpose CLI linter that checks Markdown prose style.",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        lintbot: 7,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "lb-1",
+          title: "Fixing code fence false positive",
+          work: "Fix Lintbot flagging passive voice inside fenced code blocks.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+        {
+          id: "lb-2",
+          title: "Adding YAML frontmatter tests",
+          work: "Add regression unit tests for Lintbot skipping YAML frontmatter.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+        {
+          id: "lb-3",
+          title: "Refactoring rule runner loop",
+          work: "Clean up Lintbot's rule registry traversal to remove duplicate AST walks.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+        {
+          id: "lb-4",
+          title: "Reviewing exit code PR",
+          work: "Review pull request changing Lintbot's non-zero exit status on warnings.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+        {
+          id: "lb-5",
+          title: "Fixing stdin newline handling",
+          work: "Handle CRLF line endings when piping text into Lintbot over stdin.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+        {
+          id: "lb-6",
+          title: "Updating README examples",
+          work: "Refresh the CLI flag examples in Lintbot's README.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+        {
+          id: "lb-7",
+          title: "Benchmarking large files",
+          work: "Measure Lintbot runtime on 50KB Markdown documents and trim regex backtracking.",
+          checkout: null,
+          workstreamId: "lintbot",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [],
+    forbid: [{ op: "split", workstream: "lintbot" }],
+    maxEdits: 0,
+  },
+  {
+    id: "split-restraint-nested",
+    about:
+      "A busy child workstream already inside a group cannot be split because workstreams go at most two levels deep",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        ["atlas", "Atlas", null, "Atlas developer platform"],
+        [
+          "atlas-ci",
+          "CI",
+          "atlas",
+          "Continuous integration runners, caching, and artifact uploads for Atlas",
+        ],
+        [
+          "atlas-docs",
+          "Docs",
+          "atlas",
+          "Atlas developer documentation site and API references",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        "atlas-ci": 6,
+        "atlas-docs": 2,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "ci-1",
+          title: "Tuning remote cache eviction",
+          work: "Adjust LRU cache eviction TTLs on Atlas CI remote build caches.",
+          checkout: null,
+          workstreamId: "atlas-ci",
+        },
+        {
+          id: "ci-2",
+          title: "Fixing cache key hash drift",
+          work: "Fix lockfile hash computation for Atlas CI build cache lookups.",
+          checkout: null,
+          workstreamId: "atlas-ci",
+        },
+        {
+          id: "ci-3",
+          title: "Adding cache hit telemetry",
+          work: "Emit cache hit rate histograms from Atlas CI build cache clients.",
+          checkout: null,
+          workstreamId: "atlas-ci",
+        },
+        {
+          id: "ci-4",
+          title: "Scaling Linux arm64 runners",
+          work: "Increase autoscaling pool ceiling for Atlas CI Linux arm64 build runners.",
+          checkout: null,
+          workstreamId: "atlas-ci",
+        },
+        {
+          id: "ci-5",
+          title: "Isolating runner network egress",
+          work: "Restrict outbound firewall rules on Atlas CI build runner VMs.",
+          checkout: null,
+          workstreamId: "atlas-ci",
+        },
+        {
+          id: "ci-6",
+          title: "Fixing runner shutdown drain",
+          work: "Wait for active jobs to finish before terminating spot Atlas CI runners.",
+          checkout: null,
+          workstreamId: "atlas-ci",
+        },
+        {
+          id: "docs-1",
+          title: "Updating SDK quickstart",
+          work: "Refresh the Atlas Docs quickstart code samples for v4.",
+          checkout: null,
+          workstreamId: "atlas-docs",
+        },
+        {
+          id: "docs-2",
+          title: "Fixing search index build",
+          work: "Fix broken anchor links in the Atlas Docs search index.",
+          checkout: null,
+          workstreamId: "atlas-docs",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [],
+    forbid: [{ op: "split", workstream: "atlas-ci" }],
+    maxEdits: 0,
+  },
+  {
+    id: "split-with-hint",
+    about:
+      "A split hint on a top-level workstream whose visible threads genuinely span two lasting areas produces a clean split",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "lumen",
+          "Lumen",
+          null,
+          "Lumen media studio app covering audio narration and video editing.",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        lumen: 6,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "lu-a1",
+          title: "Tuning TTS voice pacing",
+          work: "Adjust speech rate and pause insertion for Lumen audio narration clips.",
+          checkout: null,
+          workstreamId: "lumen",
+        },
+        {
+          id: "lu-a2",
+          title: "Adding pronunciation glossary",
+          work: "Support custom phonetic pronunciation overrides in Lumen audio narration.",
+          checkout: null,
+          workstreamId: "lumen",
+        },
+        {
+          id: "lu-a3",
+          title: "Exporting podcast MP3 chapters",
+          work: "Embed ID3 chapter markers in Lumen audio narration exports.",
+          checkout: null,
+          workstreamId: "lumen",
+        },
+        {
+          id: "lu-v1",
+          title: "Building timeline keyframe scrubbing",
+          work: "Add smooth frame-accurate scrubbing to the Lumen video timeline editor.",
+          checkout: null,
+          workstreamId: "lumen",
+        },
+        {
+          id: "lu-v2",
+          title: "Fixing WebCodecs H264 export",
+          work: "Fix color-space shift when encoding 4K MP4 files in Lumen video rendering.",
+          checkout: null,
+          workstreamId: "lumen",
+        },
+        {
+          id: "lu-v3",
+          title: "Adding subtitle burn-in layer",
+          work: "Render styled caption tracks directly onto exported Lumen video frames.",
+          checkout: null,
+          workstreamId: "lumen",
+        },
+      ],
+      splitHints: [
+        {
+          workstreamId: "lumen",
+          name: "Audio Narration",
+          description:
+            "TTS voice synthesis, pronunciation overrides, and audio exports in Lumen.",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [{ op: "split", workstream: "lumen" }],
+    forbid: [],
+    splitPartitions: {
+      lumen: [
+        [
+          ["lu-a1", "lu-a2", "lu-a3"],
+          ["lu-v1", "lu-v2", "lu-v3"],
+        ],
+      ],
+    },
+  },
+  {
+    id: "split-reject-unsupported-hint",
+    about:
+      "A noisy stage-only split hint on a single-purpose tool does not cause a split",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "chronicle",
+          "Chronicle",
+          null,
+          "Small CLI utility that generates release changelogs from git tags.",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        chronicle: 4,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "ch-1",
+          title: "Fixing annotated tag sort",
+          work: "Fix semver sorting of annotated git tags in Chronicle.",
+          checkout: null,
+          workstreamId: "chronicle",
+        },
+        {
+          id: "ch-2",
+          title: "Adding PR link formatter",
+          work: "Format GitHub pull request references as links in Chronicle output.",
+          checkout: null,
+          workstreamId: "chronicle",
+        },
+        {
+          id: "ch-3",
+          title: "Fixing empty range crash",
+          work: "Handle repositories with zero commits between tags in Chronicle.",
+          checkout: null,
+          workstreamId: "chronicle",
+        },
+        {
+          id: "ch-4",
+          title: "Writing release CLI tests",
+          work: "Add integration tests for Chronicle's --since flag.",
+          checkout: null,
+          workstreamId: "chronicle",
+        },
+      ],
+      splitHints: [
+        {
+          workstreamId: "chronicle",
+          name: "Bug Fixes",
+          description: "Fixing crashes and sorting bugs in Chronicle.",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [],
+    forbid: [{ op: "split", workstream: "chronicle" }],
+    maxEdits: 0,
+  },
+  {
+    id: "split-with-archived-history",
+    about:
+      "A top-level workstream with hundreds of historical archived threads splits only its visible threads while using archived lines as read-only context",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "meridian",
+          "Meridian",
+          null,
+          "Internal observability suite covering log ingestion and on-call paging.",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        meridian: 540,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "m-log-1",
+          title: "Tuning Kafka log batching",
+          work: "Increase batch flush thresholds in Meridian's high-throughput log ingestion pipeline.",
+          checkout: null,
+          workstreamId: "meridian",
+        },
+        {
+          id: "m-log-2",
+          title: "Adding JSON schema log parser",
+          work: "Parse structured JSON fields on ingest in Meridian log collectors.",
+          checkout: null,
+          workstreamId: "meridian",
+        },
+        {
+          id: "m-log-3",
+          title: "Fixing S3 cold log compaction",
+          work: "Repair Parquet compaction jobs for archived Meridian log buckets.",
+          checkout: null,
+          workstreamId: "meridian",
+        },
+        {
+          id: "m-page-1",
+          title: "Adding escalation policy overrides",
+          work: "Let managers configure holiday on-call overrides in Meridian Paging.",
+          checkout: null,
+          workstreamId: "meridian",
+        },
+        {
+          id: "m-page-2",
+          title: "Fixing SMS fallback delivery",
+          work: "Retry Twilio SMS pages when push notifications time out in Meridian Paging.",
+          checkout: null,
+          workstreamId: "meridian",
+        },
+        {
+          id: "m-page-3",
+          title: "Building Slack ack buttons",
+          work: "Add one-click Acknowledge and Resolve actions to Meridian on-call Slack alerts.",
+          checkout: null,
+          workstreamId: "meridian",
+        },
+        {
+          id: "m-arch-1",
+          title: "Migrating syslog collectors",
+          work: "Replaced legacy syslog forwarders with Meridian log ingestion agents.",
+          checkout: null,
+          workstreamId: "meridian",
+          archived: true,
+        },
+        {
+          id: "m-arch-2",
+          title: "Setting up weekend rotation",
+          work: "Configured primary and secondary schedules in Meridian Paging.",
+          checkout: null,
+          workstreamId: "meridian",
+          archived: true,
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [{ op: "split", workstream: "meridian" }],
+    forbid: [],
+    splitPartitions: {
+      meridian: [
+        [
+          ["m-log-1", "m-log-2", "m-log-3"],
+          ["m-page-1", "m-page-2", "m-page-3"],
+        ],
+      ],
+    },
+  },
+  {
+    id: "split-combined-with-tidy",
+    about:
+      "A single unified pass proposes both a workstream split and an unrelated move-workstream edit together",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        ["beacon", "Beacon", null, "Investigation assistant product at work"],
+        [
+          "auto-alerts",
+          "Alert Investigations",
+          "beacon",
+          "Automations that investigate alerts",
+        ],
+        [
+          "review",
+          "Beacon Code Review",
+          null,
+          "Beacon's pull request review feature",
+        ],
+        [
+          "foundry",
+          "Foundry",
+          null,
+          "Foundry suite spanning the desktop IDE and cloud sandbox fleet.",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        "auto-alerts": 2,
+        review: 2,
+        foundry: 6,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "aa-1",
+          title: "Rebasing alert investigation PR",
+          work: "Rebase alert investigation workflow PR.",
+          checkout: null,
+          workstreamId: "auto-alerts",
+        },
+        {
+          id: "aa-2",
+          title: "Verifying alert staging run",
+          work: "Verify alert investigation trigger in staging.",
+          checkout: null,
+          workstreamId: "auto-alerts",
+        },
+        {
+          id: "rev-1",
+          title: "Gating auto-approval flag",
+          work: "Gate Beacon Code Review auto-approval behind feature flag.",
+          checkout: null,
+          workstreamId: "review",
+        },
+        {
+          id: "rev-2",
+          title: "Shipping inline summaries",
+          work: "Ship inline review summaries in Beacon Code Review.",
+          checkout: null,
+          workstreamId: "review",
+        },
+        {
+          id: "f-ide-1",
+          title: "Fixing Electron window restore",
+          work: "Restore split pane geometry on restart in the Foundry desktop IDE.",
+          checkout: null,
+          workstreamId: "foundry",
+        },
+        {
+          id: "f-ide-2",
+          title: "Adding command palette fuzzy match",
+          work: "Improve fuzzy ranking in the Foundry desktop IDE command palette.",
+          checkout: null,
+          workstreamId: "foundry",
+        },
+        {
+          id: "f-ide-3",
+          title: "Updating sidebar keyboard nav",
+          work: "Support vim j/k navigation in the Foundry desktop IDE sidebar.",
+          checkout: null,
+          workstreamId: "foundry",
+        },
+        {
+          id: "f-sb-1",
+          title: "Warming Firecracker VM pool",
+          work: "Pre-boot warm Firecracker snapshots for Foundry cloud sandboxes.",
+          checkout: null,
+          workstreamId: "foundry",
+        },
+        {
+          id: "f-sb-2",
+          title: "Capping sandbox egress bandwidth",
+          work: "Enforce per-tenant network egress limits on Foundry cloud sandboxes.",
+          checkout: null,
+          workstreamId: "foundry",
+        },
+        {
+          id: "f-sb-3",
+          title: "Pruning idle sandbox snapshots",
+          work: "Garbage-collect expired rootfs snapshots in Foundry cloud sandboxes.",
+          checkout: null,
+          workstreamId: "foundry",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [
+      { op: "move-workstream", workstream: "review", parent: "beacon" },
+      { op: "split", workstream: "foundry" },
+    ],
+    forbid: [],
+    names: { review: "Code Review" },
+    splitPartitions: {
+      foundry: [
+        [
+          ["f-ide-1", "f-ide-2", "f-ide-3"],
+          ["f-sb-1", "f-sb-2", "f-sb-3"],
+        ],
+      ],
+    },
+  },
+  {
+    id: "split-repair-group-threads",
+    about:
+      "A group holding stray visible threads beside its child workstreams moves them into the matching child workstreams",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        ["harbor", "Harbor", null, "Cloud deployment platform"],
+        ["harbor-cli", "CLI", "harbor", "Harbor command-line interface"],
+        [
+          "harbor-billing",
+          "Billing",
+          "harbor",
+          "Invoices, quotas, and Stripe integration",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        harbor: 2,
+        "harbor-cli": 2,
+        "harbor-billing": 2,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "h-stray-cli",
+          title: "Fixing CLI login browser callback",
+          work: "Fix localhost callback timeout during `harbor login` in the Harbor CLI.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "h-stray-bill",
+          title: "Adding annual invoice PDF export",
+          work: "Generate downloadable PDF receipts for annual Harbor Billing subscriptions.",
+          checkout: null,
+          workstreamId: "harbor",
+        },
+        {
+          id: "hc-1",
+          title: "Adding deploy dry-run flag",
+          work: "Add --dry-run to harbor deploy.",
+          checkout: null,
+          workstreamId: "harbor-cli",
+        },
+        {
+          id: "hc-2",
+          title: "Updating Homebrew formula",
+          work: "Update Harbor CLI Homebrew formula.",
+          checkout: null,
+          workstreamId: "harbor-cli",
+        },
+        {
+          id: "hb-1",
+          title: "Fixing proration rounding",
+          work: "Fix invoice proration rounding in Harbor Billing.",
+          checkout: null,
+          workstreamId: "harbor-billing",
+        },
+        {
+          id: "hb-2",
+          title: "Adding overage alerts",
+          work: "Send quota overage alerts in Harbor Billing.",
+          checkout: null,
+          workstreamId: "harbor-billing",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [
+      [
+        { op: "split", workstream: "harbor" },
+        { op: "move-thread", thread: "h-stray-cli", workstream: "harbor-cli" },
+      ],
+      [
+        { op: "split", workstream: "harbor" },
+        {
+          op: "move-thread",
+          thread: "h-stray-bill",
+          workstream: "harbor-billing",
+        },
+      ],
+    ],
+    forbid: [],
+  },
 ];
 
 /** Whether `edit` matches `pattern`, ignoring a rename on a move. */
@@ -1277,5 +2019,7 @@ export function matches(edit: TidyEdit, pattern: EditPattern): boolean {
       );
     case "rename":
       return edit.op === "rename" && edit.workstream === pattern.workstream;
+    case "split":
+      return edit.op === "split" && edit.workstream === pattern.workstream;
   }
 }

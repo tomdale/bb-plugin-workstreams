@@ -29,13 +29,9 @@ import {
   type TurnEndInput,
 } from "../domain/turnEnd.ts";
 import {
-  parseSplit,
   parseTidy,
-  splitPrompt,
-  splitSchema,
   tidyPrompt,
   tidySchema,
-  type SplitInput,
   type TidyInput,
 } from "../domain/tidy.ts";
 import {
@@ -110,12 +106,6 @@ export const MODEL_CALLS = {
     parse: (text: string, input: CategoryInput) => parseCategories(text, input),
     schema: (input: CategoryInput) => categorySchema(input),
     maxTokens: 12_000,
-  },
-  split: {
-    prompt: (input: SplitInput) => splitPrompt(input),
-    parse: (text: string, input: SplitInput) => parseSplit(text, input),
-    schema: (input: SplitInput) => splitSchema(input),
-    maxTokens: 8_000,
   },
   tidy: {
     prompt: (input: TidyInput) => tidyPrompt(input),
@@ -217,14 +207,6 @@ export function summarize(
       return misfits
         ? `${misfits} ${misfits === 1 ? "thread doesn't" : "threads don't"} fit`
         : "fits current categories";
-    }
-    case "split": {
-      const { split } = value as OutputOf<"split">;
-      return split.workstreams.length
-        ? split.workstreams
-            .map((g) => `${g.name} (${g.threadIds.length})`)
-            .join(", ")
-        : "kept as one workstream";
     }
     case "tidy": {
       const edits = value as OutputOf<"tidy">;

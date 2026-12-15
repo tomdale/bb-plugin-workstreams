@@ -27,7 +27,7 @@ import {
   splitNow,
   type Held,
   type Split,
-  type SplitOutput,
+  type SplitHint,
   type SuggestThread,
   type TidyEdit,
   type TreeState,
@@ -62,7 +62,7 @@ type SuggestionStatus = "pending" | "accepted" | "declined" | "stale";
 /** A suggestion as review shows it. */
 type SuggestionView = {
   id: string;
-  kind: "split" | "edit";
+  kind: "edit";
   summary: string;
   reason: string;
   status: SuggestionStatus;
@@ -102,7 +102,7 @@ export type SuggestionsState = {
 type Row = {
   id: string;
   pass_id: string;
-  kind: "split" | "edit";
+  kind: "edit";
   body: string;
   reason: string;
   summary: string;
@@ -133,6 +133,7 @@ const refs = (edit: TidyEdit): (string | null)[] => {
     case "move-workstream":
       return [edit.workstream, edit.parent];
     case "rename":
+    case "split":
       return [edit.workstream];
     case "group":
       return [edit.parent, ...edit.children];
@@ -226,7 +227,15 @@ export class Suggestions {
       threads: () => readonly TitledThread[];
       /** Whether `threads()` reflects a completed inventory read. Defaults to true. */
       threadsReady?: () => boolean;
-      splitThreads?: (workstreamId: string) => Promise<SuggestThread[]>;
+      /**
+       * Routes a visible thread that arrived in a split's workstream since the
+       * split was proposed into one of the split's child workstreams.
+       */
+      routeArrival?: (input: {
+        threadId: string;
+        workstreamId: string;
+        proposed: readonly { name: string; description: string }[];
+      }) => Promise<string | null>;
       checkout: (threadId: string) => string | null;
       coordination: () => string[];
       /** Suggestions or the workstreams and groups changed. */
@@ -444,7 +453,6 @@ export class Suggestions {
     const run = (async () => {
       try {
         this.error = null;
-        await this.splits(options.manual);
         await this.tidy(options.manual);
       } catch (error) {
         // A pause is told to whoever asked, and is not a pass, failed or not.
@@ -535,116 +543,7 @@ export class Suggestions {
     this.deps.onChange(false);
   }
 
-  // Splits ----------------------------------------------------------------
-
-  private async splits(manual: boolean): Promise<void> {
-    const workstreams = this.deps.workstreamStore.list();
-    const held = this.held();
-    const pending = new Set(
-      (
-        this.deps.db
-          .prepare(
-            "SELECT body FROM ws_suggestion WHERE status = 'pending' AND kind = 'split'",
-          )
-          .all() as { body: string }[]
-      ).map((row) => (JSON.parse(row.body) as Split).workstreamId),
-    );
-    const requests = this.deps.workstreamStore.divisionRequests();
-    for (const workstream of workstreams) {
-      const count = held[workstream.id] ?? 0;
-      const hasChildren = workstreams.some(
-        (child) => child.parentId === workstream.id,
-      );
-      if (
-        workstream.parentId !== null ||
-        count === 0 ||
-        (count < 2 && !hasChildren) ||
-        pending.has(workstream.id)
-      )
-        continue;
-      if (!manual && !requests[workstream.id]) continue;
-      const threads = this.deps.splitThreads
-        ? await this.deps.splitThreads(workstream.id)
-        : this.threads().filter((t) => t.workstreamId === workstream.id);
-      if (this.declinedSplit(workstream.id, threads)) continue;
-      const request = requests[workstream.id];
-      this.deps.workstreamStore.consumeDivisionRequest(workstream.id);
-      const { value, traceId } = await this.deps.inference
-        .run(
-          "split",
-          {
-            workstreams,
-            held,
-            workstreamId: workstream.id,
-            proposedScope: request,
-            threads,
-            decisions: this.decisions(),
-          },
-          {
-            model: await this.deps.model(),
-            label: workstreamPath(workstream.id, workstreams),
-            links: threads.map((t) => ({
-              kind: "thread" as const,
-              ref: t.id,
-            })),
-          },
-        )
-        .catch((error: unknown) => {
-          if (error instanceof SpendCapError && request)
-            this.deps.workstreamStore.restoreDivisionRequest(
-              workstream.id,
-              request,
-            );
-          throw error;
-        });
-      if (!manual && this.isReviewing()) {
-        if (request)
-          this.deps.workstreamStore.restoreDivisionRequest(
-            workstream.id,
-            request,
-          );
-        this.deferredWhileReviewing = true;
-        return;
-      }
-      if (value.split.workstreams.length > 0)
-        this.propose(
-          randomUUID(),
-          "split",
-          {
-            ...value.split,
-            threadTitles: Object.fromEntries(
-              threads.map((thread) => [thread.id, thread.title]),
-            ),
-          },
-          value.reason,
-          traceId,
-        );
-    }
-  }
-
-  /** You declined a split of these same threads; asking again changes nothing. */
-  private declinedSplit(
-    workstreamId: string,
-    threads: readonly { id: string }[],
-  ): boolean {
-    const members = JSON.stringify(threads.map((t) => t.id).sort());
-    return (
-      this.deps.db
-        .prepare(
-          "SELECT body FROM ws_suggestion WHERE kind = 'split' AND status = 'declined'",
-        )
-        .all() as { body: string }[]
-    ).some((row) => {
-      const split = JSON.parse(row.body) as Split;
-      return (
-        split.workstreamId === workstreamId &&
-        JSON.stringify(split.workstreams.flatMap((g) => g.threadIds).sort()) ===
-          members
-      );
-    });
-  }
-
-  // Tidy ------------------------------------------------------------------
+  // Tidy (unified organizing pass, including splits) ----------------------
 
   private memo(): TidyMemo {
     try {
@@ -657,12 +556,15 @@ export class Suggestions {
   }
 
   /**
-   * Workstream definitions and visible threads' workstreams, excluding titles
-   * and status.
+   * Workstream definitions, visible threads' workstreams, and pending split
+   * hints — excluding titles and status.
    */
   private fingerprint(): string {
     const workstreams = this.deps.workstreamStore.list();
     const assignments = this.deps.workstreamStore.assignments();
+    const hints = Object.entries(this.deps.workstreamStore.divisionRequests())
+      .map(([id, scope]) => [id, scope.name, scope.description])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     return JSON.stringify([
       workstreams
         .map((t) => [
@@ -680,6 +582,7 @@ export class Suggestions {
           assignments[thread.id]?.workstreamId ?? null,
         ])
         .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      hints,
     ]);
   }
 
@@ -687,11 +590,15 @@ export class Suggestions {
     const memo = this.memo();
     const workstreams = this.deps.workstreamStore.list();
     const threads = this.deps.threads();
+    const requests = this.deps.workstreamStore.divisionRequests();
     const fingerprint = this.fingerprint();
     if (!manual) {
       // Older installations have no fingerprint. Adopt the current snapshot
       // as the baseline instead of turning an upgrade into a model call.
-      if (memo.fingerprint === undefined) {
+      if (
+        memo.fingerprint === undefined &&
+        Object.keys(requests).length === 0
+      ) {
         setMeta(
           this.deps.db,
           TIDY_KEY,
@@ -720,6 +627,13 @@ export class Suggestions {
           activeCheckouts.has(path) ||
           workstreamNames.some((name) => path.toLowerCase().includes(name)),
       );
+    const splitHints: SplitHint[] = Object.entries(requests).map(
+      ([workstreamId, scope]) => ({
+        workstreamId,
+        name: scope.name,
+        description: scope.description,
+      }),
+    );
     const input = {
       workstreams,
       held,
@@ -727,6 +641,7 @@ export class Suggestions {
       coordination,
       decisions: this.decisions(),
       declined: this.declined(),
+      ...(splitHints.length ? { splitHints } : {}),
     };
     let value: Awaited<ReturnType<Inference["run"]>>["value"];
     let traceId: string | null = null;
@@ -758,6 +673,8 @@ export class Suggestions {
       return;
     }
     this.deps.db.transaction(() => {
+      for (const workstreamId of Object.keys(requests))
+        this.deps.workstreamStore.consumeDivisionRequest(workstreamId);
       // Replace waiting edits only once the fresh pass has answered for the
       // current tree, keeping the existing row ID when the fresh pass proposes
       // the same edit key so open review panes do not churn unchanged items.
@@ -792,13 +709,17 @@ export class Suggestions {
               keptId,
             );
         } else {
-          this.propose(pass, "edit", edit, reason, traceId);
+          this.propose(pass, edit, reason, traceId);
         }
       }
+      const settledFingerprint = this.fingerprint();
       setMeta(
         this.deps.db,
         TIDY_KEY,
-        JSON.stringify({ at: this.now(), fingerprint } satisfies TidyMemo),
+        JSON.stringify({
+          at: this.now(),
+          fingerprint: settledFingerprint,
+        } satisfies TidyMemo),
       );
     })();
     this.failedFingerprint = null;
@@ -813,8 +734,7 @@ export class Suggestions {
    */
   private propose(
     pass: string,
-    kind: "split" | "edit",
-    body: TidyEdit | Split,
+    body: TidyEdit,
     reason: string,
     traceId: string | null,
   ): void {
@@ -828,12 +748,11 @@ export class Suggestions {
     this.deps.db
       .prepare(
         `INSERT INTO ws_suggestion(id, pass_id, kind, body, reason, summary, key, status, at, trace_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+         VALUES (?, ?, 'edit', ?, ?, ?, ?, 'pending', ?, ?)`,
       )
       .run(
         randomUUID(),
         pass,
-        kind,
         JSON.stringify(body),
         reason,
         describeEdit(body, this.names()),
@@ -856,15 +775,25 @@ export class Suggestions {
   }
 
   /**
-   * Stored threads' workstreams, so a reviewed division includes archived
-   * threads.
+   * Thread counts per workstream: visible threads for groups (since historical
+   * archived threads may stay on a group after a split), and stored threads for
+   * leaf workstreams (so archived-only workstreams still show context).
    */
   private held(): Held {
     const out: Record<string, number> = {};
+    const parents = new Set(
+      this.deps.workstreamStore
+        .list()
+        .map((w) => w.parentId)
+        .filter((id): id is string => id !== null),
+    );
+    const visible = new Set(this.deps.threads().map((t) => t.id));
     const assignments = this.deps.workstreamStore.assignments();
     for (const assignment of Object.values(assignments)) {
       const id = assignment.workstreamId;
-      if (id && !assignment.inheritedFrom) out[id] = (out[id] ?? 0) + 1;
+      if (!id || assignment.inheritedFrom) continue;
+      if (parents.has(id) && !visible.has(assignment.threadId)) continue;
+      out[id] = (out[id] ?? 0) + 1;
     }
     return out;
   }
@@ -1043,7 +972,7 @@ export class Suggestions {
     delta: ChangeDelta | null;
     arrivals: { id: string; title: string }[];
   } {
-    const body = JSON.parse(row.body) as TidyEdit | Split;
+    const body = JSON.parse(row.body) as TidyEdit;
     const creates = new Map(
       (
         this.deps.db
@@ -1064,14 +993,14 @@ export class Suggestions {
             : [],
         ),
     );
-    const now = "workstreams" in body ? splitNow(body, tree) : null;
-    const edit = now ? now.split : this.resolve(body as TidyEdit, row.pass_id);
+    const now = body.op === "split" ? splitNow(body, tree) : null;
+    const edit = now ? now.split : this.resolve(body, row.pass_id);
     const context: ChangeContext = {
       workstreams: known.workstreams,
       threadWorkstream: tree.threadWorkstream,
       title: (id) =>
         known.titles.get(id) ??
-        ("workstreams" in body ? body.threadTitles?.[id] : undefined) ??
+        (body.op === "split" ? body.threadTitles?.[id] : undefined) ??
         this.storedTitle(id, known.storedTitles) ??
         "Untitled thread",
       visible: (id) => known.titles.has(id),
@@ -1079,8 +1008,8 @@ export class Suggestions {
     };
     return {
       change: suggestionChange(edit, context),
-      // Threads that joined a split's group are moved by a model call when it
-      // is accepted, so where they end up is not known yet.
+      // Threads that joined a split's group are routed when it is accepted, so
+      // where they end up is not known yet.
       delta: now?.arrivals.length
         ? null
         : wireDelta(changeDelta(edit, context), context),
@@ -1093,9 +1022,9 @@ export class Suggestions {
 
   /**
    * Settles waiting suggestions that would change nothing, now or ever: a
-   * split none of whose threads remain, an edit naming something gone or
-   * already done, or one needing a workstream its pass will no longer create.
-   * Ones that break a rule only for now stay waiting, out of date.
+   * split none of whose visible threads remain, an edit naming something gone
+   * or already done, or one needing a workstream its pass will no longer
+   * create. Ones that break a rule only for now stay waiting, out of date.
    */
   private retire(): void {
     const tree = this.tree();
@@ -1114,10 +1043,6 @@ export class Suggestions {
   }
 
   private moot(row: Row, tree: TreeState): string | null {
-    if (row.kind === "split") {
-      const now = splitNow(JSON.parse(row.body) as Split, tree);
-      return now.moot ? now.problem : null;
-    }
     const edit = this.resolve(JSON.parse(row.body) as TidyEdit, row.pass_id);
     return this.uncreated(edit, row.pass_id) ?? mootEdit(edit, tree);
   }
@@ -1145,8 +1070,6 @@ export class Suggestions {
   }
 
   private problem(row: Row, tree: TreeState): string | null {
-    if (row.kind === "split")
-      return splitNow(JSON.parse(row.body) as Split, tree).problem;
     const edit = this.resolve(JSON.parse(row.body) as TidyEdit, row.pass_id);
     // A workstream another suggestion of the pass would create, while that one
     // still waits; once it's declined or stale, this one can't apply.
@@ -1161,6 +1084,8 @@ export class Suggestions {
         ? (created.get(value.slice(4).toLowerCase()) ?? value)
         : value;
     switch (edit.op) {
+      case "split":
+        return edit;
       case "merge":
         return { ...edit, from: ref(edit.from)!, into: ref(edit.into)! };
       case "move-workstream":
@@ -1183,72 +1108,50 @@ export class Suggestions {
   }
 
   /**
-   * A split as it applies now, with the threads that joined its group since
-   * moved by one split call; undefined for other suggestions. The call's
-   * failure leaves the suggestion waiting.
+   * A split as it applies now, with visible threads that joined its workstream
+   * since routed into its child workstreams; undefined for other edits. A
+   * routing failure leaves the suggestion waiting.
    */
   private async withArrivals(row: Row): Promise<Split | undefined> {
-    if (row.kind !== "split") return undefined;
-    const now = splitNow(JSON.parse(row.body) as Split, this.tree());
+    const body = JSON.parse(row.body) as TidyEdit;
+    if (body.op !== "split") return undefined;
+    const now = splitNow(body, this.tree());
     if (now.problem || now.arrivals.length === 0) return now.split;
-    const split = now.split;
-    const workstreams = this.deps.workstreamStore.list();
-    const key = (name: string) => name.trim().toLowerCase();
-    const children = new Set(
-      workstreams
-        .filter((t) => t.parentId === split.workstreamId)
-        .map((t) => key(t.name)),
-    );
-    // The workstreams it would create stand in as existing ones, so the call
-    // moves the newcomers among them as it moves threads beside them.
-    const proposed = split.workstreams
-      .filter((g) => !children.has(key(g.name)))
-      .map((g) => ({
-        id: `proposed:${key(g.name)}`,
-        name: g.name,
-        description: g.description,
-        parentId: split.workstreamId,
-        aliases: [],
-      }));
-    const arrivals = new Set(now.arrivals);
-    let value: SplitOutput;
-    try {
-      value = (
-        await this.deps.inference.run(
-          "split",
-          {
-            workstreams: [...workstreams, ...proposed],
-            held: this.held(),
-            workstreamId: split.workstreamId,
-            threads: (this.deps.splitThreads
-              ? await this.deps.splitThreads(split.workstreamId)
-              : this.threads()
-            ).filter((t) => arrivals.has(t.id)),
-            decisions: this.decisions(),
-          },
-          {
-            model: await this.deps.model(),
-            label: `${workstreamPath(split.workstreamId, workstreams)}: threads that joined`,
-            links: now.arrivals.map((id) => ({
-              kind: "thread" as const,
-              ref: id,
-            })),
-          },
-        )
-      ).value;
-    } catch (error) {
+    if (!this.deps.routeArrival)
       throw new NotYet(
-        `Couldn't move the threads that joined since: ${error instanceof Error ? error.message : String(error)}`,
+        "More threads joined its group; refresh suggestions to include them.",
       );
-    }
+    const split = now.split;
+    const key = (name: string) => name.trim().toLowerCase();
     const created = split.workstreams.map((g) => ({
       ...g,
       threadIds: [...g.threadIds],
     }));
-    for (const group of value.split.workstreams) {
-      const match = created.find((g) => key(g.name) === key(group.name));
-      if (match) match.threadIds.push(...group.threadIds);
-      else created.push({ ...group, threadIds: [...group.threadIds] });
+    const proposed = split.workstreams.map((g) => ({
+      name: g.name,
+      description: g.description,
+    }));
+    for (const threadId of now.arrivals) {
+      let chosen: string | null = null;
+      try {
+        chosen = await this.deps.routeArrival({
+          threadId,
+          workstreamId: split.workstream,
+          proposed,
+        });
+      } catch (error) {
+        throw new NotYet(
+          `Couldn't move the threads that joined since: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      const match = chosen
+        ? created.find((g) => key(g.name) === key(chosen))
+        : undefined;
+      if (!match)
+        throw new NotYet(
+          "Couldn't place a thread that joined since into one of the split's workstreams.",
+        );
+      match.threadIds.push(threadId);
     }
     return { ...split, workstreams: created };
   }
@@ -1257,11 +1160,12 @@ export class Suggestions {
   private apply(row: Row, current?: Split): string {
     const workstreamStore = this.deps.workstreamStore;
     const db = this.deps.db;
-    const body = JSON.parse(row.body) as TidyEdit | Split;
+    const body = JSON.parse(row.body) as TidyEdit;
+    const visibleThreadIds = new Set(this.deps.threads().map((t) => t.id));
     return db.transaction(() => {
       const snapshot = snapshotWorkstreams(db, this.now());
       const threads: { id: string; name: string }[] = [];
-      if ("workstreams" in body) {
+      if (body.op === "split") {
         const now = splitNow(body, this.tree());
         if (now.problem) throw new Error(now.problem);
         const split = current ?? now.split;
@@ -1269,11 +1173,14 @@ export class Suggestions {
         if (now.arrivals.some((id) => !listed.has(id)))
           throw new NotYet("More threads joined its group; accept it again.");
         workstreamStore.split(
-          split.workstreamId,
+          split.workstream,
           split.workstreams.filter((g) => g.threadIds.length > 0),
+          { visibleThreadIds },
         );
       } else {
         const edit = this.resolve(body, row.pass_id);
+        if (edit.op === "split")
+          throw new Error("Unexpected split in non-split branch.");
         if (refs(edit).some((ref) => ref?.startsWith("new:")))
           throw new NotYet(
             "It needs a workstream another suggestion creates; accept that one first.",
@@ -1391,10 +1298,9 @@ export class Suggestions {
       );
     const acceptedRows = this.deps.db
       .prepare(
-        "SELECT kind, body, summary, pass_id FROM ws_suggestion WHERE status = 'accepted' ORDER BY decided_at DESC LIMIT 30",
+        "SELECT body, summary, pass_id FROM ws_suggestion WHERE status = 'accepted' ORDER BY decided_at DESC LIMIT 30",
       )
       .all() as {
-      kind: "split" | "edit";
       body: string;
       summary: string;
       pass_id: string;
@@ -1414,20 +1320,29 @@ export class Suggestions {
    * current tree in tidy's prompt.
    */
   private stillReflectsAccepted(
-    row: { kind: "split" | "edit"; body: string; pass_id: string },
+    row: { body: string; pass_id: string },
     workstreams: readonly Workstream[],
     byId: ReadonlyMap<string, Workstream>,
     assignments: ReturnType<WorkstreamStore["assignments"]>,
   ): boolean {
     try {
-      const body = JSON.parse(row.body) as TidyEdit | Split;
-      if ("workstreams" in body)
-        return (
-          byId.has(body.workstreamId) &&
-          workstreams.some((w) => w.parentId === body.workstreamId)
+      const raw = JSON.parse(row.body) as
+        TidyEdit | { workstreamId?: string; workstreams?: unknown[] };
+      if (!("op" in raw)) {
+        // Historical split row accepted before splits merged into TidyEdit.
+        return Boolean(
+          raw.workstreamId &&
+          byId.has(raw.workstreamId) &&
+          workstreams.some((w) => w.parentId === raw.workstreamId),
         );
-      const edit = this.resolve(body, row.pass_id);
+      }
+      const edit = this.resolve(raw, row.pass_id);
       switch (edit.op) {
+        case "split":
+          return (
+            byId.has(edit.workstream) &&
+            workstreams.some((w) => w.parentId === edit.workstream)
+          );
         case "merge":
           return byId.has(edit.into) && !byId.has(edit.from);
         case "move-workstream": {

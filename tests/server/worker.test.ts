@@ -31,7 +31,7 @@ it("uses the worker path only when gatewayModel returns null", async () => {
   savePrefs(db, {
     advanced: { debugRecord: true },
     analysis: {
-      turnEndModel: {
+      model: {
         kind: "provider",
         providerId: "openai",
         model: "gpt-5.5",
@@ -72,7 +72,7 @@ it("spawns a provider-pi worker with its supported full permission mode", async 
   const { savePrefs } = await import("../../src/server/prefs.ts");
   savePrefs(db, {
     analysis: {
-      turnEndModel: {
+      model: {
         kind: "provider",
         providerId: "pi",
         model: "anthropic/claude-fable-5-2",

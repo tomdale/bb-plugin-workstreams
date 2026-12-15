@@ -254,21 +254,6 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
       ),
   },
   {
-    id: "models.newThreadModel",
-    section: "threads",
-    group: "New threads",
-    label: "Name and organize new threads",
-    keywords: "model ai gateway llm title workstream start move into a group",
-    isModified: ({ prefs }) =>
-      Boolean(
-        prefs &&
-        !sameJson(
-          prefs.analysis.newThreadModel,
-          DEFAULT_PREFS.analysis.newThreadModel,
-        ),
-      ),
-  },
-  {
     id: "threads.autoTitle",
     section: "threads",
     group: "Titles & organizing",
@@ -280,49 +265,29 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
       ),
   },
   {
-    id: "models.turnEndModel",
+    id: "models.threadModel",
     section: "threads",
     group: "Titles & organizing",
-    label: "Update threads after each turn",
-    keywords: "model ai gateway goal title status turn end",
+    label: "Thread model",
+    keywords:
+      "model ai gateway llm title goal status workstream start turn end move into a group category fit",
     isModified: ({ prefs }) =>
       Boolean(
-        prefs &&
-        !sameJson(
-          prefs.analysis.turnEndModel,
-          DEFAULT_PREFS.analysis.turnEndModel,
-        ),
+        prefs && !sameJson(prefs.analysis.model, DEFAULT_PREFS.analysis.model),
       ),
   },
   {
-    id: "models.suggestionModel",
+    id: "models.organizeModel",
     section: "threads",
     group: "Titles & organizing",
-    label: "Suggest changes",
-    keywords: "model ai gateway organize suggestions split merge rename",
+    label: "Organize model",
+    keywords:
+      "model ai gateway organize suggestions split merge rename categories cluster six threads",
     isModified: ({ prefs }) =>
       Boolean(
         prefs &&
         (prefs.organize.suggestions !== DEFAULT_PREFS.organize.suggestions ||
-          !sameJson(
-            prefs.organize.suggestionModel,
-            DEFAULT_PREFS.organize.suggestionModel,
-          )),
-      ),
-  },
-  {
-    id: "models.categoryModel",
-    section: "threads",
-    group: "Titles & organizing",
-    label: "Arrange categories",
-    keywords: "model ai gateway categories cluster six threads",
-    isModified: ({ prefs }) =>
-      Boolean(
-        prefs &&
-        !sameJson(
-          prefs.organize.categoryModel,
-          DEFAULT_PREFS.organize.categoryModel,
-        ),
+          !sameJson(prefs.organize.model, DEFAULT_PREFS.organize.model)),
       ),
   },
   {

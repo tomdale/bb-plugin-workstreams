@@ -57,28 +57,20 @@ export function gatewayModel(choice: ModelChoice): string | null {
 /** Eval-tested defaults (see eval/). */
 export const DEFAULT_MODELS = {
   /**
-   * Names a new thread and chooses its workstream from its first request,
-   * and answers every other closed workstream choice.
+   * Fast per-thread model: names new threads, chooses their workstreams,
+   * settles turn-end goals/titles/status, checks category fit, and judges
+   * waiting subagents.
    */
-  newThread: {
+  thread: {
     kind: "gateway",
     model: "openai/gpt-6.2-sol",
     reasoningLevel: "none",
   },
-  /** Settles a thread's title, goal, status, and workstream when a turn ends. */
-  turnEnd: {
-    kind: "gateway",
-    model: "openai/gpt-6.2-sol",
-    reasoningLevel: "none",
-  },
-  /** Arranges a collection's threads into categories. */
-  category: {
-    kind: "gateway",
-    model: "anthropic/claude-sonnet-5.5",
-    reasoningLevel: "medium",
-  },
-  /** Reviewed changes to the workstreams and groups. */
-  suggestion: {
+  /**
+   * Organizing model: suggests workstream, group, and split changes, and
+   * arranges busy workstreams into contextual categories.
+   */
+  organize: {
     kind: "gateway",
     model: "openai/gpt-6.2-sol",
     reasoningLevel: "medium",
@@ -249,21 +241,20 @@ const GROUPS = {
   },
   analysis: {
     /**
-     * Names new threads and chooses their workstreams: a thread's first
-     * request, a move into a multi-workstream group, workstream repair, and
-     * the categories fit check.
+     * Fast per-thread model: names new threads and chooses their workstreams,
+     * settles turn-end title/goal/status/workstream, handles group moves and
+     * category fit checks, and judges waiting subagents.
      */
-    newThreadModel: [modelChoiceSchema, DEFAULT_MODELS.newThread],
-    /** Updates a thread's title, goal, status, and workstream when a turn ends. */
-    turnEndModel: [modelChoiceSchema, DEFAULT_MODELS.turnEnd],
+    model: [modelChoiceSchema, DEFAULT_MODELS.thread],
   },
   organize: {
-    /** Suggest splits and other changes to the workstreams and groups for review. */
+    /** Suggest workstream, group, and split changes for review. */
     suggestions: [z.boolean(), true],
-    /** The model that writes those suggestions. */
-    suggestionModel: [modelChoiceSchema, DEFAULT_MODELS.suggestion],
-    /** The model that arranges a collection's threads into categories. */
-    categoryModel: [modelChoiceSchema, DEFAULT_MODELS.category],
+    /**
+     * Model that proposes organizing suggestions (including splits) and
+     * arranges busy workstreams into categories.
+     */
+    model: [modelChoiceSchema, DEFAULT_MODELS.organize],
   },
   /** Workstreams' color tokens (domain/colors.ts): a BB theme color or a custom color each. */
   colors: {
@@ -382,16 +373,25 @@ export const prefsPatchSchema = z
 export function parsePrefs(raw: unknown): Prefs {
   const value = raw && typeof raw === "object" ? raw : {};
   const groups = { ...(value as Record<string, unknown>) };
-  // Categories were arranged by the suggestions model before they had their
-  // own, so a saved suggestions model carries over to them.
+  // Thread analysis previously had separate newThreadModel and turnEndModel
+  // settings; carry over a saved choice to the unified thread model.
+  const analysis = groups.analysis;
+  if (analysis && typeof analysis === "object") {
+    const saved = analysis as Record<string, unknown>;
+    if (saved.model === undefined) {
+      const legacy = saved.turnEndModel ?? saved.newThreadModel;
+      if (legacy !== undefined) groups.analysis = { ...saved, model: legacy };
+    }
+  }
+  // Organize previously split suggestionModel and categoryModel; carry over a
+  // saved choice to the unified organize model.
   const organize = groups.organize;
   if (organize && typeof organize === "object") {
     const saved = organize as Record<string, unknown>;
-    if (
-      saved.categoryModel === undefined &&
-      saved.suggestionModel !== undefined
-    )
-      groups.organize = { ...saved, categoryModel: saved.suggestionModel };
+    if (saved.model === undefined) {
+      const legacy = saved.suggestionModel ?? saved.categoryModel;
+      if (legacy !== undefined) groups.organize = { ...saved, model: legacy };
+    }
   }
   // Debug mode used to be one switch, which also recorded. Recording now has
   // its own switch, and the old value carried the debug UI.

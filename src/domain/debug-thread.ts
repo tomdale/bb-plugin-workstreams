@@ -40,6 +40,20 @@ export type DebugSubject = {
 const PREFIX = "Debug: ";
 const TITLE_MAX = 90;
 const UNTITLED = "Workstreams result";
+/** Per-block cap so one oversized trace never breaks debugThread's 400k RPC limit. */
+const CALL_BLOCK_MAX = 80_000;
+/** Total message cap, leaving headroom below `debugThread`'s 400_000-char schema limit. */
+export const DEBUG_THREAD_MESSAGE_MAX = 380_000;
+
+function clipTraceText(
+  content: string,
+  traceId: string,
+  max = CALL_BLOCK_MAX,
+): string {
+  if (content.length <= max) return content;
+  const omitted = content.length - max;
+  return `${content.slice(0, max)}\n… [${omitted.toLocaleString()} more characters truncated; run \`bb workstreams trace ${traceId}\` for the full text]`;
+}
 
 /** One line, so a headline carrying newlines cannot break the title. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -87,12 +101,29 @@ function callSection(call: Trace): string[] {
   lines.push(
     `- Trace \`${call.id}\`; \`bb workstreams trace ${call.id}\` prints it again.`,
   );
-  if (call.error) lines.push("", "#### Error", ...fence(call.error, "text"));
-  lines.push("", "#### Prompt", ...fence(call.prompt, "text"));
+  if (call.error)
+    lines.push(
+      "",
+      "#### Error",
+      ...fence(clipTraceText(call.error, call.id), "text"),
+    );
+  lines.push(
+    "",
+    "#### Prompt",
+    ...fence(clipTraceText(call.prompt, call.id), "text"),
+  );
   if (call.response !== null)
-    lines.push("", "#### Raw response", ...fence(call.response, "text"));
+    lines.push(
+      "",
+      "#### Raw response",
+      ...fence(clipTraceText(call.response, call.id), "text"),
+    );
   if (call.reasoning)
-    lines.push("", "#### Reasoning", ...fence(call.reasoning, "text"));
+    lines.push(
+      "",
+      "#### Reasoning",
+      ...fence(clipTraceText(call.reasoning, call.id), "text"),
+    );
   if (call.parsed !== null) {
     const parsed = json(call.parsed, "No parsed result.");
     if (parsed.length) lines.push("", "#### Parsed result", ...parsed);
@@ -138,7 +169,11 @@ export function debugThreadMessage(
       "None was recorded for this result: recording was off when it ran, it has since left the retention window, or the result needed no model.",
     );
   else for (const call of calls) lines.push("", ...callSection(call));
-  return `${lines.join("\n").trimEnd()}\n`;
+  const full = `${lines.join("\n").trimEnd()}\n`;
+  if (full.length <= DEBUG_THREAD_MESSAGE_MAX) return full;
+  const suffix =
+    "\n\n… [debug brief truncated to fit the message limit; run `bb workstreams trace <id>` for full prompts]\n";
+  return `${full.slice(0, DEBUG_THREAD_MESSAGE_MAX - suffix.length).trimEnd()}${suffix}`;
 }
 
 /** The trace ids a subject names, in order, without the absent ones. */

@@ -325,7 +325,7 @@ const suggestionsStateSchema = z.object({
   suggestions: z.array(
     z.object({
       id: z.string(),
-      kind: z.enum(["split", "edit"]),
+      kind: z.literal("edit"),
       summary: z.string(),
       reason: z.string(),
       status: z.enum(["pending", "accepted", "declined", "stale"]),

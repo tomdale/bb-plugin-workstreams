@@ -89,7 +89,7 @@ describe("category classifier contract", () => {
   it("uses explicit nullable category schemas accepted by the Arrange categories model", () => {
     expect(categorySchema(input())).toMatchObject({
       properties: {
-        keep: { type: "boolean", enum: [false] },
+        keep: { type: "boolean" },
         categories: { items: { properties: { id: { type: "null" } } } },
       },
     });
@@ -116,7 +116,7 @@ describe("category classifier contract", () => {
     incomplete.categories[0]!.threadIds.shift();
     expect(categorySchema({ ...input(), current: incomplete })).toMatchObject({
       properties: {
-        keep: { type: "boolean", enum: [false] },
+        keep: { type: "boolean" },
       },
     });
   });

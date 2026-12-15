@@ -102,10 +102,10 @@ When you compose a new thread, the composer includes a **Workstream** control
 phones):
 
 - **Automatic (`✦`, default):** After a typing pause (`1,500 ms`, or `1,800 ms`
-  for drafts of `20` characters or fewer), the **Name and organize new threads**
-  model previews the thread's workstream and title. When you send the previewed
-  draft unchanged, Workstreams reuses that settled answer directly (`automatic`
-  source) without running a second model call.
+  for drafts of `20` characters or fewer), the **Thread model** previews the
+  thread's workstream and title. When you send the previewed draft unchanged,
+  Workstreams reuses that settled answer directly (`automatic` source) without
+  running a second model call.
 - **Explicit workstream reference:** A draft containing `@section:<id>` resolves
   to that section's workstream without a model call when **Name and organize as
   you write** is on. For example, `@section:sec_0123456789` uses a native BB
@@ -171,8 +171,8 @@ away from New thread until you send it.
 ### 2. When a turn ends
 
 When a visible, non-archived thread goes idle after a turn (`5 s` debounce, up
-to `4` concurrent runs), one model call (the **Update threads after each turn**
-model, default `openai/gpt-6.2-sol`, reasoning `none`) reads:
+to `4` concurrent runs), one model call (the **Thread model**, default
+`openai/gpt-6.2-sol`, reasoning `none`) reads:
 
 - The thread's opening request, recent substantive user requests (control-only
   replies such as `continue`, `yes`, or `ok` don't count as new requests),
@@ -317,40 +317,38 @@ create workstreams.
 
 Workstreams proposes changes to your workstreams and groups and applies them
 only when you accept them: from the count on the sidebar's Workstreams heading,
-on **Organize**, or with `bb workstreams suggestions`. Suggestions use the
-**Suggest changes** model (default `openai/gpt-6.2-sol`, reasoning `medium`),
-and categories use the **Arrange categories** model (default
-`anthropic/claude-sonnet-5.5`, reasoning `medium`). Turning off **Suggest
-changes** does not disable automatic categories.
+on **Organize**, or with `bb workstreams suggestions`. Both organizing
+suggestions and automatic categories use the **Organize model** (default
+`openai/gpt-6.2-sol`, reasoning `medium`). Turning off organizing suggestions
+does not disable automatic categories.
 
-- **Splits:** When a workstream choice identifies a distinct lasting area inside
-  a workstream that holds threads, Workstreams asks for a split: the new
-  workstreams that would replace it in a group, and where each thread goes,
-  including archived work. **Suggest now** also considers splits explicitly. A
-  split must identify supported, independent areas, useful specificity, and a
-  destination for every thread. The classifier can conclude that no lasting
-  split is supported. Only acceptance creates the new workstreams; a workstream
-  already in a group cannot be split. Workstreams automatically retires a split
-  to stale when fewer than two proposed workstreams keep threads or newer
-  threads outnumber the remaining ones.
-- **Other changes:** At most `8` changes per pass (merge into, move a workstream
-  into or out of a group, possibly renamed, rename, group related workstreams,
-  move a thread), each with a one-line reason. A move into a group drops the
-  words the names share: "Vercel Agent Code Review" moves into "Vercel Agent" as
-  "Code Review", keeping the old name as an alias. With **Suggest changes** on,
-  Workstreams runs a pass after changes to your workstreams or to which visible
-  threads are in them settle, even while earlier tidy suggestions await review.
-  Automatic passes pause while the Organizing suggestions pane is open so
-  proposed changes do not shift while you review them, and resume when you close
-  it; a suggestion still retires if its thread or workstream changes state.
-  Checks wait two seconds for changes to settle, while titles and statuses alone
-  do not start a pass. Once a pass answers for the current tree, it updates
-  pending tidy changes (keeping matching edits in place); a failed, paused, or
-  superseded pass leaves them pending. **Suggest now** runs splits and a pass
-  right away. A pass sees at most `12` visible threads per workstream (with
-  stored summaries when available), up to `3` archived context samples for
-  sparse workstreams, and `12` threads under Other; it can propose thread moves
-  only for the visible threads shown in that call. Passes also see whether you
+- **Unified pass (including splits):** Each organizing pass proposes at most `8`
+  changes (`merge`, `move-workstream`, `rename`, `group`, `move-thread`, or
+  `split`), each with a one-line reason. A `split` divides a top-level
+  workstream into two or more lasting child workstreams over its visible
+  threads; archived threads stay on the parent group. When thread routing
+  identifies a lasting sub-area inside a populated top-level workstream,
+  Workstreams records a split hint for the next pass to assess. Only acceptance
+  creates the new workstreams; a workstream already in a group cannot be split.
+  Workstreams automatically retires a split to stale when fewer than two
+  proposed workstreams keep visible threads or newer threads outnumber the
+  remaining ones. A move into a group drops the words the names share: "Vercel
+  Agent Code Review" moves into "Vercel Agent" as "Code Review", keeping the old
+  name as an alias. With organizing suggestions on, Workstreams runs a pass
+  after changes to your workstreams, visible thread membership, or split hints
+  settle, even while earlier suggestions await review. Automatic passes pause
+  while the Organizing suggestions pane is open so proposed changes do not shift
+  while you review them, and resume when you close it; a suggestion still
+  retires if its thread or workstream changes state. Checks wait two seconds for
+  changes to settle, while titles and statuses alone do not start a pass. Once a
+  pass answers for the current tree, it updates pending changes (keeping
+  matching edits in place); a failed, paused, or superseded pass leaves them
+  pending. **Suggest now** runs a pass right away. A pass shows up to `24`
+  visible threads per top-level workstream, `12` per nested workstream or Other
+  (with stored summaries when available), and up to `3` archived context samples
+  for sparse workstreams, tightening automatically to stay within a
+  `240,000`-character prompt budget; it can propose thread moves and splits only
+  for the visible threads shown in that call. Passes also see whether you
   created a workstream and can suggest clearer, more concise names in context
   while preserving recognizable product identities and distinctions between
   workstreams. Workstream and thread IDs in its answer can include the brackets
@@ -585,13 +583,13 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
      follow it. Drop on a row to place it before or after that thread, or on a
      header to place it first, including a collapsed workstream. Drop in
      **Other** to move it to No workstream. When you drop it on a group's
-     header, the **Name and organize new threads** model chooses one of that
-     group's workstreams. The sidebar shows **Choosing a workstream in the
-     destination group…** while it chooses, then saves the choice as your own
-     (`manual` source). When a group's workstreams list inline under its header,
-     the chosen workstream's order applies. If the call fails, returns an
-     invalid workstream, or the thread or your workstreams change while it runs,
-     the thread stays where it was and the sidebar shows an error.
+     header, the **Thread model** chooses one of that group's workstreams. The
+     sidebar shows **Choosing a workstream in the destination group…** while it
+     chooses, then saves the choice as your own (`manual` source). When a
+     group's workstreams list inline under its header, the chosen workstream's
+     order applies. If the call fails, returns an invalid workstream, or the
+     thread or your workstreams change while it runs, the thread stays where it
+     was and the sidebar shows an error.
    - Drag threads within a workstream to set manual thread order (new threads
      appear at the top of their workstream; new workstreams appear at the
      bottom).
@@ -2031,13 +2029,11 @@ click **Modified** to view only settings changed from their defaults.
 | **Up Next** | **Prioritize unread threads**                                           | `On`                                      | Under **Ranking**: on, unread threads come before read ones, ranked Blocked, then Needs input, then Complete inside each half. Off, each thread ranks by urgency alone, so a read Blocked thread comes before an unread Needs input thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **Up Next** | **Prioritize recent threads**                                           | `Don't prioritize`                        | Under **Ranking**: threads whose turn ended within the chosen window (`Last hour` through `Last week`) come before older ones. Inside that group the tiers above still apply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **Up Next** | **Keep waiting handoffs in Up Next**                                    | `On`                                      | Under **Ranking**: evaluates finished top-level turns with `openai/gpt-6-luna-decisions` to detect unposted colleague reviews, staged handoffs, and paused mid-task unblocks. Up Next counts waiting handoffs as needing you after a glance, reserves up to two rows during their `15 m`/`30 m` escalation delay, and promotes them oldest-first afterward (below live pending cards and within **Prioritize recent threads**). Use **Dismiss from Up Next** in the thread menu to clear one without replying, snoozing, or archiving.                                                                                                                                                                                                                                                                                                           |
-| **Threads** | **Name and organize as you write**                                      | `On`                                      | Under **New threads**: previews a new thread's workstream in the composer after you pause typing, using the new-thread model. Sending the previewed draft reuses that result without a second call.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Threads** | **Name and organize as you write**                                      | `On`                                      | Under **New threads**: previews a new thread's workstream in the composer after you pause typing, using the thread model. Sending the previewed draft reuses that result without a second call.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Threads** | **Default project**                                                     | `No project`                              | Under **New threads**: project used when starting a thread from a workstream's `＋` button if no project is set on the workstream and its open threads don't share one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Threads** | **Name and organize new threads** (model)                               | `openai/gpt-6.2-sol` (reasoning `none`)   | Under **New threads**: titles a new thread and chooses its workstream (in the composer preview after a pause and when its first request is sent). Also chooses the workstream for a thread you move into a group, previews automatic moves, and checks whether threads fit their workstream's categories.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | **Threads** | **Keep titles current**                                                 | `On`                                      | Under **Titles & organizing**: Workstreams titles new threads and updates titles as focus evolves, leaving manual title edits made outside Workstreams alone until you clear them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Threads** | **Update threads after each turn** (model)                              | `openai/gpt-6.2-sol` (reasoning `none`)   | Under **Titles & organizing**: when a turn ends, updates the thread's goal, its title while **Keep titles current** is on, and its status when the agent didn't report one. After a new request, it also decides whether the thread moves to another workstream.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Threads** | **Suggest changes** (switch + model)                                    | `On`, `openai/gpt-6.2-sol` (`medium`)     | Under **Titles & organizing**: the switch turns organizing suggestions on or off, and the picker chooses the model that writes them (splits and other changes to your workstreams and groups, for you to accept or decline). **Suggest now** works either way, and categories update on their own either way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Threads** | **Arrange categories** (model)                                          | `anthropic/claude-sonnet-5.5` (`medium`)  | Under **Titles & organizing**: arranges a workstream's threads into categories when it reaches six, and rearranges them when a thread fits none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Threads** | **Thread model** (model)                                                | `openai/gpt-6.2-sol` (reasoning `none`)   | Under **Titles & organizing**: fast per-thread model that titles new threads, chooses workstreams (composer previews, thread starts, group drops, and split arrivals), updates goals and fallback status after turns, checks category fit, and judges waiting subagents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Threads** | **Organize model** (switch + model)                                     | `On`, `openai/gpt-6.2-sol` (`medium`)     | Under **Titles & organizing**: the switch turns organizing suggestions on or off, and the picker chooses the model that writes organizing suggestions (including splits) and arranges busy workstreams (`6+` visible threads) into categories. **Suggest now** and automatic categories run either way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **Threads** | **Pin**, **Snooze**, **Archive** (**Title bar** / **Row hover**)        | All `On`                                  | Under **Action buttons**: enable or disable **Pin**, **Snooze**, and **Archive** independently for the thread title bar and for Sidebar and Overview row hover.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Threads** | **Title on scroll**                                                     | `Minimize`                                | Under **Heading**: `Minimize` shrinks the heading into the title bar as you scroll; `Float` leaves it over the thread, which moves beneath its shadow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Threads** | **Title alignment**                                                     | `Left`                                    | Under **Heading**: chooses where the minimized title's slot sits in the title bar (`Left` after the thread's controls, or `Centered` in the bar's middle). Hidden when **Title on scroll** is `Float`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -2330,10 +2326,10 @@ What the UI shows:
   the **Model traces** action, to list recorded calls among the entries. Filter
   them by kind (**New thread** `start`, **Turn end** `turn-end`, **Workstream
   choice** `workstream-choice`, **Category check** `category-fit`,
-  **Categories** `categories`, **Split suggestion** `split`, or **Suggested
-  changes** `tidy`) and **Failures only**, view total reported cost for the
-  filtered calls, or click **Delete model traces…** to delete recorded model
-  traces while keeping the Activity log intact.
+  **Categories** `categories`, or **Suggested changes** `tidy`) and **Failures
+  only**, view total reported cost for the filtered calls, or click **Delete
+  model traces…** to delete recorded model traces while keeping the Activity log
+  intact.
 - **Debug in a new thread:** Every AI-generated result has a small beaker
   button: an organizing suggestion in the sidebar or Organize, the composer's
   routing preview, a thread's workstream and analysis, a project association, an

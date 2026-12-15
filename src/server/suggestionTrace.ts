@@ -12,7 +12,7 @@
  */
 import { getMeta, setMeta, type Database } from "./db.ts";
 import type { TraceStore } from "./trace.ts";
-import type { Trace, TraceKind } from "../domain/trace.ts";
+import type { Trace } from "../domain/trace.ts";
 
 const DONE_KEY = "suggestions-trace-backfill";
 
@@ -21,12 +21,9 @@ const WINDOW_MS = 5 * 60 * 1000;
 
 type Row = {
   id: string;
-  kind: "split" | "edit";
   at: number;
   body: string;
 };
-
-const KIND: Record<Row["kind"], TraceKind> = { split: "split", edit: "tidy" };
 
 const isId = (value: unknown): value is string =>
   typeof value === "string" &&
@@ -46,24 +43,12 @@ function mentions(trace: Trace, refs: readonly string[]): boolean {
   return refs.some((ref) => text.includes(ref));
 }
 
-/**
- * The call that produced `row`, or null when none is still stored: a split's
- * own workstream, else the newest pass of its kind before it.
- */
+/** The newest tidy call before `row` whose recorded answer mentions what it edits. */
 function callOf(
-  row: Row,
   candidates: readonly Trace[],
   body: Record<string, unknown>,
 ): string | null {
   for (const trace of candidates) {
-    if (row.kind === "split") {
-      const workstreamId = (trace.input as { workstreamId?: unknown } | null)
-        ?.workstreamId;
-      if (workstreamId === body.workstreamId) return trace.id;
-      continue;
-    }
-    // One tidy pass's edits replace the ones waiting from an older pass, so the
-    // newest call before the row is its own; the answer has to agree.
     if (mentions(trace, refsOf(body))) return trace.id;
   }
   return null;
@@ -78,20 +63,13 @@ export function linkSuggestionTraces(db: Database, traces: TraceStore): number {
   setMeta(db, DONE_KEY, String(Date.now()));
   const rows = db
     .prepare(
-      "SELECT id, kind, at, body FROM ws_suggestion WHERE trace_id IS NULL ORDER BY at",
+      "SELECT id, at, body FROM ws_suggestion WHERE trace_id IS NULL ORDER BY at",
     )
     .all() as Row[];
   if (!rows.length) return 0;
-  const calls = new Map<TraceKind, Trace[]>();
-  const loaded = (kind: TraceKind): Trace[] => {
-    const known = calls.get(kind);
-    if (known) return known;
-    const found = traces
-      .list({ kinds: [kind], limit: 500 })
-      .flatMap((summary) => traces.get(summary.id) ?? []);
-    calls.set(kind, found);
-    return found;
-  };
+  const found = traces
+    .list({ kinds: ["tidy"], limit: 500 })
+    .flatMap((summary) => traces.get(summary.id) ?? []);
   const update = db.prepare(
     "UPDATE ws_suggestion SET trace_id = ? WHERE id = ?",
   );
@@ -99,10 +77,10 @@ export function linkSuggestionTraces(db: Database, traces: TraceStore): number {
   db.transaction(() => {
     for (const row of rows) {
       const body = JSON.parse(row.body) as Record<string, unknown>;
-      const candidates = loaded(KIND[row.kind]).filter(
+      const candidates = found.filter(
         (trace) => trace.at <= row.at && row.at - trace.at <= WINDOW_MS,
       );
-      const id = callOf(row, candidates, body);
+      const id = callOf(candidates, body);
       if (!id) continue;
       update.run(id, row.id);
       linked++;

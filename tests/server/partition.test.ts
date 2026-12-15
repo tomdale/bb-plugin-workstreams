@@ -204,6 +204,48 @@ describe("split", () => {
     ).toThrow(/exactly one workstream/);
     expect(workstreamStore.workstreams(product.id)).toBe(0);
   });
+
+  it("splits only visible threads and allows later child workstreams on a group with archived threads", () => {
+    const host = createTestPluginHost({ pluginId: "visible-split-test" });
+    try {
+      const visible = new Set(["a", "b"]);
+      const db = openDatabase(host.bb);
+      const workstreamStore = new WorkstreamStore(db, {
+        visibleThreads: () => visible,
+      });
+      const product = workstreamStore.create("Workstreams Plugin");
+      workstreamStore.assign("a", product.id);
+      workstreamStore.assign("b", product.id);
+      workstreamStore.assign("archived-1", product.id, {
+        provenance: "manual",
+        evidence: "keep",
+      });
+
+      const [sidebar, search] = workstreamStore.split(product.id, [
+        { name: "Sidebar", description: "", threadIds: ["a"] },
+        { name: "Search", description: "", threadIds: ["b"] },
+      ]);
+      expect(workstreamStore.assignment("a").workstreamId).toBe(sidebar!.id);
+      expect(workstreamStore.assignment("b").workstreamId).toBe(search!.id);
+      // Historical archived thread stays on the parent group.
+      expect(workstreamStore.assignment("archived-1")).toMatchObject({
+        workstreamId: product.id,
+        provenance: "manual",
+        evidence: "keep",
+      });
+      expect(workstreamStore.visibleHeldThreads(product.id)).toBe(0);
+      expect(workstreamStore.heldThreads(product.id)).toBe(1);
+
+      // Adding another child workstream or moving one into the group succeeds.
+      const todos = workstreamStore.create("Todos", "", product.id);
+      expect(todos.parentId).toBe(product.id);
+      const extra = workstreamStore.create("Recaps");
+      workstreamStore.move(extra.id, product.id);
+      expect(workstreamStore.getById(extra.id)?.parentId).toBe(product.id);
+    } finally {
+      void host.harness.lifecycle.dispose();
+    }
+  });
 });
 
 describe("restoreWorkstreams", () => {

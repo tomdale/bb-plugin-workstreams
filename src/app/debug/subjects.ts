@@ -48,7 +48,7 @@ export function suggestionSubject(
       {
         label: "Kind",
         value:
-          suggestion.kind === "split"
+          suggestion.change?.op === "split"
             ? "Split of a workstream"
             : "Suggested change",
       },

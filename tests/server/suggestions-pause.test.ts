@@ -21,9 +21,8 @@ afterEach(async () => {
   world = null;
 });
 
-const SPLIT = "Consider whether this top-level workstream";
-/** How the call that moves a waiting split's newcomers opens. */
-const REPAIR = "holds threads of its own beside its workstreams";
+/** How the call that routes a waiting split's newcomers opens. */
+const CHOICE = "You choose the workstream for one agent thread";
 const TIDY = "You maintain the workstreams and groups";
 const PAUSED = /^Workstreams is paused: requests in the last hour reached/;
 /** No thresholds, so only `pause` pauses. */
@@ -43,10 +42,10 @@ type Decided = {
   failed: { id: string; reason: string }[];
 };
 
-/** A world whose model answers split and tidy prompts with these. */
+/** A world whose model answers tidy and arrival-routing prompts with these. */
 async function setup(
   answers: {
-    split?: (prompt: string) => object;
+    choice?: (prompt: string) => object;
     tidy?: (prompt: string) => object;
   } = {},
 ) {
@@ -54,14 +53,14 @@ async function setup(
     prefs: { usage: NO_LIMITS },
     complete: ({ prompt }) =>
       JSON.stringify(
-        prompt.includes(SPLIT) || prompt.includes(REPAIR)
-          ? (answers.split?.(prompt) ?? {
-              reason: "",
-              workstreams: [],
-              threads: [],
-            })
-          : prompt.includes(TIDY)
-            ? (answers.tidy?.(prompt) ?? { edits: [] })
+        prompt.includes(TIDY)
+          ? (answers.tidy?.(prompt) ?? { edits: [] })
+          : prompt.includes(CHOICE)
+            ? (answers.choice?.(prompt) ?? {
+                workstream: null,
+                propose: null,
+                scopeShift: false,
+              })
             : { recap: "r", state: "needs-input" },
       ),
   });
@@ -142,6 +141,7 @@ const tidyEdit = (fields: Record<string, unknown>) => ({
   description: null,
   children: null,
   thread: null,
+  split: null,
   ...fields,
 });
 /** A tidy answer that renames Alpha, read from the prompt's own ids. */
@@ -155,15 +155,25 @@ const renameAlpha = (prompt: string) => ({
 });
 /** A split of Automations: r1–r3 to Planning, r4–r6 to Triggers. */
 const planningAndTriggers = {
-  reason: "Planning apart from triggers",
-  workstreams: [
-    { name: "Planning", description: "Design" },
-    { name: "Triggers", description: "Events" },
+  edits: [
+    tidyEdit({
+      op: "split",
+      workstream: "automations",
+      reason: "Planning apart from triggers",
+      split: [
+        {
+          name: "Planning",
+          description: "Design",
+          threads: ["r1", "r2", "r3"],
+        },
+        {
+          name: "Triggers",
+          description: "Events",
+          threads: ["r4", "r5", "r6"],
+        },
+      ],
+    }),
   ],
-  threads: [1, 2, 3, 4, 5, 6].map((n) => ({
-    id: `r${n}`,
-    workstream: n <= 3 ? "Planning" : "Triggers",
-  })),
 };
 
 describe("Suggest changes during a pause", () => {
@@ -291,16 +301,26 @@ describe("a division request during a pause", () => {
   /** Product holds three threads, and a proposal asked to divide it. */
   async function divided() {
     const s = await setup({
-      split: () => ({
-        reason: "Billing is its own area",
-        workstreams: [
-          { name: "Billing", description: "Billing capability" },
-          { name: "Catalog", description: "The rest" },
+      tidy: () => ({
+        edits: [
+          tidyEdit({
+            op: "split",
+            workstream: "product",
+            reason: "Billing is its own area",
+            split: [
+              {
+                name: "Billing",
+                description: "Billing capability",
+                threads: ["r1"],
+              },
+              {
+                name: "Catalog",
+                description: "The rest",
+                threads: ["r2", "r3"],
+              },
+            ],
+          }),
         ],
-        threads: [1, 2, 3].map((n) => ({
-          id: `r${n}`,
-          workstream: n === 1 ? "Billing" : "Catalog",
-        })),
       }),
     });
     const product = s.workstreamStore.create("Product", "The product");
@@ -309,7 +329,7 @@ describe("a division request during a pause", () => {
       s.workstreamStore.assign(`t${i}`, product.id);
     }
     await s.rpc("refresh");
-    // Adding the first child to a workstream with threads asks for a split.
+    // Adding the first child to a workstream with threads records a split hint.
     s.workstreamStore.rememberProposal({ ...SCOPE, parentId: product.id });
     expect(s.workstreamStore.divisionRequests()).toEqual({
       [product.id]: SCOPE,
@@ -317,35 +337,36 @@ describe("a division request during a pause", () => {
     return { ...s, product };
   }
 
-  it("is put back when Suggest changes is refused its split", async () => {
+  it("is kept when Suggest changes is refused", async () => {
     const s = await divided();
     await s.pause();
     await expect(s.run()).rejects.toThrow(PAUSED);
     expect(s.workstreamStore.divisionRequests()).toEqual({
       [s.product.id]: SCOPE,
     });
-    expect(s.asked(SPLIT)).toHaveLength(0);
+    expect(s.asked(TIDY)).toHaveLength(0);
     expect((await s.state()).suggestions).toEqual([]);
   });
 
-  it("is put back when an automatic pass is refused, and the split is asked with it when the pause lifts", async () => {
+  it("is kept when an automatic pass is refused, and the unified pass sees it when the pause lifts", async () => {
     const s = await divided();
     await s.pause();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await s.check();
-    expect(s.asked(SPLIT)).toHaveLength(0);
+    expect(s.asked(TIDY)).toHaveLength(0);
     expect(s.workstreamStore.divisionRequests()).toEqual({
       [s.product.id]: SCOPE,
     });
 
-    // An automatic pass asks for a split only where a request waits.
     await s.resume();
     await vi.advanceTimersByTimeAsync(2_500);
-    expect(s.asked(SPLIT)).toHaveLength(1);
-    expect(s.asked(SPLIT)[0]!.prompt).toContain("Billing — Billing capability");
+    expect(s.asked(TIDY)).toHaveLength(1);
+    expect(s.asked(TIDY)[0]!.prompt).toContain(
+      'proposed child "Billing" — Billing capability',
+    );
     expect(s.workstreamStore.divisionRequests()).toEqual({});
     expect((await s.state()).suggestions).toMatchObject([
-      { kind: "split", status: "pending" },
+      { kind: "edit", status: "pending", change: { op: "split" } },
     ]);
   });
 });
@@ -380,19 +401,13 @@ describe("restoring a division request", () => {
 describe("accepting a suggestion during a pause", () => {
   /** A waiting split of Automations' six threads. */
   async function splitWaiting() {
-    const prompts: string[] = [];
     const s = await setup({
-      split: (prompt) => {
-        prompts.push(prompt);
-        return prompts.length > 1
-          ? // The newcomer, moved among the proposed workstreams.
-            {
-              reason: "",
-              workstreams: [{ name: "Triggers", description: "" }],
-              threads: [{ id: "r1", workstream: "Triggers" }],
-            }
-          : planningAndTriggers;
-      },
+      tidy: () => planningAndTriggers,
+      choice: () => ({
+        workstream: "triggers",
+        propose: null,
+        scopeShift: false,
+      }),
     });
     const auto = s.workstreamStore.create("Automations", "The product");
     for (let i = 1; i <= 6; i++) {
@@ -401,7 +416,11 @@ describe("accepting a suggestion during a pause", () => {
     }
     await s.rpc("refresh");
     const [split] = (await s.run()).suggestions;
-    expect(split).toMatchObject({ kind: "split", status: "pending" });
+    expect(split).toMatchObject({
+      kind: "edit",
+      status: "pending",
+      change: { op: "split" },
+    });
     return { ...s, auto, split: split! };
   }
   const accepted = async (s: Awaited<ReturnType<typeof setup>>) =>
@@ -429,6 +448,7 @@ describe("accepting a suggestion during a pause", () => {
   it("refuses a split whose group threads joined, says the pause is why, and leaves it waiting with nothing moved", async () => {
     const s = await splitWaiting();
     s.w.addThread("t7", { title: "Task 7" });
+    s.w.say("t7", "Fix webhook trigger retry");
     s.workstreamStore.assign("t7", s.auto.id);
     await s.rpc("refresh");
     expect((await s.state()).suggestions[0]?.arrivals).toEqual([
@@ -447,7 +467,7 @@ describe("accepting a suggestion during a pause", () => {
       },
     ]);
     // The call to move the newcomer was never asked, and nothing moved.
-    expect(s.asked(REPAIR)).toHaveLength(0);
+    expect(s.asked(CHOICE)).toHaveLength(0);
     expect(s.workstreamStore.workstreams(s.auto.id)).toBe(0);
     for (let i = 1; i <= 7; i++)
       expect(s.workstreamStore.assignment(`t${i}`).workstreamId).toBe(
@@ -466,7 +486,7 @@ describe("accepting a suggestion during a pause", () => {
 
     await s.resume();
     expect((await s.accept(s.split.id)).applied).toEqual([s.split.id]);
-    expect(s.asked(REPAIR)).toHaveLength(1);
+    expect(s.asked(CHOICE)).toHaveLength(1);
     expect(s.workstreamStore.assignment("t1").label).toBe(
       "Automations › Planning",
     );

@@ -76,7 +76,8 @@ describe("suggestionChange", () => {
     expect(
       suggestionChange(
         {
-          workstreamId: "toolbelt",
+          op: "split",
+          workstream: "toolbelt",
           workstreams: [
             { name: "Shell", description: "", threadIds: ["t2"] },
             { name: "Sidebar", description: "", threadIds: ["t1"] },
@@ -106,7 +107,8 @@ describe("suggestionChange", () => {
   it("shows a split's threads from where they are now, and drops gone ones", () => {
     const change = suggestionChange(
       {
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         workstreams: [
           { name: "Shell", description: "", threadIds: ["t1", "t3"] },
           { name: "Sidebar", description: "", threadIds: ["gone"] },
@@ -139,7 +141,8 @@ describe("suggestionChange", () => {
   it("moves threads beside child workstreams into existing ones by name or alias", () => {
     const change = suggestionChange(
       {
-        workstreamId: "auto",
+        op: "split",
+        workstream: "auto",
         repair: true,
         workstreams: [{ name: "alerts", description: "", threadIds: ["t3"] }],
       },
@@ -311,7 +314,8 @@ describe("changeHeadline", () => {
     ).toBe("Move “Thread t1” to Todo Plugin");
     expect(
       headline({
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         workstreams: [
           { name: "Shell", description: "", threadIds: ["t1"] },
           { name: "Sidebar", description: "", threadIds: ["t2"] },
@@ -321,7 +325,8 @@ describe("changeHeadline", () => {
     // Three or more destinations read as their count: the preview names each.
     expect(
       headline({
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         workstreams: [
           { name: "Shell", description: "", threadIds: ["t1"] },
           { name: "Sidebar", description: "", threadIds: ["t2"] },
@@ -333,14 +338,16 @@ describe("changeHeadline", () => {
     ).toBe("Split Toolbelt into 5 workstreams");
     expect(
       headline({
-        workstreamId: "auto",
+        op: "split",
+        workstream: "auto",
         repair: true,
         workstreams: [{ name: "Alerts", description: "", threadIds: ["t3"] }],
       }),
     ).toBe("Move “Thread t3” to Alerts");
     expect(
       headline({
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         repair: true,
         workstreams: [
           { name: "Shell", description: "", threadIds: ["t1"] },
@@ -350,7 +357,8 @@ describe("changeHeadline", () => {
     ).toBe("Move 2 Toolbelt threads into Shell and Sidebar");
     expect(
       headline({
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         repair: true,
         workstreams: [
           { name: "Shell", description: "", threadIds: ["t1"] },
@@ -360,7 +368,8 @@ describe("changeHeadline", () => {
     ).toBe("Move 1 Toolbelt thread into Shell and Sidebar");
     expect(
       headline({
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         repair: true,
         workstreams: [
           { name: "Shell", description: "", threadIds: ["t1"] },
@@ -372,7 +381,8 @@ describe("changeHeadline", () => {
     // Threads gone since leave no count.
     expect(
       headline({
-        workstreamId: "toolbelt",
+        op: "split",
+        workstream: "toolbelt",
         workstreams: [{ name: "Shell", description: "", threadIds: ["gone"] }],
       }),
     ).toBe("Move threads to Shell");
@@ -615,7 +625,8 @@ describe("changeDelta", () => {
   it("splits a workstream into new workstreams and reuses a matching one", () => {
     const split = changeDelta(
       {
-        workstreamId: "docs",
+        op: "split",
+        workstream: "docs",
         workstreams: [
           { name: "Guides", description: "", threadIds: ["d1"] },
           { name: "Reference", description: "", threadIds: ["d2"] },
@@ -645,7 +656,8 @@ describe("changeDelta", () => {
     expect(
       changeDelta(
         {
-          workstreamId: "billing",
+          op: "split",
+          workstream: "billing",
           workstreams: [
             { name: "pay", description: "", threadIds: ["p1", "t9"] },
           ],
@@ -706,7 +718,8 @@ describe("changeDelta", () => {
     expect(
       changeDelta(
         {
-          workstreamId: "docs",
+          op: "split",
+          workstream: "docs",
           workstreams: [{ name: "A", description: "", threadIds: ["gone"] }],
         },
         world(),

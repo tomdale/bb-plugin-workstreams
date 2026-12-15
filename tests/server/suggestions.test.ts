@@ -15,26 +15,25 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const SPLIT = "Consider whether this top-level workstream";
-const REPAIR = "holds threads of its own beside its workstreams";
+const CHOICE = "You choose the workstream for one agent thread";
 const TIDY = "You maintain the workstreams and groups";
 
-/** A world whose model answers split and tidy prompts with these. */
+/** A world whose model answers tidy and arrival-routing prompts with these. */
 async function setup(answers: {
-  split?: (prompt: string) => object;
+  choice?: (prompt: string) => object;
   tidy?: (prompt: string) => object | Promise<object>;
 }) {
   world = await fakeWorld({
     complete: async ({ prompt }) =>
       JSON.stringify(
-        prompt.includes(SPLIT) || prompt.includes(REPAIR)
-          ? (answers.split?.(prompt) ?? {
-              reason: "",
-              workstreams: [],
-              threads: [],
-            })
-          : prompt.includes(TIDY)
-            ? ((await answers.tidy?.(prompt)) ?? { edits: [] })
+        prompt.includes(TIDY)
+          ? ((await answers.tidy?.(prompt)) ?? { edits: [] })
+          : prompt.includes(CHOICE)
+            ? (answers.choice?.(prompt) ?? {
+                workstream: null,
+                propose: null,
+                scopeShift: false,
+              })
             : { recap: "r", state: "needs-input" },
       ),
   });
@@ -63,22 +62,33 @@ const tidyEdit = (fields: Record<string, unknown>) => ({
   description: null,
   children: null,
   thread: null,
+  split: null,
   ...fields,
 });
 
-describe("split suggestions", () => {
-  it("previews a lasting workstream split on request, and accepting moves every thread", async () => {
+describe("split suggestions (unified into tidy)", () => {
+  it("previews a lasting workstream split in the unified tidy pass, and accepting moves every visible thread", async () => {
     const { w, workstreamStore, run, decide, rpc } = await setup({
-      split: () => ({
-        reason: "Planning apart from triggers",
-        workstreams: [
-          { name: "Planning", description: "Design" },
-          { name: "Triggers", description: "Events" },
+      tidy: () => ({
+        edits: [
+          tidyEdit({
+            op: "split",
+            workstream: "automations",
+            reason: "Planning apart from triggers",
+            split: [
+              {
+                name: "Planning",
+                description: "Design",
+                threads: ["r1", "r2", "r3"],
+              },
+              {
+                name: "Triggers",
+                description: "Events",
+                threads: ["r4", "r5", "r6"],
+              },
+            ],
+          }),
         ],
-        threads: [1, 2, 3, 4, 5, 6].map((n) => ({
-          id: `r${n}`,
-          workstream: n <= 3 ? "Planning" : "Triggers",
-        })),
       }),
     });
     const auto = workstreamStore.create("Automations", "The product");
@@ -90,7 +100,7 @@ describe("split suggestions", () => {
     const state = await run();
     const [split] = state.suggestions;
     expect(split).toMatchObject({
-      kind: "split",
+      kind: "edit",
       status: "pending",
       summary: "Split Automations into Planning, Triggers",
       reason: "Planning apart from triggers",
@@ -149,26 +159,31 @@ describe("split suggestions", () => {
     expect(workstreamStore.assignment("t1").workstreamId).toBe(auto.id);
   });
 
-  it("reviews archived threads' workstreams by name and preserves their provenance", async () => {
+  it("splits only visible threads, leaving historical archived threads safely on the parent group", async () => {
     const { w, workstreamStore, run, decide, rpc } = await setup({
-      split: () => ({
-        reason: "Separates billing from access control.",
-        workstreams: [
-          { name: "Billing", description: "Billing" },
-          { name: "Access Control", description: "Permissions" },
-        ],
-        threads: [
-          { id: "r1", workstream: "Billing" },
-          { id: "r2", workstream: "Billing" },
-          { id: "r3", workstream: "Access Control" },
+      tidy: () => ({
+        edits: [
+          tidyEdit({
+            op: "split",
+            workstream: "harbor",
+            reason: "Separates billing from access control.",
+            split: [
+              { name: "Billing", description: "Billing", threads: ["r1"] },
+              {
+                name: "Access Control",
+                description: "Permissions",
+                threads: ["r2"],
+              },
+            ],
+          }),
         ],
       }),
     });
     const product = workstreamStore.create("Harbor");
-    for (const id of ["a", "b"]) {
-      w.addThread(id, { title: `Billing ${id}` });
-      workstreamStore.assign(id, product.id);
-    }
+    w.addThread("a", { title: "Billing invoice" });
+    workstreamStore.assign("a", product.id);
+    w.addThread("b", { title: "Role permissions" });
+    workstreamStore.assign("b", product.id);
     w.addThread("archived", {
       title: "Archived permissions",
       archivedAt: Date.now(),
@@ -179,40 +194,60 @@ describe("split suggestions", () => {
     });
     await rpc("refresh");
     const plan = (await run()).suggestions.find(
-      (suggestion) => suggestion.kind === "split",
+      (suggestion) => suggestion.change?.op === "split",
     )!;
-    expect(JSON.stringify(plan.change)).toContain("Archived permissions");
+    expect(plan).toBeTruthy();
+    expect(JSON.stringify(plan.change)).not.toContain("Archived permissions");
     expect((await decide([plan.id], "accept")).applied).toEqual([plan.id]);
+    expect(workstreamStore.assignment("a").label).toBe("Harbor › Billing");
+    expect(workstreamStore.assignment("b").label).toBe(
+      "Harbor › Access Control",
+    );
+    // Archived thread stays on the parent group with its original provenance.
     expect(workstreamStore.assignment("archived")).toMatchObject({
-      label: "Harbor › Access Control",
+      workstreamId: product.id,
       provenance: "manual",
       evidence: "original",
     });
+    // Additional child workstreams can still be created under the group via the server.
+    const created = await rpc<{ workstream: { parentId: string | null } }>(
+      "workstreamCreate",
+      {
+        name: "CLI",
+        description: "Command line",
+        parentId: product.id,
+      },
+    );
+    expect(created.workstream.parentId).toBe(product.id);
   });
 
-  it("still applies after threads move, close, or join, moving newcomers", async () => {
-    const prompts: string[] = [];
+  it("still applies after threads move, close, or join, routing newcomers into proposed children", async () => {
+    const choicePrompts: string[] = [];
     const { w, workstreamStore, run, decide, rpc } = await setup({
-      split: (prompt) => {
-        prompts.push(prompt);
-        if (prompts.length > 1)
-          // The newcomer, moved among the proposed workstreams.
-          return {
-            reason: "",
-            workstreams: [{ name: "Triggers", description: "" }],
-            threads: [{ id: "r1", workstream: "Triggers" }],
-          };
-        return {
-          reason: "Planning apart from triggers",
-          workstreams: [
-            { name: "Planning", description: "Design" },
-            { name: "Triggers", description: "Events" },
-          ],
-          threads: [1, 2, 3, 4, 5, 6].map((n) => ({
-            id: `r${n}`,
-            workstream: n <= 3 ? "Planning" : "Triggers",
-          })),
-        };
+      tidy: () => ({
+        edits: [
+          tidyEdit({
+            op: "split",
+            workstream: "automations",
+            reason: "Planning apart from triggers",
+            split: [
+              {
+                name: "Planning",
+                description: "Design",
+                threads: ["r1", "r2", "r3"],
+              },
+              {
+                name: "Triggers",
+                description: "Events",
+                threads: ["r4", "r5", "r6"],
+              },
+            ],
+          }),
+        ],
+      }),
+      choice: (prompt) => {
+        choicePrompts.push(prompt);
+        return { workstream: "triggers", propose: null, scopeShift: false };
       },
     });
     const auto = workstreamStore.create("Automations", "The product");
@@ -227,6 +262,7 @@ describe("split suggestions", () => {
     // One thread moves elsewhere and a new one joins.
     workstreamStore.assign("t6", other.id);
     w.addThread("t7", { title: "Task 7" });
+    w.say("t7", "Fix webhook trigger retry");
     workstreamStore.assign("t7", auto.id);
     await rpc("refresh");
     const { state } = await rpc<{ state: SuggestionsStateWire }>("suggestions");
@@ -236,8 +272,8 @@ describe("split suggestions", () => {
     });
 
     expect((await decide([split!.id], "accept")).applied).toEqual([split!.id]);
-    expect(prompts[1]).toContain("[planning] Planning");
-    expect(prompts[1]).toContain("[triggers] Triggers");
+    expect(choicePrompts[0]).toContain("[planning] Planning");
+    expect(choicePrompts[0]).toContain("[triggers] Triggers");
     expect(workstreamStore.assignment("t1").label).toBe(
       "Automations › Planning",
     );
@@ -248,14 +284,19 @@ describe("split suggestions", () => {
     expect(workstreamStore.assignment("t6").workstreamId).toBe(other.id);
   });
 
-  it("repairs a group that holds threads beside workstreams", async () => {
+  it("repairs a group that holds visible threads beside workstreams", async () => {
     const { w, workstreamStore, run, decide, rpc } = await setup({
-      split: (prompt) => {
+      tidy: (prompt) => {
         expect(prompt).toContain("[triggers] Triggers");
         return {
-          reason: "Files the loose thread",
-          workstreams: [{ name: "Triggers", description: "" }],
-          threads: [{ id: "r1", workstream: "Triggers" }],
+          edits: [
+            tidyEdit({
+              op: "split",
+              workstream: "automations",
+              reason: "Files the loose thread",
+              split: [{ name: "Triggers", description: "", threads: ["r1"] }],
+            }),
+          ],
         };
       },
     });
@@ -627,23 +668,7 @@ describe("move-workstream with rename and context enrichment", () => {
 
   it("drops obsolete accepted suggestions from tidy memory and auto-retires broken splits", async () => {
     const prompts: string[] = [];
-    let splitCalls = 0;
     const { w, workstreamStore, run, decide, rpc } = await setup({
-      split: () =>
-        splitCalls++ === 0
-          ? {
-              reason: "Separates routing from switchers.",
-              workstreams: [
-                { name: "Routing", description: "Navigation" },
-                { name: "Switcher", description: "Scope picker" },
-              ],
-              threads: [
-                { id: "r1", workstream: "Routing" },
-                { id: "r2", workstream: "Switcher" },
-                { id: "r3", workstream: "Switcher" },
-              ],
-            }
-          : { reason: "Keep as one.", workstreams: [], threads: [] },
       tidy: (prompt) => {
         prompts.push(prompt);
         return {
@@ -655,6 +680,23 @@ describe("move-workstream with rename and context enrichment", () => {
                     workstream: "plugin-a",
                     parent: "harbor",
                     reason: "Plugin A sits under Harbor.",
+                  }),
+                  tidyEdit({
+                    op: "split",
+                    workstream: "dashboard",
+                    reason: "Separates routing from switchers.",
+                    split: [
+                      {
+                        name: "Routing",
+                        description: "Navigation",
+                        threads: ["r1"],
+                      },
+                      {
+                        name: "Switcher",
+                        description: "Scope picker",
+                        threads: ["r2", "r3"],
+                      },
+                    ],
                   }),
                 ]
               : [],
@@ -671,8 +713,10 @@ describe("move-workstream with rename and context enrichment", () => {
     for (const id of ["t1", "t2", "t3"]) workstreamStore.assign(id, dash.id);
     await rpc("refresh");
     const first = await run();
-    const move = first.suggestions.find((s) => s.kind === "edit")!;
-    const split = first.suggestions.find((s) => s.kind === "split")!;
+    const move = first.suggestions.find(
+      (s) => s.change?.op === "move-workstream",
+    )!;
+    const split = first.suggestions.find((s) => s.change?.op === "split")!;
     await decide([move.id], "accept");
     expect(workstreamStore.getById(pluginA.id)?.parentId).toBe(harbor.id);
 
@@ -1219,14 +1263,12 @@ describe("suggestion checks after organizer passes", () => {
       ).propose.bind(suggestions);
       propose(
         "pass-1",
-        "edit",
         { op: "move-thread", thread: "t1", workstream: reviews.id },
         "Fits Reviews",
         null,
       );
       propose(
         "pass-1",
-        "edit",
         { op: "move-thread", thread: "t2", workstream: reviews.id },
         "Fits Reviews",
         null,

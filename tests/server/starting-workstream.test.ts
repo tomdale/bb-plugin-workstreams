@@ -347,9 +347,9 @@ describe("the composer's preview", () => {
       proposal: { name: "Reservations" },
     });
     expect(workstreamStore.list()).toEqual([]);
-    // The preview uses the unified new-thread model.
+    // The preview uses the unified thread model.
     expect(world.completions.at(-1)).toMatchObject({
-      model: DEFAULT_MODELS.newThread.model,
+      model: DEFAULT_MODELS.thread.model,
     });
   });
 

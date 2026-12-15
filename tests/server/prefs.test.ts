@@ -323,7 +323,7 @@ describe("Workstreams prefs", () => {
     const db = openDatabase(world.bb);
     db.prepare("DELETE FROM ws_meta WHERE key = 'prefs'").run();
     const seeded = seedPrefs(db);
-    expect(seeded.analysis.newThreadModel).toEqual(DEFAULT_MODELS.newThread);
+    expect(seeded.analysis.model).toEqual(DEFAULT_MODELS.thread);
     expect(
       savePrefs(db, {
         sidebar: { recentLimit: 100, showSnoozed: false, showArchived: false },
@@ -333,9 +333,7 @@ describe("Workstreams prefs", () => {
       showSnoozed: false,
       showArchived: false,
     });
-    expect(seedPrefs(db).analysis.newThreadModel).toEqual(
-      seeded.analysis.newThreadModel,
-    );
+    expect(seedPrefs(db).analysis.model).toEqual(seeded.analysis.model);
     expect(loadPrefs(db).sidebar).toMatchObject({
       recentLimit: 20,
       showSnoozed: false,
@@ -423,23 +421,51 @@ describe("Workstreams prefs", () => {
     ).toBe(false);
   });
 
-  it("arranges categories with a saved suggestions model until one is chosen for them", () => {
-    const tidy = { kind: "gateway" as const, model: "openai/custom" };
+  it("carries over legacy per-call model settings to the unified thread and organize models", () => {
+    const customThread = {
+      kind: "gateway" as const,
+      model: "openai/custom-fast",
+    };
+    const customOrganize = {
+      kind: "gateway" as const,
+      model: "openai/custom-org",
+    };
+    const customCategory = {
+      kind: "gateway" as const,
+      model: "anthropic/custom-cat",
+    };
+
     expect(
-      parsePrefs({ organize: { suggestionModel: tidy } }).organize,
-    ).toMatchObject({ suggestionModel: tidy, categoryModel: tidy });
-    const category = { kind: "gateway" as const, model: "openai/other" };
+      parsePrefs({ analysis: { newThreadModel: customThread } }).analysis.model,
+    ).toEqual(customThread);
     expect(
       parsePrefs({
-        organize: { suggestionModel: tidy, categoryModel: category },
-      }).organize.categoryModel,
-    ).toEqual(category);
-    expect(parsePrefs({}).organize.categoryModel).toEqual(
-      DEFAULT_MODELS.category,
-    );
+        analysis: {
+          newThreadModel: { kind: "gateway", model: "openai/older" },
+          turnEndModel: customThread,
+        },
+      }).analysis.model,
+    ).toEqual(customThread);
+    expect(
+      parsePrefs({ organize: { suggestionModel: customOrganize } }).organize
+        .model,
+    ).toEqual(customOrganize);
+    expect(
+      parsePrefs({ organize: { categoryModel: customCategory } }).organize
+        .model,
+    ).toEqual(customCategory);
+    expect(
+      parsePrefs({
+        organize: {
+          model: customOrganize,
+          suggestionModel: { kind: "gateway", model: "openai/old" },
+        },
+      }).organize.model,
+    ).toEqual(customOrganize);
+    expect(parsePrefs({}).organize.model).toEqual(DEFAULT_MODELS.organize);
   });
 
-  it("starts the analysis models at their defaults", () => {
+  it("starts the analysis model at its default when only retired keys exist", () => {
     expect(
       parsePrefs({
         analysis: {
@@ -448,8 +474,7 @@ describe("Workstreams prefs", () => {
         },
       }).analysis,
     ).toEqual({
-      newThreadModel: DEFAULT_MODELS.newThread,
-      turnEndModel: DEFAULT_MODELS.turnEnd,
+      model: DEFAULT_MODELS.thread,
     });
   });
 
@@ -471,7 +496,7 @@ describe("Workstreams prefs", () => {
         setMeta(db, "prefs", JSON.stringify(saved));
         spy.mockRestore();
         openDatabase(host.bb);
-        return loadPrefs(db).organize.suggestionModel;
+        return loadPrefs(db).organize.model;
       } finally {
         await host.harness.lifecycle.dispose();
       }
@@ -558,19 +583,11 @@ describe("Workstreams prefs", () => {
         },
       },
     });
-    expect(upgraded.analysis.newThreadModel).toEqual(DEFAULT_MODELS.newThread);
-    expect(upgraded.analysis.turnEndModel).toEqual(DEFAULT_MODELS.turnEnd);
-    expect(upgraded.organize.suggestionModel).toEqual(
-      DEFAULT_MODELS.suggestion,
-    );
+    expect(upgraded.analysis.model).toEqual(DEFAULT_MODELS.thread);
+    expect(upgraded.organize.model).toEqual(DEFAULT_MODELS.organize);
 
     const custom = {
       analysis: {
-        newThreadModel: {
-          kind: "gateway",
-          model: "openai/gpt-6.1-sol",
-          reasoningLevel: "low",
-        },
         turnEndModel: {
           kind: "gateway",
           model: "openai/gpt-6.1-sol",
@@ -588,15 +605,8 @@ describe("Workstreams prefs", () => {
       },
     };
     const preserved = await runUpgrade(custom);
-    expect(preserved.analysis.newThreadModel).toEqual(
-      custom.analysis.newThreadModel,
-    );
-    expect(preserved.analysis.turnEndModel).toEqual(
-      custom.analysis.turnEndModel,
-    );
-    expect(preserved.organize.suggestionModel).toEqual(
-      custom.organize.suggestionModel,
-    );
+    expect(preserved.analysis.model).toEqual(custom.analysis.turnEndModel);
+    expect(preserved.organize.model).toEqual(custom.organize.suggestionModel);
   });
 
   it("migrates the previous Enhanced responses default to gpt-6-luna without overwriting custom picks", async () => {

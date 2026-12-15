@@ -41,9 +41,7 @@ const trace = (overrides: Partial<NewTrace> = {}): NewTrace => ({
 });
 
 /** A world holding one suggestion row per `pending`, as an older version stored it. */
-function world(
-  rows: { id: string; kind: "split" | "edit"; at: number; body: object }[],
-) {
+function world(rows: { id: string; kind: "edit"; at: number; body: object }[]) {
   host = createTestPluginHost({ pluginId: "suggestion-trace" });
   const db = openDatabase(host.bb);
   const traces = new TraceStore(db);
@@ -62,27 +60,27 @@ function world(
   return { db, traces, linked };
 }
 
-it("gives a split the call that named its workstream", () => {
+it("gives a split edit the newest tidy pass before it that names its workstream", () => {
   const { db, traces, linked } = world([
     {
       id: "s1",
-      kind: "split",
+      kind: "edit",
       at: NOW - 1_000,
-      body: { workstreamId: WORKSTREAM, workstreams: [] },
+      body: { op: "split", workstream: WORKSTREAM, workstreams: [] },
     },
   ]);
   const mine = traces.add(
     trace({
-      kind: "split",
+      kind: "tidy",
       at: NOW - 3_000,
-      input: { workstreamId: WORKSTREAM },
+      parsed: [{ edit: { op: "split", workstream: WORKSTREAM } }],
     }),
   );
   traces.add(
     trace({
-      kind: "split",
+      kind: "tidy",
       at: NOW - 2_000,
-      input: { workstreamId: OTHER_WORKSTREAM },
+      parsed: [{ edit: { op: "split", workstream: OTHER_WORKSTREAM } }],
     }),
   );
   expect(linkSuggestionTraces(db, traces)).toBe(1);
@@ -116,12 +114,12 @@ it("leaves a suggestion alone when no call still explains it", () => {
       at: NOW - 1_000,
       body: { op: "rename", workstream: WORKSTREAM },
     },
-    // Only a call about a different workstream is stored, and it is hours old.
+    // Only a call about a different workstream is stored, and it is outside the window.
     {
       id: "s1",
-      kind: "split",
+      kind: "edit",
       at: NOW - 2_000,
-      body: { workstreamId: WORKSTREAM },
+      body: { op: "split", workstream: WORKSTREAM, workstreams: [] },
     },
   ]);
   traces.add(
@@ -131,9 +129,9 @@ it("leaves a suggestion alone when no call still explains it", () => {
   );
   traces.add(
     trace({
-      kind: "split",
+      kind: "tidy",
       at: NOW - 600_000,
-      input: { workstreamId: OTHER_WORKSTREAM },
+      parsed: [{ edit: { op: "split", workstream: OTHER_WORKSTREAM } }],
     }),
   );
   expect(linkSuggestionTraces(db, traces)).toBe(0);

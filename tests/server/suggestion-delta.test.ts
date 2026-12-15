@@ -4,7 +4,7 @@ import {
   changeDelta,
   type DeltaWorkstream,
 } from "../../src/domain/suggestion-change.ts";
-import type { Split, TidyEdit } from "../../src/domain/tidy.ts";
+import type { TidyEdit } from "../../src/domain/tidy.ts";
 import { openDatabase } from "../../src/server/db.ts";
 import { Journal } from "../../src/server/journal.ts";
 import { Suggestions } from "../../src/server/suggestions.ts";
@@ -145,16 +145,12 @@ function canonical(
   };
 }
 
-async function accept(
-  w: World,
-  kind: "edit" | "split",
-  body: TidyEdit | Split,
-) {
+async function accept(w: World, body: TidyEdit) {
   (
     w.suggestions as unknown as {
       propose: (...args: unknown[]) => void;
     }
-  ).propose("pass", kind, body, "Because", null);
+  ).propose("pass", body, "Because", null);
   const [suggestion] = w.suggestions.state().suggestions;
   expect(suggestion?.problem).toBeNull();
   expect(suggestion?.delta).not.toBeNull();
@@ -202,12 +198,8 @@ describe("a suggestion's delta equals accepting it", () => {
   const edit = (
     name: string,
     make: (id: Ids) => TidyEdit,
-  ): [string, "edit" | "split", (id: Ids) => TidyEdit | Split] => [
-    name,
-    "edit",
-    make,
-  ];
-  const cases: [string, "edit" | "split", (id: Ids) => TidyEdit | Split][] = [
+  ): [string, (id: Ids) => TidyEdit] => [name, make];
+  const cases: [string, (id: Ids) => TidyEdit][] = [
     edit("move-thread", (id) => ({
       op: "move-thread",
       thread: "d1",
@@ -268,30 +260,24 @@ describe("a suggestion's delta equals accepting it", () => {
       parent: null,
       children: [],
     })),
-    [
-      "split into new workstreams",
-      "split",
-      (id) => ({
-        workstreamId: id.docs!,
-        workstreams: [
-          { name: "Guides", description: "", threadIds: ["d1", "d2"] },
-          { name: "Reference", description: "", threadIds: ["d3"] },
-        ],
-      }),
-    ],
-    [
-      "repair moving a group's threads beside its workstreams",
-      "split",
-      (id) => ({
-        workstreamId: id.support!,
-        repair: true,
-        workstreams: [{ name: "triage", description: "", threadIds: ["s1"] }],
-      }),
-    ],
+    edit("split into new workstreams", (id) => ({
+      op: "split",
+      workstream: id.docs!,
+      workstreams: [
+        { name: "Guides", description: "", threadIds: ["d1", "d2"] },
+        { name: "Reference", description: "", threadIds: ["d3"] },
+      ],
+    })),
+    edit("repair moving a group's threads beside its workstreams", (id) => ({
+      op: "split",
+      workstream: id.support!,
+      repair: true,
+      workstreams: [{ name: "triage", description: "", threadIds: ["s1"] }],
+    })),
   ];
-  it.each(cases)("%s", async (name, kind, body) => {
+  it.each(cases)("%s", async (name, body) => {
     const w = world(`delta-${name.replace(/\W+/g, "-")}`);
-    await accept(w, kind, body(w.id));
+    await accept(w, body(w.id));
   });
 });
 
@@ -301,7 +287,7 @@ describe("threads the sidebar does not list", () => {
     const propose = (body: unknown) =>
       (
         w.suggestions as unknown as { propose: (...args: unknown[]) => void }
-      ).propose("pass", "edit", body, "Because", null);
+      ).propose("pass", body, "Because", null);
     // "archived" is in Payments but is not among the visible threads.
     propose({ op: "rename", workstream: w.id.payments!, name: "Pay" });
     const [rename] = w.suggestions.state().suggestions;

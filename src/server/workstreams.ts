@@ -293,7 +293,22 @@ export function restoreWorkstreams(
 }
 
 export class WorkstreamStore {
-  constructor(private readonly db: Database) {}
+  private readonly visibleThreads?: () => ReadonlySet<string> | null;
+
+  constructor(
+    private readonly db: Database,
+    options?: {
+      /**
+       * Currently visible (non-archived, non-hidden) top-level thread IDs, or
+       * null while inventory hasn't reconciled yet. When supplied, leaf-vs-group
+       * guards and `split()` operate on visible threads so historical archived
+       * threads can remain on a group.
+       */
+      visibleThreads?: () => ReadonlySet<string> | null;
+    },
+  ) {
+    this.visibleThreads = options?.visibleThreads;
+  }
 
   revision(): number {
     const raw = getMeta(this.db, "tree_revision");
@@ -364,13 +379,30 @@ export class WorkstreamStore {
   }
 
   /**
-   * Only a workstream holds threads, and only a group holds workstreams
-   * (docs/organization.md). Refuses to give `parentId` a workstream while it
-   * holds threads.
+   * Visible threads directly assigned to `workstreamId`. Falls back to all
+   * stored threads when visible-thread inventory isn't wired or reconciled yet.
+   */
+  visibleHeldThreads(workstreamId: string): number {
+    const visible = this.visibleThreads?.() ?? null;
+    if (!visible) return this.heldThreads(workstreamId);
+    const rows = this.db
+      .prepare(
+        `SELECT thread_id FROM ws_thread_workstream WHERE workstream_id = ?`,
+      )
+      .all(workstreamId) as { thread_id: string }[];
+    let count = 0;
+    for (const row of rows) if (visible.has(row.thread_id)) count++;
+    return count;
+  }
+
+  /**
+   * Only a workstream holds visible threads, and only a group holds
+   * workstreams (docs/organization.md). Historical archived threads may remain
+   * on a group after a split, so this checks visible threads.
    */
   private assertTakesWorkstreams(parentId: string | null): void {
     if (parentId === null) return;
-    const held = this.heldThreads(parentId);
+    const held = this.visibleHeldThreads(parentId);
     if (held > 0)
       throw new Error(
         `${this.pathOf(parentId)} holds ${held === 1 ? "a thread" : `${held} threads`}, and a workstream can't also hold workstreams. Move its threads first, or accept a suggestion that splits it.`,
@@ -545,8 +577,9 @@ export class WorkstreamStore {
       const proposal = resolved.proposed;
       assertProposalLevels(proposal, this.list());
       let parent = proposal.parentId ?? null;
-      // Adding the first child needs a reviewed plan for the whole collection.
-      if (parent !== null && this.heldThreads(parent) > 0) {
+      // Adding a child to a workstream that holds visible threads needs a
+      // reviewed split; historical archived threads on a group don't block it.
+      if (parent !== null && this.visibleHeldThreads(parent) > 0) {
         if (options.recordSplitRequest !== false) {
           const requests = this.divisionRequests();
           const scope = {
@@ -970,8 +1003,10 @@ export class WorkstreamStore {
 
   /**
    * Applies a reviewed division of a top-level workstream into lasting child
-   * workstreams. Every stored thread, including archived work, appears exactly
-   * once and retains its provenance and basis. Matching children are reused.
+   * workstreams. Every visible thread in `workstreamId` (or every stored thread
+   * when no visible-thread set is supplied) appears exactly once and retains
+   * its provenance and basis. Historical archived threads stay on the parent
+   * group. Matching children are reused.
    */
   split(
     workstreamId: string,
@@ -980,6 +1015,7 @@ export class WorkstreamStore {
       description: string;
       threadIds: readonly string[];
     }[],
+    options?: { visibleThreadIds?: ReadonlySet<string> },
   ): Workstream[] {
     return this.db.transaction(() => {
       const workstream = this.getById(workstreamId);
@@ -988,13 +1024,16 @@ export class WorkstreamStore {
         throw new Error("Only a top-level workstream can be split.");
       if (workstreams.length === 0)
         throw new Error("A split needs at least one workstream.");
-      const held = (
+      const allHeld = (
         this.db
           .prepare(
             `SELECT thread_id FROM ws_thread_workstream WHERE workstream_id = ?`,
           )
           .all(workstreamId) as { thread_id: string }[]
       ).map((row) => row.thread_id);
+      const visible =
+        options?.visibleThreadIds ?? this.visibleThreads?.() ?? null;
+      const held = visible ? allHeld.filter((id) => visible.has(id)) : allHeld;
       const listed = workstreams.flatMap((child) => child.threadIds);
       if (
         listed.length !== new Set(listed).size ||
@@ -1337,8 +1376,8 @@ export class WorkstreamStore {
       const targetAncestors = workstreamAncestors(target.id, workstreams);
       const targetIsDescendantOfSource = targetAncestors.includes(source.id);
 
-      // The merged result holds both sides' threads and workstreams, so one
-      // side's threads can't land in the other side's group.
+      // The merged result holds both sides' visible threads and workstreams, so
+      // one side's visible threads can't land in the other side's group.
       const mergedWorkstreams = workstreams.filter(
         (e) =>
           (e.parentId === target.id || e.parentId === source.id) &&
@@ -1346,7 +1385,7 @@ export class WorkstreamStore {
           e.id !== source.id,
       ).length;
       const mergedThreads =
-        this.heldThreads(source.id) + this.heldThreads(target.id);
+        this.visibleHeldThreads(source.id) + this.visibleHeldThreads(target.id);
       if (mergedWorkstreams > 0 && mergedThreads > 0)
         throw new Error(
           `Merging ${this.pathOf(source.id)} into ${this.pathOf(target.id)} would put threads beside workstreams, and a group holds workstreams, never threads.`,

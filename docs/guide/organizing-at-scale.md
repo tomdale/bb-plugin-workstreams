@@ -50,8 +50,8 @@ inside that workstream automatically using **Categories**:
 
 - **Creates at `6` threads:** When a workstream reaches `6` visible,
   non-archived, unsnoozed threads (including completed ones; child threads do
-  not count separately), the **Arrange categories** model groups them under
-  themed category headings colored with a muted version of the workstream's hue.
+  not count separately), the **Organize model** groups them under themed
+  category headings colored with a muted version of the workstream's hue.
 - **Adapts incrementally:** As threads leave, they drop straight out of their
   category. When a new thread arrives or a substantive request changes an
   existing thread's work, Workstreams runs a fast check to see whether it fits
@@ -63,7 +63,7 @@ inside that workstream automatically using **Categories**:
   discards the categories without a model call.
 
 Categories never change a thread's workstream, color, or native BB section, and
-turning off **Suggest changes** does not disable automatic categories.
+turning off organizing suggestions does not disable automatic categories.
 
 ## Deep work with Focus mode
 
@@ -91,10 +91,10 @@ workspace.
 
 Over time, workstreams drift: two areas overlap, a workstream grows big enough
 to split into a group of smaller areas, or a handful of threads sit in the wrong
-place. With **Suggest changes** on (default), Workstreams watches for structural
-improvements after thread membership settles and shows a count (such as
-**`2 suggestions`**) on the sidebar's **Workstreams** heading. Nothing changes
-until you accept.
+place. With organizing suggestions on (default), Workstreams watches for
+structural improvements after thread membership settles and shows a count (such
+as **`2 suggestions`**) on the sidebar's **Workstreams** heading. Nothing
+changes until you accept.
 
 Click the count (or open **Workstreams → Organize**) to review proposals in the
 visual Suggestions modal:

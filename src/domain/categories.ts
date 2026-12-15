@@ -171,9 +171,10 @@ export function categorySchema(input: CategoryInput): Record<string, unknown> {
     type: "object",
     additionalProperties: false,
     properties: {
-      keep: coversCollection(input)
-        ? { type: "boolean" }
-        : { type: "boolean", enum: [false] },
+      // Avoid `{ type: "boolean", enum: [false] }`: Gemini's structured-output
+      // schema compiler rejects boolean enums with HTTP 400; parseCategories
+      // enforces `keep === false` when `!coversCollection(input)`.
+      keep: { type: "boolean" },
       reason: { type: "string" },
       categories: {
         type: "array",

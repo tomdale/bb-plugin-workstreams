@@ -35,7 +35,17 @@ const tree = (input: TidyInput): TreeState => ({
   threadWorkstream: Object.fromEntries(
     input.threads.map((t) => [t.id, t.workstreamId]),
   ),
+  visibleThreads: new Set(
+    input.threads.filter((t) => !t.archived).map((t) => t.id),
+  ),
 });
+
+const partitionKey = (groups: readonly (readonly string[])[]) =>
+  JSON.stringify(
+    groups
+      .map((g) => [...g].sort((a, b) => a.localeCompare(b)))
+      .sort((a, b) => a.join(",").localeCompare(b.join(","))),
+  );
 
 /** The workstream names and thread titles an edit is about. */
 function subjects(edit: TidyEdit, input: TidyInput): string[] {
@@ -57,6 +67,11 @@ function subjects(edit: TidyEdit, input: TidyInput): string[] {
         input.threads.find((t) => t.id === edit.thread)?.title ?? "",
         name(edit.workstream) ?? "",
       ];
+    case "split":
+      return [
+        name(edit.workstream),
+        ...edit.workstreams.map((w) => w.name),
+      ].filter(Boolean) as string[];
   }
 }
 
@@ -131,6 +146,34 @@ await Promise.all(
                 : e.edit.name.toLowerCase() === expected.toLowerCase()),
           ),
       );
+      const badSplits = Object.entries(test.splitPartitions ?? {}).flatMap(
+        ([workstream, expectedPartitions]) => {
+          const splitEdit = edits.find(
+            (e) => e.edit.op === "split" && e.edit.workstream === workstream,
+          )?.edit;
+          if (!splitEdit || splitEdit.op !== "split") return [];
+          const actual = partitionKey(
+            splitEdit.workstreams.map((w) => w.threadIds),
+          );
+          const parentName =
+            test.input.workstreams
+              .find((w) => w.id === workstream)
+              ?.name.toLowerCase() ?? "";
+          const issues: string[] = [];
+          if (!expectedPartitions.some((p) => partitionKey(p) === actual))
+            issues.push(`partition ${actual}`);
+          for (const child of splitEdit.workstreams) {
+            const lower = child.name.toLowerCase();
+            if (parentName && lower.includes(parentName))
+              issues.push(
+                `child "${child.name}" repeats parent "${parentName}"`,
+              );
+            if (/\band\b/i.test(child.name))
+              issues.push(`child "${child.name}" uses "and"`);
+          }
+          return issues.map((issue) => `${workstream}: ${issue}`);
+        },
+      );
       const overLimit =
         test.maxEdits !== undefined && edits.length > test.maxEdits;
       const names = new Map(test.input.workstreams.map((t) => [t.id, t.name]));
@@ -148,12 +191,14 @@ await Promise.all(
           missed.length === 0 &&
           forbidden.length === 0 &&
           misnamed.length === 0 &&
+          badSplits.length === 0 &&
           refused.length === 0 &&
           offWorkstream.length === 0 &&
           !overLimit,
         error,
         missed,
         forbidden,
+        badSplits,
         overLimit,
         offWorkstream: offWorkstream.map(
           (e) => `${describe(e.edit)} — ${e.reason}`,

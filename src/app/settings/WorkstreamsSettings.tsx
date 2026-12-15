@@ -1012,17 +1012,6 @@ function FilteredSettingsView({
             }
           />
         );
-      case "models.newThreadModel":
-        return (
-          <ModelField
-            label="Name and organize new threads"
-            description="Titles new threads, chooses workstreams, handles group moves, and checks category fit."
-            choice={prefs.analysis.newThreadModel}
-            onChange={(newThreadModel) =>
-              update({ analysis: { newThreadModel } })
-            }
-          />
-        );
       case "threads.autoTitle":
         return (
           <SettingRow
@@ -1038,39 +1027,26 @@ function FilteredSettingsView({
             }
           />
         );
-      case "models.turnEndModel":
+      case "models.threadModel":
         return (
           <ModelField
-            label="Update threads after each turn"
-            description="Updates each thread's goal, title, fallback status, and workstream after new requests."
-            choice={prefs.analysis.turnEndModel}
-            onChange={(turnEndModel) => update({ analysis: { turnEndModel } })}
+            label="Thread model"
+            description="Titles new threads, chooses workstreams, updates goals and fallback status after turns, checks category fit, and judges waiting subagents."
+            choice={prefs.analysis.model}
+            onChange={(model) => update({ analysis: { model } })}
           />
         );
-      case "models.suggestionModel":
+      case "models.organizeModel":
         return (
           <ModelField
-            label="Suggest changes"
-            description="Suggests splits and other changes to your workstreams and groups."
-            choice={prefs.organize.suggestionModel}
-            onChange={(suggestionModel) =>
-              update({ organize: { suggestionModel } })
-            }
+            label="Organize model"
+            description="Suggests changes to your workstreams and groups (including splits), and arranges busy workstreams into categories."
+            choice={prefs.organize.model}
+            onChange={(model) => update({ organize: { model } })}
             enabled={{
               checked: prefs.organize.suggestions,
               onChange: (suggestions) => update({ organize: { suggestions } }),
             }}
-          />
-        );
-      case "models.categoryModel":
-        return (
-          <ModelField
-            label="Arrange categories"
-            description="Arranges a workstream's threads into categories at six threads."
-            choice={prefs.organize.categoryModel}
-            onChange={(categoryModel) =>
-              update({ organize: { categoryModel } })
-            }
           />
         );
       case "threads.actions":

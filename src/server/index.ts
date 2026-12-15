@@ -21,11 +21,10 @@ import { RecapArchive } from "./archive.ts";
 import { Organizer } from "./organizer.ts";
 import { Categories } from "./categories.ts";
 import { categoryEvidence } from "./categoryEvidence.ts";
-import { workstreamDivisionEvidence } from "./splitEvidence.ts";
 import { WorkstreamMigration } from "./workstreamMigration.ts";
 import { buildForest } from "../domain/tree.ts";
 import { WorkstreamChoice } from "./workstreamChoice.ts";
-import { isSubstantiveRequest } from "./requests.ts";
+import { isSubstantiveRequest, requestEvidence } from "./requests.ts";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 import { Suggestions } from "./suggestions.ts";
 import { linkSuggestionTraces } from "./suggestionTrace.ts";
@@ -453,7 +452,17 @@ export default async function plugin(bb: BbPluginApi) {
       bb.log.warn(`Retitling ${threadId} failed: ${String(error)}`);
     }
   };
-  const workstreamStore = new WorkstreamStore(db);
+  const workstreamStore = new WorkstreamStore(db, {
+    visibleThreads: () =>
+      service.reconciledAt() !== null
+        ? new Set(
+            buildForest(service.threads())
+              .threads.map((node) => node.thread)
+              .filter((thread) => !thread.isHidden && !thread.isArchived)
+              .map((thread) => thread.id),
+          )
+        : null,
+  });
   /** What the `usage` RPC and `bb workstreams usage` build their report from. */
   const usageReportDeps: UsageReportDeps = {
     ledger: usageLedger,
@@ -694,7 +703,7 @@ export default async function plugin(bb: BbPluginApi) {
     sdk: () => bb.sdk,
     db,
     inference,
-    model: async () => currentPrefs().analysis.newThreadModel,
+    model: async () => currentPrefs().analysis.model,
     workstreamStore,
     project: projectName,
     // Only a new request re-places a thread: workstream edits and model changes
@@ -768,7 +777,7 @@ export default async function plugin(bb: BbPluginApi) {
   const analyzer = new Analyzer({
     sdk: () => bb.sdk,
     db,
-    model: async () => currentPrefs().analysis.turnEndModel,
+    model: async () => currentPrefs().analysis.model,
     inference,
     report: (threadId) => {
       const recap = recaps.get(threadId)?.recap;
@@ -826,7 +835,7 @@ export default async function plugin(bb: BbPluginApi) {
   const starts = new ThreadStart({
     sdk: () => bb.sdk,
     inference,
-    model: async () => currentPrefs().analysis.newThreadModel,
+    model: async () => currentPrefs().analysis.model,
     titles: () => currentPrefs().threads.autoTitle,
     analyzed: (threadId) => analyzer.get(threadId) !== undefined,
     title: (threadId, title, revision, traceId) =>
@@ -1004,7 +1013,7 @@ export default async function plugin(bb: BbPluginApi) {
   const waitingWatchdog = new WaitingWatchdog({
     sdk: () => bb.sdk,
     inference,
-    model: async () => currentPrefs().analysis.turnEndModel,
+    model: async () => currentPrefs().analysis.model,
     pullRequests: () =>
       pullRequests ?? {
         list: () => [],
@@ -1742,7 +1751,7 @@ export default async function plugin(bb: BbPluginApi) {
           "categories",
           await categoryEvidence(bb.sdk, input, signal),
           {
-            model: currentPrefs().organize.categoryModel,
+            model: currentPrefs().organize.model,
             label: input.label,
             signal,
             links: input.threads.map((thread) => ({
@@ -1762,7 +1771,7 @@ export default async function plugin(bb: BbPluginApi) {
           "category-fit",
           await categoryEvidence(bb.sdk, input, signal, new Set(input.changed)),
           {
-            model: currentPrefs().analysis.newThreadModel,
+            model: currentPrefs().analysis.model,
             label: input.label,
             signal,
             links: input.changed.map((id) => ({
@@ -1826,7 +1835,7 @@ export default async function plugin(bb: BbPluginApi) {
     inference,
     workstreamStore,
     journal,
-    model: async () => currentPrefs().organize.suggestionModel,
+    model: async () => currentPrefs().organize.model,
     enabled: () => currentPrefs().organize.suggestions,
     threads: () =>
       buildForest(service.threads())
@@ -1835,10 +1844,54 @@ export default async function plugin(bb: BbPluginApi) {
     threadsReady: () => service.reconciledAt() !== null,
     checkout: (threadId) => workstreamChoice.checkoutOf(threadId),
     coordination: () => workstreamChoice.coordinationWorkspaces(),
-    splitThreads: (workstreamId) =>
-      workstreamDivisionEvidence(bb.sdk, workstreamStore, workstreamId, (id) =>
-        workstreamChoice.checkoutOf(id),
-      ),
+    routeArrival: async ({ threadId, workstreamId, proposed }) => {
+      const thread = await bb.sdk.threads.get({ threadId });
+      const rawRequests = await requestEvidence(bb.sdk, threadId);
+      const stored = analyzer.get(threadId);
+      const question = await workstreamChoice.question(
+        {
+          id: thread.id,
+          title: stored?.title ?? thread.title ?? null,
+          projectId: thread.projectId,
+          environmentId: thread.environmentId,
+          sourceThreadId: thread.sourceThreadId,
+          parentThreadId: thread.parentThreadId,
+        },
+        rawRequests,
+        { force: true, within: workstreamId, digest: stored?.digest ?? null },
+      );
+      if (!question) return null;
+      const key = (name: string) => name.trim().toLowerCase();
+      const existingNames = new Set(
+        question.input.workstreams
+          .filter((w) => w.parentId === workstreamId)
+          .map((w) => key(w.name)),
+      );
+      const synthetic = proposed
+        .filter((g) => !existingNames.has(key(g.name)))
+        .map((g) => ({
+          id: `proposed:${key(g.name)}`,
+          name: g.name,
+          description: g.description,
+          parentId: workstreamId,
+          aliases: [],
+        }));
+      const withProposed = {
+        ...question,
+        settled: undefined,
+        input: {
+          ...question.input,
+          workstreams: [...question.input.workstreams, ...synthetic],
+        },
+      };
+      const { answer } = await workstreamChoice.ask(threadId, withProposed, {
+        label: thread.title ?? threadId,
+      });
+      const chosen = withProposed.input.workstreams.find(
+        (w) => w.id === answer.workstreamId,
+      );
+      return chosen?.name ?? null;
+    },
     // Suggestion views re-read their lists for a change that names no threads.
     onChange: (workstreamsChanged) => {
       notify({
@@ -1899,7 +1952,7 @@ export default async function plugin(bb: BbPluginApi) {
     githubContext,
     knownPullRequests: () =>
       (pullRequests?.list() ?? []).map(toKnownPullRequest),
-    model: async () => currentPrefs().analysis.newThreadModel,
+    model: async () => currentPrefs().analysis.model,
   });
   // The workstream the New thread composer showed, for threads a plain Enter
   // creates without the composer's submit data.
@@ -3642,8 +3695,8 @@ export default async function plugin(bb: BbPluginApi) {
             value: `${prefs.advanced.debugRecord ? "on" : "off"} / ${prefs.advanced.debugUi ? "on" : "off"}`,
           },
           {
-            label: "Workstreams analysis models (start / turn-end / organize)",
-            value: `${prefs.analysis.newThreadModel.model} / ${prefs.analysis.turnEndModel.model} / ${prefs.organize.suggestionModel.model}`,
+            label: "Workstreams models (thread / organize)",
+            value: `${prefs.analysis.model.model} / ${prefs.organize.model.model}`,
           },
         ];
         const envRecord = liveThread?.environmentId
