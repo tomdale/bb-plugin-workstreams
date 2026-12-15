@@ -112,7 +112,7 @@ depending on how many threads you keep open:
 | ---------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `Cmd+Alt+J` / `Ctrl+Alt+J`                     | Anywhere in BB                        | Jump to the next thread in **Up Next** (wrapping to the top).                                              |
 | `Cmd+Alt+B` / `Ctrl+Alt+B`                     | Any thread (Debug UI on)              | Open the **Feedback** composer with optional window screenshot clipping.                                   |
-| `Enter` / `Shift+Enter` / `Cmd/Ctrl+Enter`     | **Feedback** composer                 | Start thread in background (`Enter`), add a newline (`Shift+Enter`), or start and open (`Cmd/Ctrl+Enter`). |
+| `Enter` / `Shift+Enter` / `Cmd/Ctrl+Enter`     | **Feedback** & **Debug** dialogs      | Start thread in background (`Enter`), add a newline (`Shift+Enter`), or start and open (`Cmd/Ctrl+Enter`). |
 | `Shift+Click`                                  | Sidebar workstream/group chevron      | Expand or collapse all sibling workstreams or groups at that level.                                        |
 | `Shift+Click`                                  | Recap **Next actions** button/menu    | Copy the action text into BB's composer for editing instead of sending immediately.                        |
 | `1`–`4`, `Enter` / `Shift+Enter`               | `AskUserQuestion` card                | Pick an option by number; advance or submit (`Enter`) or add a newline (`Shift+Enter`).                    |
@@ -144,8 +144,10 @@ strangely, misses an enhanced response, or behaves unexpectedly:
 3. **Debug in a new thread (beaker button):** Almost every AI-generated result
    (a suggestion, composer preview, thread analysis, Activity entry, or trace)
    shows a small beaker icon while Debug UI is on. Click it to add an optional
-   question and spawn a thread in your **Debug threads project** preloaded with
-   the exact result and underlying traces.
+   question (`Shift+Enter` inserts a newline), then press `Enter` to spawn a
+   background thread in your **Debug threads project** (or `Cmd/Ctrl+Enter` to
+   start and switch to it), preloaded with the exact result and underlying
+   traces.
 4. **Report bugs with Feedback composer (`Cmd+Alt+B` / `Ctrl+Alt+B`):** Click
    **Feedback** in any thread's header to capture a bug report or question
    (`Shift+Enter` inserts a newline), optionally click **Clip window** to

@@ -134,13 +134,25 @@ it("opens a prompt and starts a thread carrying the suggestion and its model cal
   expect(sent.message).toContain("Organizing suggestions in the sidebar");
   expect(sent.message).toContain("prompt for tr_1");
   expect(sent.message).not.toContain("## Question");
-  // The thread opens once it exists, so the click lands where the work is.
-  await waitFor(() =>
-    expect(slot.inspection.navigateCalls).toContainEqual({
-      method: "toThread",
-      threadId: "th_debug",
+  // Default submission starts in the background with a toast action to open it.
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  expect(toast).toHaveBeenCalledWith(
+    "Debug thread started",
+    expect.objectContaining({
+      action: expect.objectContaining({
+        label: "Open",
+        onClick: expect.any(Function),
+      }),
     }),
   );
+  const toastOptions = toast.mock.calls[0]?.[1] as {
+    action?: { onClick?: () => void };
+  };
+  toastOptions.action?.onClick?.();
+  expect(slot.inspection.navigateCalls).toContainEqual({
+    method: "toThread",
+    threadId: "th_debug",
+  });
 });
 
 it("includes optional question or feedback typed in the prompt", async () => {
@@ -171,7 +183,7 @@ it("includes optional question or feedback typed in the prompt", async () => {
   );
 });
 
-it("submits from the textarea with Cmd/Ctrl+Enter and closes on Cancel", async () => {
+it("submits in the background on Enter, leaves Shift+Enter as a newline, and closes on Cancel", async () => {
   const slot = mount({ debugUi: true, debugDiscuss: true });
   fireEvent.click(
     await screen.findByRole("button", {
@@ -192,7 +204,23 @@ it("submits from the textarea with Cmd/Ctrl+Enter and closes on Cancel", async (
   );
   const input = await screen.findByLabelText("Question or feedback (optional)");
   fireEvent.change(input, { target: { value: "Check the title prompt" } });
-  fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+
+  const shiftEnterNotCanceled = fireEvent.keyDown(input, {
+    key: "Enter",
+    shiftKey: true,
+  });
+  expect(shiftEnterNotCanceled).toBe(true);
+  expect(
+    slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+  ).toBe(false);
+
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(
+    slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+  ).toBe(false);
+
+  const plainEnterNotCanceled = fireEvent.keyDown(input, { key: "Enter" });
+  expect(plainEnterNotCanceled).toBe(false);
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
@@ -202,6 +230,52 @@ it("submits from the textarea with Cmd/Ctrl+Enter and closes on Cancel", async (
     (call) => call.method === "debugThread",
   )!.input as { message: string };
   expect(sent.message).toContain("## Question\nCheck the title prompt");
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  expect(toast).toHaveBeenCalledWith(
+    "Debug thread started",
+    expect.objectContaining({
+      action: expect.objectContaining({ label: "Open" }),
+    }),
+  );
+});
+
+it("submits and activates the new thread on Cmd+Enter, Ctrl+Enter, and Start & open", async () => {
+  for (const trigger of ["meta", "ctrl", "button"] as const) {
+    toast.mockClear();
+    const createdId = `th_debug_${trigger}`;
+    const slot = mount({ debugUi: true, debugDiscuss: true }, subject(), {
+      debugThread: () => ({ threadId: createdId }),
+    });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Debug in new thread",
+      }),
+    );
+    const input = await screen.findByLabelText(
+      "Question or feedback (optional)",
+    );
+    fireEvent.change(input, { target: { value: `Open now (${trigger})` } });
+
+    if (trigger === "meta") {
+      fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    } else if (trigger === "ctrl") {
+      fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Start & open" }));
+    }
+
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+      ).toBe(true),
+    );
+    expect(slot.inspection.navigateCalls).toEqual([
+      { method: "toThread", threadId: createdId },
+    ]);
+    expect(toast).not.toHaveBeenCalled();
+
+    slot.unmount();
+  }
 });
 
 it("reads the calls linked to an entry rather than a named id", async () => {

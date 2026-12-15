@@ -2213,18 +2213,18 @@ What the UI shows:
   changes** `tidy`) and **Failures only**, view total reported cost for the
   filtered calls, or click **Delete model traces…** to delete recorded model
   traces while keeping the Activity log intact.
-- **Debug in a new thread:** Every AI-generated result carries a small beaker
+- **Debug in a new thread:** Every AI-generated result has a small beaker
   button: an organizing suggestion in the sidebar or Organize, the composer's
   routing preview, a thread's workstream and analysis, a project association, an
   Activity event, or a recorded model call. Clicking the button opens a prompt
-  for an optional question or feedback, then starts a visible thread in the
-  **debug threads project** whose first message contains your note, the result,
-  what accepting it would change, and the exact prompt, response, parsed output,
-  and applied outcome of every model call behind it, then opens that thread. A
-  wrong or puzzling suggestion becomes a conversation with the context to name
-  the prompt or code change, and `bb workstreams trace <id>` reprints any call
-  it names. The thread starts a turn at once, so it spends tokens like any other
-  thread.
+  for an optional question or feedback (press `Shift+Enter` for a newline).
+  Press `Enter` (or click **Start thread**) to start a background thread in the
+  **debug threads project** with a toast button to open it, or press `⌘↵`
+  (`Ctrl+Enter`, or **Start & open**) to start it and switch to it. Its first
+  message contains your note, the result, what accepting it would change, and
+  the exact prompt, response, parsed output, and applied outcome of every model
+  call behind it, and `bb workstreams trace <id>` reprints any call by ID. The
+  thread starts a turn at once, so it spends tokens like any other thread.
 - **Feedback composer:** Click the **Feedback** button in any thread's header,
   run **Workstreams: report feedback for this thread**, or press `⌘⌥B`
   (`Ctrl+Alt+B`) to open a feedback dialog for the current thread. Type a bug

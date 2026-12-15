@@ -1,9 +1,11 @@
 /**
  * The button the debug UI adds beside an AI-generated result: it opens a
- * compact prompt for an optional question or feedback, starts a thread about
- * that result in Workstreams' own project with the note, facts, and recorded
- * model traces in the opening message, then opens it. It renders nothing while
- * the debug UI is off.
+ * compact prompt for an optional question or feedback and starts a thread
+ * about that result in Workstreams' own project with the note, facts, and
+ * recorded model traces in the opening message. Return submits in the
+ * background (with a toast button to open the new thread), Shift+Return
+ * inserts a newline, and Cmd/Ctrl+Return submits and switches to the new
+ * thread. It renders nothing while the debug UI is off.
  *
  * The trace inspector answers "what did the model see?"; this answers
  * "why did it do that, and what do we change?", which needs somewhere to reply.
@@ -20,6 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
+import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
@@ -86,11 +90,17 @@ export function DebugThreadButton({
   const debug = useDebugMode("discuss");
   const rpc = useRpc<RpcContract>();
   const navigate = useBbNavigate();
+  const isCompactViewport = useIsCompactViewport();
+  const pointerCoarse = usePointerCoarse();
+  const softKeyboard = isCompactViewport && pointerCoarse;
   const [open, setOpen] = useState(false);
   // Keep the opened subject stable while the dialog animates closed.
   const [activeSubject, setActiveSubject] = useState<DebugSubject | null>(null);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [submittingMode, setSubmittingMode] = useState<
+    "background" | "open" | null
+  >(null);
+  const busy = submittingMode !== null;
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -109,10 +119,12 @@ export function DebugThreadButton({
     setOpen(next);
   };
 
-  const start = async () => {
+  const start = async ({
+    openThread = false,
+  }: { openThread?: boolean } = {}) => {
     const target = activeSubject ?? subject;
     if (busy) return;
-    setBusy(true);
+    setSubmittingMode(openThread ? "open" : "background");
     setError(null);
     try {
       const calls = await loadCalls(rpc, target.calls);
@@ -122,25 +134,59 @@ export function DebugThreadButton({
       });
       setOpen(false);
       setDraft("");
-      navigate.toThread(threadId);
+      if (openThread) {
+        navigate.toThread(threadId);
+      } else {
+        toast("Debug thread started", {
+          action: {
+            label: "Open",
+            onClick: () => navigate.toThread(threadId),
+          },
+        });
+      }
     } catch (cause) {
       const text = message(cause);
       setError(text);
       toast.error(`Couldn't start a debug thread: ${text}`);
     } finally {
-      setBusy(false);
+      setSubmittingMode(null);
     }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (
-      event.key === "Enter" &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.nativeEvent.isComposing
+      event.key !== "Enter" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing
     ) {
-      event.preventDefault();
-      void start();
+      return;
     }
+    if (event.metaKey || event.ctrlKey) {
+      if (event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      void start({ openThread: true });
+      return;
+    }
+    if (softKeyboard || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    void start();
+  };
+
+  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (
+      event.key !== "Enter" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.shiftKey ||
+      event.altKey ||
+      !(event.metaKey || event.ctrlKey)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    void start({ openThread: true });
   };
 
   const control = (
@@ -216,8 +262,10 @@ export function DebugThreadButton({
               </DialogDescription>
             </DialogHeader>
 
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
             <form
               className="flex flex-col gap-3"
+              onKeyDown={onFormKeyDown}
               onSubmit={(event) => {
                 event.preventDefault();
                 void start();
@@ -243,8 +291,8 @@ export function DebugThreadButton({
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  The new thread includes the result and recorded model traces.
-                  Leave blank for a general diagnosis.
+                  Starts a background thread with the result and recorded model
+                  traces. Leave blank for a general diagnosis.
                 </p>
               )}
 
@@ -257,8 +305,42 @@ export function DebugThreadButton({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={busy} className="gap-1.5">
-                  {busy ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
+                  onClick={() => void start({ openThread: true })}
+                  className="gap-1.5"
+                >
+                  {submittingMode === "open" ? (
+                    <>
+                      <Icon
+                        name="Spinner"
+                        className="size-3.5 animate-spin motion-reduce:animate-none"
+                        aria-hidden
+                      />
+                      <span>Starting…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Start &amp; open</span>
+                      <span
+                        aria-hidden="true"
+                        className="text-[11px] opacity-70 max-md:pointer-coarse:hidden"
+                      >
+                        {isMac() ? "⌘↵" : "Ctrl↵"}
+                      </span>
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  aria-keyshortcuts="Enter"
+                  className="gap-1.5"
+                >
+                  {submittingMode === "background" ? (
                     <>
                       <Icon
                         name="Spinner"
@@ -270,8 +352,11 @@ export function DebugThreadButton({
                   ) : (
                     <>
                       <span>Start thread</span>
-                      <span className="text-[11px] opacity-70">
-                        {isMac() ? "⌘↵" : "Ctrl↵"}
+                      <span
+                        aria-hidden="true"
+                        className="text-[11px] opacity-70 max-md:pointer-coarse:hidden"
+                      >
+                        ↵
                       </span>
                     </>
                   )}
