@@ -182,31 +182,29 @@ describe("configure", () => {
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain("checks_failed");
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "For a review without approval (COMMENT or REQUEST_CHANGES), always watch re_review_needed and state_changed",
+      "Reviews without approval (COMMENT, REQUEST_CHANGES): always watch re_review_needed, state_changed",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "for APPROVE, watch only re_review_needed with archiveOnClose: true and archiveOnTimeout: true",
+      "APPROVE: re_review_needed only with archiveOnClose: true, archiveOnTimeout: true",
     );
     expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toContain(
-      "re_review_needed only with archiveOnClose: true and archiveOnTimeout: true for APPROVE",
+      "APPROVE: re_review_needed only with archiveOnClose: true and archiveOnTimeout: true",
     );
     expect(PR_APPROVAL_INSTRUCTIONS).toContain("WatchPullRequest");
     expect(REVIEW_TRIAGE_INSTRUCTIONS).toContain("WatchPullRequest");
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "Re-arm after each wake",
+      "Leave unrelated PRs unwatched",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "Leave unrelated PRs you only read",
+      "offer to watch blocking external PRs in Next",
     );
-    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "offer to watch it in Next",
-    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(/re-arm/i);
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(/Check CI/);
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
       /do not reopen a fresh review card/i,
     );
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
-      /resolve addressed review threads/i,
+      /resolve addressed threads/i,
     );
     expect(RECAP_INSTRUCTIONS).toContain("WatchPullRequest");
     const kid = await resolve(w, { id: "kid", parentThreadId: "task" });
