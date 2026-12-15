@@ -194,7 +194,8 @@ function WorkstreamTintSample({
   const isText =
     variable === "--ws-accent-strong" ||
     variable === "--ws-accent" ||
-    variable === "--ws-accent-muted";
+    variable === "--ws-accent-muted" ||
+    variable === "--ws-accent-eyebrow";
   const isRule =
     variable === "--ws-accent-rule" || variable === "--ws-accent-hairline";
   const ruleHeight = variable === "--ws-accent-rule" ? "2px" : "1px";

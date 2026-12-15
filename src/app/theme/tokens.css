@@ -507,13 +507,17 @@
 
 /* Workstream accent tint ladder: derived from a workstream's --ws-color-light
    and --ws-color-dark anchors (set by workstreamColorStyle) on any element
-   carrying [data-ws-accented]. Text steps preserve >= 4.5:1 contrast across
-   every allocated hue and level in both light and dark themes. */
+   carrying [data-ws-accented]. Primary text steps preserve >= 4.5:1 contrast
+   across every allocated hue and level in both light and dark themes; the
+   eyebrow step sits darker/quieter between muted headings and the top rule. */
 [data-ws-accented] {
   --ws-accent: var(--ws-color-light);
   --ws-accent-strong: oklch(from var(--ws-accent) calc(l - 0.08) c h);
   --ws-accent-muted: oklch(
     from var(--ws-accent) calc(l + 0.05) calc(c * 0.62) h
+  );
+  --ws-accent-eyebrow: oklch(
+    from var(--ws-accent) min(0.57, l + 0.1) calc(c * 0.68) h
   );
   --ws-accent-rule: color-mix(in oklab, var(--ws-accent) 55%, var(--border));
   --ws-accent-hairline: color-mix(
@@ -531,6 +535,9 @@
   );
   --ws-accent-muted: oklch(
     from var(--ws-accent) calc(l - 0.11) calc(c * 0.68) h
+  );
+  --ws-accent-eyebrow: oklch(
+    from var(--ws-accent) max(0.58, l - 0.19) calc(c * 0.78) h
   );
   --ws-accent-rule: color-mix(in oklab, var(--ws-accent) 55%, var(--border));
   --ws-accent-hairline: color-mix(

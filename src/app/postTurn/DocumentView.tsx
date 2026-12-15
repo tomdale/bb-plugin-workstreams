@@ -5297,7 +5297,7 @@ function EnhancedResponseView({
             {label ? (
               <span
                 data-doc-verdict-label=""
-                className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Tom approved the inline uppercase enhanced response eyebrow */
+                className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-eyebrow,var(--muted-foreground))" /* slop-ok: 1 Tom approved the inline uppercase enhanced response eyebrow */
               >
                 {label}
               </span>
@@ -5503,7 +5503,7 @@ function PlanView({
         <div className="ws-enhanced-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
           <span
             data-doc-plan-label=""
-            className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Matches the enhanced response inline uppercase eyebrow */
+            className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-eyebrow,var(--muted-foreground))" /* slop-ok: 1 Matches the enhanced response inline uppercase eyebrow */
           >
             Plan
           </span>

@@ -1002,28 +1002,28 @@ it is on:
   relative time (switching to a calendar date after four weeks), with the exact
   local date and time in a tooltip on hover. A full-contrast summary follows the
   headline, with a hairline divider before any body sections. When the thread
-  belongs to a workstream, the header and modules draw from that workstream's
-  calculated OKLCH accent tint ladder (`--ws-accent` for the headline and
-  section headings, `--ws-accent-muted` for the eyebrow, `--ws-accent-rule` for
-  the top rule, `--ws-accent-hairline` for the bottom divider, and
-  `--ws-accent-surface` for recommended table rows). When BB's unread **New**
-  divider sits immediately above the enhanced response's timeline row,
-  Workstreams hides its top rule so the two lines do not stack. When you switch
-  to a thread whose latest turn ends with an enhanced response, Workstreams
-  scrolls the thread viewport to the top of that response (or to the unread
-  **New** divider immediately above it) below any visible thread heading, unless
-  you scroll first or open an explicit message link (`#msg=`). When the turn
-  opened an interactive form (`AskUserQuestion`, `RequestPullRequestApproval`,
-  or `RequestPullRequestReviewApproval`), Workstreams renders the form inline at
-  the bottom of the enhanced response (and reveals both together as soon as
-  composition finishes). A **Show agent response** toggle at the bottom expands
-  BB's original Markdown underneath while keeping the enhanced response visible.
-  When BB's Read aloud plugin (`tts`) is active, enhanced responses show a
-  **Read aloud** button beside **Show agent response** (and Plans and documents
-  show it beside **Copy**); clicking it speaks a spoken-prose version of the
-  enhanced response and mounts Read aloud's inline player directly beneath it.
-  Enhanced responses replace the assistant message column automatically as soon
-  as composition finishes.
+  belongs to a workstream, the header and modules use that workstream's
+  calculated OKLCH accent tint ladder (`--ws-accent` for the headline,
+  `--ws-accent-muted` for margin section headings, `--ws-accent-eyebrow` for the
+  eyebrow, `--ws-accent-rule` for the top rule, `--ws-accent-hairline` for the
+  bottom divider, and `--ws-accent-surface` for recommended table rows). When
+  BB's unread **New** divider sits immediately above the enhanced response's
+  timeline row, Workstreams hides its top rule so the two lines do not stack.
+  When you switch to a thread whose latest turn ends with an enhanced response,
+  Workstreams scrolls the thread viewport to the top of that response (or to the
+  unread **New** divider immediately above it) below any visible thread heading,
+  unless you scroll first or open an explicit message link (`#msg=`). When the
+  turn opened an interactive form (`AskUserQuestion`,
+  `RequestPullRequestApproval`, or `RequestPullRequestReviewApproval`),
+  Workstreams renders the form inline at the bottom of the enhanced response
+  (and reveals both together as soon as composition finishes). A **Show agent
+  response** toggle at the bottom expands BB's original Markdown underneath
+  while keeping the enhanced response visible. When BB's Read aloud plugin
+  (`tts`) is active, enhanced responses show a **Read aloud** button beside
+  **Show agent response** (and Plans and documents show it beside **Copy**);
+  clicking it speaks a spoken-prose version of the enhanced response and mounts
+  Read aloud's inline player directly beneath it. Enhanced responses replace the
+  assistant message column automatically as soon as composition finishes.
 - When an enhanced response arrives while you’re reading the original reply, the
   original fades out before the enhanced response appears. Opening a thread with
   a stored enhanced response shows it immediately. With reduced motion, the text

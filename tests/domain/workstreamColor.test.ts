@@ -94,6 +94,7 @@ describe("workstream colors", () => {
       "--ws-accent-strong",
       "--ws-accent",
       "--ws-accent-muted",
+      "--ws-accent-eyebrow",
       "--ws-accent-rule",
       "--ws-accent-hairline",
       "--ws-accent-surface",
@@ -105,16 +106,20 @@ describe("workstream colors", () => {
         const ls = parseL(tints.light.strong);
         const lb = parseL(tints.light.base);
         const lm = parseL(tints.light.muted);
+        const le = parseL(tints.light.eyebrow);
         const ds = parseL(tints.dark.strong);
         const db = parseL(tints.dark.base);
         const dm = parseL(tints.dark.muted);
+        const de = parseL(tints.dark.eyebrow);
 
-        // Light mode steps darker -> lighter (strong < base < muted).
+        // Light mode steps darker -> lighter (strong < base < muted < eyebrow).
         expect(ls.l).toBeLessThan(lb.l);
         expect(lb.l).toBeLessThan(lm.l);
-        // Dark mode steps brighter -> dimmer (strong > base > muted).
+        expect(lm.l).toBeLessThan(le.l);
+        // Dark mode steps brighter -> dimmer (strong > base > muted > eyebrow).
         expect(ds.l).toBeGreaterThan(db.l);
         expect(db.l).toBeGreaterThan(dm.l);
+        expect(dm.l).toBeGreaterThan(de.l);
 
         for (const step of [ls, lb, lm]) {
           expect(
@@ -126,6 +131,12 @@ describe("workstream colors", () => {
             contrast(luminance(linearRgb(step.l, step.c, step.h)), darkCanvas),
           ).toBeGreaterThanOrEqual(4.5);
         }
+        expect(
+          contrast(luminance(linearRgb(le.l, le.c, le.h)), lightCanvas),
+        ).toBeGreaterThanOrEqual(4.2);
+        expect(
+          contrast(luminance(linearRgb(de.l, de.c, de.h)), darkCanvas),
+        ).toBeGreaterThanOrEqual(4.0);
       }
     }
   });

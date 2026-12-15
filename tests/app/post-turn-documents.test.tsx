@@ -768,6 +768,9 @@ describe("plan documents", () => {
     expect(view.querySelector("[data-doc-plan-label]")?.className).toContain(
       "ws-t-eyebrow",
     );
+    expect(view.querySelector("[data-doc-plan-label]")?.className).toContain(
+      "--ws-accent-eyebrow",
+    );
     expect(view.querySelector("h3")?.className).toContain("ws-t-h1");
     expect(view.querySelector("h3")?.className).toContain("--ws-enhanced-ws");
     expect(
@@ -1845,7 +1848,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     ).toContain("ws-t-eyebrow");
     expect(
       enhancedResponseEl.querySelector("[data-doc-verdict-label]")?.className,
-    ).toContain("--ws-accent-muted");
+    ).toContain("--ws-accent-eyebrow");
     expect(
       enhancedResponseEl.querySelector("[data-doc-headline]")?.className,
     ).toContain("ws-t-h1");

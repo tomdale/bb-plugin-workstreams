@@ -74,6 +74,10 @@ const GALLERY_ENHANCED_RESPONSE_IMAGES: Readonly<Record<string, string>> = {
       },
       {
         label: "--ws-accent-muted",
+        value: "Enhanced response margin heading tint",
+      },
+      {
+        label: "--ws-accent-eyebrow",
         value: "Inline uppercase enhanced response eyebrow tint",
       },
       {

@@ -880,6 +880,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const lHeadline = labeled.querySelector<HTMLElement>(
           "[data-doc-headline]",
         );
+        const lBodyHeading = labeled.querySelector<HTMLElement>(
+          ".ws-enhanced-gutter-title, .ws-enhanced-head .ws-t-h2",
+        );
         const lRule = labeled.querySelector<HTMLElement>(
           ".ws-enhanced-top-rule",
         );
@@ -892,6 +895,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           !lHeader ||
           !lEyebrow ||
           !lHeadline ||
+          !lBodyHeading ||
           !lRule
         )
           return null;
@@ -899,6 +903,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const lcs = getComputedStyle(lHeader);
         const ecs = getComputedStyle(lEyebrow);
         const hcs = getComputedStyle(lHeadline);
+        const bcs = getComputedStyle(lBodyHeading);
         return {
           backgroundColor: ucs.backgroundColor,
           unlabeledTopBorder: parseFloat(ucs.borderTopWidth),
@@ -917,6 +922,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           labeledBottomBorder: parseFloat(lcs.borderBottomWidth),
           eyebrowTransform: ecs.textTransform,
           eyebrowColor: ecs.color,
+          bodyHeadingColor: bcs.color,
           headlineColor: hcs.color,
           inlineRuleHeight: lRule.getBoundingClientRect().height,
           inlineRuleWidth: lRule.getBoundingClientRect().width,
@@ -946,8 +952,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(metrics!.labeledTopBorder).toBe(0);
       expect(metrics!.labeledBottomBorder).toBe(1);
       expect(metrics!.eyebrowTransform).toBe("uppercase");
-      // Muted workstream tint differs from the primary workstream headline accent.
+      // Eyebrow tint sits quieter than both the primary headline accent and muted section headings.
       expect(metrics!.eyebrowColor).not.toBe(metrics!.headlineColor);
+      expect(metrics!.eyebrowColor).not.toBe(metrics!.bodyHeadingColor);
       expect(metrics!.inlineRuleHeight).toBe(2);
       expect(metrics!.inlineRuleWidth).toBeGreaterThan(20);
     },
@@ -1061,10 +1068,10 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(await tintLists.count()).toBeGreaterThanOrEqual(2);
       const colors = await tintLists.first().evaluate((el) => {
         const swatches = [...el.querySelectorAll<HTMLElement>("span")];
-        return swatches.slice(0, 3).map((s) => getComputedStyle(s).color);
+        return swatches.slice(0, 4).map((s) => getComputedStyle(s).color);
       });
-      // Strong, Accent, and Muted resolve to three distinct colors in the family.
-      expect(new Set(colors).size).toBe(3);
+      // Strong, Accent, Muted, and Eyebrow resolve to four distinct colors in the family.
+      expect(new Set(colors).size).toBe(4);
     },
     60_000,
   );

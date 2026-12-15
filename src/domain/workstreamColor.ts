@@ -184,13 +184,15 @@ export function workstreamColorHex(color: WorkstreamColor): string {
 
 /**
  * Calculated OKLCH tints for one workstream color, matching the CSS relative
- * color ladder in `src/app/theme/tokens.css` (`[data-ws-accented]`). Each text
- * step (`strong`, `base`, `muted`) is gamut-clamped into sRGB and meets >= 4.5:1
- * contrast against BB's light and dark canvases across every allocated hue.
+ * color ladder in `src/app/theme/tokens.css` (`[data-ws-accented]`). Primary
+ * text steps (`strong`, `base`, `muted`) are gamut-clamped into sRGB and meet
+ * >= 4.5:1 contrast against BB's light and dark canvases across every allocated
+ * hue; `eyebrow` sits one quieter step further toward the canvas beside the top
+ * rule.
  */
 export type WorkstreamAccentTints = {
-  light: { strong: string; base: string; muted: string };
-  dark: { strong: string; base: string; muted: string };
+  light: { strong: string; base: string; muted: string; eyebrow: string };
+  dark: { strong: string; base: string; muted: string; eyebrow: string };
   dot: string;
 };
 
@@ -207,12 +209,17 @@ export const WORKSTREAM_ACCENT_ROLES = [
   {
     variable: "--ws-accent",
     label: "Accent",
-    use: "Workstream names, enhanced response headlines, and module headings",
+    use: "Workstream names and enhanced response headlines",
   },
   {
     variable: "--ws-accent-muted",
     label: "Muted",
-    use: "Enhanced response eyebrows, kickers, and quiet workstream metadata",
+    use: "Enhanced response module headings and quiet workstream metadata",
+  },
+  {
+    variable: "--ws-accent-eyebrow",
+    label: "Eyebrow",
+    use: "Enhanced response and plan inline masthead eyebrows",
   },
   {
     variable: "--ws-accent-rule",
@@ -246,18 +253,30 @@ export function workstreamAccentTints(
     light.chroma * 0.62,
     light.hue,
   );
+  const lightEyebrow = sample(
+    Math.min(0.57, light.lightness + 0.1),
+    light.chroma * 0.68,
+    light.hue,
+  );
   const darkStrong = sample(dark.lightness + 0.08, dark.chroma * 0.8, dark.hue);
   const darkMuted = sample(dark.lightness - 0.11, dark.chroma * 0.68, dark.hue);
+  const darkEyebrow = sample(
+    Math.max(0.58, dark.lightness - 0.19),
+    dark.chroma * 0.78,
+    dark.hue,
+  );
   return {
     light: {
       strong: formatOklch(lightStrong),
       base: formatOklch(light),
       muted: formatOklch(lightMuted),
+      eyebrow: formatOklch(lightEyebrow),
     },
     dark: {
       strong: formatOklch(darkStrong),
       base: formatOklch(dark),
       muted: formatOklch(darkMuted),
+      eyebrow: formatOklch(darkEyebrow),
     },
     dot: formatOklch(dot),
   };
