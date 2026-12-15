@@ -9,6 +9,7 @@ import type { JournalEntry } from "../../server/journal.ts";
 export const ACTION_LABEL: Record<JournalEntry["action"], string> = {
   "thread-started": "Thread started",
   "thread-moved": "Thread moved",
+  "thread-archived": "Thread archived",
   "title-updated": "Title updated",
   "workstream-created": "Workstream created",
   "workstream-renamed": "Workstream renamed",
@@ -23,6 +24,8 @@ export const ACTION_HELP: Record<JournalEntry["action"], string> = {
     "A thread started from New thread, in the workstream Workstreams chose for it.",
   "thread-moved":
     "One or more threads moved to another workstream, by you, by Workstreams, or outside Workstreams.",
+  "thread-archived":
+    "Workstreams archived an idle thread after its pull request watch ended on close or timeout.",
   "title-updated":
     "A thread was given its title, from its opening request or after a turn.",
   "workstream-created": "A workstream was added to the sidebar.",

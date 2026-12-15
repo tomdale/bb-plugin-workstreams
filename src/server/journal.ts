@@ -16,6 +16,8 @@ const actionSchema = z.enum([
   "thread-started",
   /** One or more threads moved to another workstream. */
   "thread-moved",
+  /** A thread archived automatically after its pull request watches ended. */
+  "thread-archived",
   /** A thread's title kept current from its requests. */
   "title-updated",
   "workstream-created",
@@ -68,6 +70,10 @@ const stepSchema = z.discriminatedUnion("kind", [
     sectionId: z.string(),
     from: z.string(),
     to: z.string(),
+  }),
+  z.object({
+    kind: z.literal("unarchive"),
+    threadId: z.string(),
   }),
   z.object({
     /** Puts the workstreams and groups back as a backup recorded them. */

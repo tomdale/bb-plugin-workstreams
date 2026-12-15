@@ -257,6 +257,14 @@ export class WorkstreamService {
         .run(step.sectionId);
       return { done: 1, skipped: 0 };
     }
+    if (step.kind === "unarchive") {
+      const thread = await sdk.threads
+        .get({ threadId: step.threadId })
+        .catch(() => null);
+      if (!thread || thread.archivedAt === null) return { done: 0, skipped: 1 };
+      await sdk.threads.unarchive({ threadId: step.threadId });
+      return { done: 1, skipped: 0 };
+    }
     if (step.kind === "restore-workstreams") {
       if (!restoreWorkstreams(this.db, step.snapshotId, step.fingerprint))
         return { done: 0, skipped: 1 };

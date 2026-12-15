@@ -28,6 +28,13 @@ const request = z.object({
   archiveOnClose: z.boolean().default(false),
 });
 
+export type PrWatchArchiveEvent = {
+  threadId: string;
+  threadTitle: string | null;
+  reason: "timeout" | "merged" | "closed";
+  watches: readonly { id: string; url: string }[];
+};
+
 type Deps = {
   store: PrWatchStore;
   tracker: Pick<
@@ -37,6 +44,7 @@ type Deps = {
   hostOf: (threadId: string) => Promise<string>;
   isThreadActive?: (threadId: string) => boolean;
   hasPendingInteraction?: (threadId: string) => boolean;
+  onThreadArchived?: (event: PrWatchArchiveEvent) => void;
   bb: Pick<BbPluginApi, "sdk" | "pluginId">;
   usage: UsageGate;
   now: () => number;
@@ -234,7 +242,10 @@ export class PrWatchService {
           w.archiveOnClose &&
           store.listForThread(w.threadId).length === 0
         ) {
-          sends.push(this.archiveOnEnd(w.threadId, "close"));
+          const reason = pr.status === "merged" ? "merged" : "closed";
+          sends.push(
+            this.archiveOnEnd(w.threadId, reason, [{ id: w.id, url: w.url }]),
+          );
         }
       } else store.advance(w.id, capturePrWatchBaseline(pr, w.baseline));
     }
@@ -320,31 +331,35 @@ export class PrWatchService {
     await Promise.all(sends);
   }
   private expire() {
-    const { expired, archiveThreadIds } = this.deps.store.expireDue(
+    const { expired, archiveThreads } = this.deps.store.expireDue(
       this.deps.now(),
     );
     if (!expired) return;
     this.changed();
-    for (const threadId of archiveThreadIds) {
-      void this.archiveOnEnd(threadId, "timeout");
+    for (const { threadId, watches } of archiveThreads) {
+      void this.archiveOnEnd(threadId, "timeout", watches);
     }
   }
   private archiveOnEnd(
     threadId: string,
-    reason: "timeout" | "close",
+    reason: "timeout" | "merged" | "closed",
+    watches: readonly { id: string; url: string }[],
   ): Promise<void> {
     if (this.archiving.has(threadId)) return Promise.resolve();
     this.archiving.add(threadId);
-    const task = this.archiveThreadIfIdle(threadId, reason).finally(() => {
-      this.archiving.delete(threadId);
-      this.deliveries.delete(task);
-    });
+    const task = this.archiveThreadIfIdle(threadId, reason, watches).finally(
+      () => {
+        this.archiving.delete(threadId);
+        this.deliveries.delete(task);
+      },
+    );
     this.deliveries.add(task);
     return task;
   }
   private async archiveThreadIfIdle(
     threadId: string,
-    reason: "timeout" | "close",
+    reason: "timeout" | "merged" | "closed",
+    watches: readonly { id: string; url: string }[],
   ): Promise<void> {
     const { bb, store, log } = this.deps;
     if (this.disposed) return;
@@ -353,6 +368,7 @@ export class PrWatchService {
     if (this.creating.has(threadId)) return;
     if (store.listForThread(threadId).length > 0) return;
 
+    let threadTitle: string | null = null;
     // Re-check BB's live thread state so an ending watch never archives a
     // thread mid-turn, with queued work, or with active background agents.
     if (typeof bb.sdk.threads.get === "function") {
@@ -374,6 +390,7 @@ export class PrWatchService {
       ) {
         return;
       }
+      threadTitle = thread.title ?? thread.titleFallback ?? null;
     }
 
     if (
@@ -392,7 +409,14 @@ export class PrWatchService {
       log(
         `Archiving thread ${threadId} after pull request watch ${reason} failed: ${String(error)}`,
       );
+      return;
     }
+    this.deps.onThreadArchived?.({
+      threadId,
+      threadTitle,
+      reason,
+      watches,
+    });
   }
   private changed() {
     this.scheduleExpiry();

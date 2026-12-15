@@ -2520,6 +2520,47 @@ export default async function plugin(bb: BbPluginApi) {
     isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
     hasPendingInteraction: (threadId) =>
       questions.pendingThreadIds().includes(threadId),
+    onThreadArchived: (event) => {
+      const targetLabel = (url: string) => {
+        const parsed = parsePullRequestUrl(url);
+        return parsed.ok
+          ? `${parsed.target.repository}#${parsed.target.number}`
+          : url;
+      };
+      const targets = event.watches.map((watch) => targetLabel(watch.url));
+      const rationale =
+        event.reason === "merged"
+          ? `Archived after ${targets[0] ?? "pull request"} merged`
+          : event.reason === "closed"
+            ? `Archived after ${targets[0] ?? "pull request"} closed`
+            : targets.length === 1
+              ? `Archived after pull request watch on ${targets[0]} timed out`
+              : `Archived after ${targets.length} pull request watches timed out (${targets.join(", ")})`;
+      const threadName =
+        event.threadTitle ??
+        analyzer.get(event.threadId)?.title ??
+        event.threadId;
+      const assignment = workstreamStore.assignment(event.threadId);
+      const workstreams =
+        assignment.workstreamId && assignment.label
+          ? [...workstreamStore.sectionBindings()]
+              .filter(([, id]) => id === assignment.workstreamId)
+              .map(([id]) => ({ id, name: assignment.label! }))
+          : [];
+      const detail = event.watches
+        .map((watch) => `${targetLabel(watch.url)} (${watch.url})`)
+        .join("\n");
+      journal.add({
+        action: "thread-archived",
+        source: "workstreams",
+        rationale,
+        threads: [{ id: event.threadId, name: threadName }],
+        workstreams,
+        undo: { kind: "unarchive", threadId: event.threadId },
+        detail: detail || null,
+      });
+      notify();
+    },
     tracker,
     hostOf,
     bb,

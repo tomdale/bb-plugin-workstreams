@@ -243,20 +243,33 @@ export class PrWatchStore {
   }
   /**
    * Expires active unmatched watches whose deadline has passed, returning the
-   * count expired and the thread IDs eligible for timeout archiving (every
-   * watch expiring for the thread in this sweep has `archiveOnTimeout` set and
-   * no active watches remain on the thread afterward).
+   * count expired and each thread eligible for timeout archiving (every watch
+   * expiring for the thread in this sweep has `archiveOnTimeout` set and no
+   * active watches remain on the thread afterward) along with its expired
+   * watches.
    */
-  expireDue(now: number): { expired: number; archiveThreadIds: string[] } {
+  expireDue(now: number): {
+    expired: number;
+    archiveThreads: {
+      threadId: string;
+      watches: { id: string; url: string }[];
+    }[];
+  } {
     return this.db.transaction(() => {
       const due = this.db
         .prepare(
-          `SELECT thread_id AS threadId, archive_on_timeout AS archiveOnTimeout
+          `SELECT id, url, thread_id AS threadId, archive_on_timeout AS archiveOnTimeout
            FROM ws_pr_watch
-           WHERE status='active' AND pending_wake IS NULL AND expires_at<=?`,
+           WHERE status='active' AND pending_wake IS NULL AND expires_at<=?
+           ORDER BY created_at, id`,
         )
-        .all(now) as { threadId: string; archiveOnTimeout: number }[];
-      if (!due.length) return { expired: 0, archiveThreadIds: [] };
+        .all(now) as {
+        id: string;
+        url: string;
+        threadId: string;
+        archiveOnTimeout: number;
+      }[];
+      if (!due.length) return { expired: 0, archiveThreads: [] };
 
       const expired = this.db
         .prepare(
@@ -264,22 +277,34 @@ export class PrWatchStore {
         )
         .run(now).changes;
 
-      const allArchive = new Map<string, boolean>();
+      const byThread = new Map<
+        string,
+        { allArchive: boolean; watches: { id: string; url: string }[] }
+      >();
       for (const row of due) {
-        const prev = allArchive.get(row.threadId) ?? true;
-        allArchive.set(row.threadId, prev && Boolean(row.archiveOnTimeout));
+        const current = byThread.get(row.threadId) ?? {
+          allArchive: true,
+          watches: [],
+        };
+        current.allArchive =
+          current.allArchive && Boolean(row.archiveOnTimeout);
+        current.watches.push({ id: row.id, url: row.url });
+        byThread.set(row.threadId, current);
       }
 
       const hasActive = this.db.prepare(
         `SELECT 1 FROM ws_pr_watch WHERE thread_id=? AND status='active' LIMIT 1`,
       );
-      const archiveThreadIds: string[] = [];
-      for (const [threadId, everyExpiredArchives] of allArchive) {
-        if (everyExpiredArchives && !hasActive.get(threadId)) {
-          archiveThreadIds.push(threadId);
+      const archiveThreads: {
+        threadId: string;
+        watches: { id: string; url: string }[];
+      }[] = [];
+      for (const [threadId, entry] of byThread) {
+        if (entry.allArchive && !hasActive.get(threadId)) {
+          archiveThreads.push({ threadId, watches: entry.watches });
         }
       }
-      return { expired, archiveThreadIds };
+      return { expired, archiveThreads };
     })();
   }
   nextExpiry() {

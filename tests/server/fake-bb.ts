@@ -612,6 +612,12 @@ export async function fakeWorld(
           threads.set(threadId, { ...thread, archivedAt: Date.now() });
           return { id: threadId };
         },
+        unarchive: async ({ threadId }: { threadId: string }) => {
+          const thread = threads.get(threadId);
+          if (!thread) throw missing(threadId);
+          threads.set(threadId, { ...thread, archivedAt: null });
+          return { id: threadId };
+        },
         unpin: async ({ threadId }: { threadId: string }) => {
           const thread = threads.get(threadId);
           if (!thread) throw missing(threadId);

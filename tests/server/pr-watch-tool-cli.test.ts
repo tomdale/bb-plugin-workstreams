@@ -751,6 +751,40 @@ describe("PR watch tool and CLI", () => {
     expect(
       (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
     ).not.toBeNull();
+
+    const { entries } = (await w.harness.behavior.callRpc("journal", {
+      limit: 10,
+      external: false,
+    })) as {
+      entries: {
+        id: string;
+        action: string;
+        source: string;
+        status: string;
+        rationale: string;
+        detail: string | null;
+        threads: { id: string; name: string }[];
+        undo: { kind: string; threadId?: string } | null;
+      }[];
+    };
+    const archivedEntry = entries.find(
+      (entry) => entry.action === "thread-archived",
+    );
+    expect(archivedEntry).toMatchObject({
+      action: "thread-archived",
+      source: "workstreams",
+      status: "applied",
+      rationale:
+        "Archived after pull request watch on acme/shelves#1 timed out",
+      threads: [{ id: thread.id }],
+      undo: { kind: "unarchive", threadId: thread.id },
+    });
+    expect(archivedEntry?.detail).toContain(url);
+
+    await w.harness.behavior.callRpc("undo", { entryId: archivedEntry!.id });
+    expect(
+      (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
+    ).toBeNull();
   });
 
   it("accepts archiveOnClose via WatchPullRequest and --archive-on-close via CLI and archives when merged or closed", async () => {
@@ -796,5 +830,31 @@ describe("PR watch tool and CLI", () => {
     expect(
       (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
     ).not.toBeNull();
+
+    const { entries } = (await w.harness.behavior.callRpc("threadActivity", {
+      threadId: thread.id,
+    })) as {
+      entries: {
+        id: string;
+        action: string;
+        source: string;
+        rationale: string;
+        undo: { kind: string; threadId?: string } | null;
+      }[];
+    };
+    const closedEntry = entries.find(
+      (entry) => entry.action === "thread-archived",
+    );
+    expect(closedEntry).toMatchObject({
+      action: "thread-archived",
+      source: "workstreams",
+      rationale: "Archived after acme/shelves#1 closed",
+      undo: { kind: "unarchive", threadId: thread.id },
+    });
+
+    await w.harness.behavior.callRpc("undo", { entryId: closedEntry!.id });
+    expect(
+      (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
+    ).toBeNull();
   });
 });

@@ -8,7 +8,10 @@ import {
   type TrackedPullRequest,
 } from "../../src/domain/pullRequests.ts";
 import type { PrWatchEvent } from "../../src/domain/prWatch.ts";
-import { PrWatchService } from "../../src/server/prWatch/service.ts";
+import {
+  PrWatchService,
+  type PrWatchArchiveEvent,
+} from "../../src/server/prWatch/service.ts";
 import { prWatchWakeId } from "../../src/server/internalDispatch.ts";
 import { PrWatchStore } from "../../src/server/prWatch/store.ts";
 import { createInitializedTestPluginHost } from "./test-host.ts";
@@ -53,6 +56,7 @@ const send = vi.fn(async (_args: unknown) => ({}));
 const archive = vi.fn(async (_args: { threadId: string }) => ({}));
 let liveThread = {
   id: threadId,
+  title: "Shelf labels review" as string | null,
   archivedAt: null as number | null,
   status: "idle" as string,
   runtime: { displayStatus: "idle" as string },
@@ -70,6 +74,7 @@ beforeEach(async () => {
   getThread.mockClear();
   liveThread = {
     id: threadId,
+    title: "Shelf labels review",
     archivedAt: null,
     status: "idle",
     runtime: { displayStatus: "idle" },
@@ -88,6 +93,7 @@ afterEach(async () => {
 });
 function world(options?: {
   hasPendingInteraction?: (id: string) => boolean;
+  onThreadArchived?: (event: PrWatchArchiveEvent) => void;
   extraPrs?: TrackedPullRequest[];
 }) {
   const prs = new Map<string, TrackedPullRequest>();
@@ -96,7 +102,8 @@ function world(options?: {
   for (const extra of options?.extraPrs ?? []) prs.set(extra.id, extra);
   const usage = fakeUsageGate(),
     log = vi.fn(),
-    changed = vi.fn();
+    changed = vi.fn(),
+    archivedEvents: PrWatchArchiveEvent[] = [];
   const tracker = {
     forThread: () => [...prs.values()],
     forUrl: (targetUrl: string) =>
@@ -119,6 +126,10 @@ function world(options?: {
       bb: host.bb,
       hostOf: async () => "local",
       hasPendingInteraction: options?.hasPendingInteraction,
+      onThreadArchived: (event) => {
+        archivedEvents.push(event);
+        options?.onThreadArchived?.(event);
+      },
       tracker,
       usage,
       now: Date.now,
@@ -136,6 +147,7 @@ function world(options?: {
     tracker,
     log,
     changed,
+    archivedEvents,
     make,
     watch: async (
       events: PrWatchEvent[] = ["new_commits"],
@@ -379,6 +391,14 @@ describe("pull request watch lifecycle", () => {
     expect(w.store.get(watch.id)?.status).toBe("expired");
     expect(archive).toHaveBeenCalledTimes(1);
     expect(archive).toHaveBeenCalledWith({ threadId });
+    expect(w.archivedEvents).toEqual([
+      {
+        threadId,
+        threadTitle: "Shelf labels review",
+        reason: "timeout",
+        watches: [{ id: watch.id, url }],
+      },
+    ]);
   });
 
   it("does not archive when archiveOnTimeout is false or when the watch fires before expiry", async () => {
@@ -564,8 +584,17 @@ describe("pull request watch lifecycle", () => {
     expect(send).not.toHaveBeenCalled();
     expect(archive).toHaveBeenCalledTimes(1);
     expect(archive).toHaveBeenCalledWith({ threadId });
+    expect(w.archivedEvents).toEqual([
+      {
+        threadId,
+        threadTitle: "Shelf labels review",
+        reason: "merged",
+        watches: [{ id: mergedWatch.id, url }],
+      },
+    ]);
 
     archive.mockClear();
+    w.archivedEvents.length = 0;
     w.update({ status: "waiting" });
     const closedWatch = await w.watch(["re_review_needed"], {
       archiveOnClose: true,
@@ -575,6 +604,14 @@ describe("pull request watch lifecycle", () => {
     expect(send).not.toHaveBeenCalled();
     expect(archive).toHaveBeenCalledTimes(1);
     expect(archive).toHaveBeenCalledWith({ threadId });
+    expect(w.archivedEvents).toEqual([
+      {
+        threadId,
+        threadTitle: "Shelf labels review",
+        reason: "closed",
+        watches: [{ id: closedWatch.id, url }],
+      },
+    ]);
   });
 
   it("does not archive on archiveOnClose when state_changed fires a wake", async () => {

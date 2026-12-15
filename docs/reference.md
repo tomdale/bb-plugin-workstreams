@@ -1437,12 +1437,13 @@ the user's request is finished and the watch monitors for later updates.
   request merges or closes without firing a watched event (for example when
   `state_changed` is omitted), Workstreams archives the thread once no active
   watches remain on it. Both archive paths skip threads that are busy or
-  awaiting user input. If any active watch on the thread does not have
-  `archiveOnTimeout` set, expiring another watch does not archive the thread.
-  Omitting `urls` watches every open pull request already linked to the current
-  thread. Workstreams tracks and links any unlinked URL, always refreshes
-  already-linked pull requests before capturing a baseline after reads finish,
-  and rejects archived threads or merged or closed pull requests.
+  awaiting user input, and each records a **Thread archived** entry in Activity
+  with **Undo** to unarchive the thread. If any active watch on the thread does
+  not have `archiveOnTimeout` set, expiring another watch does not archive the
+  thread. Omitting `urls` watches every open pull request already linked to the
+  current thread. Workstreams tracks and links any unlinked URL, always
+  refreshes already-linked pull requests before capturing a baseline after reads
+  finish, and rejects archived threads or merged or closed pull requests.
 - `list` returns the current thread's active watches.
 - `cancel` cancels one active watch on the current thread by `watchId`, or every
   active watch on that thread when `watchId` is omitted.
@@ -1702,6 +1703,8 @@ A top tab bar switches directly between **Queue** and the other views:
     Workstreams chose for it.
   - **Thread moved:** one or more threads moved to another workstream, by you,
     by Workstreams, or outside Workstreams.
+  - **Thread archived:** Workstreams archived an idle thread after its pull
+    request watch ended on close or timeout.
   - **Title updated:** a thread was given its title, from its opening request or
     after a turn.
   - **Workstream created**, **Workstream renamed**, and **Workstream removed:**
