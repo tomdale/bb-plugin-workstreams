@@ -82,7 +82,7 @@ without ad-hoc color mixing:
 | `--ws-accent-strong`   | High-contrast emphasis (`-0.08 L` light, `+0.08 L` dark)                 |
 | `--ws-accent`          | Primary workstream text (`--ws-color-light` / `-dark`)                   |
 | `--ws-accent-muted`    | Quiet legible text (`+0.05 L` light, `-0.11 L` dark)                     |
-| `--ws-accent-eyebrow`  | Masthead eyebrow (`min(0.57, +0.10 L)` light, `max(0.58, -0.19 L)` dark) |
+| `--ws-accent-eyebrow`  | Masthead eyebrow (`min(0.59, +0.12 L)` light, `max(0.54, -0.23 L)` dark) |
 | `--ws-accent-rule`     | Prominent structural rule (`55%` accent over `--border`)                 |
 | `--ws-accent-hairline` | Subtle divider hairline (`18%` accent over `--border`)                   |
 | `--ws-accent-surface`  | Translucent tinted surface wash (`8%` accent)                            |
@@ -91,7 +91,7 @@ without ad-hoc color mixing:
 steps in TypeScript, and unit tests verify that `strong`, `base`, and `muted`
 each keep at least 4.5:1 contrast on BB's light and dark canvases across every
 allocated hue and level, while `eyebrow` steps further toward the canvas beside
-the top rule at 4.0:1 or higher.
+the top rule at 3.4:1 or higher.
 
 State colors use the six configurable tokens in `src/domain/colors.ts` and
 `src/app/theme/tokens.css`:

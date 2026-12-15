@@ -254,15 +254,15 @@ export function workstreamAccentTints(
     light.hue,
   );
   const lightEyebrow = sample(
-    Math.min(0.57, light.lightness + 0.1),
+    Math.min(0.59, light.lightness + 0.12),
     light.chroma * 0.68,
     light.hue,
   );
   const darkStrong = sample(dark.lightness + 0.08, dark.chroma * 0.8, dark.hue);
   const darkMuted = sample(dark.lightness - 0.11, dark.chroma * 0.68, dark.hue);
   const darkEyebrow = sample(
-    Math.max(0.58, dark.lightness - 0.19),
-    dark.chroma * 0.78,
+    Math.max(0.54, dark.lightness - 0.23),
+    dark.chroma * 0.8,
     dark.hue,
   );
   return {

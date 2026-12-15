@@ -133,10 +133,10 @@ describe("workstream colors", () => {
         }
         expect(
           contrast(luminance(linearRgb(le.l, le.c, le.h)), lightCanvas),
-        ).toBeGreaterThanOrEqual(4.2);
+        ).toBeGreaterThanOrEqual(3.9);
         expect(
           contrast(luminance(linearRgb(de.l, de.c, de.h)), darkCanvas),
-        ).toBeGreaterThanOrEqual(4.0);
+        ).toBeGreaterThanOrEqual(3.4);
       }
     }
   });

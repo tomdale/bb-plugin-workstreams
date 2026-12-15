@@ -517,7 +517,7 @@
     from var(--ws-accent) calc(l + 0.05) calc(c * 0.62) h
   );
   --ws-accent-eyebrow: oklch(
-    from var(--ws-accent) min(0.57, l + 0.1) calc(c * 0.68) h
+    from var(--ws-accent) min(0.59, l + 0.12) calc(c * 0.68) h
   );
   --ws-accent-rule: color-mix(in oklab, var(--ws-accent) 55%, var(--border));
   --ws-accent-hairline: color-mix(
@@ -537,7 +537,7 @@
     from var(--ws-accent) calc(l - 0.11) calc(c * 0.68) h
   );
   --ws-accent-eyebrow: oklch(
-    from var(--ws-accent) max(0.58, l - 0.19) calc(c * 0.78) h
+    from var(--ws-accent) max(0.54, l - 0.23) calc(c * 0.8) h
   );
   --ws-accent-rule: color-mix(in oklab, var(--ws-accent) 55%, var(--border));
   --ws-accent-hairline: color-mix(
