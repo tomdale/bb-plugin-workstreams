@@ -227,11 +227,11 @@ immediately. Customize your `1–6` presets and individual wake events under
 
 ## Triaging away from the desktop: Phone Home and Stream Deck
 
-- **Phone Home screen:** On compact viewports (with **Settings → Mobile →
-  Workstreams → Up Next and workstreams on phones** enabled), Workstreams
-  replaces BB's flat Recent list with **Up Next**, **Pinned**, expandable
-  **Workstreams** sections (focused workstreams open automatically), and a
-  collapsible **Snoozed** section at the bottom.
+- **Phone Home screen:** On compact viewports (with **Settings → Workstreams →
+  Sidebar → Home screen → Up Next and workstreams on phones** enabled),
+  Workstreams replaces BB's flat Recent list with **Up Next**, **Pinned**,
+  expandable **Workstreams** sections (focused workstreams open automatically),
+  and a collapsible **Snoozed** section at the bottom.
 - **Stream Deck (macOS, optional):** Install the companion plugin in
   [stream-deck/README.md](../../stream-deck/README.md) for Stream Deck `7.1+` to
   put live **Up Next thread** keys, a **Next Up Next thread** key (glowing amber

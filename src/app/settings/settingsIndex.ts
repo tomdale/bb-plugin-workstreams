@@ -39,12 +39,11 @@ export type SettingsSnapshot = {
 
 export type SettingIndexEntry = {
   readonly id: string;
-  readonly section: SettingsSectionId | "mobile";
+  readonly section: SettingsSectionId;
   readonly group: string;
   readonly label: string;
   readonly keywords: string;
   readonly disclosure?: DisclosureKey;
-  readonly externalPage?: boolean;
   readonly isModified: (snapshot: SettingsSnapshot) => boolean;
 };
 
@@ -146,6 +145,17 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
       Boolean(
         prefs &&
         prefs.sidebar.needsYouCount !== DEFAULT_PREFS.sidebar.needsYouCount,
+      ),
+  },
+  {
+    id: "sidebar.phoneHome",
+    section: "sidebar",
+    group: "Home screen",
+    label: "Up Next and workstreams on phones",
+    keywords: "mobile phone home screen recent list ios android",
+    isModified: ({ prefs }) =>
+      Boolean(
+        prefs && prefs.sidebar.phoneHome !== DEFAULT_PREFS.sidebar.phoneHome,
       ),
   },
 
@@ -622,20 +632,6 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
             DEFAULT_PREFS.advanced.debugWorkstreamId),
       ),
   },
-
-  // Cross-link to BB Settings -> Mobile (`experimental_page: "mobile"`)
-  {
-    id: "mobile.phoneHome",
-    section: "mobile",
-    group: "Mobile settings",
-    label: "Up Next and workstreams on phones",
-    keywords: "mobile phone home screen recent list ios android",
-    externalPage: true,
-    isModified: ({ prefs }) =>
-      Boolean(
-        prefs && prefs.sidebar.phoneHome !== DEFAULT_PREFS.sidebar.phoneHome,
-      ),
-  },
 ];
 
 function matchesToken(haystack: string, token: string): boolean {
@@ -658,7 +654,7 @@ export function filterSettingsIndex(
   const tokens = trimmed ? trimmed.split(/\s+/) : [];
   return SETTINGS_INDEX.filter((entry) => {
     if (modifiedOnly && !entry.isModified(snapshot)) return false;
-    if (!tokens.length) return !entry.externalPage || modifiedOnly;
+    if (!tokens.length) return true;
     const haystack =
       `${entry.label} ${entry.group} ${entry.section} ${entry.keywords}`.toLowerCase();
     return tokens.every((token) => matchesToken(haystack, token));

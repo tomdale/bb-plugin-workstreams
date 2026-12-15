@@ -12,7 +12,6 @@ import { ColorSettings } from "../../src/app/settings/ColorSettings.tsx";
 import {
   AdvancedSettings,
   GitHubSettings,
-  MobileSettings,
   SidebarSettings,
   StyleSettings,
   ThreadsSettings,
@@ -96,7 +95,6 @@ async function mount(
   let usageState = options.spendState ?? spendStateFor();
   const components = {
     workstreams: WorkstreamsSettings,
-    mobile: MobileSettings,
     sidebar: SidebarSettings,
     "up-next": UpNextSettings,
     "working-indicator": WorkingIndicatorSettings,
@@ -220,8 +218,8 @@ it("renders four sidebar section toggles (PR badges moved to GitHub) and saves t
   ]);
 });
 
-it("saves the phone Home screen preference from MobileSettings", async () => {
-  const slot = await mount("mobile");
+it("saves the phone Home screen preference from SidebarSettings", async () => {
+  const slot = await mount("sidebar");
   const group = await slot.findByRole("region", { name: "Home screen" });
   const toggle = within(group).getByRole("switch", {
     name: "Up Next and workstreams on phones",
@@ -620,17 +618,15 @@ it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at t
   );
   expect(slot.getByRole("button", { name: "Adjust limits" })).toBeTruthy();
 
-  // Search "phone" surfaces Settings -> Mobile with Open Mobile settings button.
+  // Search "phone" surfaces Sidebar -> Home screen directly.
   const search = slot.getByRole("searchbox", {
     name: "Search Workstreams settings",
   });
   fireEvent.change(search, { target: { value: "phone" } });
   expect(await slot.findByText("1 matching setting")).toBeTruthy();
-  fireEvent.click(slot.getByRole("button", { name: "Open Mobile settings" }));
-  expect(slot.inspection.navigateCalls).toContainEqual({
-    method: "experimental_toSettings",
-    target: { section: "mobile" },
-  });
+  expect(
+    slot.getByRole("switch", { name: "Up Next and workstreams on phones" }),
+  ).toBeTruthy();
 
   // Search "model" surfaces all co-located models + Where models run together.
   fireEvent.change(search, { target: { value: "model" } });

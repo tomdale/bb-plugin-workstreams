@@ -260,19 +260,6 @@ export function SidebarSettings() {
           )}
         </SectionRows>
       </SettingsGroup>
-    </div>
-  );
-}
-
-/**
- * Rendered on BB's Settings → Mobile page (`experimental_page: "mobile"`).
- */
-export function MobileSettings() {
-  const { prefs, update, error } = useFeaturePrefs();
-  if (!prefs) return <Loading />;
-  return (
-    <div className="space-y-3">
-      <SettingsSaveError error={error} />
       <SettingsGroup title="Home screen">
         <SectionRows>
           <SettingRow

@@ -12,10 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  experimental_useSidebarThreads,
-  useBbNavigate,
-} from "@get-bb/plugin-sdk/app";
+import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -109,7 +106,6 @@ export function WorkstreamsSettings() {
   const spinner = useSpinner();
   const { server, saveSnoozePrefs } = useServerState();
   const spendState = useSpendState();
-  const navigate = useBbNavigate();
 
   const [query, setQuery] = useState("");
   const [modifiedOnly, setModifiedOnly] = useState(false);
@@ -152,7 +148,6 @@ export function WorkstreamsSettings() {
   const matchCounts = useMemo(() => {
     const counts = new Map<SettingsSectionId, number>();
     for (const entry of matches) {
-      if (entry.externalPage || entry.section === "mobile") continue;
       counts.set(entry.section, (counts.get(entry.section) ?? 0) + 1);
     }
     return counts;
@@ -177,6 +172,34 @@ export function WorkstreamsSettings() {
     window.addEventListener("resize", syncStripArrows);
     return () => window.removeEventListener("resize", syncStripArrows);
   }, [syncStripArrows]);
+
+  const scrollToSettingsTop = useCallback(() => {
+    const scroller = findScrollAncestor(rootRef.current);
+    const root = rootRef.current;
+    if (!scroller || !root) return;
+    const vpRect = scroller.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    // Only scroll up when the settings root has scrolled past the viewport top
+    // so typing a query from halfway down the page reveals the first result.
+    if (rootRect.top < vpRect.top) {
+      scroller.scrollTo?.({
+        top: Math.max(0, scroller.scrollTop + (rootRect.top - vpRect.top)),
+        behavior: "auto",
+      });
+    }
+  }, []);
+
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    if (next.trim()) scrollToSettingsTop();
+  };
+
+  const handleToggleModified = () => {
+    setModifiedOnly((was) => {
+      if (!was) scrollToSettingsTop();
+      return !was;
+    });
+  };
 
   const scrollToSection = useCallback((sectionId: SettingsSectionId) => {
     setActiveSection(sectionId);
@@ -299,7 +322,7 @@ export function WorkstreamsSettings() {
               aria-label="Search Workstreams settings"
               placeholder="Search settings…"
               value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
+              onChange={(event) => handleQueryChange(event.currentTarget.value)}
               className="h-8 w-full rounded-md border border-border bg-background pr-8 pl-8 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
             />
             {query ? (
@@ -326,7 +349,7 @@ export function WorkstreamsSettings() {
           <button
             type="button"
             aria-pressed={modifiedOnly}
-            onClick={() => setModifiedOnly((was) => !was)}
+            onClick={handleToggleModified}
             className={cn(
               "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               modifiedOnly
@@ -436,9 +459,6 @@ export function WorkstreamsSettings() {
               if (disclosure) setDisclosure(disclosure, true);
               requestAnimationFrame(() => scrollToSection(sectionId));
             }}
-            onOpenMobileSettings={() =>
-              navigate.experimental_toSettings({ section: "mobile" })
-            }
             prefs={prefs}
             update={update}
             error={error}
@@ -594,7 +614,6 @@ function FilteredSettingsView({
   query,
   onClear,
   onJumpToSection,
-  onOpenMobileSettings,
   prefs,
   update,
   error,
@@ -610,7 +629,6 @@ function FilteredSettingsView({
     sectionId: SettingsSectionId,
     disclosure?: DisclosureKey,
   ) => void;
-  onOpenMobileSettings: () => void;
   prefs: ReturnType<typeof useFeaturePrefs>["prefs"];
   update: ReturnType<typeof useFeaturePrefs>["update"];
   error: string | null;
@@ -626,9 +644,8 @@ function FilteredSettingsView({
     const buckets = new Map<
       string,
       {
-        section: SettingsSectionId | "mobile";
+        section: SettingsSectionId;
         group: string;
-        externalPage: boolean;
         items: SettingIndexEntry[];
       }
     >();
@@ -639,7 +656,6 @@ function FilteredSettingsView({
         bucket = {
           section: item.section,
           group: item.group,
-          externalPage: Boolean(item.externalPage),
           items: [],
         };
         buckets.set(key, bucket);
@@ -670,25 +686,6 @@ function FilteredSettingsView({
   ];
 
   const renderItem = (entry: SettingIndexEntry): ReactNode => {
-    if (entry.id === "mobile.phoneHome") {
-      return (
-        <SettingRow
-          label="Up Next and workstreams on phones"
-          description="Lives in BB Settings under Mobile so phone settings stay together."
-          stackNarrow
-          control={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onOpenMobileSettings}
-            >
-              Open Mobile settings
-            </Button>
-          }
-        />
-      );
-    }
     if (entry.id === "recaps.card") return <RecapCardSettings />;
     if (entry.id === "recaps.enhanced") return <EnhancedResponsesRow />;
     if (entry.id === "github.prWakeEvents") return <PullRequestWakeEvents />;
@@ -853,6 +850,21 @@ function FilteredSettingsView({
                 onChange={(needsYouCount) =>
                   update({ sidebar: { needsYouCount } })
                 }
+              />
+            }
+          />
+        );
+      case "sidebar.phoneHome":
+        return (
+          <SettingRow
+            label="Up Next and workstreams on phones"
+            description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
+            control={
+              <SettingSwitch
+                size="sm"
+                label="Up Next and workstreams on phones"
+                checked={prefs.sidebar.phoneHome}
+                onChange={(phoneHome) => update({ sidebar: { phoneHome } })}
               />
             }
           />
@@ -1378,13 +1390,9 @@ function FilteredSettingsView({
         </div>
       ) : (
         grouped.map((bucket) => {
-          const sectionTitle =
-            bucket.section === "mobile"
-              ? "Settings"
-              : SECTION_LABEL[bucket.section];
-          const firstForSection =
-            bucket.section !== "mobile" && !seenSections.has(bucket.section);
-          if (bucket.section !== "mobile") seenSections.add(bucket.section);
+          const sectionTitle = SECTION_LABEL[bucket.section];
+          const firstForSection = !seenSections.has(bucket.section);
+          seenSections.add(bucket.section);
           const firstDisclosure = bucket.items.find(
             (item) => item.disclosure,
           )?.disclosure;
@@ -1402,12 +1410,8 @@ function FilteredSettingsView({
             <section
               key={`${bucket.section}::${bucket.group}`}
               ref={
-                firstForSection && bucket.section !== "mobile"
-                  ? (node) =>
-                      registerSectionRef(
-                        bucket.section as SettingsSectionId,
-                        node,
-                      )
+                firstForSection
+                  ? (node) => registerSectionRef(bucket.section, node)
                   : undefined
               }
               aria-label={`${sectionTitle}: ${bucket.group}`}
@@ -1419,21 +1423,16 @@ function FilteredSettingsView({
                   <DisclosureChevron className="size-3" />
                   <span>{bucket.group}</span>
                 </div>
-                {bucket.section !== "mobile" ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      onJumpToSection(
-                        bucket.section as SettingsSectionId,
-                        firstDisclosure,
-                      )
-                    }
-                  >
-                    Show in {sectionTitle}
-                  </Button>
-                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    onJumpToSection(bucket.section, firstDisclosure)
+                  }
+                >
+                  Show in {sectionTitle}
+                </Button>
               </div>
               {rendersOwnCard ? (
                 renderItem(bucket.items[0]!)

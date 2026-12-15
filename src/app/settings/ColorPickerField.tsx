@@ -101,7 +101,7 @@ export function ColorPickerField({
           ref={triggerRef}
           type="button"
           aria-label={`${name} color`}
-          className="flex h-8 w-44 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-background px-2 text-xs text-foreground hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex h-8 w-48 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-background px-2 text-xs text-foreground hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <span
             data-ws-color-preview={previewToken}

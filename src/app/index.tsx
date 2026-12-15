@@ -27,7 +27,6 @@ import { DeliveredQuestionCards } from "./question/DeliveredQuestion.tsx";
 import { NewThreadRouting } from "./composer/NewThreadRouting.tsx";
 import { HomeSection } from "./home/HomeSection.tsx";
 import { WorkstreamsPage } from "./page/Page.tsx";
-import { MobileSettings } from "./settings/FeatureSettings.tsx";
 import { WorkstreamsSettings } from "./settings/WorkstreamsSettings.tsx";
 import { WorkstreamsThreadList } from "./sidebar/ThreadList.tsx";
 import { ColorTokenStyle } from "./theme/ColorTokenStyle.tsx";
@@ -323,12 +322,6 @@ export default definePluginApp((app) => {
   app.slots.settingsSection({
     id: "workstreams",
     component: WorkstreamsSettings,
-  });
-  app.slots.settingsSection({
-    id: "mobile",
-    title: "Workstreams",
-    experimental_page: "mobile",
-    component: MobileSettings,
   });
   app.slots.navPanel({
     id: "home",

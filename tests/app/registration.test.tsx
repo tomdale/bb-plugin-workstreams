@@ -40,8 +40,6 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/theme/ColorTokenStyle.tsx");
   const { NewThreadRouting } =
     await import("../../src/app/composer/NewThreadRouting.tsx");
-  const { MobileSettings } =
-    await import("../../src/app/settings/FeatureSettings.tsx");
   const { WorkstreamsSettings } =
     await import("../../src/app/settings/WorkstreamsSettings.tsx");
   const { StreamDeckBridge } =
@@ -98,14 +96,9 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   expect(
     newWork?.banners?.find((entry) => entry.id === "routing")?.component,
   ).toBe(NewThreadRouting);
-  for (const [id, component] of [
-    ["workstreams", WorkstreamsSettings],
-    ["mobile", MobileSettings],
-  ] as const) {
-    expect(
-      app.settingsSections.find((entry) => entry.id === id)?.component,
-    ).toBe(component);
-  }
+  expect(
+    app.settingsSections.find((entry) => entry.id === "workstreams")?.component,
+  ).toBe(WorkstreamsSettings);
   expect(
     app.timelineRenderers.find(
       (entry) => entry.kind === "workstreams/ask-user-question",
@@ -292,17 +285,10 @@ it("registers the debug UI command under its long-standing id", async () => {
   });
 });
 
-it("registers unified settings and the Mobile settings section", async () => {
+it("registers the unified settings section", async () => {
   const app = await loadPluginApp(() => import("../../src/app/index.tsx"));
-  expect(
-    app.settingsSections.map(({ id, title, experimental_page }) => ({
-      id,
-      title,
-      experimental_page,
-    })),
-  ).toEqual([
-    { id: "workstreams", title: undefined, experimental_page: undefined },
-    { id: "mobile", title: "Workstreams", experimental_page: "mobile" },
+  expect(app.settingsSections.map(({ id, title }) => [id, title])).toEqual([
+    ["workstreams", undefined],
   ]);
 });
 
