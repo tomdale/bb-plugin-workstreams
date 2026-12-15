@@ -97,6 +97,7 @@ export type FeedbackRecapSummary = {
   readonly source: "reported" | "inferred";
   readonly at: number;
   readonly dismissed: boolean;
+  readonly waitingCancelled?: boolean;
 };
 
 export type FeedbackDiagnosticSnapshot = {
@@ -303,10 +304,16 @@ export function debugFeedbackMessage(
   }
 
   if (snapshot.recap) {
-    const { recap, source, at, dismissed } = snapshot.recap;
+    const { recap, source, at, dismissed, waitingCancelled } = snapshot.recap;
     const headline = recap.headline ? `: ${oneLine(recap.headline)}` : "";
+    const flags = [
+      source,
+      ...(dismissed ? ["dismissed"] : []),
+      ...(waitingCancelled || recap.cancelled ? ["waiting cancelled"] : []),
+      formatTimestamp(at),
+    ];
     lines.push(
-      `- Latest recap: ${recap.state}${headline} (${source}${dismissed ? ", dismissed" : ""}, ${formatTimestamp(at)})`,
+      `- Latest recap: ${recap.state}${headline} (${flags.join(", ")})`,
     );
     if (recap.latest && recap.latest.length > 0) {
       lines.push(
@@ -322,11 +329,32 @@ export function debugFeedbackMessage(
         `  - Unblock: ${recap.unblock.map(formatRecapItem).join(" | ")}`,
       );
     }
+    if (recap.links && recap.links.length > 0) {
+      lines.push(
+        `  - Links: ${recap.links.map((link) => oneLine(link.title)).join(", ")}`,
+      );
+    }
     if (recap.next && recap.next.length > 0) {
       const labels = recap.next.map((item) =>
         typeof item === "string" ? oneLine(item) : oneLine(item.title),
       );
       lines.push(`  - Next actions: ${labels.join(", ")}`);
+    }
+  } else {
+    lines.push("- Latest recap: none (WorkstreamsRecap not called)");
+    if (snapshot.analysis && !snapshot.analysis.reported) {
+      const fallbackNext = snapshot.analysis.next ?? [];
+      if (fallbackNext.length > 0) {
+        const labels = fallbackNext.map((item) =>
+          typeof item === "string" ? oneLine(item) : oneLine(item.title),
+        );
+        const suffix = snapshot.analysis.nextDismissed
+          ? " (from turn-end analysis, dismissed)"
+          : " (from turn-end analysis)";
+        lines.push(`- Fallback next actions: ${labels.join(", ")}${suffix}`);
+      } else {
+        lines.push("- Fallback next actions: none");
+      }
     }
   }
 

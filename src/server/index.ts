@@ -3549,6 +3549,19 @@ export default async function plugin(bb: BbPluginApi) {
             `${kind} pending${pendingCard.recoverable ? " (recoverable)" : ""}`,
           );
         }
+        const activeReview = reviewSessions.getActive(threadId);
+        if (activeReview && !pendingCard) {
+          pendingInteractions.push(
+            `RequestPullRequestReviewApproval (${activeReview.status})`,
+          );
+        }
+        if (
+          (liveThread as { hasPendingInteraction?: boolean } | null)
+            ?.hasPendingInteraction &&
+          pendingInteractions.length === 0
+        ) {
+          pendingInteractions.push("Native BB interaction pending");
+        }
         const recentEntries = journal
           .list({ threadId, external: true, limit: 8 })
           .map((entry) => ({
@@ -3612,9 +3625,10 @@ export default async function plugin(bb: BbPluginApi) {
           recap: storedRecap
             ? {
                 recap: storedRecap.recap,
-                source: analysis?.reported ? "reported" : "inferred",
-                at: analysis?.at ?? Date.now(),
+                source: "reported",
+                at: storedRecap.recap.at,
                 dismissed: storedRecap.dismissed,
+                waitingCancelled: storedRecap.waitingCancelled,
               }
             : null,
           snooze: snoozeRow

@@ -427,6 +427,9 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
     },
   );
 
+  fireEvent.click(
+    await slot.findByRole("button", { name: "Workstreams debug" }),
+  );
   await waitFor(() => {
     expect(
       slot.baseElement.querySelector(
@@ -584,6 +587,9 @@ it("explains read errors, missing watches, unset roles, deferred watches, and or
     },
   );
 
+  fireEvent.click(
+    await slot.findByRole("button", { name: "Workstreams debug" }),
+  );
   await waitFor(() => {
     expect(
       slot.baseElement.querySelector(

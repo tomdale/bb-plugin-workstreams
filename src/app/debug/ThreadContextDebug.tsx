@@ -1,16 +1,18 @@
 /**
  * The thread Info tab and thread context card's "Workstreams debug" section:
+ * collapsed by default to keep the card compact, and when expanded shows
  * classification facts (status, workstream and provenance, settled title,
- * latest analysis run), full-width goal and context digest prose (clamped to
- * two lines with click-to-expand in the narrow context card, expanded in full
- * in the wider Info tab), paired labeled action buttons to inspect the latest
- * trace or start a debug thread, and a collapsed-by-default Activity
- * disclosure below. Shown with the debug UI only; the slots are
- * feature-detected, so bb builds without them skip the registrations.
+ * latest analysis run), recap and fallback next-action diagnostics, Up Next
+ * priority factors, pull request diagnostics, full-width goal and context
+ * digest prose (clamped to two lines with click-to-expand in the narrow
+ * context card, expanded in full in the wider Info tab), paired labeled action
+ * buttons to inspect the latest trace or start a debug thread, and a
+ * collapsed-by-default Activity disclosure below. Shown with the debug UI
+ * only; the slots are feature-detected, so bb builds without them skip the
+ * registrations.
  */
-import { useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState, type CSSProperties } from "react";
 import {
-  experimental_InfoSection as InfoSection,
   UrlLink,
   useBbNavigate,
   type ExperimentalThreadContextCardProps,
@@ -19,8 +21,12 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { StoredAnalysis } from "../../domain/analysis.ts";
-import type { Recap } from "../../domain/recap.ts";
+import { isCurrent, type StoredAnalysis } from "../../domain/analysis.ts";
+import {
+  recapDisplayLabel,
+  type NextAction,
+  type Recap,
+} from "../../domain/recap.ts";
 import { isSnoozed } from "../../domain/snooze.ts";
 import { upNextKind, workView } from "../../domain/status.ts";
 import { agedKind, UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
@@ -57,6 +63,7 @@ import {
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import {
   checkSummary,
@@ -82,6 +89,7 @@ import {
   usePullRequestSelector,
 } from "../pullRequests/store.ts";
 import { usePrefsSelector } from "../prefs.ts";
+import { useRecapPrefs } from "../recap/prefs.ts";
 import {
   useSharedServerStateSelector,
   useThreadRecordSelector,
@@ -721,12 +729,209 @@ function PullRequestDiagnostics({
   );
 }
 
+const PENDING_CARD_LABEL: Record<PendingQuestionKind, string> = {
+  question: "question card",
+  "pull-request-approval": "PR approval card",
+  "pull-request-review": "PR review card",
+  "review-triage": "review triage card",
+};
+
+function actionLabel(action: NextAction): { title: string; message: string } {
+  return typeof action === "string"
+    ? { title: action, message: action }
+    : { title: action.title, message: action.message };
+}
+
+function RecapDiagnostics({
+  recap,
+  recapDismissed,
+  recapHasEnhancedResponse,
+  recapRequired,
+  analysis,
+  liveThread,
+  hasPendingInteraction,
+  pendingQuestionKind,
+  now,
+}: {
+  recap: Recap | undefined;
+  recapDismissed: boolean;
+  recapHasEnhancedResponse: boolean;
+  recapRequired: boolean | null;
+  analysis: StoredAnalysis | undefined;
+  liveThread: PluginSidebarThread | undefined;
+  hasPendingInteraction: boolean;
+  pendingQuestionKind: PendingQuestionKind | undefined;
+  now: number;
+}) {
+  if (!recap && !analysis) return null;
+
+  const pendingLabel = pendingQuestionKind
+    ? PENDING_CARD_LABEL[pendingQuestionKind]
+    : "interactive card";
+  const analysisCurrent =
+    analysis !== undefined &&
+    (liveThread === undefined || isCurrent(analysis, liveThread));
+  const fallbackNext =
+    !recap && analysis && !analysis.reported ? (analysis.next ?? []) : [];
+  const actions: readonly NextAction[] = recap ? recap.next : fallbackNext;
+
+  const summary = recap
+    ? "WorkstreamsRecap"
+    : fallbackNext.length > 0
+      ? "Turn-end fallback"
+      : "None";
+
+  const recapSubParts = recap
+    ? [
+        recapDisplayLabel(recap),
+        relativeAge(recap.at, now),
+        ...(recapDismissed ? ["dismissed"] : []),
+        ...(recap.cancelled ? ["check cancelled"] : []),
+      ]
+    : [];
+
+  let surfaceValue: string;
+  let surfaceSub: string | null = null;
+  if (recap) {
+    if (hasPendingInteraction) {
+      surfaceValue = "Hidden";
+      surfaceSub = `Pending ${pendingLabel}`;
+    } else if (recapDismissed) {
+      surfaceValue = "Dismissed";
+    } else if (recapHasEnhancedResponse && recap.state !== "waiting") {
+      surfaceValue = "Composer crown";
+    } else {
+      surfaceValue = "Recap card";
+    }
+  } else if (recapRequired === false) {
+    surfaceValue = "Disabled";
+    surfaceSub = "End turns with a recap is off";
+  } else if (hasPendingInteraction) {
+    surfaceValue = "Suppressed";
+    surfaceSub = `Pending ${pendingLabel}`;
+  } else if (analysis && !analysisCurrent) {
+    surfaceValue = "Stale";
+    surfaceSub = "Waiting for latest turn analysis";
+  } else if (analysis?.nextDismissed) {
+    surfaceValue = "Dismissed";
+    surfaceSub = "Hidden for this turn";
+  } else if (fallbackNext.length > 0) {
+    surfaceValue = "Composer crown";
+    surfaceSub = `${fallbackNext.length} ${fallbackNext.length === 1 ? "action" : "actions"} from turn-end${analysis?.state === "complete" ? " · Archive when eligible" : ""}`;
+  } else if (analysis?.state === "complete" && !analysis.reported) {
+    surfaceValue = "Archive only";
+    surfaceSub = "No next actions · Archive when eligible";
+  } else {
+    surfaceValue = "None";
+    surfaceSub = "No next actions synthesized";
+  }
+
+  return (
+    <div
+      className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-2.5"
+      data-ws-context-debug-entry="Recap"
+    >
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="text-xs font-medium leading-4 text-muted-foreground">
+          Recap
+        </span>
+        <span className="text-xs font-medium leading-4 text-foreground">
+          {summary}
+        </span>
+      </div>
+      <dl className="ws-debug-facts">
+        <dt className="ws-debug-label">Source</dt>
+        <dd className="ws-debug-value">
+          {recap ? (
+            <>
+              <span className="font-medium">WorkstreamsRecap</span>
+              <span className="ws-debug-sub">{recapSubParts.join(" · ")}</span>
+            </>
+          ) : (
+            <>
+              <span>None</span>
+              <span className="ws-debug-sub">WorkstreamsRecap not called</span>
+            </>
+          )}
+        </dd>
+
+        <dt className="ws-debug-label">{recap ? "Surface" : "Fallback"}</dt>
+        <dd className="ws-debug-value">
+          <span>{surfaceValue}</span>
+          {surfaceSub ? (
+            <span className="ws-debug-sub">{surfaceSub}</span>
+          ) : null}
+        </dd>
+
+        <dt className="ws-debug-label">Next</dt>
+        <dd className="ws-debug-value">
+          {actions.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {actions.map((action, index) => {
+                const { title, message } = actionLabel(action);
+                return (
+                  <li key={index} className="min-w-0">
+                    <span className="block font-medium">{title}</span>
+                    {message !== title ? (
+                      <span className="ws-debug-sub">{message}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <span className="text-muted-foreground">None</span>
+          )}
+        </dd>
+
+        {recap && recap.links.length > 0 ? (
+          <>
+            <dt className="ws-debug-label">Links</dt>
+            <dd className="ws-debug-value">
+              <span>{recap.links.length}</span>
+              <span className="ws-debug-sub">
+                {recap.links.map((link) => link.title).join(", ")}
+              </span>
+            </dd>
+          </>
+        ) : null}
+
+        {recap && recap.state === "waiting" ? (
+          <>
+            <dt className="ws-debug-label">Waiting</dt>
+            <dd className="ws-debug-value">
+              <span>
+                {recap.timeout ? `${recap.timeout}s timeout` : "No timeout"}
+              </span>
+              {recap.waitingAgents?.length || recap.cancelled ? (
+                <span className="ws-debug-sub">
+                  {[
+                    recap.waitingAgents?.length
+                      ? `${recap.waitingAgents.length} awaited ${recap.waitingAgents.length === 1 ? "agent" : "agents"}`
+                      : null,
+                    recap.cancelled ? "cancelled" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
 function DebugBody({
   threadId,
   surface,
   liveThread,
   analysis,
   recap,
+  recapDismissed,
+  recapHasEnhancedResponse,
+  recapRequired,
   hasPendingQuestion,
   pendingQuestionKind,
   snoozed,
@@ -745,6 +950,9 @@ function DebugBody({
   liveThread: PluginSidebarThread | undefined;
   analysis: StoredAnalysis | undefined;
   recap: Recap | undefined;
+  recapDismissed: boolean;
+  recapHasEnhancedResponse: boolean;
+  recapRequired: boolean | null;
   hasPendingQuestion: boolean;
   pendingQuestionKind: PendingQuestionKind | undefined;
   snoozed: boolean;
@@ -844,6 +1052,7 @@ function DebugBody({
       : null;
   const hasFacts = Boolean(
     analysis ||
+    recap ||
     assignment ||
     upNextSignals ||
     priority ||
@@ -976,6 +1185,20 @@ function DebugBody({
             ) : null}
           </dl>
 
+          <RecapDiagnostics
+            recap={recap}
+            recapDismissed={recapDismissed}
+            recapHasEnhancedResponse={recapHasEnhancedResponse}
+            recapRequired={recapRequired}
+            analysis={analysis}
+            liveThread={liveThread}
+            hasPendingInteraction={Boolean(
+              effectiveThread?.hasPendingInteraction || hasPendingQuestion,
+            )}
+            pendingQuestionKind={pendingQuestionKind}
+            now={now}
+          />
+
           <UpNextPriorityDiagnostics
             priority={priority}
             category={upNextCategory}
@@ -1060,6 +1283,21 @@ function WorkstreamsDebugContent({
   const recap = useSharedServerStateSelector(
     (server) => server.recaps[threadId],
   );
+  const recapDismissed = useSharedServerStateSelector((server) =>
+    Boolean(
+      server.recaps[threadId] &&
+      (server.dismissedRecaps ?? []).includes(server.recaps[threadId].id),
+    ),
+  );
+  const recapHasEnhancedResponse = useSharedServerStateSelector((server) =>
+    Boolean(
+      server.recaps[threadId] &&
+      (server.enhancedResponseRecaps ?? []).includes(
+        server.recaps[threadId].id,
+      ),
+    ),
+  );
+  const { prefs: recapPrefs } = useRecapPrefs();
   const hasPendingQuestion = useSharedServerStateSelector(
     (server) => server.pendingQuestions?.includes(threadId) ?? false,
   );
@@ -1100,28 +1338,29 @@ function WorkstreamsDebugContent({
   );
 
   return (
-    <InfoSection label="Workstreams debug">
-      <DebugBody
-        key={threadId}
-        threadId={threadId}
-        surface={surface}
-        liveThread={liveThread}
-        analysis={analysis}
-        recap={recap}
-        hasPendingQuestion={hasPendingQuestion}
-        pendingQuestionKind={pendingQuestionKind}
-        snoozed={isSnoozed(snooze, Date.now())}
-        upNextSignals={upNextSignals}
-        protectWaiting={protectWaiting}
-        shownLimit={shownLimit}
-        unreadFirst={unreadFirst}
-        freshWithinMs={UP_NEXT_FRESH_WINDOWS[freshWindow]}
-        assignment={assignment}
-        tree={tree}
-        pullRequests={pullRequests}
-        watches={threadWatches}
-      />
-    </InfoSection>
+    <DebugBody
+      key={threadId}
+      threadId={threadId}
+      surface={surface}
+      liveThread={liveThread}
+      analysis={analysis}
+      recap={recap}
+      recapDismissed={recapDismissed}
+      recapHasEnhancedResponse={recapHasEnhancedResponse}
+      recapRequired={recapPrefs?.required ?? null}
+      hasPendingQuestion={hasPendingQuestion}
+      pendingQuestionKind={pendingQuestionKind}
+      snoozed={isSnoozed(snooze, Date.now())}
+      upNextSignals={upNextSignals}
+      protectWaiting={protectWaiting}
+      shownLimit={shownLimit}
+      unreadFirst={unreadFirst}
+      freshWithinMs={UP_NEXT_FRESH_WINDOWS[freshWindow]}
+      assignment={assignment}
+      tree={tree}
+      pullRequests={pullRequests}
+      watches={threadWatches}
+    />
   );
 }
 
@@ -1133,8 +1372,40 @@ function WorkstreamsDebugSection({
   surface: "card" | "info";
 }) {
   const debug = useDebugMode("threadInfo");
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
   if (!debug) return null;
-  return <WorkstreamsDebugContent threadId={threadId} surface={surface} />;
+  return (
+    <section aria-label="Workstreams debug" className="min-w-0">
+      <div
+        className={cn(
+          "flex min-h-5 min-w-0 items-center justify-between gap-3",
+          expanded && "mb-1",
+          surface === "card" && "px-2",
+        )}
+      >
+        <div className="flex min-w-0 items-center">
+          <h3 className="m-0 flex min-w-0 items-center text-xs font-medium leading-5 text-muted-foreground">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={contentId}
+              onClick={() => setExpanded((open) => !open)}
+              className="-mx-1.5 -my-0.5 flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:pointer-coarse:min-h-8"
+            >
+              <span className="truncate">Workstreams debug</span>
+              <DisclosureChevron open={expanded} className="text-current" />
+            </button>
+          </h3>
+        </div>
+      </div>
+      {expanded ? (
+        <div id={contentId}>
+          <WorkstreamsDebugContent threadId={threadId} surface={surface} />
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 export function ThreadContextDebugSection({

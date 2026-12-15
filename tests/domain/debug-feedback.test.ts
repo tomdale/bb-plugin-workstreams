@@ -207,7 +207,49 @@ describe("debugFeedbackMessage", () => {
 
     expect(body).toContain("see attached screenshots and diagnostic context");
     expect(body).toContain("- Analysis: none recorded");
+    expect(body).toContain(
+      "- Latest recap: none (WorkstreamsRecap not called)",
+    );
     expect(body).not.toContain("### Recent Workstreams activity");
     expect(body).not.toContain("### Recent model traces");
+  });
+
+  it("includes fallback next actions and dismissal status when WorkstreamsRecap was not called", () => {
+    const base = snapshot();
+    const withFallback = debugFeedbackMessage(
+      "Why are these buttons shown?",
+      snapshot({
+        recap: null,
+        analysis: {
+          ...base.analysis!,
+          state: "needs-input",
+          reported: false,
+          next: [
+            { title: "Approve Batch 1", message: "Approve Batch 1" },
+            { title: "Review Batch 1", message: "Review Batch 1" },
+          ],
+          nextDismissed: true,
+        },
+      }),
+    );
+    expect(withFallback).toContain(
+      "- Latest recap: none (WorkstreamsRecap not called)",
+    );
+    expect(withFallback).toContain(
+      "- Fallback next actions: Approve Batch 1, Review Batch 1 (from turn-end analysis, dismissed)",
+    );
+
+    const withoutFallback = debugFeedbackMessage(
+      "Missing actions",
+      snapshot({
+        recap: null,
+        analysis: {
+          ...base.analysis!,
+          state: "needs-input",
+          reported: false,
+        },
+      }),
+    );
+    expect(withoutFallback).toContain("- Fallback next actions: none");
   });
 });

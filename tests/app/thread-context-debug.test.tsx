@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from "react";
-import type {
-  ExperimentalInfoSectionProps,
-  ExperimentalThreadContextCardProps,
-} from "@get-bb/plugin-sdk/app";
+import type { ExperimentalThreadContextCardProps } from "@get-bb/plugin-sdk/app";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   act,
@@ -20,35 +16,6 @@ import {
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { mergePrefs, parsePrefs, type Prefs } from "../../src/domain/prefs.ts";
 import { entry, trace } from "./activity-fixtures.ts";
-
-vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => {
-  const sdk = await importOriginal<typeof import("@get-bb/plugin-sdk/app")>();
-  return {
-    ...sdk,
-    experimental_InfoSection: function MockInfoSection({
-      label,
-      count,
-      trailing,
-      children,
-    }: ExperimentalInfoSectionProps) {
-      const [collapsed, setCollapsed] = useState(false);
-      return (
-        <section aria-label={label} data-count={count}>
-          <div data-testid="bb-section-head">
-            <button
-              aria-expanded={!collapsed}
-              onClick={() => setCollapsed(!collapsed)}
-            >
-              {label}
-            </button>
-            {collapsed ? null : trailing}
-          </div>
-          {collapsed ? null : children}
-        </section>
-      );
-    },
-  };
-});
 
 afterEach(cleanup);
 
@@ -131,8 +98,32 @@ const renderSection = (
     },
   );
 
-it("shows classification facts, full-width clamped Goal and Digest, and header actions in the context card", async () => {
-  const slot = renderSection(true, stateWith("t1", { traceId: "tr_latest" }));
+async function expandDebug(slot: ReturnType<typeof renderSection>) {
+  const heading = await slot.findByRole("button", {
+    name: "Workstreams debug",
+  });
+  expect(heading.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(heading);
+  expect(heading.getAttribute("aria-expanded")).toBe("true");
+  return heading;
+}
+
+it("renders collapsed by default and shows classification facts, clamped Goal and Digest, and actions when expanded", async () => {
+  const threadActivity = vi.fn(() => ({ entries: [], traces: [] }));
+  const slot = renderSection(
+    true,
+    stateWith("t1", { traceId: "tr_latest" }),
+    ThreadContextDebugSection,
+    { threadActivity },
+  );
+  const heading = await slot.findByRole("button", {
+    name: "Workstreams debug",
+  });
+  expect(heading.getAttribute("aria-expanded")).toBe("false");
+  expect(slot.baseElement.querySelector("[data-ws-context-debug]")).toBeNull();
+  expect(threadActivity).not.toHaveBeenCalled();
+
+  fireEvent.click(heading);
   await waitFor(() => {
     expect(slot.baseElement.textContent).toContain(
       "Evaluate rename guidance across models.",
@@ -183,6 +174,7 @@ it("renders Goal and Digest expanded in full in the Info tab", async () => {
     stateWith("t1", { workstreamError: "Unknown workstream ws_bad" }),
     ThreadInfoDebugSection,
   );
+  await expandDebug(slot);
   const section = await slot.findByRole("region", {
     name: "Workstreams debug",
   });
@@ -216,14 +208,12 @@ it("renders Goal and Digest expanded in full in the Info tab", async () => {
   ).toBeTruthy();
 });
 
-it("keeps Activity collapsed by default and unmounts it when the host InfoSection folds", async () => {
+it("keeps Activity collapsed by default and unmounts it when the section folds", async () => {
   const threadActivity = vi.fn(() => ({ entries: [], traces: [] }));
   const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
     threadActivity,
   });
-  const heading = await slot.findByRole("button", {
-    name: "Workstreams debug",
-  });
+  const heading = await expandDebug(slot);
   const activityToggle = await slot.findByRole("button", {
     name: /Activity/,
   });
@@ -318,6 +308,8 @@ it("collapses Activity past 5 items and opens every transcript behind an event",
           : fullTrace(placement, "Exact placement prompt"),
     }),
   });
+
+  await expandDebug(slot);
 
   // Activity starts collapsed showing the total count (7 items).
   const toggle = await slot.findByRole("button", { name: /Activity\s*7/ });
@@ -429,6 +421,7 @@ it("coalesces realtime bursts into one active request and one trailing refresh",
   const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
     threadActivity,
   });
+  await expandDebug(slot);
   await waitFor(() => expect(threadActivity).toHaveBeenCalledTimes(1));
 
   await slot.behavior.emitRealtime("changed", {});
@@ -450,6 +443,7 @@ it("restores focus to the Activity toggle when a refresh removes the originating
     threadActivity: () => ({ entries, traces: [] }),
     traces: () => ({ traces: [] }),
   });
+  await expandDebug(slot);
   const toggle = await slot.findByRole("button", { name: /Activity/ });
   fireEvent.click(toggle);
   const activity = toggle.closest("[data-ws-thread-activity]") as HTMLElement;
@@ -467,6 +461,7 @@ it("reports an activity loading failure without hiding the metadata", async () =
   const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
     threadActivity: () => Promise.reject(new Error("Activity unavailable")),
   });
+  await expandDebug(slot);
   expect(await slot.findByRole("alert")).toHaveProperty(
     "textContent",
     "Activity unavailable",
@@ -510,6 +505,7 @@ it("renders nothing when its own switch is off under Debug mode", async () => {
 
 it("says when a thread has no analysis recorded", async () => {
   const slot = renderSection(true, { analysis: {}, tree: {} });
+  await expandDebug(slot);
   await waitFor(() => {
     expect(slot.baseElement.textContent).toContain(
       "No analysis recorded for this thread.",
@@ -594,6 +590,7 @@ it("explains escalation origin, timing, and ranking impact in the thread debug p
       },
     },
   );
+  await expandDebug(slot as never);
   const section = await slot.findByRole("region", {
     name: "Workstreams debug",
   });
@@ -643,6 +640,7 @@ it("shows Up Next priority score diagnostics and expandable 8-signal breakdown",
     },
     ThreadInfoDebugSection,
   );
+  await expandDebug(slot);
   const section = await slot.findByRole("region", {
     name: "Workstreams debug",
   });
@@ -713,6 +711,8 @@ it("does not crash when upNextSignals arrives before analysis on an open thread"
     },
   );
 
+  await expandDebug(slot as never);
+
   // First render after signals arrive: Signals trace is shown while analysis is still absent.
   await waitFor(() => {
     expect(slot.getByRole("button", { name: "Signals trace" })).toBeTruthy();
@@ -764,6 +764,7 @@ it("labels manual No workstream as Set by you instead of Moved by you", async ()
       } as never,
     },
   );
+  await expandDebug(slot as never);
   await waitFor(() => {
     const row = slot.container.querySelector(
       '[data-ws-context-debug-entry="Workstream"]',
@@ -771,5 +772,102 @@ it("labels manual No workstream as Set by you instead of Moved by you", async ()
     expect(row?.textContent).toContain("No workstream");
     expect(row?.textContent).toContain("Set by you");
     expect(row?.textContent).not.toContain("Moved by you");
+  });
+});
+
+it("shows agent WorkstreamsRecap diagnostics including crown surface, links, and next actions", async () => {
+  const base = stateWith("t1", { state: "complete", reported: true });
+  const slot = renderSection(
+    true,
+    {
+      ...base,
+      recaps: {
+        t1: {
+          id: "rec_1",
+          turnId: "turn_1",
+          at: Date.now() - 30_000,
+          state: "complete",
+          headline: "Shipped the fix",
+          latest: ["Updated tests"],
+          review: [],
+          links: [{ title: "PR #42", location: "https://example.com/pr/42" }],
+          next: [
+            { title: "Merge PR", message: "Merge PR #42 once checks pass" },
+          ],
+        },
+      },
+      dismissedRecaps: [],
+      enhancedResponseRecaps: ["rec_1"],
+    },
+    ThreadContextDebugSection,
+  );
+  await expandDebug(slot);
+  await waitFor(() => {
+    const recapEntry = slot.baseElement.querySelector(
+      '[data-ws-context-debug-entry="Recap"]',
+    );
+    expect(recapEntry).not.toBeNull();
+    expect(recapEntry?.textContent).toContain("WorkstreamsRecap");
+    expect(recapEntry?.textContent).toContain("Composer crown");
+    expect(recapEntry?.textContent).toContain("Merge PR");
+    expect(recapEntry?.textContent).toContain("Merge PR #42 once checks pass");
+    expect(recapEntry?.textContent).toContain("PR #42");
+  });
+});
+
+it("shows turn-end fallback next-action diagnostics and suppression reasons when WorkstreamsRecap was not called", async () => {
+  const base = stateWith("t1", {
+    state: "needs-input",
+    reported: false,
+    ask: "Approve Batch 1?",
+  });
+  const fallbackSlot = renderSection(
+    true,
+    {
+      ...base,
+      analysis: {
+        t1: {
+          ...base.analysis.t1,
+          next: [
+            {
+              title: "Approve Batch 1",
+              message: "Approve archiving Batch 1",
+            },
+          ],
+        },
+      },
+      recaps: {},
+    },
+    ThreadContextDebugSection,
+  );
+  await expandDebug(fallbackSlot);
+  await waitFor(() => {
+    const recapEntry = fallbackSlot.baseElement.querySelector(
+      '[data-ws-context-debug-entry="Recap"]',
+    );
+    expect(recapEntry?.textContent).toContain("Turn-end fallback");
+    expect(recapEntry?.textContent).toContain("WorkstreamsRecap not called");
+    expect(recapEntry?.textContent).toContain("Composer crown");
+    expect(recapEntry?.textContent).toContain("Approve Batch 1");
+    expect(recapEntry?.textContent).toContain("Approve archiving Batch 1");
+  });
+  fallbackSlot.lifecycle.unmount();
+
+  // Reports Settings suppression when End turns with a recap is disabled.
+  const disabledSlot = renderSection(
+    true,
+    { ...base, recaps: {} },
+    ThreadContextDebugSection,
+    {
+      recapPrefs: () => ({ prefs: { required: false, layout: "full" } }),
+    },
+  );
+  await expandDebug(disabledSlot);
+  await waitFor(() => {
+    const entryEl = disabledSlot.baseElement.querySelector(
+      '[data-ws-context-debug-entry="Recap"]',
+    );
+    expect(entryEl?.textContent).toContain("Disabled");
+    expect(entryEl?.textContent).toContain("End turns with a recap is off");
   });
 });
