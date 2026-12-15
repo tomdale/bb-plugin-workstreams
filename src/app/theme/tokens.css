@@ -378,7 +378,7 @@
   --ws-width-wide: 75rem;
 
   /* Scroll-edge shadow inside bounded sidebar bands (Up Next, Pinned). */
-  --ws-band-scroll-shadow: rgb(0 0 0 / 0.12);
+  --ws-band-scroll-shadow: rgb(0 0 0 / 0.07);
 
   /* Concentric radius ladder anchored to BB's --radius (8px) */
   --ws-radius-surface: var(--radius, 0.5rem);
@@ -492,7 +492,7 @@
     var(--foreground) 5%,
     transparent
   );
-  --ws-band-scroll-shadow: rgb(0 0 0 / 0.56);
+  --ws-band-scroll-shadow: rgb(0 0 0 / 0.24);
 
   /* Softened enhanced response semantic finding label tones (dark theme). */
   --ws-enhanced-tone-failed: oklch(
