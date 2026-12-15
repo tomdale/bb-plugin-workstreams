@@ -841,7 +841,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
           severity: "high",
           items: [
             {
-              id: "G78",
               kind: "bug",
               severity: "high",
               summary:
@@ -903,7 +902,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
               },
             },
             {
-              id: "G79",
               kind: "bug",
               severity: "high",
               summary:
@@ -971,7 +969,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
                 "Watches wake threads for bot comments and sleep through Comment reviews.",
               items: [
                 {
-                  id: "G06",
                   kind: "bug",
                   severity: "medium",
                   summary:
@@ -1019,7 +1016,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
                   ],
                 },
                 {
-                  id: "G08",
                   kind: "bug",
                   severity: "medium",
                   summary:
@@ -1031,7 +1027,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
                   ],
                 },
                 {
-                  id: "G09",
                   kind: "gap",
                   severity: "medium",
                   summary:
@@ -1054,7 +1049,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
                 "Review calls can target the wrong host or skip the auth check.",
               items: [
                 {
-                  id: "G81",
                   kind: "bug",
                   severity: "medium",
                   summary:
@@ -1071,7 +1065,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
                   ],
                 },
                 {
-                  id: "G98",
                   kind: "risk",
                   severity: "medium",
                   summary:
@@ -1097,7 +1090,6 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
           summary: "6 downgraded by checkers; 8 started Low.",
           items: [
             {
-              id: "G17",
               text: "Retired PR viewer helpers and unused RPCs remain in the server contract.",
             },
           ],

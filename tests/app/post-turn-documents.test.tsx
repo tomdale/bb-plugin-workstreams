@@ -2588,7 +2588,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
                   summary: "Stale cache rows and missing retries.",
                   items: [
                     {
-                      id: "G06",
                       kind: "bug",
                       summary: "Bot filter omits GraphQL typename.",
                     },
@@ -2599,7 +2598,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
                   summary: "Legacy binaries need a flag.",
                   items: [
                     {
-                      id: "G07",
                       kind: "question",
                       summary: "Keep allowStaticRefresh during migration.",
                     },
@@ -2611,7 +2609,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
           appendices: [
             {
               label: "5 Low findings",
-              items: [{ id: "G99", text: "Unused helper exported." }],
+              items: [{ text: "Unused helper exported." }],
             },
             {
               label: "Method and limits",
@@ -2713,7 +2711,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
               severity: "low",
               items: [
                 {
-                  id: "F2",
                   kind: "question",
                   severity: "low",
                   label: "Decision",
@@ -4605,7 +4602,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
               title: "Retention gaps",
               items: [
                 {
-                  id: "H8",
                   kind: "risk",
                   summary: "Persistent sandboxes outlive their sessions.",
                   detail: [
@@ -4652,7 +4648,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
                   action: "Fold cleanup into T-101.",
                 },
                 {
-                  id: "M2",
                   kind: "bug",
                   summary: "List-only finding without detail paragraph.",
                   blocks: [

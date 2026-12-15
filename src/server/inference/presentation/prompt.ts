@@ -89,7 +89,6 @@ export const ENHANCED_RESPONSE_TARGETS = {
   rowLabel: 28,
   rowText: 180,
   rowDetail: 240,
-  findingId: 16,
   findingLabel: 24,
   findingSummary: 200,
   findingGlance: 280,
@@ -208,7 +207,6 @@ Module reference (compose focused modules matching what actually happened; prior
 - \`findings\`: one self-contained findings module for audits, code reviews, and diagnostics, using \`sections\` (1–${ENHANCED_RESPONSE_LIMITS.findingSections}), optional \`distributionHigh\`/\`distributionMedium\`/\`distributionLow\` counts (emit only when findings span at least two non-zero severities; pass -1 for single-finding or single-severity lists to omit the 3px proportional severity hairline), and optional \`appendices\` (1–${ENHANCED_RESPONSE_LIMITS.findingAppendices} quiet bottom disclosures such as Low findings, Disproved, or Method and limits):
   - Each section takes optional \`title\`, optional \`severity\` (""|"high"|"medium"|"low"), \`ordered\` (true for numbered uniform suggestions such as a PR review), and EITHER flat \`items\` (1–${ENHANCED_RESPONSE_LIMITS.findingItems}) OR collapsible \`groups\` (1–${ENHANCED_RESPONSE_LIMITS.findingGroups}, each with \`title\`, crisp 1-line theme \`summary\` <= ${ENHANCED_RESPONSE_TARGETS.findingGroupSummary} chars, \`collapsed\` true by default, and \`items\`). Keep total findings <= ${ENHANCED_RESPONSE_LIMITS.findingItemsTotal}.
   - Each finding item:
-    - \`id\`: optional short stable handle (<= ${ENHANCED_RESPONSE_TARGETS.findingId} chars, e.g., "G78"); pass "" when unnumbered.
     - \`kind\`: pick the most accurate semantic type (it sets the label's color: "bug" = red ONLY for active unresolved defects/blockers, NEVER for non-blocking PR review items; "risk" = amber for trade-offs/non-blocking edge cases; "question" = accent for open decisions; "fixed"/"win" = green; "cause"/"gap"/"change"/"note" = muted).
     - \`severity\`: optional (""|"high"|"medium"|"low").
     - \`label\`: optional crisp 1–2 word label (<= ${ENHANCED_RESPONSE_TARGETS.findingLabel} chars, e.g., "Blocker", "Trade-off", "Decision", "Test gap") when findings have mixed kinds. Keep every item sharing a custom \`label\` in one color group, and pass "" on uniform suggestion lists so the UI omits repeated labels automatically.
@@ -369,7 +367,6 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
                 type: "object",
                 additionalProperties: false,
                 required: [
-                  "id",
                   "text",
                   "detail",
                   "file",
@@ -379,7 +376,6 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
                   "sourceLabel",
                 ],
                 properties: {
-                  id: { type: "string" },
                   text: { type: "string" },
                   detail: { type: "string" },
                   file: { type: "string" },
@@ -972,7 +968,6 @@ const FINDING_ITEM_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: [
-    "id",
     "kind",
     "severity",
     "label",
@@ -988,7 +983,6 @@ const FINDING_ITEM_SCHEMA = {
     "verificationProof",
   ],
   properties: {
-    id: { type: "string" },
     kind: { type: "string", enum: [...FINDING_KINDS] },
     severity: { type: "string", enum: ["", ...FINDING_SEVERITIES] },
     label: { type: "string" },
@@ -1854,7 +1848,6 @@ function normalizeEnhancedResponseModule(
         if (!item || typeof item !== "object" || Array.isArray(item))
           return item;
         const f = item as Record<string, unknown>;
-        const id = optString(f.id);
         const severity = optSeverity(f.severity);
         const label = optString(f.label);
         const glance = optString(f.glance);
@@ -1890,7 +1883,6 @@ function normalizeEnhancedResponseModule(
               }
             : undefined;
         return {
-          ...(id ? { id: id.trim() } : {}),
           kind: f.kind,
           ...(severity ? { severity } : {}),
           ...(label ? { label: label.trim() } : {}),
@@ -2053,7 +2045,6 @@ function normalizeEnhancedResponseModule(
                   const e = rawEntry as Record<string, unknown>;
                   const text = optString(e.text);
                   if (!text) return null;
-                  const id = optString(e.id);
                   const detail = optString(e.detail);
                   const src = normalizeFindingLocation({
                     file: e.file,
@@ -2063,7 +2054,6 @@ function normalizeEnhancedResponseModule(
                     label: e.sourceLabel,
                   });
                   return {
-                    ...(id ? { id: id.trim() } : {}),
                     text: parse(text),
                     ...(detail ? { detail: parse(detail) } : {}),
                     ...(src && typeof src === "object"

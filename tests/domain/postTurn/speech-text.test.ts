@@ -69,7 +69,6 @@ describe("documentSpeechText", () => {
               title: "Issues",
               items: [
                 {
-                  id: "F1",
                   kind: "bug",
                   summary: "Player disappeared inside hidden column",
                   glance: "Moving mount to the player host keeps it visible",

@@ -602,11 +602,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           const leadEl =
             rail === "kind"
               ? row.querySelector("[data-doc-finding-label]")
-              : rail === "id"
-                ? row.querySelector("[data-doc-finding-id]")
-                : rail === "num"
-                  ? row.querySelector("[data-doc-finding-num]")
-                  : null;
+              : rail === "num"
+                ? row.querySelector("[data-doc-finding-num]")
+                : null;
           if (!leadEl) continue;
           const leadRect = leadEl.getBoundingClientRect();
           const leadMid = (leadRect.top + leadRect.bottom) / 2;
@@ -616,7 +614,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
             : null;
           out.push({
             kind: rail === "kind" ? "label" : "mark",
-            // 15px medium margin label/ID is baseline-aligned to the 15px
+            // 15px medium margin label/number is baseline-aligned to the 15px
             // summary, so its vertical center sits close to the summary's.
             markDelta: Math.abs(leadMid - lineMid),
             trailingDelta:

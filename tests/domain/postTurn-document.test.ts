@@ -1080,7 +1080,6 @@ describe("EnhancedResponseDocument (version 2)", () => {
               ordered: true,
               items: [
                 {
-                  id: "G78",
                   kind: "bug",
                   severity: "high",
                   summary: "Expired cleanup skips locked rows.",
@@ -1126,12 +1125,10 @@ describe("EnhancedResponseDocument (version 2)", () => {
                   summary: "Stale rows and missing concurrent coverage.",
                   items: [
                     {
-                      id: "G06",
                       kind: "gap",
                       summary: "Concurrent refresh exchanges are untested.",
                     },
                     {
-                      id: "G07",
                       kind: "question",
                       summary: "Legacy CLI rollout policy remains open.",
                     },
@@ -1144,7 +1141,7 @@ describe("EnhancedResponseDocument (version 2)", () => {
             {
               label: "5 Low findings",
               summary: "Deferred cleanups.",
-              items: [{ id: "G99", text: "Unused helper remains exported." }],
+              items: [{ text: "Unused helper remains exported." }],
             },
             {
               label: "Method and limits",
@@ -1161,13 +1158,36 @@ describe("EnhancedResponseDocument (version 2)", () => {
     expect(text).toContain("1. Enqueue row");
     expect(text).toContain("- Commit: a1b2c3d4");
     expect(text).toContain(
-      "1. [G78] Expired cleanup skips locked rows. (Static proof)",
+      "1. [bug] Expired cleanup skips locked rows. (Static proof)",
     );
     expect(text).toContain("Suggested diff");
     expect(text).toContain("2. [Root cause] Replay left child rows intact.");
     expect(text).toContain("Token storage");
     expect(text).toContain("5 Low findings");
-    expect(text).toContain("[G99] Unused helper remains exported.");
+    expect(text).toContain("- Unused helper remains exported.");
+
+    const withRemovedId = validateDocument({
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Audit findings" },
+      modules: [
+        {
+          type: "findings",
+          sections: [
+            {
+              items: [
+                {
+                  id: "code-drop",
+                  kind: "bug",
+                  summary: "Stored finding with retired id field.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(withRemovedId.ok).toBe(false);
 
     const longLabel = validateDocument({
       version: 2,
@@ -2361,7 +2381,6 @@ describe("checkEnhancedResponseCompleteness", () => {
               title: "Retention gaps",
               items: [
                 {
-                  id: "H8",
                   kind: "risk",
                   summary: "Persistent sandboxes outlive undeleted sessions.",
                   detail: "Sandbox creation sets an idle timeout only.",

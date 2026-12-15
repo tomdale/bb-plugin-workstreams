@@ -1460,14 +1460,13 @@ function ProseModule({
   );
 }
 
-type FindingRailMode = "id" | "kind" | "num" | "none";
+type FindingRailMode = "kind" | "num" | "none";
 
 function resolveFindingRail(
   items: readonly FindingItem[],
   ordered: boolean,
   sectionTitle: string,
 ): FindingRailMode {
-  if (items.some((item) => Boolean(item.id?.trim()))) return "id";
   const allPlainNotes = items.every(
     (item) => item.kind === "note" && !item.label?.trim(),
   );
@@ -1832,28 +1831,18 @@ function FindingRow({
   index,
   path,
   rail,
-  sectionSeverity,
   nested = false,
 }: {
   item: FindingItem;
   index: number;
   path: string;
   rail: FindingRailMode;
-  sectionSeverity?: FindingSeverity;
   nested?: boolean;
 }) {
   const semantic = FINDING_SEMANTICS[item.kind];
   const label = item.label?.trim() || semantic.label;
-  const effectiveSeverity = item.severity ?? sectionSeverity;
   const hasExpand = findingHasExpand(item);
   const v = item.verification;
-
-  const idTone =
-    effectiveSeverity === "high"
-      ? SEVERITY_TONES.high.text
-      : effectiveSeverity === "medium" && !nested
-        ? SEVERITY_TONES.medium.text
-        : "text-muted-foreground";
 
   const stackNode = (
     <span className="flex min-w-0 flex-col gap-0.5">
@@ -1900,22 +1889,8 @@ function FindingRow({
   ) : null;
 
   if (nested) {
-    const nestedRail = rail === "id" ? "id" : "none";
-    const idNode =
-      nestedRail === "id" ? (
-        <span
-          data-doc-finding-id=""
-          className={`ws-t-label inline-flex h-(--ws-t-body-lh) items-center font-semibold tabular-nums ${idTone}`}
-        >
-          {item.id ?? ""}
-        </span>
-      ) : null;
     const sheet = hasExpand ? (
-      <div
-        data-rail={nestedRail}
-        data-doc-finding-sheet=""
-        className="ws-finding-nested-detail pb-3"
-      >
+      <div data-doc-finding-sheet="" className="ws-finding-nested-detail pb-3">
         <FindingDetailSheet item={item} path={path} />
       </div>
     ) : null;
@@ -1928,12 +1903,10 @@ function FindingRow({
         {hasExpand ? (
           <details className="group/finding">
             <summary
-              data-rail={nestedRail}
               data-trailing={hasTrailing ? "true" : undefined}
               data-interactive="true"
               className="ws-finding-nested-row group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
             >
-              {idNode}
               <span className="min-w-0">{stackNode}</span>
               {trailingNode}
             </summary>
@@ -1941,11 +1914,9 @@ function FindingRow({
           </details>
         ) : (
           <div
-            data-rail={nestedRail}
             data-trailing={hasTrailing ? "true" : undefined}
             className="ws-finding-nested-row py-2.5"
           >
-            {idNode}
             <span className="min-w-0">{stackNode}</span>
             {trailingNode}
           </div>
@@ -1956,14 +1927,7 @@ function FindingRow({
 
   // Top-level row aligned to enhanced response's 8rem right-aligned left margin.
   const marginNode =
-    rail === "id" ? (
-      <span
-        data-doc-finding-id=""
-        className={`ws-finding-label inline-flex tabular-nums ${idTone}`}
-      >
-        {item.id ?? ""}
-      </span>
-    ) : rail === "kind" ? (
+    rail === "kind" ? (
       <span
         data-doc-finding-label=""
         className={`ws-finding-label inline-flex ${semantic.tone}`}
@@ -2038,8 +2002,6 @@ function FindingGroupRow({
     if (forceOpen !== null) setOpen(forceOpen);
   }
 
-  const titleText = plainText(group.title);
-  const rail = resolveFindingRail(group.items, false, titleText);
   const countTone = sectionSeverity
     ? SEVERITY_TONES[sectionSeverity].text
     : "text-muted-foreground";
@@ -2084,8 +2046,7 @@ function FindingGroupRow({
               item={item}
               index={j}
               path={`${path}.items[${j}]`}
-              rail={rail}
-              sectionSeverity={sectionSeverity}
+              rail="none"
               nested
             />
           ))}
@@ -2194,7 +2155,6 @@ function FindingSectionView({
                 index={i}
                 path={`${path}.items[${i}]`}
                 rail={rail}
-                sectionSeverity={section.severity}
               />
             ))}
           </List>
@@ -2286,19 +2246,7 @@ function FindingAppendicesBar({
           {active.items?.length ? (
             <ul className="m-0 max-h-72 list-none divide-y divide-border/50 overflow-y-auto p-0">
               {active.items.map((entry, eIdx) => (
-                <li
-                  key={eIdx}
-                  className={
-                    entry.id
-                      ? "ws-finding-appendix-row py-1.5 first:pt-0 last:pb-0"
-                      : "py-1.5 first:pt-0 last:pb-0"
-                  }
-                >
-                  {entry.id ? (
-                    <span className="ws-t-label font-medium tabular-nums text-muted-foreground">
-                      {entry.id}
-                    </span>
-                  ) : null}
+                <li key={eIdx} className="py-1.5 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <div className="[text-wrap:pretty]">
                       <Rich text={entry.text} />

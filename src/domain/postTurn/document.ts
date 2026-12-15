@@ -104,7 +104,6 @@ export const ENHANCED_RESPONSE_LIMITS = {
   findingGroups: 12,
   findingItems: 24,
   findingItemsTotal: 60,
-  findingId: 32,
   findingLabel: 48,
   findingSummary: 400,
   findingGlance: 600,
@@ -526,7 +525,6 @@ const findingVerificationSchema = z.strictObject({
 export type FindingVerification = z.infer<typeof findingVerificationSchema>;
 
 const findingItem = z.strictObject({
-  id: z.string().min(1).optional(),
   kind: z.enum(FINDING_KINDS),
   severity: z.enum(FINDING_SEVERITIES).optional(),
   label: z.string().min(1).optional(),
@@ -558,7 +556,6 @@ const findingSectionSchema = z.strictObject({
 export type FindingSection = z.infer<typeof findingSectionSchema>;
 
 const findingAppendixItemSchema = z.strictObject({
-  id: z.string().min(1).optional(),
   text: richText,
   detail: richText.optional(),
   source: findingLocation.optional(),
@@ -1421,12 +1418,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       }
     };
     const checkFindingItem = (finding: FindingItem, where: string) => {
-      if (finding.id !== undefined)
-        checkPlainLabel(
-          finding.id,
-          `${where}.id`,
-          ENHANCED_RESPONSE_LIMITS.findingId,
-        );
       if (finding.label !== undefined)
         checkPlainLabel(
           finding.label,
@@ -1835,12 +1826,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
                 );
                 app.items.forEach((entry, j) => {
                   const ePath = `${aPath}.items[${j}]`;
-                  if (entry.id !== undefined)
-                    checkPlainLabel(
-                      entry.id,
-                      `${ePath}.id`,
-                      ENHANCED_RESPONSE_LIMITS.findingId,
-                    );
                   text(
                     entry.text,
                     `${ePath}.text`,
@@ -2767,7 +2752,7 @@ function formatFindingItemMarkdown(
       : "";
   const prefix = ordered ? `${index + 1}. ` : "- ";
   const indent = ordered ? "   " : "  ";
-  const tag = item.id ?? item.label ?? item.kind;
+  const tag = item.label ?? item.kind;
   const flag = item.verification?.flag ? ` (${item.verification.flag})` : "";
   const lines = [
     `${prefix}[${tag}] ${richMarkdown(item.summary)}${flag}${loc}`,
@@ -2922,12 +2907,11 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
             if (app.summary) lines.push(richMarkdown(app.summary));
             if (app.items) {
               for (const entry of app.items) {
-                const idPrefix = entry.id ? `[${entry.id}] ` : "";
                 const src = entry.source
                   ? ` (${richMarkdown([entry.source])})`
                   : "";
                 lines.push(
-                  `- ${idPrefix}${richMarkdown(entry.text)}${src}${
+                  `- ${richMarkdown(entry.text)}${src}${
                     entry.detail ? `\n  ${richMarkdown(entry.detail)}` : ""
                   }`,
                 );

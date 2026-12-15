@@ -329,7 +329,6 @@ describe("runPresentation", () => {
                 groups: [],
                 items: [
                   {
-                    id: "",
                     kind: "bug",
                     severity: "",
                     label: overLabel,
@@ -480,7 +479,6 @@ describe("runPresentation", () => {
                 groups: [],
                 items: [
                   {
-                    id: "",
                     kind: "bug",
                     severity: "",
                     label: "",
@@ -664,7 +662,6 @@ describe("runPresentation", () => {
                 groups: [],
                 items: [
                   {
-                    id: "",
                     kind: "note",
                     severity: "",
                     label: "",
@@ -767,7 +764,6 @@ describe("runPresentation", () => {
                 groups: [],
                 items: [
                   {
-                    id: "",
                     kind: "note",
                     severity: "",
                     label: "",
@@ -1117,7 +1113,6 @@ describe("runPresentation", () => {
                 groups: [],
                 items: [
                   {
-                    id: "",
                     kind: "risk",
                     severity: "",
                     label: "",
@@ -1297,7 +1292,6 @@ describe("runPresentation", () => {
                 groups: [],
                 items: [
                   {
-                    id: "G78",
                     kind: "gap",
                     severity: "high",
                     label: "  Test gap ",
@@ -1357,7 +1351,6 @@ describe("runPresentation", () => {
                     collapsed: true,
                     items: [
                       {
-                        id: "G06",
                         kind: "risk",
                         severity: "medium",
                         label: "",
@@ -1383,7 +1376,6 @@ describe("runPresentation", () => {
                 summary: "Deferred cleanups.",
                 items: [
                   {
-                    id: "G99",
                     text: "Unused helper exported.",
                     detail: "",
                     file: "",
@@ -1444,7 +1436,6 @@ describe("runPresentation", () => {
             ordered: true,
             items: [
               {
-                id: "G78",
                 kind: "gap",
                 severity: "high",
                 label: "Test gap",
@@ -1492,7 +1483,6 @@ describe("runPresentation", () => {
                 summary: "Duplicate scheduling on reconnect.",
                 items: [
                   {
-                    id: "G06",
                     kind: "risk",
                     severity: "medium",
                     summary: "Queued retries skip backoff jitter.",
@@ -1506,7 +1496,7 @@ describe("runPresentation", () => {
           {
             label: "4 Low findings",
             summary: "Deferred cleanups.",
-            items: [{ id: "G99", text: "Unused helper exported." }],
+            items: [{ text: "Unused helper exported." }],
           },
         ],
       },
@@ -2223,7 +2213,6 @@ describe("runPresentation", () => {
 
   it("drops colliding custom finding labels that span multiple color-tone groups while preserving single-tone labels", async () => {
     const makeItem = (kind: string, label: string, summary: string) => ({
-      id: "",
       kind,
       severity: "",
       label,
