@@ -25,14 +25,15 @@ const UNLOADED_STATUS: ThreadPresentationStatus = {
 
 const listeners = new Set<() => void>();
 const statuses = new Map<string, ThreadPresentationStatus>();
-/** Ref-counted mounted enhanced responses keyed by `${threadId}:${turnId}` (supports split panes). */
-const mountedEnhancedResponseTurns = new Map<string, number>();
-/** Ref-counted mounted enhanced responses that are currently the latest row of `threadId`. */
-const mountedLatestEnhancedResponseByThread = new Map<string, number>();
+const inlineFormHosts = new Set<{
+  threadId: string;
+  formId: string;
+  row: HTMLElement;
+}>();
 /** Pending question IDs where the user clicked "Show now" on the composing placeholder. */
 const shownNowIds = new Set<string>();
 /** Pending question IDs where focus is currently inside the standalone fallback form. */
-const focusedStandaloneIds = new Set<string>();
+const focusedStandaloneAnchors = new Map<string, HTMLElement>();
 type PresentationRefresher = (
   threadId: string,
 ) => Promise<ReadonlySet<string> | null>;
@@ -45,8 +46,13 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-function turnKey(threadId: string, turnId: string): string {
-  return `${threadId}:${turnId}`;
+export function threadPane(element: HTMLElement | null): Element | null {
+  return (
+    element?.closest("[data-thread-window]") ??
+    element?.closest("[data-split-pane-id]") ??
+    element?.closest(".thread-scrollbar") ??
+    null
+  );
 }
 
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -113,49 +119,16 @@ export function clearAllPresentationStatuses(): void {
   emit();
 }
 
-/**
- * Registers a live enhanced response currently mounted in the timeline DOM for
- * `(threadId, turnId)`. Reference-counted so split views unmounting one pane
- * keep the other pane's brief registered.
- */
-export function registerMountedEnhancedResponse(
+export function registerInlineFormHost(
   threadId: string,
-  turnId: string,
-  isLatestRow: boolean,
+  formId: string,
+  row: HTMLElement,
 ): () => void {
-  const key = turnKey(threadId, turnId);
-  const prev = mountedEnhancedResponseTurns.get(key) ?? 0;
-  mountedEnhancedResponseTurns.set(key, prev + 1);
-  let latestChanged = false;
-  if (isLatestRow) {
-    const prevLatest = mountedLatestEnhancedResponseByThread.get(threadId) ?? 0;
-    mountedLatestEnhancedResponseByThread.set(threadId, prevLatest + 1);
-    latestChanged = prevLatest === 0;
-  }
-  if (prev === 0 || latestChanged) emit();
-  let released = false;
+  const host = { threadId, formId, row };
+  inlineFormHosts.add(host);
+  emit();
   return () => {
-    if (released) return;
-    released = true;
-    const next = (mountedEnhancedResponseTurns.get(key) ?? 1) - 1;
-    let changed = false;
-    if (next <= 0) {
-      mountedEnhancedResponseTurns.delete(key);
-      changed = true;
-    } else {
-      mountedEnhancedResponseTurns.set(key, next);
-    }
-    if (isLatestRow) {
-      const nextLatest =
-        (mountedLatestEnhancedResponseByThread.get(threadId) ?? 1) - 1;
-      if (nextLatest <= 0) {
-        mountedLatestEnhancedResponseByThread.delete(threadId);
-        changed = true;
-      } else {
-        mountedLatestEnhancedResponseByThread.set(threadId, nextLatest);
-      }
-    }
-    if (changed) emit();
+    if (inlineFormHosts.delete(host)) emit();
   };
 }
 
@@ -170,19 +143,19 @@ export function markShowFormNow(pendingId: string): void {
 export function clearShowFormNow(pendingId: string): void {
   let changed = false;
   if (shownNowIds.delete(pendingId)) changed = true;
-  if (focusedStandaloneIds.delete(pendingId)) changed = true;
+  if (focusedStandaloneAnchors.delete(pendingId)) changed = true;
   if (changed) emit();
 }
 
 /** Tracks whether focus currently sits inside a standalone fallback form. */
 export function setStandaloneFormFocused(
   pendingId: string,
+  anchor: HTMLElement,
   focused: boolean,
 ): void {
-  const had = focusedStandaloneIds.has(pendingId);
-  if (focused === had) return;
-  if (focused) focusedStandaloneIds.add(pendingId);
-  else focusedStandaloneIds.delete(pendingId);
+  if (focused === (focusedStandaloneAnchors.get(pendingId) === anchor)) return;
+  if (focused) focusedStandaloneAnchors.set(pendingId, anchor);
+  else focusedStandaloneAnchors.delete(pendingId);
   emit();
 }
 
@@ -204,24 +177,24 @@ export function useThreadPresentationStatus(
   return statuses.get(threadId) ?? UNLOADED_STATUS;
 }
 
-/**
- * True when a live enhanced response matching `(threadId, turnId)` is currently
- * mounted in the timeline DOM and able to host the inline form.
- */
 export function useIsEnhancedResponseHostingForm(
   threadId: string | null,
-  turnId: string | null,
-  pendingId: string | null,
+  formId: string | null,
+  anchor: HTMLElement | null,
 ): boolean {
   useSyncExternalStore(subscribe, snapshotVersion, snapshotVersion);
-  if (!threadId) return false;
-  if (pendingId && focusedStandaloneIds.has(pendingId)) return false;
-  if (turnId !== null) {
-    return (
-      (mountedEnhancedResponseTurns.get(turnKey(threadId, turnId)) ?? 0) > 0
-    );
+  if (!anchor || !formId) return false;
+  const pane = threadPane(anchor);
+  for (const host of inlineFormHosts) {
+    if (
+      host.threadId === threadId &&
+      host.formId === formId &&
+      host.row.isConnected &&
+      threadPane(host.row) === pane
+    )
+      return true;
   }
-  return (mountedLatestEnhancedResponseByThread.get(threadId) ?? 0) > 0;
+  return false;
 }
 
 /** True when the user clicked "Show now" for `pendingId`. */
@@ -231,18 +204,21 @@ export function useIsShownNow(pendingId: string | null): boolean {
 }
 
 /** True when focus currently sits inside the standalone form for `pendingId`. */
-export function useIsStandaloneFormFocused(pendingId: string | null): boolean {
+export function useIsStandaloneFormFocused(
+  pendingId: string | null,
+  row: HTMLElement,
+): boolean {
   useSyncExternalStore(subscribe, snapshotVersion, snapshotVersion);
-  return pendingId !== null && focusedStandaloneIds.has(pendingId);
+  const anchor = pendingId && focusedStandaloneAnchors.get(pendingId);
+  return !!anchor && threadPane(anchor) === threadPane(row);
 }
 
 /** Resets module state between unit tests. */
 export function resetEnhancedResponseFormStateForTest(): void {
   statuses.clear();
-  mountedEnhancedResponseTurns.clear();
-  mountedLatestEnhancedResponseByThread.clear();
+  inlineFormHosts.clear();
   shownNowIds.clear();
-  focusedStandaloneIds.clear();
+  focusedStandaloneAnchors.clear();
   refreshThreadFn = null;
   version = 0;
 }

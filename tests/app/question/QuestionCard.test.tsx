@@ -895,6 +895,58 @@ describe("question interaction adapter", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
+  it("portals each legacy question only to a live anchor in its own pane", async () => {
+    const panes = [
+      document.createElement("div"),
+      document.createElement("div"),
+    ];
+    const slots = panes.map((pane) => {
+      pane.setAttribute("data-thread-window", "");
+      document.body.append(pane);
+      const composer = renderSlot(
+        { component: QuestionAnchor },
+        {},
+        {
+          composer: {
+            scope: {
+              kind: "thread",
+              projectId: "proj_1",
+              environmentId: null,
+              threadId: "thr_test",
+            },
+          },
+        },
+      );
+      pane.append(composer.container);
+      const question = render(singleSelect);
+      pane.append(question.container);
+      return { composer, question };
+    });
+    const check = (i: number, portaled: boolean) => {
+      const { composer, question } = slots[i]!;
+      expect(
+        !!composer.container.querySelector("[data-ws-question-card]"),
+      ).toBe(portaled);
+      expect(!!question.container.querySelector(".ws-question-portaled")).toBe(
+        portaled,
+      );
+      expect(!!question.container.querySelector('[role="radio"]')).toBe(
+        !portaled,
+      );
+    };
+    await vi.waitFor(() => {
+      check(0, true);
+      check(1, true);
+    });
+    slots[1]!.composer.container.remove();
+    await vi.waitFor(() => {
+      check(0, true);
+      check(1, false);
+    });
+    slots[1]!.composer.unmount();
+    check(0, true);
+  });
+
   it("draws the card in the composer banner and leaves the shell a marker", async () => {
     const banner = { component: QuestionAnchor };
     const composer = renderSlot(
@@ -1311,6 +1363,15 @@ describe("question interaction adapter", () => {
         method: "openUrl",
         url: "/projects/proj_1/threads/thr_alpha",
       });
+      expect(firstRadio.getAttribute("aria-checked")).toBe("false");
+
+      fireEvent.focus(labelChip!);
+      const popover = await vi.waitFor(() => {
+        const tip = document.querySelector('[role="tooltip"].ws-pr-popover');
+        expect(tip).not.toBeNull();
+        return tip!;
+      });
+      fireEvent.click(popover);
       expect(firstRadio.getAttribute("aria-checked")).toBe("false");
 
       // Pressing Enter while focused on the chip link does not select the option.

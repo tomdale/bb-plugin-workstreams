@@ -56,6 +56,7 @@ import {
 } from "../upNext/advanceOnSend.ts";
 import {
   markShowFormNow,
+  threadPane,
   requestPresentationRefresh,
   setStandaloneFormFocused,
   setThreadPresentationStatus,
@@ -83,25 +84,59 @@ const POST_IDLE_GRACE_MS = 1_500;
  */
 const ENHANCED_RESPONSE_MOUNT_TIMEOUT_MS = 1_000;
 
-/** Banner anchors by thread; one composer per thread shows banners. */
-const anchors = new Map<string, HTMLElement>();
+const anchors = new Map<HTMLElement, string>();
 const listeners = new Set<() => void>();
-function setAnchor(threadId: string, node: HTMLElement | null) {
-  if (node) anchors.set(threadId, node);
-  else if (anchors.has(threadId)) anchors.delete(threadId);
-  else return;
+function notifyAnchors() {
   for (const listener of listeners) listener();
 }
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
-export function useAnchor(threadId: string): HTMLElement | null {
-  return useSyncExternalStore(
+export function useAnchor(
+  threadId: string,
+  interaction?: HTMLElement | null,
+): HTMLElement | null {
+  const anchor = useSyncExternalStore(
     subscribe,
-    () => anchors.get(threadId) ?? null,
+    () => {
+      if (interaction === null) return null;
+      const pane = threadPane(interaction ?? null);
+      let match: HTMLElement | null = null;
+      for (const [node, id] of anchors) {
+        if (
+          id !== threadId ||
+          !node.isConnected ||
+          (interaction && threadPane(node) !== pane)
+        )
+          continue;
+        if (match) return null;
+        match = node;
+      }
+      return match;
+    },
     () => null,
   );
+  useEffect(() => {
+    if (!interaction) return;
+    // BB can detach or move a slot's container without unmounting the slot.
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of [...record.removedNodes, ...record.addedNodes]) {
+          if (!(node instanceof Element)) continue;
+          if (
+            node.contains(interaction) ||
+            [...anchors.keys()].some((anchor) => node.contains(anchor))
+          ) {
+            notifyAnchors();
+            return;
+          }
+        }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [interaction]);
+  return anchor;
 }
 
 /**
@@ -145,8 +180,8 @@ export function QuestionAnchor() {
   const enhancedResponseStatus = useThreadPresentationStatus(threadId);
   const isEnhancedResponseHosting = useIsEnhancedResponseHostingForm(
     threadId,
-    pending?.turnId ?? null,
     activeFormId,
+    anchor,
   );
   const shownNow = useIsShownNow(activeFormId);
 
@@ -371,18 +406,23 @@ export function QuestionAnchor() {
   const anchorRef = useCallback(
     (node: HTMLElement | null) => {
       setAnchorElement(node);
-      if (!threadId) return;
-      setAnchor(threadId, node);
-      return () => setAnchor(threadId, null);
+      if (!threadId || !node) return;
+      anchors.set(node, threadId);
+      notifyAnchors();
+      return () => {
+        anchors.delete(node);
+        notifyAnchors();
+      };
     },
     [threadId],
   );
 
   const handleFocusWithinChange = useCallback(
     (focused: boolean) => {
-      if (activeFormId) setStandaloneFormFocused(activeFormId, focused);
+      if (activeFormId && anchor)
+        setStandaloneFormFocused(activeFormId, anchor, focused);
     },
-    [activeFormId],
+    [activeFormId, anchor],
   );
 
   const handleShowNow = useCallback(() => {
@@ -462,7 +502,8 @@ export function QuestionInteraction({
     () => interactionPayloadSchema.safeParse(interaction.payload),
     [interaction.payload],
   );
-  const anchor = useAnchor(interaction.threadId);
+  const [shell, setShell] = useState<HTMLDivElement | null>(null);
+  const anchor = useAnchor(interaction.threadId, shell);
   const pending = usePendingQuestion(interaction.threadId);
   const rpc = useRpc<RpcContract>();
   const [busy, setBusy] = useState(false);
@@ -548,25 +589,30 @@ export function QuestionInteraction({
       </Button>
     </>
   );
-  if (!anchor) return <div className="text-foreground">{body}</div>;
   return (
-    <>
-      <span className="ws-question-portaled" hidden />
-      {pending?.hidden
-        ? null
-        : createPortal(
-            <div
-              className={QUESTION_CARD_CLASS}
-              role="region"
-              aria-label="Question needs your answer"
-              data-ws-question-card=""
-              // First in the composer stack, like the recap card it replaces.
-              style={{ order: -1 }}
-            >
-              {body}
-            </div>,
-            anchor,
-          )}
-    </>
+    <div ref={setShell} className="text-foreground">
+      {!anchor ? (
+        body
+      ) : (
+        <>
+          <span className="ws-question-portaled" hidden />
+          {pending?.hidden
+            ? null
+            : createPortal(
+                <div
+                  className={QUESTION_CARD_CLASS}
+                  role="region"
+                  aria-label="Question needs your answer"
+                  data-ws-question-card=""
+                  // First in the composer stack, like the recap card it replaces.
+                  style={{ order: -1 }}
+                >
+                  {body}
+                </div>,
+                anchor,
+              )}
+        </>
+      )}
+    </div>
   );
 }

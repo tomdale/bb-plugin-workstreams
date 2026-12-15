@@ -34,6 +34,7 @@ import {
   experimental_FileLink as FileLink,
   experimental_Icon as Icon,
   experimental_useAppPanel,
+  experimental_useConversationOutline,
   useRealtime,
   useRealtimeConnectionState,
   useRpc,
@@ -61,7 +62,7 @@ import {
 } from "./activeEnhancedResponses.ts";
 import {
   clearAllPresentationStatuses,
-  registerMountedEnhancedResponse,
+  registerInlineFormHost,
   registerPresentationRefresher,
   setThreadPresentationStatus,
   useIsStandaloneFormFocused,
@@ -119,6 +120,7 @@ import {
 import { useGoalContext } from "../goalContext.ts";
 import {
   createEnhancedResponseScrollCoordinator,
+  findThreadScroller,
   type EnhancedResponseScrollCoordinator,
 } from "./enhancedResponseScroll.ts";
 import { useThreadWorkspace } from "./workspace.ts";
@@ -190,6 +192,12 @@ function isPlainPrimaryClick(event: {
 }
 
 function isLastTopLevelTimelineRow(row: HTMLElement): boolean {
+  if (
+    row.nextElementSibling?.matches(
+      "[data-timeline-row-id], [data-timeline-window-spacer]",
+    )
+  )
+    return false;
   const list = row.closest<HTMLElement>('[data-timeline-row-list="top-level"]');
   if (list) {
     const rows = [
@@ -228,6 +236,8 @@ function findAbsorbedRows(
 }
 
 type Item = {
+  latestDocument: boolean;
+  latestEnhancedResponse: boolean;
   messageId: string;
   workstream: DocumentWorkstream | null;
   document: EnhancedDocument;
@@ -237,6 +247,9 @@ type Item = {
 };
 
 type Target = {
+  scope: HTMLElement | null;
+  scroller: HTMLElement | null;
+  lastMountedRow: boolean;
   key: string;
   row: HTMLElement;
   host: HTMLElement;
@@ -611,7 +624,7 @@ function DocumentPanel({
   host,
   anchor,
   motion,
-  isLatestEnhancedResponse,
+  isLatestRow,
   onFreshInlineEnhancedResponse,
 }: {
   item: Item;
@@ -620,7 +633,7 @@ function DocumentPanel({
   host: HTMLElement;
   anchor: HTMLElement;
   motion: EnhancedResponseMotion;
-  isLatestEnhancedResponse: boolean;
+  isLatestRow: boolean;
   onFreshInlineEnhancedResponse?: (row: HTMLElement, threadId: string) => void;
 }) {
   const scope = usePortalScopeProps();
@@ -637,8 +650,7 @@ function DocumentPanel({
   const pending = usePendingQuestion(threadId);
   const prReview = usePrReviewSession(threadId);
   const activeFormId = pending?.id ?? prReview?.session ?? null;
-  const standaloneFocused = useIsStandaloneFormFocused(activeFormId);
-  const isLatestRow = enhanced ? isLastTopLevelTimelineRow(row) : false;
+  const standaloneFocused = useIsStandaloneFormFocused(activeFormId, row);
   const matchesPending = Boolean(
     enhanced &&
     !isRunning &&
@@ -660,13 +672,9 @@ function DocumentPanel({
   const [showOriginal, setShowOriginal] = useState(false);
 
   useLayoutEffect(() => {
-    if (!threadId || !turnId || !enhanced) return;
-    return registerMountedEnhancedResponse(
-      threadId,
-      turnId,
-      isLastTopLevelTimelineRow(row),
-    );
-  }, [threadId, turnId, enhanced, row]);
+    if (threadId && activeFormId && hasInlineForm)
+      return registerInlineFormHost(threadId, activeFormId, row);
+  }, [threadId, activeFormId, hasInlineForm, row]);
 
   // When an enhanced response hosting an inline form arrives while the user is waiting
   // at the bottom of the thread, align the viewport to the top of the enhanced response so
@@ -749,7 +757,7 @@ function DocumentPanel({
     document: item.document,
     environmentId,
     workspaceRoot: files?.root ?? null,
-    isLatestEnhancedResponse,
+    isLatestEnhancedResponse: item.latestEnhancedResponse,
   });
   const commitPlacement = useMemo(
     () => extractEnhancedResponseCommitPlacement(item.document),
@@ -924,6 +932,7 @@ function DocumentPanel({
         data-bb-plugin-root=""
         data-bb-plugin={scope["data-bb-plugin"]}
         data-ws-post-turn=""
+        data-ws-historical-response={enhanced && !isLatestRow ? "" : undefined}
         data-ws-has-enhanced-response={enhanced ? "" : undefined}
         // Enhanced responses and plans align with BB's prose column (`px-2`).
         className={
@@ -1051,6 +1060,8 @@ type Lists = Map<string, Promise<ThreadPresentations>>;
 function sameItem(a: Item, b: Item): boolean {
   return (
     a.messageId === b.messageId &&
+    a.latestEnhancedResponse === b.latestEnhancedResponse &&
+    a.latestDocument === b.latestDocument &&
     a.createdAt === b.createdAt &&
     JSON.stringify(a.workstream) === JSON.stringify(b.workstream) &&
     JSON.stringify(a.outcome) === JSON.stringify(b.outcome) &&
@@ -1069,6 +1080,58 @@ function samePullRequestRefs(
     if (a[i]!.url !== b[i]!.url) return false;
   }
   return true;
+}
+
+type ThreadDocumentProps = {
+  threadId: string;
+  targets: readonly Target[];
+  onFreshInlineEnhancedResponse: (row: HTMLElement, threadId: string) => void;
+};
+
+function ThreadDocumentsWithOutline(props: ThreadDocumentProps) {
+  const assistant = experimental_useConversationOutline(
+    props.threadId,
+    "assistant",
+  ).items.at(-1);
+  const user = experimental_useConversationOutline(
+    props.threadId,
+    "user",
+  ).items.at(-1);
+  const latestMessage =
+    assistant && user && user.messageSeq > assistant.messageSeq
+      ? user
+      : assistant;
+  return <ThreadDocuments {...props} latestMessageId={latestMessage?.id} />;
+}
+
+function ThreadDocuments({
+  targets,
+  onFreshInlineEnhancedResponse,
+  latestMessageId,
+}: ThreadDocumentProps & { latestMessageId?: string | undefined }) {
+  return targets.map((target) => {
+    const isLatestRow =
+      target.lastMountedRow &&
+      target.item.latestDocument &&
+      (latestMessageId === undefined ||
+        latestMessageId === target.item.messageId);
+    return createPortal(
+      <Boundary key={target.key} onError={target.motion.dispose}>
+        <DocumentPanel
+          item={target.item}
+          row={target.row}
+          host={target.host}
+          anchor={target.anchor}
+          motion={target.motion}
+          threadPrs={target.threadPrs}
+          isLatestRow={isLatestRow}
+          onFreshInlineEnhancedResponse={onFreshInlineEnhancedResponse}
+        />
+      </Boundary>,
+      target.anchor,
+      target.key,
+    );
+  });
 }
 
 export function PostTurnDocuments() {
@@ -1258,6 +1321,8 @@ export function PostTurnDocuments() {
                   const valid = validateDocument(entry.document);
                   if (valid.ok) {
                     byId.set(entry.messageId, {
+                      latestDocument: false,
+                      latestEnhancedResponse: false,
                       messageId: entry.messageId,
                       workstream: entry.workstream,
                       document: valid.document,
@@ -1281,6 +1346,23 @@ export function PostTurnDocuments() {
                     }
                   }
                 }
+                let latest: Item | undefined;
+                let latestBrief: Item | undefined;
+                for (const item of byId.values()) {
+                  if (
+                    !latest ||
+                    (item.createdAt ?? 0) >= (latest.createdAt ?? 0)
+                  )
+                    latest = item;
+                  if (
+                    isEnhancedResponseDocument(item.document) &&
+                    (!latestBrief ||
+                      (item.createdAt ?? 0) >= (latestBrief.createdAt ?? 0))
+                  )
+                    latestBrief = item;
+                }
+                if (latest) latest.latestDocument = true;
+                if (latestBrief) latestBrief.latestEnhancedResponse = true;
                 for (const issue of issues ?? []) {
                   issueById.set(issue.messageId, issue);
                 }
@@ -1374,6 +1456,8 @@ export function PostTurnDocuments() {
       target.anchor.isConnected &&
       target.anchor.closest(ROW) === row &&
       target.host.closest(ROW) === row &&
+      target.scope === rowScope(row) &&
+      target.scroller === findThreadScroller(row) &&
       row.dataset.timelineRowId === target.item.messageId;
     const currentDebug = (row: HTMLElement, target: DebugTarget) =>
       row.isConnected &&
@@ -1491,6 +1575,9 @@ export function PostTurnDocuments() {
       raw.delete(row);
       manual.delete(row);
       drawn.set(row, {
+        scope: rowScope(row),
+        scroller: findThreadScroller(row),
+        lastMountedRow: isLastTopLevelTimelineRow(row),
         motion: makeMotion(anchor, arrive),
         key: `${id}#${++counter}`,
         row,
@@ -1583,6 +1670,7 @@ export function PostTurnDocuments() {
         for (const [row, target] of [...drawn])
           if (!current(row, target)) {
             release(row);
+            if (row.isConnected) pending.add(row);
             docChanged = true;
           }
         for (const [row, target] of [...debugDrawn])
@@ -1657,6 +1745,8 @@ export function PostTurnDocuments() {
     };
     const observer = new MutationObserver((records) => {
       const changedRows = new Set<string>();
+      let layoutChanged = false;
+      let docsChanged = false;
       const noteRow = (row: HTMLElement) => {
         if (row.dataset.timelineRowId)
           changedRows.add(row.dataset.timelineRowId);
@@ -1683,8 +1773,30 @@ export function PostTurnDocuments() {
         const added = [...record.addedNodes];
         const removed = [...record.removedNodes];
         if (added.every(isOwnAnchorNode) && removed.every(isOwnAnchorNode)) {
+          const row = mutationTargetElement(record)?.closest<HTMLElement>(ROW);
+          if (row) {
+            const target = drawn.get(row);
+            if (target && !current(row, target)) {
+              release(row);
+              docsChanged = true;
+              candidate(row);
+            }
+            const debug = debugDrawn.get(row);
+            if (debug && !currentDebug(row, debug)) {
+              prune = true;
+              candidate(row);
+            }
+          }
           continue;
         }
+        if (
+          [...added, ...removed].some(
+            (node) =>
+              node instanceof Element &&
+              node.matches("[data-timeline-window-spacer]"),
+          )
+        )
+          layoutChanged = true;
         candidate(mutationTargetElement(record)?.closest<HTMLElement>(ROW));
         for (const node of added) {
           if (!(node instanceof HTMLElement)) continue;
@@ -1716,6 +1828,16 @@ export function PostTurnDocuments() {
           if (ids?.some((id) => changedRows.has(id)))
             target.motion.syncAbsorbed(findAbsorbedRows(target.row, ids));
         }
+      if (layoutChanged || changedRows.size) {
+        for (const [row, target] of drawn) {
+          const lastMountedRow = isLastTopLevelTimelineRow(row);
+          if (lastMountedRow !== target.lastMountedRow) {
+            drawn.set(row, { ...target, lastMountedRow });
+            docsChanged = true;
+          }
+        }
+      }
+      if (docsChanged) publishDocs();
       if (pending.size || prune || full) schedule();
     });
     observer.observe(document.body, {
@@ -1788,51 +1910,36 @@ export function PostTurnDocuments() {
     );
   }, [targets]);
 
-  const latestEnhancedResponseByThread = useMemo(() => {
-    const latest = new Map<string, Target>();
+  const byThread = useMemo(() => {
+    const groups = new Map<string, Target[]>();
     for (const target of targets) {
-      if (!isEnhancedResponseDocument(target.item.document)) continue;
-      const ref = parseAssistantRowId(target.item.messageId);
-      if (!ref) continue;
-      const prev = latest.get(ref.threadId);
-      if (
-        !prev ||
-        Boolean(
-          prev.row.compareDocumentPosition(target.row) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-        )
-      ) {
-        latest.set(ref.threadId, target);
-      }
+      const { threadId } = parseAssistantRowId(target.item.messageId)!;
+      const group = groups.get(threadId);
+      if (group) group.push(target);
+      else groups.set(threadId, [target]);
     }
-    return latest;
+    return groups;
   }, [targets]);
 
+  // Older BB runtimes have timeline rows and stored documents but no conversation outline.
+  const runtime = (
+    globalThis as {
+      __bbPluginRuntime?: { pluginSdkApp?: Record<string, unknown> };
+    }
+  ).__bbPluginRuntime;
+  const Documents = runtime?.pluginSdkApp?.experimental_useConversationOutline
+    ? ThreadDocumentsWithOutline
+    : ThreadDocuments;
   return (
     <>
-      {targets.map((target) => {
-        const ref = parseAssistantRowId(target.item.messageId);
-        const isLatestEnhancedResponse = Boolean(
-          ref &&
-          latestEnhancedResponseByThread.get(ref.threadId)?.key === target.key,
-        );
-        return createPortal(
-          <Boundary key={target.key} onError={target.motion.dispose}>
-            <DocumentPanel
-              item={target.item}
-              threadPrs={target.threadPrs}
-              row={target.row}
-              host={target.host}
-              anchor={target.anchor}
-              motion={target.motion}
-              isLatestEnhancedResponse={isLatestEnhancedResponse}
-              onFreshInlineEnhancedResponse={alignFreshInlineEnhancedResponse}
-            />
-          </Boundary>,
-          target.anchor,
-          target.key,
-        );
-      })}
+      {[...byThread].map(([threadId, group]) => (
+        <Documents
+          key={threadId}
+          threadId={threadId}
+          targets={group}
+          onFreshInlineEnhancedResponse={alignFreshInlineEnhancedResponse}
+        />
+      ))}
       {debugTargets.map((target) =>
         createPortal(
           <Boundary key={target.key}>

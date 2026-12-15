@@ -111,6 +111,113 @@ const drawn = (element: ParentNode) =>
   );
 
 describe("PostTurnDocuments", () => {
+  it("restores the original when BB removes the anchor and remounts the document", async () => {
+    const target = row(T1);
+    const host = target.firstElementChild as HTMLElement;
+    host.style.display = "grid";
+    const { slot } = mount(() => [{ messageId: T1, document: CORRECTION }]);
+    await waitFor(() => expect(host.style.display).toBe("none"));
+    const old = target.querySelector("[data-ws-post-turn-anchor]")!;
+    old.remove();
+    await Promise.resolve();
+    expect(host.style.display).toBe("grid");
+    await waitFor(() => expect(drawn(target)).toHaveLength(1));
+    expect(old.isConnected).toBe(false);
+    slot.unmount();
+    expect(host.style.display).toBe("grid");
+  });
+
+  it("restores absorbed rows in the old pane when BB moves the brief row", async () => {
+    const panes = [
+      document.createElement("div"),
+      document.createElement("div"),
+    ] as const;
+    for (const pane of panes) {
+      pane.className = "thread-scrollbar";
+      document.body.append(pane);
+    }
+    const oldAbsorbed = row(T1, panes[0]);
+    const target = row(T2, panes[0]);
+    const newAbsorbed = row(T1, panes[1]);
+    const { slot } = mount(() => [
+      { messageId: T2, document: CORRECTION, absorbedMessageIds: [T1] },
+    ]);
+    await waitFor(() => expect(oldAbsorbed.style.display).toBe("none"));
+    const anchor = target.querySelector("[data-ws-post-turn-anchor]")!;
+    panes[1].append(target);
+    await waitFor(() => expect(newAbsorbed.style.display).toBe("none"));
+    expect(oldAbsorbed.style.display).toBe("");
+    expect(anchor.isConnected).toBe(false);
+    expect(drawn(target)).toHaveLength(1);
+    slot.unmount();
+    expect(newAbsorbed.style.display).toBe("");
+  });
+  it("shows working-tree diffs on both copies of the latest stored brief", async () => {
+    const panes = [
+      document.createElement("div"),
+      document.createElement("div"),
+    ] as const;
+    document.body.append(...panes);
+    const current = [row(T2, panes[0]), row(T2, panes[1])];
+    const older = row(T1, panes[1]);
+    const documentBody = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Updated a file" },
+      modules: [
+        {
+          type: "list",
+          items: [{ text: ["Changed ", { file: "src/index.ts" }] }],
+        },
+      ],
+    };
+    const slot = renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        sdk: {
+          threads: {
+            get: async () => ({
+              environment: { id: "env_1", path: "/repo", hostId: "host_1" },
+            }),
+          },
+        } as never,
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [
+              { messageId: T2, createdAt: 2, document: documentBody },
+              { messageId: T1, createdAt: 1, document: documentBody },
+            ],
+          }),
+          files: () => ({
+            outcome: "available",
+            files: [
+              {
+                path: "src/index.ts",
+                changeKind: "modified",
+                additions: 1,
+                deletions: 0,
+                origin: "tracked",
+                loadMode: "auto",
+              },
+            ],
+            initialPatches: [],
+          }),
+        } as never,
+      },
+    );
+    const toggle = "[data-ws-inline-diff-toggle]";
+    await waitFor(() => {
+      for (const copy of current)
+        expect(copy.querySelector(toggle)).not.toBeNull();
+    });
+    expect(older.querySelector(toggle)).toBeNull();
+    await act(async () => current.forEach((copy) => copy.remove()));
+    expect(older.querySelector(toggle)).toBeNull();
+    slot.unmount();
+  });
+
   it.each([
     "live",
     "cold",

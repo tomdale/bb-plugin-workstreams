@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
-import { createEnhancedResponseScrollCoordinator } from "../../src/app/postTurn/enhancedResponseScroll.ts";
+import {
+  computeEnhancedResponseScrollTarget,
+  hasMessageJumpTarget,
+  createEnhancedResponseScrollCoordinator,
+} from "../../src/app/postTurn/enhancedResponseScroll.ts";
 import { StickyGoalHeader } from "../../src/app/StickyGoalHeader.tsx";
 import { resetActiveEnhancedResponsesForTest } from "../../src/app/postTurn/activeEnhancedResponses.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
@@ -225,6 +229,114 @@ function createThreadPane(options: {
 }
 
 describe("enhancedResponseScroll on thread switch", () => {
+  it.each(["nested divider", "message row", "direct child"])(
+    "uses only an adjacent unread divider: %s",
+    (kind) => {
+      installRectMock();
+      const pane = createThreadPane({
+        rows: [
+          {
+            id: "last",
+            docY: 1800,
+            height: 1000,
+            unreadDividerBefore: { docY: 1750, height: 50 },
+          },
+        ],
+      });
+      const row = pane.rowElements.get("last")!;
+      const divider = row.previousElementSibling!;
+      divider.removeAttribute("data-scroll-landmark-id");
+      divider.removeAttribute("data-timeline-window-key");
+      if (kind === "nested divider")
+        divider.innerHTML =
+          '<div><span data-testid="thread-unread-divider"></span></div>';
+      if (kind === "message row")
+        divider.setAttribute("data-timeline-row-id", "thr_a:user-seed:4");
+      expect(
+        computeEnhancedResponseScrollTarget(pane.scroller, row)?.target,
+      ).toBe(kind === "direct child" ? 1734 : 1784);
+    },
+  );
+
+  it("applies a message jump only to its URL thread", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/projects/project/threads/thread-a#msg=42",
+    );
+    const scroller = document.createElement("div");
+    expect(hasMessageJumpTarget(scroller, "thread-a")).toBe(true);
+    expect(hasMessageJumpTarget(scroller, "thread-b")).toBe(false);
+  });
+
+  it.each(["body", "documentElement"] as const)(
+    "cancels only the focused pane on a %s scroll key",
+    (target) => {
+      installRectMock();
+      const coordinator = createEnhancedResponseScrollCoordinator();
+      const panes = [true, false].map((focused) => {
+        const pane = createThreadPane({
+          rows: [{ id: "last", docY: 1800, height: 1000 }],
+        });
+        pane.threadWindow.dataset.splitPaneId = String(focused);
+        pane.threadWindow.dataset.focused = String(focused);
+        const row = pane.rowElements.get("last")!;
+        row.innerHTML =
+          "<div data-ws-post-turn-anchor><div data-ws-enhanced-response></div></div>";
+        coordinator.observeRow(row, "thread");
+        return pane;
+      });
+      fireEvent.keyDown(document[target], { key: "PageUp" });
+      coordinator.syncTargets(
+        panes.map((p) => p.rowElements.get("last")!),
+        new Map(),
+      );
+      expect(panes.map((p) => p.getScrollTop())).toEqual([2400, 1784]);
+      coordinator.dispose();
+    },
+  );
+
+  it("keeps the scroll position when a newer user message is virtualized out", async () => {
+    installRectMock();
+    const id = assistantMessageId({
+      threadId: "thr_virtual",
+      turnId: "t1",
+      itemId: "reply",
+    });
+    const pane = createThreadPane({ rows: [{ id, docY: 1800, height: 1000 }] });
+    const common = {
+      preview: "",
+      senderThreadId: null,
+      attachmentSummary: null,
+    };
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        conversationOutlines: {
+          thr_virtual: {
+            assistant: [{ ...common, id, messageSeq: 1, role: "assistant" }],
+            user: [{ ...common, id: "later", messageSeq: 2, role: "user" }],
+          },
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [
+              { messageId: id, document: ENHANCED_RESPONSE("Old brief") },
+            ],
+          }),
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(
+        pane.list.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
+    );
+    expect(pane.getWheelCount()).toBe(0);
+    expect(pane.getScrollTop()).toBe(2400);
+  });
   it("ignores a pending wrapped brief and a nested row until the blank-frame alignment", () => {
     installRectMock();
     const pane = createThreadPane({

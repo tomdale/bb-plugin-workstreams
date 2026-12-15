@@ -100,13 +100,18 @@ function topLevelTimelineRows(scroller: HTMLElement): HTMLElement[] {
 }
 
 function isUnreadDivider(element: Element | null): element is HTMLElement {
-  if (!(element instanceof HTMLElement)) return false;
+  if (
+    !(element instanceof HTMLElement) ||
+    element.hasAttribute("data-timeline-row-id")
+  )
+    return false;
   return (
     element.getAttribute("data-scroll-landmark-id") ===
       "thread-unread-divider" ||
     element.getAttribute("data-timeline-window-key") ===
       "divider:thread-unread-divider" ||
-    element.querySelector('[data-testid="thread-unread-divider"]') !== null
+    element.querySelector(':scope > [data-testid="thread-unread-divider"]') !==
+      null
   );
 }
 
@@ -133,12 +138,42 @@ function hasActiveEnhancedResponse(row: HTMLElement): boolean {
   return Boolean(activeEnhancedResponse(row));
 }
 
+function receivesPageScrollKeys(scroller: HTMLElement): boolean {
+  const hidden = '[hidden], [inert], [aria-hidden="true"], .invisible';
+  if (scroller.closest(hidden)) return false;
+  const pane = scroller.closest("[data-split-pane-id]");
+  if (pane?.hasAttribute("data-focused"))
+    return pane.getAttribute("data-focused") === "true";
+  const focused = document.activeElement?.closest(
+    "[data-thread-window], .thread-scrollbar",
+  );
+  if (focused) return focused === scroller || focused.contains(scroller);
+  return ![...document.querySelectorAll(".thread-scrollbar")].some(
+    (other) => other !== scroller && !other.closest(hidden),
+  );
+}
+
+function urlThreadId() {
+  return /\/threads\/([^/]+)(?:\/|$)/.exec(window.location.pathname)?.[1];
+}
+
+function isHistoricalRow(row: HTMLElement): boolean {
+  return [...row.querySelectorAll("[data-ws-historical-response]")].some(
+    (panel) => panel.closest("[data-timeline-row-id]") === row,
+  );
+}
+
 export function hasMessageJumpTarget(
   scroller: HTMLElement,
   threadId: string,
 ): boolean {
   if (typeof window !== "undefined") {
-    if (/^#msg=(?:0|[1-9]\d*)/.test(window.location.hash)) return true;
+    const urlThread = urlThreadId();
+    if (
+      (!urlThread || urlThread === threadId) &&
+      /^#msg=(?:0|[1-9]\d*)/.test(window.location.hash)
+    )
+      return true;
     const state = window.history?.state as {
       searchMessageSeq?: unknown;
       searchThreadId?: unknown;
@@ -446,11 +481,9 @@ export function createEnhancedResponseScrollCoordinator(): EnhancedResponseScrol
     const cancelOnKey = (event: KeyboardEvent) => {
       if (!SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) return;
       const target = event.target;
-      if (
-        target instanceof Node &&
-        target !== document.body &&
-        !scroller.contains(target)
-      ) {
+      if (target === document.body || target === document.documentElement) {
+        if (!receivesPageScrollKeys(scroller)) return;
+      } else if (target instanceof Node && !scroller.contains(target)) {
         return;
       }
       finish(session);
@@ -495,7 +528,11 @@ export function createEnhancedResponseScrollCoordinator(): EnhancedResponseScrol
     }
     const rows = topLevelTimelineRows(scroller);
     const lastRow = rows.at(-1);
-    if (!lastRow || !hasActiveEnhancedResponse(lastRow)) {
+    if (
+      !lastRow ||
+      isHistoricalRow(lastRow) ||
+      !hasActiveEnhancedResponse(lastRow)
+    ) {
       finish(session);
       return;
     }
@@ -524,7 +561,11 @@ export function createEnhancedResponseScrollCoordinator(): EnhancedResponseScrol
     enhancedResponseRow: HTMLElement,
   ) => {
     if (session.state === "done") return;
-    if (hasMessageJumpTarget(session.scroller, session.threadId)) {
+    if (
+      isHistoricalRow(enhancedResponseRow) ||
+      topLevelTimelineRows(session.scroller).at(-1) !== enhancedResponseRow ||
+      hasMessageJumpTarget(session.scroller, session.threadId)
+    ) {
       finish(session);
       return;
     }
@@ -595,6 +636,7 @@ export function createEnhancedResponseScrollCoordinator(): EnhancedResponseScrol
       if (
         !row.isConnected ||
         !scroller ||
+        isHistoricalRow(row) ||
         hasMessageJumpTarget(scroller, threadId) ||
         topLevelTimelineRows(scroller).at(-1) !== row
       )

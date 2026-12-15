@@ -116,6 +116,11 @@ export function QuestionOptionRow({
   const handleClick = (event: MouseEvent<HTMLElement>) => {
     if (readOnly || disabled) return;
     if (
+      event.target instanceof Node &&
+      !event.currentTarget.contains(event.target)
+    )
+      return;
+    if (
       hasInteractiveMention &&
       (event.target as Element | null)?.closest("a")
     ) {

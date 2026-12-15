@@ -96,7 +96,13 @@ const prReviewSession = makePrReviewSession([finding("f1")], {
 });
 
 /** Renders a BB-shaped thread timeline + composer footer with `PostTurnDocuments` and `QuestionAnchor`. */
-function ThreadHarness({ rowIds }: { rowIds: readonly string[] }) {
+function ThreadHarness({
+  rowIds,
+  overlay = true,
+}: {
+  rowIds: readonly string[];
+  overlay?: boolean;
+}) {
   return (
     <div className="thread-scrollbar">
       <div>
@@ -113,7 +119,7 @@ function ThreadHarness({ rowIds }: { rowIds: readonly string[] }) {
           <QuestionAnchor />
         </div>
       </div>
-      <PostTurnDocuments />
+      {overlay && <PostTurnDocuments />}
     </div>
   );
 }
@@ -127,6 +133,94 @@ function findRow(id: string): HTMLElement {
 }
 
 describe("inline forms inside enhanced responses", () => {
+  it.each(["append", "outline", "window spacer"])(
+    "leaves a turn-less form in the correct pane after %s",
+    async (scenario) => {
+      const id = assistantMessageId({
+        threadId: THREAD,
+        turnId: "old",
+        itemId: "reply",
+      });
+      const plain = assistantMessageId({
+        threadId: THREAD,
+        turnId: "new",
+        itemId: "reply",
+      });
+      const slot = renderSlot(
+        {
+          component: () => (
+            <>
+              <ThreadHarness rowIds={[id]} />
+              <ThreadHarness rowIds={[plain]} overlay={false} />
+            </>
+          ),
+        },
+        {},
+        {
+          composer: {
+            scope: {
+              kind: "thread",
+              threadId: THREAD,
+              projectId: "proj_1",
+              environmentId: null,
+            },
+          },
+          conversationOutlines:
+            scenario === "outline"
+              ? {
+                  [THREAD]: {
+                    assistant: [
+                      {
+                        id: plain,
+                        messageSeq: 20,
+                        role: "assistant",
+                        preview: "Plain reply",
+                        senderThreadId: null,
+                        attachmentSummary: null,
+                      },
+                    ],
+                  },
+                }
+              : {},
+          rpc: {
+            presentations: () => ({
+              enabled: true,
+              items: [{ messageId: id, document: ENHANCED_RESPONSE }],
+            }),
+            question_pending: () => ({
+              id: "q_split",
+              turnId: null,
+              recoverable: true,
+              hidden: false,
+              payload: questionPayload,
+            }),
+          },
+        },
+      );
+      const [left, right] =
+        slot.container.querySelectorAll(".thread-scrollbar");
+      const inline = '[data-ws-inline-form-placement="enhanced"]';
+      const fallback = '[data-ws-inline-form-placement="timeline"]';
+      await waitFor(
+        () => expect(right!.querySelector(fallback)).not.toBeNull(),
+        { timeout: 3000 },
+      );
+      if (scenario !== "outline") {
+        expect(left!.querySelector(inline)).not.toBeNull();
+        const next = document.createElement("div");
+        if (scenario === "append")
+          next.dataset.timelineRowId = "thr_inline:user-seed:2";
+        else next.dataset.timelineWindowSpacer = "";
+        findRow(id).after(next);
+      }
+      await waitFor(
+        () => expect(left!.querySelector(fallback)).not.toBeNull(),
+        { timeout: 3000 },
+      );
+      expect(left!.querySelector(inline)).toBeNull();
+      expect(right!.querySelector(fallback)).not.toBeNull();
+    },
+  );
   it("renders AskUserQuestion inline inside its enhanced response, hides absorbed pre-tool prose, and submits as a message", async () => {
     const preId = assistantMessageId({
       threadId: THREAD,
