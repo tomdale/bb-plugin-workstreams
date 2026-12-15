@@ -19,6 +19,7 @@ import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
 import {
   formatPrWatchEvents,
   PR_WATCH_EVENT_LABEL,
+  prWatchAutoArchiveLabel,
 } from "../../pullRequests/model.ts";
 import {
   DebugToneBadge,
@@ -174,6 +175,15 @@ function WatchRow({
       : watch.url;
   const label = watchLifecycleLabel(watch);
   const tone = watchLifecycleTone(watch);
+  const autoArchiveLabel = prWatchAutoArchiveLabel(watch);
+  const autoArchiveDetail =
+    watch.archiveOnMerge && watch.archiveOnTimeout
+      ? "On merge or timeout (when no active watches remain)"
+      : watch.archiveOnMerge
+        ? "On merge (when no active watches remain)"
+        : watch.archiveOnTimeout
+          ? "On timeout (when no active watches remain)"
+          : "Off";
 
   return (
     <li className="flex min-w-0 flex-col" data-ws-github-watch-row={watch.id}>
@@ -213,10 +223,8 @@ function WatchRow({
             {watch.pausesStatusCheck ? (
               <span className="text-foreground">Pauses Waiting countdown</span>
             ) : null}
-            {watch.archiveOnTimeout ? (
-              <span className="text-foreground">
-                Archives thread on timeout
-              </span>
+            {autoArchiveLabel ? (
+              <span className="text-foreground">{autoArchiveLabel}</span>
             ) : null}
             {watch.readError ? (
               <span className="text-(--ws-failed-text)">PR read error</span>
@@ -363,10 +371,8 @@ function WatchRow({
                     ? "Covers Waiting recap (pauses countdown)"
                     : "Independent"}
                 </KeyValueRow>
-                <KeyValueRow label="On timeout">
-                  {watch.archiveOnTimeout
-                    ? "Archive thread (when no active watches remain)"
-                    : "Leave thread open"}
+                <KeyValueRow label="Auto-archive">
+                  {autoArchiveDetail}
                 </KeyValueRow>
               </KeyValueList>
             </div>

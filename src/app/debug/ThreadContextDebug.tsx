@@ -66,6 +66,7 @@ import {
   LINK_ROLE_LABEL,
   LINK_SOURCE_PHRASE,
   popoverReason,
+  prWatchAutoArchiveLabel,
   PULL_REQUEST_DETAIL_LABEL,
   pullRequestShape,
   pullRequestTone,
@@ -371,6 +372,7 @@ function WatchDetail({
             ? { label: "Cancelled", className: "text-muted-foreground" }
             : { label: "Expired", className: "text-muted-foreground" };
 
+  const autoArchiveLabel = prWatchAutoArchiveLabel(watch);
   return (
     <div className="flex min-w-0 flex-col">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
@@ -395,8 +397,8 @@ function WatchDetail({
       {watch.pausesStatusCheck ? (
         <span className="ws-debug-sub">Pauses Waiting recap timer</span>
       ) : null}
-      {watch.archiveOnTimeout ? (
-        <span className="ws-debug-sub">Archives thread on timeout</span>
+      {autoArchiveLabel ? (
+        <span className="ws-debug-sub">{autoArchiveLabel}</span>
       ) : null}
       {watch.triggerSummary ? (
         <span className="ws-debug-sub text-foreground">

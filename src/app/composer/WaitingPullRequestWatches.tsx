@@ -3,7 +3,10 @@ import { UrlLink, useRpc } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { parsePullRequestUrl } from "../../domain/pullRequests.ts";
 import type { PrWatchSummary, RpcContract } from "../../server/contract.ts";
-import { formatPrWatchEvents } from "../pullRequests/model.ts";
+import {
+  formatPrWatchEvents,
+  prWatchAutoArchiveLabel,
+} from "../pullRequests/model.ts";
 import { StatusDot } from "../primitives/StatusDot.tsx";
 import { useSharedServerStateSelector } from "../serverState.ts";
 
@@ -43,6 +46,7 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
     }
   };
   const parsed = parsePullRequestUrl(watch.url);
+  const autoArchiveLabel = prWatchAutoArchiveLabel(watch);
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-xs">
       <StatusDot
@@ -65,8 +69,8 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
           Watching for {formatPrWatchEvents(watch.events)}
         </p>
         {watch.note && <p>{watch.note}</p>}
-        {watch.archiveOnTimeout && (
-          <p className="text-muted-foreground">Archives thread on timeout</p>
+        {autoArchiveLabel && (
+          <p className="text-muted-foreground">{autoArchiveLabel}</p>
         )}
         {watch.waitingForSpendCap && (
           <p role="status" className="text-muted-foreground">

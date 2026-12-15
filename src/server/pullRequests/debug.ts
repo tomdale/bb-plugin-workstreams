@@ -190,6 +190,7 @@ export async function collectPullRequestDebugSnapshot(deps: {
       createdAt: w.createdAt,
       expiresAt: w.expiresAt,
       archiveOnTimeout: w.archiveOnTimeout,
+      archiveOnMerge: w.archiveOnMerge,
       triggeredAt: w.triggeredAt,
       triggerSummary: w.triggerSummary,
       supersededAt: w.supersededAt,

@@ -752,4 +752,50 @@ describe("PR watch tool and CLI", () => {
       (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
     ).not.toBeNull();
   });
+
+  it("accepts archiveOnMerge via WatchPullRequest and --archive-on-merge via CLI and archives when merged", async () => {
+    const { w, thread, run, tool, list, update } = await setup();
+    await run(["track", url]);
+
+    const cliOut = await run([
+      "watch",
+      url,
+      "--on",
+      "re_review_needed",
+      "--timeout",
+      "5",
+      "--archive-on-merge",
+      "--archive-on-timeout",
+    ]);
+    expect(cliOut.stdout).toContain("[archive on merge, timeout]");
+    expect(await list()).toMatchObject([
+      { archiveOnMerge: true, archiveOnTimeout: true },
+    ]);
+
+    const toolOut = await tool({
+      events: ["re_review_needed"],
+      timeoutMinutes: 5,
+      archiveOnMerge: true,
+      archiveOnTimeout: true,
+    });
+    expect(typeof toolOut).toBe("string");
+    expect(JSON.parse(toolOut as string)).toMatchObject([
+      { archiveOnMerge: true, archiveOnTimeout: true },
+    ]);
+
+    const [watch] = await list();
+    update({
+      state: "MERGED",
+      mergedAt: new Date().toISOString(),
+      headRefOid: "merged-head",
+    });
+    await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
+      id: watch!.id,
+    });
+    expect(w.sent).toEqual([]);
+    expect(await list()).toEqual([]);
+    expect(
+      (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
+    ).not.toBeNull();
+  });
 });

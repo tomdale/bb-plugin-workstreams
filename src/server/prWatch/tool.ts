@@ -5,7 +5,7 @@ import type { PrWatchService } from "./service.ts";
 
 export const WATCH_PULL_REQUEST = "WatchPullRequest";
 export const WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS =
-  "Watch every open pull request this thread opens or submits a review on by default with WatchPullRequest, unless the user asks not to. For a PR this thread opened, watch checks_settled, merge_conflicts, review_submitted, new_comments, and state_changed. For a PR this thread reviewed with COMMENT or REQUEST_CHANGES, watch re_review_needed and state_changed; for APPROVE, watch only re_review_needed so merges do not wake the thread (skip PENDING drafts), and re-arm after each wake or check-in while the PR stays open. Leave PRs this thread only reads, inspects, or references unwatched unless the user asks, so threads do not wake on unrelated PR activity. Set note to the action to take on wake. Report a waiting recap when this thread will resume work, or complete when monitoring for later updates. Archiving the thread cancels its watches and stops polling unlinked PRs.";
+  "Watch every open pull request this thread opens or submits a review on by default with WatchPullRequest, unless the user asks not to. For a PR this thread opened, watch checks_settled, merge_conflicts, review_submitted, new_comments, and state_changed. For a PR this thread reviewed with COMMENT or REQUEST_CHANGES, watch re_review_needed and state_changed; for APPROVE, watch only re_review_needed with archiveOnMerge: true and archiveOnTimeout: true so merges and 7-day timeouts archive the thread instead of waking it (skip PENDING drafts), and re-arm after each wake or check-in while the PR stays open. Leave PRs this thread only reads, inspects, or references unwatched unless the user asks, so threads do not wake on unrelated PR activity. Set note to the action to take on wake. Report a waiting recap when this thread will resume work, or complete when monitoring for later updates. Archiving the thread cancels its watches and stops polling unlinked PRs.";
 export const WATCH_PULL_REQUEST_INSTRUCTIONS =
   "Each WatchPullRequest wakes this thread once; after handling a wake on an open PR, re-arm WatchPullRequest if you should keep monitoring it until it merges or closes. When a watch wakes you on a PR this thread already reviewed: check what changed on GitHub (new commits, author replies to your review threads, whether your prior review is still active or was dismissed, and PR state). If the PR merged or closed, report completion and stop watching. Otherwise, verify fixes against your earlier comments, respond to author questions or resolve addressed review threads as needed, and open RequestPullRequestReviewApproval only when a new GitHub review is needed (such as approving after REQUEST_CHANGES or COMMENT, re-approving a dismissed approval, or posting new findings on new commits). Do not reopen a fresh review card when your prior APPROVED review still stands on GitHub and no new issues need posting.";
 export const watchParameters = z
@@ -21,6 +21,12 @@ export const watchParameters = z
       .describe(
         "Archive this thread if this watch expires without matching an event, once no active watch remains on the thread and every expiring watch has archiveOnTimeout set (default false).",
       ),
+    archiveOnMerge: z
+      .boolean()
+      .optional()
+      .describe(
+        "Archive this thread if this pull request merges without firing a watched event (such as when state_changed is omitted), once no active watch remains on the thread (default false).",
+      ),
     watchId: z.string().min(1).optional(),
   })
   .strict();
@@ -33,8 +39,18 @@ export function watchSummary({
   expiresAt,
   status,
   archiveOnTimeout,
+  archiveOnMerge,
 }: PrWatch) {
-  return { id, url, events, note, expiresAt, status, archiveOnTimeout };
+  return {
+    id,
+    url,
+    events,
+    note,
+    expiresAt,
+    status,
+    archiveOnTimeout,
+    archiveOnMerge,
+  };
 }
 
 export function cancelThreadWatch(
@@ -54,7 +70,7 @@ export function registerWatchPullRequest(
   bb.agents.registerTool({
     name: WATCH_PULL_REQUEST,
     description:
-      "Wake this thread once per pull request when a watched event occurs. Select events and up to ten open PR URLs (omit URLs for this thread’s linked open PRs). Include what to do next in note. Workstreams monitors GitHub without waking you to poll. Use list to inspect active watches or cancel with a watchId (omit it to cancel all on this thread). Watches expire after timeoutMinutes (default 10080, 7 days). Set archiveOnTimeout: true to archive the thread if its active watches expire without firing (only once every active watch has expired and none lacked archiveOnTimeout).",
+      "Wake this thread once per pull request when a watched event occurs. Select events and up to ten open PR URLs (omit URLs for this thread’s linked open PRs). Include what to do next in note. Workstreams monitors GitHub without waking you to poll. Use list to inspect active watches or cancel with a watchId (omit it to cancel all on this thread). Watches expire after timeoutMinutes (default 10080, 7 days). Set archiveOnTimeout: true to archive the thread if its active watches expire without firing (only once every active watch has expired and none lacked archiveOnTimeout), and archiveOnMerge: true to archive the thread if the PR merges without firing a watched event and no active watch remains.",
     instructions: WATCH_PULL_REQUEST_INSTRUCTIONS,
     parameters: watchParameters,
     execute: async (input, ctx) => {
@@ -73,6 +89,7 @@ export function registerWatchPullRequest(
         note: input.note,
         timeoutMinutes: input.timeoutMinutes,
         archiveOnTimeout: input.archiveOnTimeout,
+        archiveOnMerge: input.archiveOnMerge,
       });
       return JSON.stringify(watches.map(watchSummary));
     },

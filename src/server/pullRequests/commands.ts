@@ -207,6 +207,12 @@ export function pullRequestCommands(
     },
     json: { type: "boolean", description: "Print JSON" },
   } as const;
+  const archiveTag = (w: PrWatch) => {
+    const triggers: string[] = [];
+    if (w.archiveOnMerge) triggers.push("merge");
+    if (w.archiveOnTimeout) triggers.push("timeout");
+    return triggers.length ? `  [archive on ${triggers.join(", ")}]` : "";
+  };
   const showWatches = (rows: PrWatch[], asJson?: boolean) =>
     asJson
       ? json({ items: rows.map(watchSummary) })
@@ -216,7 +222,7 @@ export function pullRequestCommands(
             rows
               .map(
                 (w) =>
-                  `${w.id}  ${w.url}  ${w.events.join(", ")}${w.archiveOnTimeout ? "  [archive on timeout]" : ""}${w.note ? `  ${line(w.note, 160)}` : ""}`,
+                  `${w.id}  ${w.url}  ${w.events.join(", ")}${archiveTag(w)}${w.note ? `  ${line(w.note, 160)}` : ""}`,
               )
               .join("\n") || "No active pull request watches.",
         };
@@ -249,6 +255,11 @@ export function pullRequestCommands(
           description:
             "Archive the thread if this watch expires without matching and no other active watch remains",
         },
+        "archive-on-merge": {
+          type: "boolean",
+          description:
+            "Archive the thread if this pull request merges without firing a watched event and no other active watch remains",
+        },
       },
       async run({ positionals, options }, ctx) {
         const parsed = z
@@ -268,6 +279,7 @@ export function pullRequestCommands(
             note: options.note,
             timeoutMinutes: options.timeout,
             archiveOnTimeout: options["archive-on-timeout"],
+            archiveOnMerge: options["archive-on-merge"],
           }),
         );
         return showWatches(rows, options.json);

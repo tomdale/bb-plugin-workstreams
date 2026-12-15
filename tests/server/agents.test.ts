@@ -182,7 +182,10 @@ describe("configure", () => {
       "opens or submits a review on by default",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "for APPROVE, watch only re_review_needed",
+      "for APPROVE, watch only re_review_needed with archiveOnMerge: true and archiveOnTimeout: true",
+    );
+    expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toContain(
+      "re_review_needed only with archiveOnMerge: true and archiveOnTimeout: true for APPROVE",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "re-arm after each wake",

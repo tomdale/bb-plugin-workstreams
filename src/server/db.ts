@@ -1055,6 +1055,9 @@ export const MIGRATIONS = [
   "UPDATE ws_workstream SET project_id = NULL, project_source = NULL WHERE project_source = 'learned'",
   "UPDATE ws_thread_workstream SET source = 'automatic' WHERE source = 'composer'",
   "DELETE FROM ws_journal WHERE action = 'project-learned'",
+  // Whether the watched pull request merging without matching archives the
+  // thread once no active watch remains (src/server/prWatch).
+  "ALTER TABLE ws_pr_watch ADD COLUMN archive_on_merge INTEGER NOT NULL DEFAULT 0",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

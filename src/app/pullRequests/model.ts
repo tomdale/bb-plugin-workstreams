@@ -75,6 +75,19 @@ export function formatPrWatchEvents(events: readonly PrWatchEvent[]): string {
   return events.map((event) => PR_WATCH_EVENT_LABEL[event]).join(", ");
 }
 
+/** Plain-English summary of a watch's automatic thread-archiving triggers, or null when off. */
+export function prWatchAutoArchiveLabel(watch: {
+  archiveOnMerge?: boolean;
+  archiveOnTimeout?: boolean;
+}): string | null {
+  if (watch.archiveOnMerge && watch.archiveOnTimeout) {
+    return "Archives thread on merge or timeout";
+  }
+  if (watch.archiveOnMerge) return "Archives thread on merge";
+  if (watch.archiveOnTimeout) return "Archives thread on timeout";
+  return null;
+}
+
 /** Plain-English description of how a thread became linked to a pull request. */
 export const LINK_SOURCE_PHRASE: Readonly<
   Record<PullRequestLinkSource, string>

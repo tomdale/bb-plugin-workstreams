@@ -25,6 +25,7 @@ const request = z.object({
   note: z.string().max(160).optional(),
   timeoutMinutes: z.number().int().min(5).max(10080).default(10080),
   archiveOnTimeout: z.boolean().default(false),
+  archiveOnMerge: z.boolean().default(false),
 });
 
 type Deps = {
@@ -46,6 +47,7 @@ export class PrWatchService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readonly deliveries = new Set<Promise<void>>();
+  private readonly archiving = new Set<string>();
   private readonly creating = new Map<string, Set<AbortController>>();
   constructor(private readonly deps: Deps) {}
   async watch(input: {
@@ -55,9 +57,17 @@ export class PrWatchService {
     note?: string;
     timeoutMinutes?: number;
     archiveOnTimeout?: boolean;
+    archiveOnMerge?: boolean;
   }): Promise<PrWatch[]> {
-    const { threadId, urls, events, note, timeoutMinutes, archiveOnTimeout } =
-      request.parse(input);
+    const {
+      threadId,
+      urls,
+      events,
+      note,
+      timeoutMinutes,
+      archiveOnTimeout,
+      archiveOnMerge,
+    } = request.parse(input);
     const { tracker, store, now } = this.deps;
     const targets = new Map(
       (
@@ -134,6 +144,7 @@ export class PrWatchService {
         note: note ?? null,
         expiresAt: createdAt + timeoutMinutes * MINUTE,
         archiveOnTimeout,
+        archiveOnMerge,
       };
       // One watch per thread and pull request (a unique index holds it): a
       // re-arm changes the existing watch rather than adding a second that
@@ -216,8 +227,17 @@ export class PrWatchService {
         };
         if (store.remember(w.id, wake))
           sends.push(this.send(w.id, w.threadId, wake));
-      } else if (isTerminalStatus(pr.status)) this.cancel(w.id);
-      else store.advance(w.id, capturePrWatchBaseline(pr, w.baseline));
+      } else if (isTerminalStatus(pr.status)) {
+        const cancelled = this.cancel(w.id);
+        if (
+          cancelled &&
+          pr.status === "merged" &&
+          w.archiveOnMerge &&
+          store.listForThread(w.threadId).length === 0
+        ) {
+          sends.push(this.archiveOnEnd(w.threadId, "merge"));
+        }
+      } else store.advance(w.id, capturePrWatchBaseline(pr, w.baseline));
     }
     await Promise.all(sends);
   }
@@ -307,17 +327,26 @@ export class PrWatchService {
     if (!expired) return;
     this.changed();
     for (const threadId of archiveThreadIds) {
-      void this.archiveOnTimeout(threadId);
+      void this.archiveOnEnd(threadId, "timeout");
     }
   }
-  private archiveOnTimeout(threadId: string): Promise<void> {
-    const task = this.archiveThreadIfIdle(threadId).finally(() =>
-      this.deliveries.delete(task),
-    );
+  private archiveOnEnd(
+    threadId: string,
+    reason: "timeout" | "merge",
+  ): Promise<void> {
+    if (this.archiving.has(threadId)) return Promise.resolve();
+    this.archiving.add(threadId);
+    const task = this.archiveThreadIfIdle(threadId, reason).finally(() => {
+      this.archiving.delete(threadId);
+      this.deliveries.delete(task);
+    });
     this.deliveries.add(task);
     return task;
   }
-  private async archiveThreadIfIdle(threadId: string): Promise<void> {
+  private async archiveThreadIfIdle(
+    threadId: string,
+    reason: "timeout" | "merge",
+  ): Promise<void> {
     const { bb, store, log } = this.deps;
     if (this.disposed) return;
     if (this.deps.isThreadActive?.(threadId) === false) return;
@@ -325,7 +354,7 @@ export class PrWatchService {
     if (this.creating.has(threadId)) return;
     if (store.listForThread(threadId).length > 0) return;
 
-    // Re-check BB's live thread state so an expiring watch never archives a
+    // Re-check BB's live thread state so an ending watch never archives a
     // thread mid-turn, with queued work, or with active background agents.
     if (typeof bb.sdk.threads.get === "function") {
       let thread: Awaited<ReturnType<typeof bb.sdk.threads.get>>;
@@ -333,7 +362,7 @@ export class PrWatchService {
         thread = await bb.sdk.threads.get({ threadId });
       } catch (error) {
         log(
-          `Could not check thread ${threadId} before pull request watch timeout archive: ${String(error)}`,
+          `Could not check thread ${threadId} before pull request watch ${reason} archive: ${String(error)}`,
         );
         return;
       }
@@ -362,7 +391,7 @@ export class PrWatchService {
       await bb.sdk.threads.archive({ threadId });
     } catch (error) {
       log(
-        `Archiving thread ${threadId} after pull request watch timeout failed: ${String(error)}`,
+        `Archiving thread ${threadId} after pull request watch ${reason} failed: ${String(error)}`,
       );
     }
   }
