@@ -2831,6 +2831,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     question_at: ({ threadId, interactionId }) =>
       questions.atInteraction(threadId, interactionId),
+    question_record: ({ id }) => questions.recordById(id),
     question_pending: ({ threadId }) => questions.pending(threadId),
     question_answer: ({ threadId, id, value }) =>
       userFacing(async () => {
@@ -3755,15 +3756,30 @@ export default async function plugin(bb: BbPluginApi) {
           return s.status === "submitted" && s.approval === approval ? s : null;
         };
         const before = current();
-        if (!before) return superseded;
+        if (!before) return { drift: superseded, plan: null };
         const context = await readThreadReviewContext(
           before.pullRequest,
           threadId,
         );
         // The card can reopen while GitHub is read, retiring this approval.
         const after = current();
-        if (!after) return superseded;
-        return reviewDrift(after, context);
+        if (!after) return { drift: superseded, plan: null };
+        const drift = reviewDrift(after, context);
+        return { drift, plan: drift ? null : (after.githubPlan ?? null) };
+      },
+      triagePlan: (threadId, session, approval) => {
+        const current = triageSessions.require(threadId, session);
+        if (current.status !== "submitted" || current.approval !== approval) {
+          throw new Error(
+            "This is not the user's current approval of this triage session: the card is awaiting an answer, or was confirmed again since this plan. Post nothing; use the latest confirmation.",
+          );
+        }
+        if (!current.githubPlan) {
+          throw new Error(
+            "No approved GitHub operations are stored for this triage session.",
+          );
+        }
+        return current.githubPlan;
       },
     },
     workstreamMigration,

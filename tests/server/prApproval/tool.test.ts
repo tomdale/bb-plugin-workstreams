@@ -10,10 +10,7 @@ import {
   PR_APPROVAL_TOOL_NAME,
   prApprovalToolResultSchema,
 } from "../../../src/server/prApproval/contracts.ts";
-import {
-  DELIVERED_PR_APPROVAL_PREFIX,
-  deliveredPrApprovalResult,
-} from "../../../src/server/prApproval/history.ts";
+import { deliveredCardId } from "../../../src/domain/deliveredCard.ts";
 import { isPrApprovalPayload } from "../../../src/server/questions/pending-contracts.ts";
 
 let host: ReturnType<typeof createTestPluginHost> | null = null;
@@ -38,13 +35,25 @@ function setup() {
   return { host, db, store, send };
 }
 
-function deliveredPayload(send: ReturnType<typeof vi.fn>, index = 0) {
+function deliveredPayload(
+  store: QuestionStore,
+  send: ReturnType<typeof vi.fn>,
+  index = 0,
+) {
   const sent = send.mock.calls[index]?.[0] as SentInput;
   const text = sent.input[0]?.text ?? "";
-  expect(text.startsWith(DELIVERED_PR_APPROVAL_PREFIX)).toBe(true);
+  const card = deliveredCardId(text);
+  expect(card?.tool).toBe(PR_APPROVAL_TOOL_NAME);
+  const record = store.recordById(card!.id);
+  expect(record && "kind" in record && record.kind).toBe(
+    "pull-request-approval",
+  );
   return {
     sent,
-    result: prApprovalToolResultSchema.parse(deliveredPrApprovalResult(text)),
+    text,
+    result: prApprovalToolResultSchema.parse(
+      record && "result" in record ? record.result : null,
+    ),
   };
 }
 
@@ -91,7 +100,12 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     });
 
     expect(send).toHaveBeenCalledTimes(1);
-    const { result: parsed } = deliveredPayload(send);
+    const { text, result: parsed } = deliveredPayload(store, send);
+    expect(text).toContain("Approved with edits:");
+    expect(text).toContain("Add purpose-built pull request approval card");
+    expect(text).toContain("Draft: true (Draft)");
+    // Unedited body is not echoed in the delivered user message.
+    expect(text).not.toContain("Adds a purpose-built PR review card.");
     expect(parsed.decision).toBe("approved");
     expect(parsed.edited).toBe(true);
     expect(parsed.pullRequests[0]?.title).toBe(
@@ -163,7 +177,10 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     });
 
     expect(send).toHaveBeenCalledTimes(1);
-    const { sent, result: parsed } = deliveredPayload(send);
+    const { sent, text, result: parsed } = deliveredPayload(store, send);
+    expect(text).toContain("Changes requested");
+    expect(text).toContain("Add this screenshot to the Verification section.");
+    expect(text).toContain("shot.png");
     expect(parsed.decision).toBe("changes_requested");
     expect(parsed.feedback).toBe(
       "Add this screenshot to the Verification section.",
@@ -218,7 +235,8 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       ],
     });
     expect(send).toHaveBeenCalledTimes(1);
-    const { result: parsed } = deliveredPayload(send);
+    const { text, result: parsed } = deliveredPayload(store, send);
+    expect(text).toContain("Approved after reload");
     expect(parsed.decision).toBe("approved");
     expect(parsed.pullRequests[0]?.title).toBe("Approved after reload");
     expect(store.pending("thr_reload")).toBeNull();
@@ -246,7 +264,9 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       ],
     });
     expect(send).toHaveBeenCalledTimes(1);
-    const { result: parsed } = deliveredPayload(send);
+    const { text, result: parsed } = deliveredPayload(store, send);
+    expect(text).toContain("Approved as shown:");
+    expect(text).not.toContain("Adds a purpose-built PR review card.");
     expect(parsed.decision).toBe("approved");
     expect(parsed.edited).toBe(false);
   });
@@ -309,7 +329,9 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     });
 
     expect(send).toHaveBeenCalledTimes(1);
-    const { result: parsed } = deliveredPayload(send);
+    const { text, result: parsed } = deliveredPayload(store, send);
+    expect(text).toContain("Keep the old bullet too.");
+    expect(text).toContain("#42");
     expect(parsed.decision).toBe("changes_requested");
     expect(parsed.feedbackTarget).toEqual({
       id: "pr0",

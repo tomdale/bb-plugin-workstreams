@@ -10,7 +10,7 @@ import {
   AWAITING_USER_RESULT_TEXT,
   QuestionStore,
 } from "../../../src/server/questions/store.ts";
-import { deliveredQuestionResult } from "../../../src/server/questions/history.ts";
+import { deliveredCardId } from "../../../src/domain/deliveredCard.ts";
 import {
   TOOL_NAME,
   questionConfig,
@@ -55,11 +55,21 @@ function createHost() {
   return { host, store, send };
 }
 
-function delivered(send: ReturnType<typeof vi.fn>): ToolResult {
+function delivered(
+  store: QuestionStore,
+  send: ReturnType<typeof vi.fn>,
+): { text: string; result: ToolResult } {
   const sent = send.mock.calls.at(-1)?.[0] as SentMessage | undefined;
-  const parsed = deliveredQuestionResult(sent?.input[0]?.text ?? "");
-  if (!parsed) throw new Error("expected a delivered question result");
-  return parsed;
+  const text = sent?.input[0]?.text ?? "";
+  const card = deliveredCardId(text);
+  if (!card || card.tool !== "AskUserQuestion") {
+    throw new Error(`expected a delivered question card header, got: ${text}`);
+  }
+  const record = store.recordById(card.id);
+  if (!record || "kind" in record || !record.result) {
+    throw new Error("expected a stored question result");
+  }
+  return { text, result: record.result };
 }
 
 function configurationContext(
@@ -205,7 +215,10 @@ describe("provider gating", () => {
       answers: { q0: { selected: ["q0o1"] } },
     });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(delivered(send).questions[0]?.multiSelect).toBe(false);
+    const { text, result } = delivered(store, send);
+    expect(text).toContain("- Database: SQLite");
+    expect(text).not.toContain("CREATE TABLE users");
+    expect(result.questions[0]?.multiSelect).toBe(false);
   });
 
   it("accepts options both with and without descriptions", async () => {
@@ -241,7 +254,10 @@ describe("provider gating", () => {
       answers: { q0: { selected: ["q0o0"] } },
     });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(delivered(send).questions[0]?.options).toEqual([
+    const { text, result } = delivered(store, send);
+    expect(text).toContain("- Layout: Calmer docked card (Recommended)");
+    expect(text).not.toContain("Scrolls below the explanation.");
+    expect(result.questions[0]?.options).toEqual([
       { label: "Calmer docked card (Recommended)" },
       {
         label: "Inline in timeline",
@@ -308,7 +324,9 @@ describe("asking a question", () => {
         answers: { q0: { selected: [], freeText: "My required input" } },
       });
       expect(send).toHaveBeenCalledTimes(1);
-      expect(delivered(send).answers).toEqual({
+      const { text, result } = delivered(store, send);
+      expect(text).toContain("- Database: My required input");
+      expect(result.answers).toEqual({
         "Which database should we use?": "My required input",
       });
     },
@@ -335,7 +353,10 @@ describe("asking a question", () => {
     });
 
     expect(send).toHaveBeenCalledTimes(1);
-    const parsed = delivered(send);
+    const { text, result: parsed } = delivered(store, send);
+    expect(text).toContain("- Database: Postgres (Recommended)");
+    expect(text).toContain("Notes: with pgbouncer");
+    expect(text).not.toContain("CREATE TABLE users");
     expect(parsed.answers).toEqual({
       "Which database should we use?": "Postgres (Recommended); with pgbouncer",
     });

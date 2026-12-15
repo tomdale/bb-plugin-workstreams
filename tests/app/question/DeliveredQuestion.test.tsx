@@ -918,3 +918,127 @@ it("still matches a two-paragraph user-seed delivery and a span-wrapped clipped 
     overlay.lifecycle.unmount();
   }
 });
+
+it("hydrates compact delivered card messages (including clipped previews) via question_record RPC", async () => {
+  const questionRecord: QuestionHistory = {
+    id: "card-q-1",
+    at: 1700000000000,
+    status: "answered",
+    payload: {
+      questions: [
+        {
+          id: "q0",
+          prompt: "What should we test?",
+          shortLabel: "Test",
+          multiSelect: false,
+          options: [
+            { value: "q0o0", label: "Theme", description: "Pick a theme" },
+          ],
+          allowFreeText: true,
+        },
+      ],
+    },
+    result,
+  };
+  const reviewRecord = {
+    kind: "pull-request-review" as const,
+    status: "submitted" as const,
+    session: "sess-rpc-1",
+    pullRequest: {
+      repository: "acme/web",
+      number: 99,
+      headSha: "abcdef1",
+    },
+    review: {
+      event: "COMMENT" as const,
+      body: "Good overall.",
+      commitId: "abcdef1",
+    },
+    findings: [
+      {
+        id: "f-1",
+        title: "Missing null check",
+        disposition: "blocking" as const,
+        decision: "post" as const,
+        edited: false,
+        path: "src/index.ts",
+        line: 12,
+        targetKind: "line" as const,
+        commentBody: "Guard against null here.",
+      },
+    ],
+  };
+  const rpcCall = vi.fn(async (input: unknown) => {
+    const { id } = input as { id: string };
+    if (id === "card-q-1") return questionRecord;
+    if (id === "card-rev-1") return reviewRecord;
+    return null;
+  });
+
+  const message = render(
+    <div>
+      <div data-timeline-row-id="thr_1:user-seed:10">
+        <div data-markdown-preview="">
+          <p>Answered AskUserQuestion (card card-q-1)</p>
+          <ul>
+            <li>Test: Theme</li>
+          </ul>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:delivery-rev">
+        <div>
+          <span>
+            Answered RequestPullRequestReviewApproval (card card-rev-1)…
+          </span>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:user-seed:12">
+        <div>
+          <p>Answered AskUserQuestion (card fake-missing)</p>
+        </div>
+      </div>
+    </div>,
+  );
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { rpc: { question_record: rpcCall } },
+  );
+  try {
+    await waitFor(() => {
+      expect(
+        message.container.querySelector("[data-ws-question-history]"),
+      ).not.toBeNull();
+      expect(
+        message.container.querySelector("[data-ws-pr-review-history]"),
+      ).not.toBeNull();
+    });
+    expect(message.getByText("What should we test?")).toBeTruthy();
+    expect(message.getByText(/Review comments for acme\/web#99/)).toBeTruthy();
+    // Expanding shows the finding title hydrated from ws_question.review_history.
+    const revToggle = message.container.querySelector<HTMLButtonElement>(
+      "[data-ws-pr-review-history] button",
+    );
+    fireEvent.click(revToggle!);
+    expect(message.getByText("Missing null check")).toBeTruthy();
+    // Clipped compact card hydrated directly instead of showing an expand stub.
+    expect(
+      message.queryByText("Expand to view the question and answer"),
+    ).toBeNull();
+    // Missing/fake card ID was not concealed and its source text stayed visible.
+    await waitFor(() =>
+      expect(rpcCall).toHaveBeenCalledWith({ id: "fake-missing" }),
+    );
+    const fakeRow = message.container.querySelector(
+      '[data-timeline-row-id="thr_1:user-seed:12"]',
+    );
+    await waitFor(() =>
+      expect(fakeRow?.classList.contains("ws-delivered-question-row")).toBe(
+        false,
+      ),
+    );
+    expect(fakeRow?.textContent).toContain("card fake-missing");
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});

@@ -23,6 +23,8 @@ import { cancelThreadWatch, watchSummary } from "../prWatch/tool.ts";
 import type { PrWatchService } from "../prWatch/service.ts";
 import { plainText } from "./plainText.ts";
 import { PullRequestError, type PullRequestTracker } from "./tracker.ts";
+import type { PrReviewGithubPlan } from "../prReview/contracts.ts";
+import type { ReviewTriageGithubPlan } from "../reviewTriage/contracts.ts";
 
 const LIST_DEFAULT = 30;
 const LIST_MAX = 100;
@@ -44,15 +46,25 @@ export type PullRequestCommandDeps = {
    */
   hostOf(threadId: string): Promise<string>;
   /**
-   * How GitHub differs from what the user approved in a review card's
-   * session, or null when it matches; `approval` names the approval behind
-   * the agent's plan. Throws when the session is unknown.
+   * Checks how GitHub differs from what the user approved in a review card's
+   * session (`drift: null` when it matches) and returns the stored GitHub
+   * plan for `--plan`. Throws when the session is unknown.
    */
   checkReview?(
     threadId: string,
     session: string,
     approval: string,
-  ): Promise<string | null>;
+  ): Promise<{ drift: string | null; plan: PrReviewGithubPlan | null }>;
+  /**
+   * Returns the approved GitHub operations for a confirmed review triage
+   * session, or throws when the session/approval is unknown, superseded, or
+   * has no GitHub operations.
+   */
+  triagePlan?(
+    threadId: string,
+    session: string,
+    approval: string,
+  ): ReviewTriageGithubPlan;
   now?(): number;
 };
 
@@ -334,6 +346,11 @@ export function pullRequestCommands(
           "pr review-check": reviewCheck(deps.checkReview),
         }
       : {}),
+    ...(deps.triagePlan
+      ? {
+          "pr triage-plan": triagePlan(deps.triagePlan),
+        }
+      : {}),
     "pr track": cliCommand({
       summary:
         "Link a GitHub pull request to this thread and track it. Read-only: nothing is written to GitHub",
@@ -535,9 +552,9 @@ function reviewCheck(
 ): PluginCliCommand {
   return cliCommand({
     summary:
-      "Check an approved pull request review still matches GitHub before posting it. Read-only",
+      "Check an approved pull request review still matches GitHub before posting it, and optionally export its approved API plan. Read-only",
     description:
-      "Confirms the approval is the card's current one, then rereads the pull request with the gh login on this thread's machine and compares its head commit and the user's pending review (summary and every draft) with what the review card showed. Exits 1, saying what differs and what to do, when they no longer match or GitHub cannot be read.",
+      "Confirms the approval is the card's current one, then rereads the pull request with the gh login on this thread's machine and compares its head commit and the user's pending review (summary and every draft) with what the review card showed. Exits 1, saying what differs and what to do, when they no longer match or GitHub cannot be read. With --plan, prints the approved GitHub API plan JSON on stdout when the check passes.",
     positionals: [
       {
         name: "session",
@@ -549,6 +566,11 @@ function reviewCheck(
       approval: {
         type: "string",
         description: "The approval ID from the review card's result",
+      },
+      plan: {
+        type: "boolean",
+        description:
+          "Print the approved GitHub API plan JSON on stdout (redirect to a temp file instead of printing into context)",
       },
       thread: {
         type: "string",
@@ -563,24 +585,83 @@ function reviewCheck(
           "Pass --approval with the approval ID from the review card's result.",
           { code: "missing_approval" },
         );
-      let drift: string | null;
+      let checked: { drift: string | null; plan: PrReviewGithubPlan | null };
       try {
-        drift = await check(threadId, positionals.session, options.approval);
+        checked = await check(threadId, positionals.session, options.approval);
       } catch (error) {
         throw new PluginCliError(
           error instanceof Error ? error.message : String(error),
           { code: "unknown_session" },
         );
       }
-      if (drift)
-        throw new PluginCliError(`${drift}.`, {
+      if (checked.drift)
+        throw new PluginCliError(`${checked.drift}.`, {
           code: "review_changed",
         });
+      if (options.plan) {
+        if (!checked.plan) {
+          throw new PluginCliError(
+            "No approved GitHub plan is stored for this review session.",
+            { code: "missing_plan" },
+          );
+        }
+        return json(checked.plan);
+      }
       return {
         exitCode: 0,
         stdout:
           "The pull request's head and the pending review match what the user approved.",
       };
+    },
+  });
+}
+
+/**
+ * `bb workstreams pr triage-plan <session>`: exports the exact approved GitHub
+ * reply and thread-resolution operations for a confirmed review triage card.
+ */
+function triagePlan(
+  loadPlan: NonNullable<PullRequestCommandDeps["triagePlan"]>,
+): PluginCliCommand {
+  return cliCommand({
+    summary:
+      "Export the approved GitHub operations for a confirmed review triage card. Read-only",
+    description:
+      "Confirms the approval token matches the triage card's latest confirmation and prints the approved GitHub API operations JSON on stdout (redirect to a temp file instead of printing into context). Nothing is written to GitHub.",
+    positionals: [
+      {
+        name: "session",
+        description: "The review triage card's session ID",
+        required: true,
+      },
+    ],
+    options: {
+      approval: {
+        type: "string",
+        description: "The approval ID from the review triage card's answer",
+      },
+      thread: {
+        type: "string",
+        description:
+          "Thread the review triage card belongs to; defaults to the thread running this command",
+      },
+    },
+    async run({ positionals, options }, ctx) {
+      const threadId = threadArg(options.thread, ctx.threadId);
+      if (!options.approval)
+        throw new PluginCliError(
+          "Pass --approval with the approval ID from the review triage card's answer.",
+          { code: "missing_approval" },
+        );
+      try {
+        const plan = loadPlan(threadId, positionals.session, options.approval);
+        return json(plan);
+      } catch (error) {
+        throw new PluginCliError(
+          error instanceof Error ? error.message : String(error),
+          { code: "invalid_triage_approval" },
+        );
+      }
     },
   });
 }

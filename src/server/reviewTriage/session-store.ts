@@ -174,6 +174,8 @@ export class ReviewTriageSessionStore {
         };
 
     if (!input.submissionError) delete base.submissionError;
+    delete base.approval;
+    delete base.githubPlan;
 
     // Validate duplicate IDs inside one call so an agent cannot accidentally
     // overwrite its own item inside the same batch.
@@ -267,12 +269,20 @@ export class ReviewTriageSessionStore {
         : result.outcome === "discuss"
           ? "awaiting_review"
           : "dismissed";
-    return this.persist({
+    const next: ReviewTriageSession = {
       ...current,
       status,
       decisions,
       hidden: false,
-    });
+    };
+    if (result.outcome === "confirm" && result.approval && result.github) {
+      next.approval = result.approval;
+      next.githubPlan = result.github;
+    } else {
+      delete next.approval;
+      delete next.githubPlan;
+    }
+    return this.persist(next);
   }
 
   close(

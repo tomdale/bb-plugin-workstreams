@@ -9,6 +9,7 @@ import {
   type AddPrReviewFindingToolInput,
   type PrReviewApprovalToolInput,
   type PrReviewFindingInput,
+  type PrReviewGithubPlan,
   type PrReviewSession,
   type PrReviewTarget,
   type PrReviewFindingDecision,
@@ -260,6 +261,7 @@ export class PrReviewSessionStore {
     }
     s.status = "awaiting_review";
     delete s.approval;
+    delete s.githubPlan;
     s.hidden = false;
     s.submissionError = input.submissionError;
     if (input.currentHeadSha !== undefined)
@@ -318,10 +320,12 @@ export class PrReviewSessionStore {
     outcome,
     response,
     approval,
+    githubPlan,
   }: SessionKey & {
     outcome: PrReviewToolResult["outcome"];
     response?: PrReviewResponse | null;
     approval?: string;
+    githubPlan?: PrReviewGithubPlan;
   }) {
     const s = this.require(threadId, session);
     if (response) {
@@ -347,8 +351,14 @@ export class PrReviewSessionStore {
           pendingReviewStrategy: response.review.pendingReviewStrategy,
         };
     }
-    if (outcome === "submit" && approval) s.approval = approval;
-    else delete s.approval;
+    if (outcome === "submit" && approval) {
+      s.approval = approval;
+      if (githubPlan) s.githubPlan = githubPlan;
+      else delete s.githubPlan;
+    } else {
+      delete s.approval;
+      delete s.githubPlan;
+    }
     s.status =
       outcome === "submit"
         ? "submitted"

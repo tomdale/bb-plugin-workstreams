@@ -8,13 +8,16 @@
  * than guess.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { isCompactDeliveredCardMessage } from "../../domain/deliveredCard.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import {
   assistantMessageId,
   type AssistantMessageRef,
 } from "../../domain/postTurn/message.ts";
 import { isSubagentDelivery } from "../../domain/subagentDelivery.ts";
+import { DELIVERED_PR_REVIEW_PREFIX } from "../prReview/history.ts";
 import { inputText, isSubstantiveRequest, isUserRequest } from "../requests.ts";
+import { DELIVERED_REVIEW_TRIAGE_PREFIX } from "../reviewTriage/history.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -69,11 +72,21 @@ const INTERACTIVE_CARD_TOOLS = new Set([
 const TOOL_CALLBACK_PREFIX =
   /^Your earlier \S+ tool call (?:has finished|failed)\b/;
 
+function isToolCallbackText(text: string): boolean {
+  const trimmed = text.trim();
+  return (
+    TOOL_CALLBACK_PREFIX.test(trimmed) ||
+    isCompactDeliveredCardMessage(trimmed) ||
+    trimmed.startsWith(DELIVERED_PR_REVIEW_PREFIX.trimEnd()) ||
+    trimmed.startsWith(DELIVERED_REVIEW_TRIAGE_PREFIX.trimEnd())
+  );
+}
+
 type InputBlock = { type?: string; text?: string; visibility?: string };
 
 const isOrientationRequest = (text: string) =>
   isSubstantiveRequest(text) &&
-  !TOOL_CALLBACK_PREFIX.test(text.trim()) &&
+  !isToolCallbackText(text) &&
   !isSubagentDelivery(text);
 
 export type FinalMessageLookup =
@@ -139,9 +152,7 @@ export function isSyntheticTurnRequest(event: LooseEvent): boolean {
   const text = inputText(data.input);
   if (!text) return false;
   return (
-    !isUserRequest(text) ||
-    TOOL_CALLBACK_PREFIX.test(text.trim()) ||
-    isSubagentDelivery(text)
+    !isUserRequest(text) || isToolCallbackText(text) || isSubagentDelivery(text)
   );
 }
 

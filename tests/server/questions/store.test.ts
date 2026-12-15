@@ -267,10 +267,14 @@ describe("durable questions", () => {
     ]);
     const delivery = send.mock.calls[0]![0].input[0];
     if (delivery?.type !== "text") throw new Error("Expected text delivery");
-    const prefix =
-      "Your earlier AskUserQuestion tool call has finished. Its result:\n\n";
-    expect(delivery.text.startsWith(prefix)).toBe(true);
-    expect(JSON.parse(delivery.text.slice(prefix.length))).toEqual(result);
+    expect(delivery.text).toBe(
+      `Answered AskUserQuestion (card ${saved.id})\n\n- Ship: Ship tomorrow`,
+    );
+    expect(store().recordById(saved.id)).toMatchObject({
+      id: saved.id,
+      status: "answered",
+      result,
+    });
     expect(delivery.mentions).toEqual([]);
     expect(store().pending(threadId)).toBeNull();
     expect(recorded(threadId)[0]).toMatchObject({

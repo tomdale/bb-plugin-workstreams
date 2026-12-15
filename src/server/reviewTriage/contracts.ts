@@ -338,6 +338,35 @@ export type ReviewTriageSessionStatus = z.infer<
   typeof reviewTriageSessionStatusSchema
 >;
 
+export const reviewTriageGithubOperationSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("graphql"),
+    itemId: z.string().min(1),
+    action: z.enum(["reply_thread", "resolve_thread"]),
+    query: z.string().min(1),
+    variables: z.record(z.string(), z.unknown()),
+  }),
+  z.strictObject({
+    kind: z.literal("rest"),
+    itemId: z.string().min(1),
+    action: z.enum(["reply_comment", "issue_comment"]),
+    method: z.literal("POST"),
+    endpoint: z.string().min(1),
+    body: z.record(z.string(), z.unknown()),
+  }),
+]);
+export type ReviewTriageGithubOperation = z.infer<
+  typeof reviewTriageGithubOperationSchema
+>;
+
+export const reviewTriageGithubPlanSchema = z.strictObject({
+  hostname: z.string().min(1),
+  operations: z.array(reviewTriageGithubOperationSchema),
+});
+export type ReviewTriageGithubPlan = z.infer<
+  typeof reviewTriageGithubPlanSchema
+>;
+
 export const reviewTriageSessionSchema = z.strictObject({
   session: z.string().min(1),
   threadId: z.string().min(1),
@@ -348,6 +377,10 @@ export const reviewTriageSessionSchema = z.strictObject({
   items: z.array(reviewTriageStoredItemSchema),
   decisions: z.record(z.string(), reviewTriageItemDecisionSchema),
   submissionError: z.string().max(4000).optional(),
+  /** Approval token behind `githubPlan`; cleared when the card reopens. */
+  approval: z.string().optional(),
+  /** Approved GitHub operations exported on demand by `bb workstreams pr triage-plan`. */
+  githubPlan: reviewTriageGithubPlanSchema.optional(),
   hidden: z.boolean().default(false),
   updatedAt: z.number(),
 });
@@ -445,35 +478,6 @@ export type ReviewTriageResultItem = z.infer<
   typeof reviewTriageResultItemSchema
 >;
 
-export const reviewTriageGithubOperationSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("graphql"),
-    itemId: z.string().min(1),
-    action: z.enum(["reply_thread", "resolve_thread"]),
-    query: z.string().min(1),
-    variables: z.record(z.string(), z.unknown()),
-  }),
-  z.strictObject({
-    kind: z.literal("rest"),
-    itemId: z.string().min(1),
-    action: z.enum(["reply_comment", "issue_comment"]),
-    method: z.literal("POST"),
-    endpoint: z.string().min(1),
-    body: z.record(z.string(), z.unknown()),
-  }),
-]);
-export type ReviewTriageGithubOperation = z.infer<
-  typeof reviewTriageGithubOperationSchema
->;
-
-export const reviewTriageGithubPlanSchema = z.strictObject({
-  hostname: z.string().min(1),
-  operations: z.array(reviewTriageGithubOperationSchema),
-});
-export type ReviewTriageGithubPlan = z.infer<
-  typeof reviewTriageGithubPlanSchema
->;
-
 export const reviewTriageCountsSchema = z.strictObject({
   fix: z.number().int().nonnegative(),
   reply: z.number().int().nonnegative(),
@@ -493,6 +497,8 @@ export const reviewTriageToolResultSchema = z.strictObject({
   items: z.array(reviewTriageResultItemSchema),
   counts: reviewTriageCountsSchema,
   github: reviewTriageGithubPlanSchema.optional(),
+  /** Names this approval for `bb workstreams pr triage-plan`. */
+  approval: z.string().optional(),
   instruction: z.string(),
 });
 export type ReviewTriageToolResult = z.infer<

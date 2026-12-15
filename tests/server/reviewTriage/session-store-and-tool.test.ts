@@ -2,15 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeWorld } from "../fake-bb.ts";
 import {
   REVIEW_TRIAGE_TOOL_NAME,
+  reviewTriageGithubPlanSchema,
   reviewTriageSessionSchema,
   type ReviewTriageItemInput,
   type ReviewTriagePayload,
   type ReviewTriagePullRequest,
 } from "../../../src/server/reviewTriage/contracts.ts";
-import {
-  DELIVERED_REVIEW_TRIAGE_PREFIX,
-  deliveredReviewTriageResult,
-} from "../../../src/server/reviewTriage/history.ts";
+import { deliveredCardId } from "../../../src/domain/deliveredCard.ts";
 import { buildReviewTriageToolResult } from "../../../src/server/reviewTriage/translate.ts";
 
 const PR: ReviewTriagePullRequest = {
@@ -133,10 +131,19 @@ describe("RequestReviewTriage tool and session lifecycle", () => {
 
     expect(w.sent).toHaveLength(1);
     const discussText = (w.sent.at(-1)!.input as { text: string }[])[0]!.text;
-    expect(discussText.startsWith(DELIVERED_REVIEW_TRIAGE_PREFIX)).toBe(true);
-    const discussResult = deliveredReviewTriageResult(discussText);
-    expect(discussResult?.outcome).toBe("discuss");
-    expect(discussResult?.counts.discuss).toBe(1);
+    const discussCard = deliveredCardId(discussText);
+    expect(discussCard?.tool).toBe(REVIEW_TRIAGE_TOOL_NAME);
+    expect(discussText).toContain("Outcome: discuss");
+    expect(discussText).toContain("Does renaming break existing telemetry?");
+    expect(discussText).not.toContain("Tracking backoff in a follow-up PR.");
+    const discussRecord = (await w.harness.behavior.callRpc("question_record", {
+      id: discussCard!.id,
+    })) as { kind?: string; status?: string; counts?: { discuss: number } };
+    expect(discussRecord).toMatchObject({
+      kind: "review-triage",
+      status: "discuss",
+      counts: { discuss: 1 },
+    });
 
     // 3. Agent reopens the SAME session with only the revised item (after fixing it).
     const reopened = await w.harness.behavior.callAgentTool(
@@ -211,25 +218,69 @@ describe("RequestReviewTriage tool and session lifecycle", () => {
 
     expect(w.sent).toHaveLength(2);
     const confirmText = (w.sent.at(-1)!.input as { text: string }[])[0]!.text;
-    const confirmResult = deliveredReviewTriageResult(confirmText);
-    expect(confirmResult?.outcome).toBe("confirm");
-    expect(confirmResult?.counts).toEqual({
-      fix: 0,
-      reply: 1,
-      resolve: 1,
-      defer: 1,
-      skip: 0,
-      discuss: 0,
+    const confirmCard = deliveredCardId(confirmText);
+    expect(confirmCard?.tool).toBe(REVIEW_TRIAGE_TOOL_NAME);
+    expect(confirmText).toContain("Outcome: confirm");
+    expect(confirmText).toContain("Good catch, renamed in 9a8b7c6d.");
+    expect(confirmText).toContain("Defer: `backoff`");
+    // Original reply and inline GraphQL mutation bodies are kept out of the user message.
+    expect(confirmText).not.toContain("addPullRequestReviewThreadReply");
+    const approvalMatch = /--approval ([0-9a-f]+)/.exec(confirmText);
+    expect(approvalMatch?.[1]).toBeTruthy();
+
+    // The full receipt is hydrated via question_record RPC.
+    const confirmRecord = (await w.harness.behavior.callRpc("question_record", {
+      id: confirmCard!.id,
+    })) as {
+      kind?: string;
+      status?: string;
+      counts?: Record<string, number>;
+      items?: Array<Record<string, unknown>>;
+    };
+    expect(confirmRecord).toMatchObject({
+      kind: "review-triage",
+      status: "confirmed",
+      counts: {
+        fix: 0,
+        reply: 1,
+        resolve: 1,
+        defer: 1,
+        skip: 0,
+        discuss: 0,
+      },
     });
-    expect(confirmResult?.items[0]).toMatchObject({
+    expect(confirmRecord.items?.[0]).toMatchObject({
       id: "flag-name",
       edited: true,
-      originalReply: { body: "Renamed in 9a8b7c6d.", resolveThread: true },
+      originalReplyBody: "Renamed in 9a8b7c6d.",
     });
-    expect(confirmResult?.github?.operations.map((o) => o.action)).toEqual([
+
+    // The exact approved GitHub operations are exported read-only via `pr triage-plan`.
+    const planCli = await w.harness.behavior.runCli(
+      ["pr", "triage-plan", sessionId, "--approval", approvalMatch![1]!],
+      { threadId: "t1" },
+    );
+    expect(planCli.exitCode).toBe(0);
+    const exportedPlan = reviewTriageGithubPlanSchema.parse(
+      JSON.parse(planCli.stdout),
+    );
+    expect(exportedPlan.operations.map((o) => o.action)).toEqual([
       "reply_thread",
       "resolve_thread",
     ]);
+
+    // Wrong or missing approval tokens are rejected.
+    expect(
+      await w.harness.behavior.runCli(
+        ["pr", "triage-plan", sessionId, "--approval", "wrongtoken"],
+        { threadId: "t1" },
+      ),
+    ).toMatchObject({ exitCode: 1 });
+    expect(
+      await w.harness.behavior.runCli(["pr", "triage-plan", sessionId], {
+        threadId: "t1",
+      }),
+    ).toMatchObject({ exitCode: 1 });
   });
 
   it("supports non-PR local audit triage and rejects reply without pullRequest", async () => {

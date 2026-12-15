@@ -1,4 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import {
+  deliveredCardHeader,
+  markdownFence,
+} from "../../domain/deliveredCard.ts";
 import type {
   ReviewTriageCounts,
   ReviewTriagePayload,
@@ -184,6 +189,7 @@ export function buildReviewTriageToolResult(
           resultItems: items,
         })
       : undefined;
+  const approval = github ? randomBytes(6).toString("hex") : undefined;
 
   return {
     kind: "review-triage",
@@ -194,6 +200,7 @@ export function buildReviewTriageToolResult(
     items,
     counts,
     ...(github ? { github } : {}),
+    ...(approval ? { approval } : {}),
     instruction:
       outcome === "discuss"
         ? `Do not post replies or edit code yet. Address each Discuss note in that item's discussionReply field (and update reply, assessment, recommendedAction, or withdrawn as needed), then call RequestReviewTriage again with session ${session.session} and only the changed items.`
@@ -221,4 +228,175 @@ export function describeReviewTriageSubmission(
     detail: buildReviewTriageInteractionTitle(session),
     payload: reviewTriageResultRecord(result, session),
   };
+}
+
+function appendTriageIdGroup(
+  lines: string[],
+  label: string,
+  items: ReviewTriageResultItem[],
+): void {
+  if (items.length === 0) return;
+  const hasNotes = items.some((item) => Boolean(item.feedback?.trim()));
+  if (!hasNotes) {
+    lines.push(`${label}: ${items.map((item) => `\`${item.id}\``).join(", ")}`);
+    return;
+  }
+  lines.push(`${label}:`);
+  for (const item of items) {
+    const note = item.feedback?.trim();
+    lines.push(note ? `- \`${item.id}\`: ${note}` : `- \`${item.id}\``);
+  }
+}
+
+/**
+ * Compact agent-facing Markdown summary of a `RequestReviewTriage` decision.
+ * Omits unedited reply bodies, `originalReply`, and inline GraphQL/REST
+ * payloads (exported on demand via `bb workstreams pr triage-plan`).
+ */
+export function formatDeliveredReviewTriageMessage(
+  id: string,
+  session: ReviewTriageSession,
+  result: ReviewTriageToolResult,
+): string {
+  const lines: string[] = [deliveredCardHeader("RequestReviewTriage", id), ""];
+  const prSuffix = session.pullRequest
+    ? ` (${session.pullRequest.repository}#${session.pullRequest.number})`
+    : "";
+
+  if (result.outcome === "dismissed" || result.outcome === "cancelled") {
+    lines.push(
+      `Outcome: ${result.outcome} — ${result.title}${prSuffix} (session \`${result.session}\`).`,
+    );
+    lines.push(result.instruction);
+    return lines.join("\n");
+  }
+
+  if (result.outcome === "discuss") {
+    lines.push(
+      `Outcome: discuss — ${result.title}${prSuffix} (session \`${result.session}\`) — do not post replies or edit code yet.`,
+    );
+    const decided: string[] = [];
+    if (result.counts.fix > 0) decided.push(`${result.counts.fix} fix`);
+    if (result.counts.reply > 0) decided.push(`${result.counts.reply} reply`);
+    if (result.counts.defer > 0) decided.push(`${result.counts.defer} defer`);
+    if (result.counts.skip > 0) decided.push(`${result.counts.skip} skip`);
+    if (decided.length > 0) {
+      lines.push(`Decided so far: ${decided.join(", ")}.`);
+    }
+    const discussed = result.items.filter((i) => i.decision === "discuss");
+    if (discussed.length > 0) {
+      lines.push("");
+      lines.push("Discuss notes:");
+      for (const item of discussed) {
+        const scopeNote =
+          item.feedbackScope === "undecided"
+            ? " (applies to undecided items)"
+            : "";
+        const note = item.feedback?.trim() || "(no note provided)";
+        if (note.includes("\n")) {
+          lines.push(`- \`${item.id}\`${scopeNote}:`);
+          for (const noteLine of note.split("\n")) {
+            lines.push(`  ${noteLine}`);
+          }
+        } else {
+          lines.push(`- \`${item.id}\`${scopeNote}: ${note}`);
+        }
+      }
+    }
+    const editedReplies = result.items.filter((i) => i.edited && i.reply);
+    if (editedReplies.length > 0) {
+      lines.push("");
+      lines.push("Inline reply edits saved in card:");
+      for (const item of editedReplies) {
+        const resolveNote = item.reply!.resolveThread ? ", resolve thread" : "";
+        lines.push(`- \`${item.id}\` (edited${resolveNote}):`);
+        if (item.reply!.body.trim()) {
+          lines.push(markdownFence(item.reply!.body, "markdown"));
+        }
+      }
+    }
+    lines.push("");
+    lines.push(
+      `Address each Discuss note in that item's \`discussionReply\` field (updating \`reply\`, \`assessment\`, \`recommendedAction\`, or \`withdrawn\` as needed), then call \`RequestReviewTriage\` again with \`session: "${result.session}"\` and only the changed items.`,
+    );
+    return lines.join("\n");
+  }
+
+  // outcome === "confirm"
+  lines.push(`Outcome: confirm — ${result.title}${prSuffix}`);
+  lines.push(
+    `Session: \`${result.session}\`${result.approval ? ` · Approval: \`${result.approval}\`` : ""}`,
+  );
+
+  const fixItems = result.items.filter((i) => i.decision === "fix");
+  const replyItems = result.items.filter((i) => i.decision === "reply");
+  const deferItems = result.items.filter((i) => i.decision === "defer");
+  const skipItems = result.items.filter((i) => i.decision === "skip");
+
+  appendTriageIdGroup(lines, "Fix", fixItems);
+  if (replyItems.length > 0) {
+    const uneditedReplies = replyItems.filter((i) => !i.edited);
+    const editedReplies = replyItems.filter((i) => i.edited);
+    if (uneditedReplies.length > 0) {
+      lines.push(
+        `Reply (unchanged): ${uneditedReplies
+          .map(
+            (i) =>
+              `\`${i.id}\`${i.reply?.resolveThread ? " (resolve thread)" : ""}`,
+          )
+          .join(", ")}`,
+      );
+    }
+    if (editedReplies.length > 0) {
+      lines.push("Reply (edited):");
+      for (const item of editedReplies) {
+        const resolveNote = item.reply?.resolveThread
+          ? " (resolve thread)"
+          : "";
+        lines.push(`- \`${item.id}\`${resolveNote}:`);
+        if (item.reply?.body.trim()) {
+          lines.push(markdownFence(item.reply.body, "markdown"));
+        }
+      }
+    }
+  }
+  appendTriageIdGroup(lines, "Defer", deferItems);
+  appendTriageIdGroup(lines, "Skip", skipItems);
+
+  const steps: string[] = [];
+  if (result.github && result.approval) {
+    steps.push(
+      `Save the approved GitHub operations to a temp file without printing into context:\n   \`plan=$(mktemp) && bb workstreams pr triage-plan ${result.session} --approval ${result.approval} > "$plan"\``,
+    );
+    steps.push(
+      `Execute \`.operations\` from \`"$plan"\` in order with \`gh api --hostname ${result.github.hostname}\` (\`kind: "graphql"\` via \`gh api graphql --input -\` with \`{query, variables}\`; \`kind: "rest"\` via \`-X POST <endpoint> --input -\` with \`.body\`). Stop on any error or null data and reopen \`RequestReviewTriage\` with \`session: "${result.session}"\` and \`submissionError\` naming which items already succeeded.`,
+    );
+  }
+  if (result.counts.fix > 0) {
+    steps.push(
+      `Implement code changes for the ${result.counts.fix === 1 ? "item" : `${result.counts.fix} items`} marked \`fix\`.${session.pullRequest ? ` After pushing your fixes, you may reopen \`RequestReviewTriage\` with \`session: "${result.session}"\` to approve replies and thread resolutions.` : ""}`,
+    );
+  }
+  if (result.counts.defer > 0) {
+    steps.push(
+      `Leave the ${result.counts.defer === 1 ? "item" : `${result.counts.defer} items`} marked \`defer\` out of this change and track follow-ups as requested.`,
+    );
+  }
+  if (result.counts.skip > 0) {
+    steps.push(
+      `Take no action on the ${result.counts.skip === 1 ? "item" : `${result.counts.skip} items`} marked \`skip\`.`,
+    );
+  }
+
+  lines.push("");
+  if (steps.length === 0) {
+    lines.push("No changes or GitHub calls were approved. Take no action.");
+  } else {
+    lines.push("Next steps:");
+    steps.forEach((step, idx) => {
+      lines.push(`${idx + 1}. ${step}`);
+    });
+  }
+
+  return lines.join("\n");
 }

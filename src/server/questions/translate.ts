@@ -1,4 +1,8 @@
 import {
+  deliveredCardHeader,
+  markdownFence,
+} from "../../domain/deliveredCard.ts";
+import {
   MAX_OPTION_PREVIEW_LENGTH,
   type InteractionAnswer,
   type InteractionArtifact,
@@ -251,4 +255,71 @@ export function buildToolResult(
     ...(freeformResponse === undefined ? {} : { response: freeformResponse }),
     ...(Object.keys(annotations).length > 0 ? { annotations } : {}),
   };
+}
+
+function indentBlock(text: string, prefix = "  "): string {
+  return text
+    .split("\n")
+    .map((line) => `${prefix}${line}`)
+    .join("\n");
+}
+
+/**
+ * Compact agent-facing Markdown summary of an `AskUserQuestion` submission.
+ * Omits echoed question definitions, details, artifacts, option lists,
+ * previews, and raw form submission IDs; the full record lives in `ws_question`
+ * and is hydrated on demand for the timeline receipt card.
+ */
+export function formatDeliveredQuestionMessage(
+  id: string,
+  payload: InteractionPayload,
+  result: ToolResult,
+): string {
+  const answered = payload.questions.filter(
+    (q) =>
+      result.answers[q.prompt] !== undefined ||
+      (result.annotations?.[q.prompt]?.attachments?.length ?? 0) > 0,
+  );
+  const labelCounts = new Map<string, number>();
+  for (const q of answered) {
+    const key = q.shortLabel.trim();
+    if (key) labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
+  }
+  const lines: string[] = [deliveredCardHeader("AskUserQuestion", id), ""];
+  for (const q of answered) {
+    const short = q.shortLabel.trim();
+    const label = short && labelCounts.get(short) === 1 ? short : q.prompt;
+    const submissionAnswer = result.submission?.answers[q.id];
+    const annotation = result.annotations?.[q.prompt];
+    const selectedLabels = submissionAnswer
+      ? selectedOptions(q, submissionAnswer).map((o) => o.label)
+      : [];
+    const attachments = annotation?.attachments ?? [];
+    const attachedSuffix =
+      attachments.length > 0
+        ? ` (attached: ${attachments.map((a) => a.name).join(", ")})`
+        : "";
+    if (selectedLabels.length > 0) {
+      lines.push(`- ${label}: ${selectedLabels.join(", ")}${attachedSuffix}`);
+      if (annotation?.notes) {
+        if (annotation.notes.includes("\n")) {
+          lines.push("  Notes:");
+          lines.push(indentBlock(annotation.notes, "    "));
+        } else {
+          lines.push(`  Notes: ${annotation.notes}`);
+        }
+      }
+    } else {
+      const answer = result.answers[q.prompt] ?? "";
+      if (!answer) {
+        lines.push(`- ${label}:${attachedSuffix || " (no text)"}`);
+      } else if (answer.includes("\n")) {
+        lines.push(`- ${label}:${attachedSuffix}`);
+        lines.push(indentBlock(markdownFence(answer), "  "));
+      } else {
+        lines.push(`- ${label}: ${answer}${attachedSuffix}`);
+      }
+    }
+  }
+  return lines.join("\n");
 }

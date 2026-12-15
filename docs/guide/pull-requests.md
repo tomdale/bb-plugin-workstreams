@@ -139,10 +139,11 @@ open the wide review modal:
   comments, deduplicates matching comments automatically, and warns if a skipped
   finding already sits in that pending review.
 - **Five-second Undo safety net:** After clicking submit, Workstreams waits `5`
-  seconds with an **Undo** button before passing the exact GitHub API payloads
-  to the agent. Right before posting, the agent runs
-  `bb workstreams pr review-check` to confirm the PR head has not moved and your
-  pending review has not changed on GitHub.
+  seconds with an **Undo** button before sending a compact summary of your
+  decisions to the agent. Right before posting, the agent runs
+  `bb workstreams pr review-check --plan` to confirm the PR head has not moved
+  and your pending review has not changed on GitHub, and to export the exact
+  approved GitHub API plan to a temporary file.
 
 ## Triaging incoming PR comments and audit findings (`RequestReviewTriage`)
 
@@ -174,9 +175,10 @@ Click **Review comments** (or **Triage items**) to open the two-column modal:
 - **Confirm with an Undo hold for GitHub writes:** The final **Confirm
   decisions** step groups replies to post (with resolution status), code fixes,
   deferred follow-ups, and skipped items. When you confirm GitHub replies,
-  Workstreams waits `5` seconds with an **Undo** button so you can cancel before
-  the agent receives the `gh api` operations. When no GitHub replies are
-  included, Workstreams sends your decisions right away.
+  Workstreams waits `5` seconds with an **Undo** button before sending your
+  confirmation to the agent. The agent exports the approved `gh api` operations
+  with `bb workstreams pr triage-plan`. When no GitHub replies are included,
+  Workstreams sends your decisions right away.
 
 ## Hands-off PR monitoring (`WatchPullRequest`)
 

@@ -757,9 +757,15 @@ stops tracking it for every thread. For event watches (`pr watch`, `pr watches`,
 and `pr unwatch`), see
 [Pull request watches](#pull-request-watches-watchpullrequest).
 
-`bb workstreams pr review-check <session> --approval <id> [--thread <id>]` is
-the agent's last read before posting an approved review; see
+`bb workstreams pr review-check <session> --approval <id> [--plan] [--thread <id>]`
+is the agent's last read before posting an approved review (with `--plan`, it
+prints the approved GitHub API plan JSON on stdout once the check passes); see
 [Pull request feedback card](#pull-request-feedback-card-addpullrequestreviewfinding-and-requestpullrequestreviewapproval).
+
+`bb workstreams pr triage-plan <session> --approval <id> [--thread <id>]` prints
+the approved GitHub reply and thread-resolution operations JSON for a confirmed
+triage card without writing to GitHub; see
+[Review and comment triage card](#review-and-comment-triage-card-requestreviewtriage).
 
 ### Phone Home screen
 
@@ -1363,11 +1369,13 @@ unlocked:
   still publishes that draft. When the card cannot read the whole pending review
   (for example, one with more than `100` drafts), it does not submit; submit or
   discard the pending review on GitHub first.
-- Right before posting, the agent runs `bb workstreams pr review-check`, which
-  stops the post when the card was approved again since the agent's plan, the
-  card could not read GitHub when it opened, gh is signed in to a different
-  GitHub account than the card read as, the pull request's head moved, or your
-  pending review's summary or drafts changed on GitHub since the card read them.
+- Right before posting, the agent runs `bb workstreams pr review-check --plan`
+  (redirected to a temporary file), which verifies the approval and exports the
+  approved GitHub API plan on stdout. The check stops the post when the card was
+  approved again since the agent's plan, the card could not read GitHub when it
+  opened, `gh` is signed in to a different GitHub account than the card read as,
+  the pull request's head moved, or your pending review's summary or drafts
+  changed on GitHub since the card read them.
 - The GitHub payloads include the host from the pull request URL the agent
   passed, and the agent runs every call against it, so reviews of GitHub
   Enterprise pull requests post there.
@@ -1398,11 +1406,13 @@ and post-fix reply and thread-resolution approval.
 - Reopening the same `session` after a **Discuss** round or after pushing fixes
   preserves every unchanged decision while resetting only revised items.
 - When you confirm decisions that include GitHub replies, Workstreams waits `5`
-  seconds with an **Undo** button, then delivers ordered
-  `gh api --hostname <host>` operations (`addPullRequestReviewThreadReply`,
-  `resolveReviewThread`, or REST comment replies). Completed sessions appear in
-  the timeline as collapsible `workstreams/review-triage` receipts with **Show
-  edits** diffs.
+  seconds with an **Undo** button, then delivers a compact decision summary and
+  an approval token. The agent exports the ordered `gh api --hostname <host>`
+  operations (`addPullRequestReviewThreadReply`, `resolveReviewThread`, or REST
+  comment replies) with
+  `bb workstreams pr triage-plan <session> --approval <id>`. Completed sessions
+  appear in the timeline as collapsible `workstreams/review-triage` receipts
+  with **Show edits** diffs.
 
 ### Pull request watches (`WatchPullRequest`)
 

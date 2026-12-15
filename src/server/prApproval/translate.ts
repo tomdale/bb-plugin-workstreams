@@ -1,4 +1,8 @@
 import {
+  deliveredCardHeader,
+  markdownFence,
+} from "../../domain/deliveredCard.ts";
+import {
   MAX_INTERACTION_PAYLOAD_BYTES,
   PreviewTooLargeError,
 } from "../questions/translate.ts";
@@ -234,4 +238,122 @@ export function describePrApprovalSubmission(
     detailLines.unshift(payload.summary);
   }
   return { title, detail: detailLines.join("\n"), payload: result };
+}
+
+function formatPrBrief(pr: PrApprovalResultItem): string {
+  const num = pr.number !== undefined ? `#${pr.number}` : "";
+  const state =
+    pr.draft !== undefined ? `, ${pr.draft ? "Draft" : "Ready"}` : "";
+  return `${pr.action} ${pr.repository}${num} (\`${pr.head}\` → \`${pr.base}\`)${state}`;
+}
+
+function appendPrEdits(lines: string[], pr: PrApprovalResultItem): void {
+  const edited = pr.editedFields ?? [];
+  if (edited.includes("title")) lines.push(`- Title: ${pr.title}`);
+  if (edited.includes("draft") && pr.draft !== undefined) {
+    lines.push(`- Draft: ${pr.draft ? "true (Draft)" : "false (Ready)"}`);
+  }
+  if (edited.includes("body")) {
+    lines.push("- Body:");
+    lines.push(markdownFence(pr.body, "markdown"));
+  }
+}
+
+/**
+ * Compact agent-facing Markdown summary of a `RequestPullRequestApproval`
+ * decision. Avoids echoing unchanged PR titles/bodies, `original` copies, and
+ * raw `submission` payloads back into the agent's context.
+ */
+export function formatDeliveredPrApprovalMessage(
+  id: string,
+  _payload: PrApprovalPayload,
+  result: PrApprovalToolResult,
+  watchByDefault = true,
+): string {
+  const lines: string[] = [
+    deliveredCardHeader("RequestPullRequestApproval", id),
+    "",
+  ];
+  const prs = result.pullRequests;
+  const followUp = watchByDefault
+    ? "Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest."
+    : "Track each opened PR with `bb workstreams pr track <url> --role author`.";
+
+  if (result.decision === "changes_requested") {
+    lines.push("Changes requested — do not publish yet.");
+    if (result.feedbackTarget) {
+      const t = result.feedbackTarget;
+      lines.push(
+        `Target: ${t.repository}${t.number !== undefined ? `#${t.number}` : ""} (\`${t.head}\`)`,
+      );
+    }
+    if (result.feedback) {
+      lines.push("");
+      lines.push("Feedback:");
+      lines.push(result.feedback);
+    }
+    if (result.edited) {
+      lines.push("");
+      lines.push("Inline edits made in card:");
+      for (const pr of prs) {
+        if (!pr.editedFields?.length) continue;
+        lines.push(
+          `${formatPrBrief(pr)} (edited: ${pr.editedFields.join(", ")}):`,
+        );
+        appendPrEdits(lines, pr);
+      }
+    }
+    if (result.attachments?.length) {
+      lines.push("");
+      lines.push(
+        `Attached: ${result.attachments.map((a) => a.name).join(", ")}`,
+      );
+    }
+    lines.push("");
+    lines.push(
+      "Revise the pull request(s) based on this feedback and call RequestPullRequestApproval again.",
+    );
+    return lines.join("\n");
+  }
+
+  if (!result.edited) {
+    if (prs.length === 1 && prs[0]) {
+      lines.push(`Approved as shown: ${formatPrBrief(prs[0])}.`);
+    } else {
+      lines.push(`Approved as shown (${prs.length} PRs):`);
+      prs.forEach((pr, idx) => {
+        lines.push(`${idx + 1}. ${formatPrBrief(pr)}`);
+      });
+    }
+    lines.push("");
+    lines.push(
+      `Publish ${prs.length > 1 ? "in order " : ""}using the exact ${prs.length > 1 ? "titles and bodies" : "title and body"} you proposed. ${followUp}`,
+    );
+    return lines.join("\n");
+  }
+
+  if (prs.length === 1 && prs[0]) {
+    lines.push(
+      `Approved with edits: ${formatPrBrief(prs[0])} (edited: ${(prs[0].editedFields ?? []).join(", ")}).`,
+    );
+    appendPrEdits(lines, prs[0]);
+  } else {
+    lines.push(`Approved with edits (${prs.length} PRs):`);
+    prs.forEach((pr, idx) => {
+      const edited = pr.editedFields ?? [];
+      if (edited.length === 0) {
+        lines.push(`${idx + 1}. ${formatPrBrief(pr)} (unchanged)`);
+      } else {
+        lines.push(
+          `${idx + 1}. ${formatPrBrief(pr)} (edited: ${edited.join(", ")})`,
+        );
+        appendPrEdits(lines, pr);
+      }
+    });
+  }
+  lines.push("");
+  lines.push(
+    `Publish directly using these exact edits and your proposed values for unchanged fields—do not ask for approval again unless you change them further. ${followUp}`,
+  );
+  return lines.join("\n");
 }

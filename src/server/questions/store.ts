@@ -18,7 +18,15 @@ import {
   type PendingInteractionHistory,
   type PendingInteractionPayload,
 } from "./pending-contracts.ts";
-import { buildToolResult, buildInteractionPayload } from "./translate.ts";
+import {
+  deliveredCardId,
+  isCompactDeliveredCardMessage,
+} from "../../domain/deliveredCard.ts";
+import {
+  buildToolResult,
+  buildInteractionPayload,
+  formatDeliveredQuestionMessage,
+} from "./translate.ts";
 import {
   attachmentContentParts,
   copyAnswerAttachments,
@@ -43,7 +51,10 @@ import {
   deliveredPrApprovalResult,
   payloadFromPrApprovalResult,
 } from "../prApproval/history.ts";
-import { buildPrApprovalToolResult } from "../prApproval/translate.ts";
+import {
+  buildPrApprovalToolResult,
+  formatDeliveredPrApprovalMessage,
+} from "../prApproval/translate.ts";
 import { questionChannel } from "../../domain/changes.ts";
 import { UserError } from "../service.ts";
 
@@ -59,7 +70,10 @@ import {
   prReviewHistorySchema,
 } from "../prReview/history.ts";
 import { PrReviewSessionStore } from "../prReview/session-store.ts";
-import { buildPrReviewToolResult } from "../prReview/translate.ts";
+import {
+  buildPrReviewToolResult,
+  formatDeliveredPrReviewMessage,
+} from "../prReview/translate.ts";
 import { parseReviewAnswer } from "../prReview/tool.ts";
 import {
   REVIEW_TRIAGE_RENDERER_ID,
@@ -73,7 +87,10 @@ import {
   reviewTriageResultRecord,
 } from "../reviewTriage/history.ts";
 import { ReviewTriageSessionStore } from "../reviewTriage/session-store.ts";
-import { buildReviewTriageToolResult } from "../reviewTriage/translate.ts";
+import {
+  buildReviewTriageToolResult,
+  formatDeliveredReviewTriageMessage,
+} from "../reviewTriage/translate.ts";
 import { parseReviewTriageAnswer } from "../reviewTriage/tool.ts";
 import {
   joinedTurnId,
@@ -132,6 +149,7 @@ function isNonSupersedingRequest(text: string): boolean {
   const trimmed = text.trimStart();
   return (
     WORKSTREAMS_PROMPT_PREFIX.test(trimmed) ||
+    isCompactDeliveredCardMessage(trimmed) ||
     trimmed.startsWith(DELIVERED_QUESTION_PREFIX) ||
     trimmed.startsWith(RECOVERED_QUESTION_PREFIX) ||
     trimmed.startsWith(DELIVERED_PR_APPROVAL_PREFIX) ||
@@ -149,8 +167,12 @@ function rowToHistory(row: {
   status: string;
   review_history?: string | null;
 }): PendingInteractionHistory | null {
-  const status =
-    row.status === "pending" || row.status === "sending"
+  const sendingWithResult =
+    row.status === "sending" &&
+    (row.result !== null || Boolean(row.review_history));
+  const status = sendingWithResult
+    ? "answered"
+    : row.status === "pending" || row.status === "sending"
       ? "pending"
       : (row.outcome ?? "unknown");
   const payload = pendingInteractionPayloadSchema.parse(
@@ -1016,6 +1038,28 @@ export class QuestionStore {
       });
   }
 
+  recordById(id: string, threadId?: string): PendingInteractionHistory | null {
+    const row = this.db
+      .prepare(
+        "SELECT id, thread_id, payload, result, created_at, outcome, status, review_history FROM ws_question WHERE id = ?",
+      )
+      .get(id) as
+      | {
+          id: string;
+          thread_id: string;
+          payload: string;
+          result: string | null;
+          created_at: number | null;
+          outcome: QuestionHistory["status"] | null;
+          status: string;
+          review_history: string | null;
+        }
+      | undefined;
+    if (!row) return null;
+    if (threadId !== undefined && row.thread_id !== threadId) return null;
+    return rowToHistory(row);
+  }
+
   async atInteraction(
     threadId: string,
     interactionId: string,
@@ -1067,6 +1111,11 @@ export class QuestionStore {
       if (event.type !== "client/turn/requested") continue;
       for (const part of event.data.input ?? []) {
         if (part.type !== "text") continue;
+        const card = deliveredCardId(part.text);
+        if (card) {
+          const stored = this.recordById(card.id, threadId);
+          if (stored) return stored;
+        }
         const triage = deliveredReviewTriageResult(part.text);
         if (triage)
           return {
@@ -1207,6 +1256,7 @@ export class QuestionStore {
         outcome: result.outcome,
         response,
         approval: result.approval,
+        githubPlan: result.github,
       });
       this.finish(id, result, "answered");
     })();
@@ -1350,35 +1400,44 @@ export class QuestionStore {
     let afterSend: (() => void) | undefined;
     let needsProject = false;
     let deliver: (projectId: string | null) => Promise<{
-      prefix: string;
+      text: string;
       result: InteractionResult;
+      reviewHistory?: unknown;
       attachments: readonly ReadableAttachment[];
     }>;
     if (isReviewTriagePayload(payload)) {
-      const { response, result } = parseReviewTriageAnswer(
+      const { session, response, result } = parseReviewTriageAnswer(
         this.triages,
         threadId,
         payload,
         value,
       );
       deliver = async () => ({
-        prefix: DELIVERED_REVIEW_TRIAGE_PREFIX,
+        text: formatDeliveredReviewTriageMessage(id, session, result),
         result,
+        reviewHistory: reviewTriageResultRecord(result, session),
         attachments: [],
       });
       afterSend = () =>
         this.finishReviewTriage(id, threadId, { result, response });
     } else if (isPrReviewPayload(payload)) {
-      const { response, result } = parseReviewAnswer(
+      const watchByDefault = loadPrefs(this.db).pullRequests.watchByDefault;
+      const { session, response, result } = parseReviewAnswer(
         this.reviews,
         threadId,
         payload,
         value,
-        loadPrefs(this.db).pullRequests.watchByDefault,
+        watchByDefault,
       );
       deliver = async () => ({
-        prefix: DELIVERED_PR_REVIEW_PREFIX,
+        text: formatDeliveredPrReviewMessage(
+          id,
+          session,
+          result,
+          watchByDefault,
+        ),
         result,
+        reviewHistory: prReviewResultRecord(result, session),
         attachments: [],
       });
       afterSend = () => this.finishReview(id, threadId, { result, response });
@@ -1391,6 +1450,7 @@ export class QuestionStore {
       )
         throw new Error("Please describe the changes you want");
       needsProject = Boolean(submitted.attachments?.length);
+      const watchByDefault = loadPrefs(this.db).pullRequests.watchByDefault;
       deliver = async (projectId) => {
         const attachments =
           submitted.attachments?.length && projectId
@@ -1406,10 +1466,15 @@ export class QuestionStore {
           payload,
           response,
           undefined,
-          loadPrefs(this.db).pullRequests.watchByDefault,
+          watchByDefault,
         );
         return {
-          prefix: DELIVERED_PR_APPROVAL_PREFIX,
+          text: formatDeliveredPrApprovalMessage(
+            id,
+            payload,
+            result,
+            watchByDefault,
+          ),
           result,
           attachments: result.attachments ?? [],
         };
@@ -1437,7 +1502,7 @@ export class QuestionStore {
         if (Object.keys(result.answers).length === 0)
           throw new Error("Please answer at least one question");
         return {
-          prefix: DELIVERED_QUESTION_PREFIX,
+          text: formatDeliveredQuestionMessage(id, payload, result),
           result,
           attachments: Object.values(result.annotations ?? {}).flatMap(
             (entry) => entry.attachments ?? [],
@@ -1457,7 +1522,19 @@ export class QuestionStore {
       const projectId = needsProject
         ? (await this.bb.sdk.threads.get({ threadId })).projectId
         : null;
-      const { prefix, result, attachments } = await deliver(projectId);
+      const { text, result, reviewHistory, attachments } =
+        await deliver(projectId);
+      // Persist the full result before sending so timeline receipt hydration
+      // via `question_record` finds it immediately without racing `finish()`.
+      this.db
+        .prepare(
+          "UPDATE ws_question SET result = ?, review_history = ? WHERE id = ? AND status = 'sending'",
+        )
+        .run(
+          JSON.stringify(result),
+          reviewHistory ? JSON.stringify(reviewHistory) : null,
+          id,
+        );
       const attachmentParts =
         attachments.length > 0
           ? await attachmentContentParts(this.bb, attachments)
@@ -1480,7 +1557,7 @@ export class QuestionStore {
         input: [
           {
             type: "text",
-            text: `${prefix}\n\n${JSON.stringify(result)}`,
+            text,
             mentions: [],
           },
           ...extraInputs,
@@ -1492,7 +1569,7 @@ export class QuestionStore {
       if (!this.disposed) {
         this.db
           .prepare(
-            "UPDATE ws_question SET status = 'pending' WHERE id = ? AND status = 'sending'",
+            "UPDATE ws_question SET status = 'pending', result = NULL, review_history = NULL WHERE id = ? AND status = 'sending'",
           )
           .run(id);
       }

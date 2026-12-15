@@ -400,6 +400,33 @@ export const priorSubmittedReviewSchema = z.strictObject({
 });
 export type PriorSubmittedReview = z.infer<typeof priorSubmittedReviewSchema>;
 
+export const prReviewGithubPlanSchema = z.strictObject({
+  /** GitHub host every call targets (`gh api --hostname`); absent on records stored before it was added. */
+  hostname: z.string().optional(),
+  createReview: z
+    .strictObject({
+      endpoint: z.string(),
+      method: z.literal("POST"),
+      body: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
+  addThreads: z
+    .array(
+      z.strictObject({
+        query: z.string(),
+        variables: z.record(z.string(), z.unknown()),
+      }),
+    )
+    .optional(),
+  submit: z
+    .strictObject({
+      query: z.string(),
+      variables: z.record(z.string(), z.unknown()),
+    })
+    .optional(),
+});
+export type PrReviewGithubPlan = z.infer<typeof prReviewGithubPlanSchema>;
+
 export const prReviewSessionSchema = z.strictObject({
   session: z.string().min(1),
   threadId: z.string().min(1),
@@ -434,6 +461,8 @@ export const prReviewSessionSchema = z.strictObject({
   reviewer: z.strictObject({ id: z.string(), login: z.string() }).optional(),
   /** The approval behind the GitHub plan the agent holds; cleared when the card reopens. */
   approval: z.string().optional(),
+  /** Approved GitHub operations exported on demand by `bb workstreams pr review-check --plan`. */
+  githubPlan: prReviewGithubPlanSchema.optional(),
   hidden: z.boolean().default(false),
   updatedAt: z.number(),
 });
@@ -606,33 +635,6 @@ export const prReviewResultFindingSchema = prReviewResponseFindingSchema.extend(
   },
 );
 export type PrReviewResultFinding = z.infer<typeof prReviewResultFindingSchema>;
-
-export const prReviewGithubPlanSchema = z.strictObject({
-  /** GitHub host every call targets (`gh api --hostname`); absent on records stored before it was added. */
-  hostname: z.string().optional(),
-  createReview: z
-    .strictObject({
-      endpoint: z.string(),
-      method: z.literal("POST"),
-      body: z.record(z.string(), z.unknown()),
-    })
-    .optional(),
-  addThreads: z
-    .array(
-      z.strictObject({
-        query: z.string(),
-        variables: z.record(z.string(), z.unknown()),
-      }),
-    )
-    .optional(),
-  submit: z
-    .strictObject({
-      query: z.string(),
-      variables: z.record(z.string(), z.unknown()),
-    })
-    .optional(),
-});
-export type PrReviewGithubPlan = z.infer<typeof prReviewGithubPlanSchema>;
 
 export const prReviewToolResultSchema = z.strictObject({
   kind: z.literal("pull-request-review"),

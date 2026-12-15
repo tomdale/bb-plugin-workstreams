@@ -477,6 +477,13 @@ export const rpcContract = defineRpcContract({
     }),
     output: pendingInteractionHistorySchema.nullable(),
   },
+  /** Hydrates a delivered card receipt by its durable `ws_question` row ID. */
+  question_record: {
+    input: z.object({
+      id: z.string().min(1),
+    }),
+    output: pendingInteractionHistorySchema.nullable(),
+  },
   question_pending: {
     input: z.object({ threadId: z.string().min(1) }),
     output: z

@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSdk } from "@get-bb/plugin-sdk/app";
+import { useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import {
+  deliveredCardId,
+  hasCompactDeliveredCardPrefix,
+  isCompactDeliveredCardMessage,
+} from "../../domain/deliveredCard.ts";
+import type { RpcContract } from "../../server/contract.ts";
 import {
   deliveredQuestionResult,
   DELIVERED_QUESTION_PREFIX,
@@ -47,10 +53,16 @@ const prefixes = [
   DELIVERED_REVIEW_TRIAGE_PREFIX,
 ];
 function isTransport(text: string) {
-  return prefixes.some((prefix) => text.startsWith(prefix));
+  return (
+    isCompactDeliveredCardMessage(text) ||
+    prefixes.some((prefix) => text.startsWith(prefix))
+  );
 }
 function hasTransport(text: string) {
-  return prefixes.some((prefix) => text.includes(prefix));
+  return (
+    hasCompactDeliveredCardPrefix(text) ||
+    prefixes.some((prefix) => text.includes(prefix))
+  );
 }
 
 // BB's retained user-input row key carries its thread and event sequence.
@@ -189,6 +201,7 @@ function scopeForRow(row: HTMLElement): HTMLElement | null {
 
 export function DeliveredQuestionCards() {
   const sdk = useSdk();
+  const rpc = useRpc<RpcContract>();
   const [targets, setTargets] = useState<Target[]>([]);
   useEffect(() => {
     const mounted = new Map<HTMLElement, Target>();
@@ -200,14 +213,12 @@ export function DeliveredQuestionCards() {
     let scheduled = false;
     let active = true;
     let changed = false;
-    const originals = new Map<
-      string,
-      Promise<
-        | { status: "found"; record: PendingInteractionHistory }
-        | { status: "not-delivered" }
-        | { status: "unavailable" }
-      >
-    >();
+    type LookupOutcome =
+      | { status: "found"; record: PendingInteractionHistory }
+      | { status: "not-delivered" }
+      | { status: "unavailable" };
+    const originals = new Map<string, Promise<LookupOutcome>>();
+    const storedRecords = new Map<string, Promise<LookupOutcome>>();
     /**
      * Rows whose text quotes a transport prefix without hosting a card, by the
      * text length they were searched at. Searching one walks every descendant,
@@ -279,46 +290,71 @@ export function DeliveredQuestionCards() {
       scheduled = true;
       queueMicrotask(() => scan(pendingRows, pendingScopes));
     };
+    const applyLookupOutcome = (
+      targetsToUpdate: Target[],
+      outcome: LookupOutcome,
+    ) => {
+      if (!active || outcome.status === "unavailable") return;
+      const affected = new Set<HTMLElement>();
+      let didChange = false;
+      if (outcome.status === "found") {
+        for (const current of targetsToUpdate) {
+          setRecord(current, outcome.record);
+          syncSourceConcealment(current);
+          if (current.scope) affected.add(current.scope);
+          didChange = true;
+        }
+      } else {
+        // The server or retained event proved this row is not a delivered card
+        // (e.g. a user message that quoted a transport prefix or fake card ID).
+        for (const current of targetsToUpdate) {
+          if (current.record !== null) continue;
+          quoting.set(current.row, (current.row.textContent ?? "").length);
+          removeTarget(current, affected);
+          didChange = true;
+        }
+      }
+      if (!didChange) return;
+      publish();
+      if (affected.size) schedule([], affected);
+    };
+    const readStoredRecord = (target: Target): boolean => {
+      const card = deliveredCardId(target.text);
+      if (!card) return false;
+      const existing = storedRecords.get(card.id);
+      if (existing) {
+        void existing.then((outcome) => {
+          if (mounted.get(target.host) !== target) return;
+          applyLookupOutcome([target], outcome);
+        });
+        return true;
+      }
+      const request: Promise<LookupOutcome> = rpc
+        .call("question_record", { id: card.id })
+        .then((record) =>
+          record
+            ? ({ status: "found", record } as const)
+            : ({ status: "not-delivered" } as const),
+        )
+        .catch(() => ({ status: "unavailable" as const }));
+      storedRecords.set(card.id, request);
+      void request.then((outcome) => {
+        const matching = [...mounted.values()].filter(
+          (current) => deliveredCardId(current.text)?.id === card.id,
+        );
+        if (matching.length) applyLookupOutcome(matching, outcome);
+      });
+      return true;
+    };
     const readOriginal = (target: Target) => {
       const rowId = target.row.dataset.timelineRowId ?? "";
       const match = retainedUserSeed(target.row);
       if (!match) return;
-      const applyOutcome = (
-        targetsToUpdate: Target[],
-        outcome:
-          | { status: "found"; record: PendingInteractionHistory }
-          | { status: "not-delivered" }
-          | { status: "unavailable" },
-      ) => {
-        if (!active || outcome.status === "unavailable") return;
-        const affected = new Set<HTMLElement>();
-        let didChange = false;
-        if (outcome.status === "found") {
-          for (const current of targetsToUpdate) {
-            setRecord(current, outcome.record);
-            syncSourceConcealment(current);
-            if (current.scope) affected.add(current.scope);
-            didChange = true;
-          }
-        } else {
-          // The retained event proved this user-seed row is not a delivered
-          // card (e.g. a user message that quoted a transport prefix + "...").
-          for (const current of targetsToUpdate) {
-            if (current.record !== null) continue;
-            quoting.set(current.row, (current.row.textContent ?? "").length);
-            removeTarget(current, affected);
-            didChange = true;
-          }
-        }
-        if (!didChange) return;
-        publish();
-        if (affected.size) schedule([], affected);
-      };
       const existing = originals.get(rowId);
       if (existing) {
         void existing.then((outcome) => {
           if (mounted.get(target.host) !== target) return;
-          applyOutcome([target], outcome);
+          applyLookupOutcome([target], outcome);
         });
         return;
       }
@@ -366,7 +402,7 @@ export function DeliveredQuestionCards() {
         const matching = [...mounted.values()].filter(
           (current) => current.row.dataset.timelineRowId === rowId,
         );
-        if (matching.length) applyOutcome(matching, outcome);
+        if (matching.length) applyLookupOutcome(matching, outcome);
       });
     };
     const scan = (
@@ -400,14 +436,18 @@ export function DeliveredQuestionCards() {
           updateScope(target, affected);
           const text = (target.host.textContent ?? "").trimStart();
           if (text !== target.text) {
-            const record = deliveredCardRecord(text);
+            const card = deliveredCardId(text);
+            const record = card ? null : deliveredCardRecord(text);
             const isClippedPreview =
+              !card &&
               !record &&
               isTransport(text) &&
               (text.endsWith("…") || text.endsWith("..."));
             const canReadOriginal =
-              isTransport(text) && retainedUserSeed(target.row) !== null;
-            if (!record && !isClippedPreview && !canReadOriginal) {
+              !card &&
+              isTransport(text) &&
+              retainedUserSeed(target.row) !== null;
+            if (!card && !record && !isClippedPreview && !canReadOriginal) {
               removeTarget(target, affected);
               target = undefined;
             } else {
@@ -415,7 +455,7 @@ export function DeliveredQuestionCards() {
               setRecord(target, record);
               target.preview = isClippedPreview;
               syncSourceConcealment(target);
-              readOriginal(target);
+              if (!readStoredRecord(target)) readOriginal(target);
               changed = true;
             }
           }
@@ -447,19 +487,22 @@ export function DeliveredQuestionCards() {
           const text = (host.textContent ?? "").trimStart();
           if (!isTransport(text)) continue;
           if (isQuotedOrEmbeddedHost(row, host)) continue;
-          const record = deliveredCardRecord(text);
-          // BB's collapsed generated-message preview clips the delivered JSON,
-          // so it cannot produce a complete card until the row is expanded.
-          // Replace that transport excerpt with a useful inline affordance;
-          // clicking it still bubbles to BB's preview expansion handler.
+          const card = deliveredCardId(text);
+          const record = card ? null : deliveredCardRecord(text);
+          // BB's collapsed generated-message preview clips legacy delivered
+          // JSON, so it cannot produce a complete card until the row is
+          // expanded. Compact delivered messages carry their card ID on line 1
+          // and hydrate directly from SQLite via RPC even when clipped.
           const isClippedPreview =
+            !card &&
             !record &&
             isTransport(text) &&
             (text.endsWith("…") || text.endsWith("..."));
           // User-message Markdown can strip JSON escapes or rewrite its text.
           // Retained rows have an exact event to read even without an ellipsis.
-          const canReadOriginal = retainedUserSeed(row) !== null;
-          if (!record && !isClippedPreview && !canReadOriginal) continue;
+          const canReadOriginal = !card && retainedUserSeed(row) !== null;
+          if (!card && !record && !isClippedPreview && !canReadOriginal)
+            continue;
           const anchor = document.createElement("div");
           anchor.dataset.wsDeliveredAnchor = "";
           row.append(anchor);
@@ -475,13 +518,14 @@ export function DeliveredQuestionCards() {
             scope: null,
           };
           // A malformed retained source stays visible unless its exact event
-          // yields a card. Clipped previews already have an expansion fallback.
+          // or RPC record yields a card. Clipped legacy previews keep their
+          // expansion fallback.
           syncSourceConcealment(target);
           mounted.set(host, target);
           byRow.set(row, target);
           byAnchor.set(anchor, target);
           updateScope(target, affected);
-          readOriginal(target);
+          if (!readStoredRecord(target)) readOriginal(target);
           changed = true;
           break;
         }
@@ -616,7 +660,7 @@ export function DeliveredQuestionCards() {
         anchor.remove();
       }
     };
-  }, [sdk]);
+  }, [sdk, rpc]);
   return (
     <>
       {targets.map(({ host, anchor, record, duplicate, preview }, index) =>

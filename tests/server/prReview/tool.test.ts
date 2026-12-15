@@ -9,12 +9,25 @@ import { fakeWorld } from "../fake-bb.ts";
 import { setup, threadId, pullRequest, finding } from "./fixtures.ts";
 import {
   addPrReviewFindingToolResultSchema,
+  prReviewGithubPlanSchema,
   prReviewToolResultSchema,
   prReviewSessionSchema,
   type PrReviewResponse,
 } from "../../../src/server/prReview/contracts.ts";
-import { deliveredPrReviewResult } from "../../../src/server/prReview/history.ts";
+import { deliveredCardId } from "../../../src/domain/deliveredCard.ts";
 import { buildPrReviewPayload } from "../../../src/server/prReview/translate.ts";
+
+/** Reads the stored `PrReviewToolResult` for a compact delivered review message. */
+function deliveredReviewResult(bb: BbPluginApi, text: string) {
+  const card = deliveredCardId(text);
+  expect(card?.tool).toBe("RequestPullRequestReviewApproval");
+  const row = bb.storage
+    .database()
+    .prepare("SELECT result FROM ws_question WHERE id = ?")
+    .get(card!.id) as { result: string | null } | undefined;
+  expect(row?.result).toBeTruthy();
+  return prReviewToolResultSchema.parse(JSON.parse(row!.result!));
+}
 
 /** The thread's review cards, newest first, as the store records them. */
 function reviewRecords(bb: BbPluginApi): unknown[] {
@@ -260,7 +273,9 @@ it.each(["inline", "queue", "restart"] as const)(
       });
       expect(w.sent).toHaveLength(1);
       const [discussInput] = w.sent.at(-1)!.input as { text: string }[];
-      expect(deliveredPrReviewResult(discussInput!.text)).toMatchObject({
+      expect(discussInput!.text).toContain("Outcome: discuss");
+      expect(discussInput!.text).toContain("Is the value already saved?");
+      expect(deliveredReviewResult(w.bb, discussInput!.text)).toMatchObject({
         outcome: "discuss",
       });
       const f = finding("b");
@@ -308,6 +323,7 @@ it.each(["inline", "queue", "restart"] as const)(
         ],
       };
       const { id } = await pendingQuestion();
+      let deliveredText = "";
       let result: unknown;
       if (route === "restart") {
         const image = w.bb.storage.database().serialize();
@@ -331,7 +347,8 @@ it.each(["inline", "queue", "restart"] as const)(
           value: answer,
         });
         const [input] = w.sent.at(-1)!.input as { text: string }[];
-        result = deliveredPrReviewResult(input!.text);
+        deliveredText = input!.text;
+        result = deliveredReviewResult(w.bb, deliveredText);
       } else {
         await w.harness.behavior.callRpc("question_answer", {
           threadId,
@@ -340,9 +357,17 @@ it.each(["inline", "queue", "restart"] as const)(
         });
         expect(w.sent).toHaveLength(2);
         const [input] = w.sent.at(-1)!.input as { text: string }[];
-        result = deliveredPrReviewResult(input!.text);
+        deliveredText = input!.text;
+        result = deliveredReviewResult(w.bb, deliveredText);
       }
       const approved = prReviewToolResultSchema.parse(result);
+      expect(deliveredText).toContain("Outcome: submit (`COMMENT`)");
+      expect(deliveredText).toContain(
+        `bb workstreams pr review-check ${session} --approval ${approved.approval} --plan`,
+      );
+      // Skipped finding body and original pre-edit body are not dumped into the message.
+      expect(deliveredText).not.toContain("Keep a");
+      expect(deliveredText).not.toContain("Revised");
       expect(approved.github?.createReview?.body).toEqual({
         body: "Final summary",
         event: "COMMENT",
@@ -442,10 +467,9 @@ async function reviewWorld() {
     })),
   };
   const delivered = (n: number) =>
-    prReviewToolResultSchema.parse(
-      deliveredPrReviewResult(
-        (w.sent[n]!.input as { text: string }[])[0]!.text,
-      ),
+    deliveredReviewResult(
+      w.bb,
+      (w.sent[n]!.input as { text: string }[])[0]!.text,
     );
   await w.harness.behavior.callRpc("question_answer", {
     threadId,
@@ -659,6 +683,14 @@ it("checks before posting that GitHub still matches the user's current approval"
     );
     // The card opened with no pending review and the head at abcdef1.
     expect(await check(first)).toMatchObject({ exitCode: 0 });
+    const withPlan = await w.harness.behavior.runCli(
+      ["pr", "review-check", session, "--approval", first, "--plan"],
+      { threadId },
+    );
+    expect(withPlan.exitCode).toBe(0);
+    expect(prReviewGithubPlanSchema.parse(JSON.parse(withPlan.stdout))).toEqual(
+      delivered(0).github,
+    );
     expect(await check()).toMatchObject({ exitCode: 1 });
     expect((await check("other")).stderr).toContain(
       "not the user's current approval",
@@ -670,6 +702,12 @@ it("checks before posting that GitHub still matches the user's current approval"
       latestSubmittedReview: null,
     });
     expect(await check(first)).toMatchObject({ exitCode: 1 });
+    const driftedPlan = await w.harness.behavior.runCli(
+      ["pr", "review-check", session, "--approval", first, "--plan"],
+      { threadId },
+    );
+    expect(driftedPlan.exitCode).toBe(1);
+    expect(driftedPlan.stdout).toBe("");
     expect((await check(first)).stderr).toContain(
       "head moved to fedcba9; the user approved comments on abcdef1. Post nothing; the comments need a new review of the new head, requested without this session",
     );
@@ -774,10 +812,9 @@ it("records an answer that bypassed the partial-snapshot block as not approved a
       } satisfies PrReviewResponse,
     });
     expect(w.sent).toHaveLength(1);
-    const result = prReviewToolResultSchema.parse(
-      deliveredPrReviewResult(
-        (w.sent[0]!.input as { text: string }[])[0]!.text,
-      ),
+    const result = deliveredReviewResult(
+      w.bb,
+      (w.sent[0]!.input as { text: string }[])[0]!.text,
     );
     expect(result).toMatchObject({ outcome: "cancelled" });
     expect(result.github).toBeUndefined();
@@ -831,10 +868,9 @@ it("refuses an approval the card retired while review-check read GitHub", async 
       } satisfies PrReviewResponse,
     });
     expect(w.sent).toHaveLength(1);
-    const { approval } = prReviewToolResultSchema.parse(
-      deliveredPrReviewResult(
-        (w.sent[0]!.input as { text: string }[])[0]!.text,
-      ),
+    const { approval } = deliveredReviewResult(
+      w.bb,
+      (w.sent[0]!.input as { text: string }[])[0]!.text,
     );
     paused = true;
     const check = w.harness.behavior.runCli(
@@ -902,10 +938,9 @@ it("does not let an approval whose opening read failed post until the card reads
     });
     expect(w.sent).toHaveLength(1);
     const approval = (n: number) =>
-      prReviewToolResultSchema.parse(
-        deliveredPrReviewResult(
-          (w.sent[n]!.input as { text: string }[])[0]!.text,
-        ),
+      deliveredReviewResult(
+        w.bb,
+        (w.sent[n]!.input as { text: string }[])[0]!.text,
       ).approval!;
     const check = (token: string) =>
       w.harness.behavior.runCli(
