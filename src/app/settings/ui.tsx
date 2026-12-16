@@ -116,7 +116,9 @@ export function Stepper({
   min,
   max,
   onChange,
+  prefix,
   unit,
+  variant = "boxed",
   disabled = false,
   size = "sm",
 }: {
@@ -125,8 +127,16 @@ export function Stepper({
   min: number;
   max: number;
   onChange(value: number): void;
+  /** Optional muted leading label inside the readout (e.g. `"Show"`). */
+  prefix?: string;
   /** Optional singular/plural inline unit label (e.g. `["thread", "threads"]`). */
   unit?: readonly [singular: string, plural: string];
+  /**
+   * `"boxed"` draws the standard bordered stepper; `"ghost"` hides the frame
+   * and ± buttons at rest and reveals them on hover or focus without shifting
+   * the count text.
+   */
+  variant?: "boxed" | "ghost";
   disabled?: boolean;
   size?: "xs" | "sm" | "md";
 }) {
@@ -199,15 +209,20 @@ export function Stepper({
     if (next !== value) onChange(next);
   };
 
+  const ghost = variant === "ghost";
   const heightClass = size === "xs" ? "h-5" : size === "sm" ? "h-7" : "h-8";
-  const buttonWidth =
-    size === "xs"
+  const buttonWidth = ghost
+    ? "w-5 text-xs"
+    : size === "xs"
       ? "w-5 text-[11px] leading-none"
       : size === "sm"
         ? "w-6 text-xs"
         : "w-7 text-xs";
   const unitLabel = unit ? (value === 1 ? unit[0] : unit[1]) : null;
   const ariaValueText = unitLabel ? `${value} ${unitLabel}` : undefined;
+  const ghostRevealClass = ghost
+    ? "ws-stepper-ghost-btn opacity-0 transition-opacity duration-150 group-hover/section:opacity-100 group-focus-within/section:opacity-100 group-hover/stepper:opacity-100 group-focus-within/stepper:opacity-100"
+    : "";
 
   return (
     <div
@@ -253,7 +268,10 @@ export function Stepper({
         }
       }}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-md border border-border bg-background transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        "group/stepper inline-flex shrink-0 items-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        ghost
+          ? "border-transparent bg-transparent hover:border-border/70 hover:bg-muted/35 focus-within:border-border focus-within:bg-muted/35 group-hover/section:border-border/70 group-hover/section:bg-muted/35"
+          : "border-border bg-background",
         heightClass,
         disabled && "opacity-45",
       )}
@@ -270,8 +288,9 @@ export function Stepper({
         onPointerLeave={stopRepeat}
         onPointerCancel={stopRepeat}
         className={cn(
-          "flex h-full shrink-0 cursor-pointer items-center justify-center rounded-l-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
+          "flex h-full shrink-0 cursor-pointer items-center justify-center rounded-l-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
           buttonWidth,
+          ghostRevealClass,
         )}
       >
         −
@@ -280,9 +299,12 @@ export function Stepper({
         <span
           className={cn(
             "inline-flex h-full items-center justify-center gap-1 px-1 text-xs",
-            unit && "w-20",
+            unit && (prefix ? "w-28" : "w-20"),
           )}
         >
+          {prefix ? (
+            <span className="text-muted-foreground">{prefix}</span>
+          ) : null}
           <input
             ref={inputRef}
             type="text"
@@ -319,9 +341,18 @@ export function Stepper({
           onClick={() => beginEdit()}
           className={cn(
             "inline-flex h-full cursor-text items-center justify-center gap-1 px-1 text-xs transition-colors hover:bg-accent/40 disabled:cursor-default disabled:hover:bg-transparent",
-            unit ? "w-20" : size === "xs" ? "min-w-5 text-[11px]" : "min-w-6",
+            unit
+              ? prefix
+                ? "w-28"
+                : "w-20"
+              : size === "xs"
+                ? "min-w-5 text-[11px]"
+                : "min-w-6",
           )}
         >
+          {prefix ? (
+            <span className="text-muted-foreground">{prefix}</span>
+          ) : null}
           <output
             aria-label={label}
             aria-live="polite"
@@ -352,8 +383,9 @@ export function Stepper({
         onPointerLeave={stopRepeat}
         onPointerCancel={stopRepeat}
         className={cn(
-          "flex h-full shrink-0 cursor-pointer items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
+          "flex h-full shrink-0 cursor-pointer items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
           buttonWidth,
+          ghostRevealClass,
         )}
       >
         +
@@ -779,14 +811,17 @@ export function SegmentedControl<V extends string>({
   options,
   onChange,
   fullWidth = false,
+  proportional = false,
   compact = false,
 }: {
   label: string;
   value: V;
   options: readonly { value: V; label: string }[];
   onChange(value: V): void;
-  /** Stretch to fill its container with equal-width segments. */
+  /** Stretch to fill its container. */
   fullWidth?: boolean;
+  /** When `fullWidth` is set, size options proportionally to label width instead of equal shares. */
+  proportional?: boolean;
   /** Use tighter minimum segment widths so short options do not crowd adjacent labels. */
   compact?: boolean;
 }) {
@@ -807,7 +842,13 @@ export function SegmentedControl<V extends string>({
             key={option.value}
             className={cn(
               "relative flex h-full cursor-pointer items-center justify-center rounded px-2 text-xs whitespace-nowrap transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
-              fullWidth ? "min-w-0 flex-1" : compact ? "min-w-12" : "min-w-16",
+              fullWidth
+                ? proportional
+                  ? "flex-auto"
+                  : "min-w-0 flex-1"
+                : compact
+                  ? "min-w-12"
+                  : "min-w-16",
               selected
                 ? "ws-segmented-active bg-background font-medium text-foreground shadow-sm ring-1 ring-border/70"
                 : "text-muted-foreground hover:text-foreground",

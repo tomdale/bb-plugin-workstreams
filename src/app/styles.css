@@ -881,6 +881,11 @@ body:has([data-ws-suggestions])
   background-color: color-mix(in oklab, var(--input) 72%, var(--card));
   --tw-ring-color: var(--border);
 }
+@media (hover: none) {
+  .ws-stepper-ghost-btn {
+    opacity: 1;
+  }
+}
 /* Subtle enter/exit motion for Sidebar section count steppers when their
    section toggle switches on or off (GPU-composited opacity + transform only;
    decelerating enter, accelerating exit, interruptible mid-flight). */

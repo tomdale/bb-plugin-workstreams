@@ -204,17 +204,17 @@ export function SidebarSettings() {
     stepperLabel: string;
     onCountChange: (next: number) => void;
   }) => (
-    <div className="flex min-h-8 items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <p
-          className={
-            checked
-              ? "w-20 shrink-0 truncate text-sm text-foreground transition-colors duration-150"
-              : "w-20 shrink-0 truncate text-sm text-muted-foreground transition-colors duration-150"
-          }
-        >
-          {label}
-        </p>
+    <div className="group/section flex min-h-8 items-center justify-between gap-3">
+      <p
+        className={
+          checked
+            ? "min-w-0 flex-1 truncate text-sm text-foreground transition-colors duration-150"
+            : "min-w-0 flex-1 truncate text-sm text-muted-foreground transition-colors duration-150"
+        }
+      >
+        {label}
+      </p>
+      <div className="flex w-56 shrink-0 items-center justify-between gap-3">
         <SettingSwitch
           size="sm"
           label={label}
@@ -224,26 +224,28 @@ export function SidebarSettings() {
             if (next) markEdited(id);
           }}
         />
-      </div>
-      <div
-        data-section-stepper-slot={id}
-        data-visible={checked ? "true" : "false"}
-        aria-hidden={!checked || undefined}
-        inert={!checked}
-        className="ws-section-stepper-slot flex shrink-0 items-center"
-      >
-        <Stepper
-          size="sm"
-          label={stepperLabel}
-          unit={THREAD_UNIT}
-          value={count}
-          min={min}
-          max={max}
-          onChange={(next) => {
-            onCountChange(next);
-            markEdited(id);
-          }}
-        />
+        <div
+          data-section-stepper-slot={id}
+          data-visible={checked ? "true" : "false"}
+          aria-hidden={!checked || undefined}
+          inert={!checked}
+          className="ws-section-stepper-slot flex shrink-0 items-center"
+        >
+          <Stepper
+            size="sm"
+            variant="ghost"
+            prefix="Show"
+            label={stepperLabel}
+            unit={THREAD_UNIT}
+            value={count}
+            min={min}
+            max={max}
+            onChange={(next) => {
+              onCountChange(next);
+              markEdited(id);
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -255,10 +257,12 @@ export function SidebarSettings() {
     onChange: (value: V) => void,
   ) => (
     <div className="flex min-h-8 items-center justify-between gap-3 @max-[24rem]/settings:flex-col @max-[24rem]/settings:items-start @max-[24rem]/settings:gap-1.5">
-      <p className="min-w-0 text-sm text-foreground">{label}</p>
-      <div className="shrink-0 @max-[24rem]/settings:w-full">
+      <p className="min-w-0 flex-1 text-sm text-foreground">{label}</p>
+      <div className="w-56 shrink-0 @max-[24rem]/settings:w-full">
         <SegmentedControl
           compact
+          fullWidth
+          proportional={options.length > 2}
           label={label}
           value={value}
           options={options}
