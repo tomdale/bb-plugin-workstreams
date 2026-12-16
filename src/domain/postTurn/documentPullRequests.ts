@@ -268,6 +268,17 @@ export function extractDocumentPullRequests(
     for (const step of document.plan.steps) {
       addRichText(step.title);
       addRichText(step.detail);
+      for (const block of step.blocks ?? []) {
+        if (block.type === "paragraph") {
+          addRichText(block.text);
+        } else {
+          for (const item of block.items) {
+            const parts = listItemParts(item);
+            addRichText(parts.text);
+            addRichText(parts.detail);
+          }
+        }
+      }
     }
     for (const risk of document.plan.risks ?? []) addRichText(risk);
     for (const note of document.plan.notes ?? []) {

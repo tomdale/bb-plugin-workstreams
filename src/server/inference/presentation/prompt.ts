@@ -238,7 +238,8 @@ Module reference (compose focused modules matching what actually happened; prior
 
 A step-by-step plan proposed for user approval before any work starts takes \`kind: "plan"\` with \`brief: null\` (an investigation or report that merely offers to implement a fix stays \`kind: "brief"\`):
 - \`title\` names the change (aim for <= ${PLAN_TARGETS.title} chars); \`summary\` says in one sentence why it is worth doing.
-- \`steps\` preserve order (1–${DOCUMENT_LIMITS.steps} steps): short plain \`title\` (aim for <= ${PLAN_TARGETS.stepTitle} chars) + concise technical \`detail\` (aim for <= ${PLAN_TARGETS.stepDetail.toLocaleString("en-US")} chars; split multi-part phases into separate sequential steps so each step stays focused).
+- \`steps\` preserve order (1–${DOCUMENT_LIMITS.steps} steps): short plain \`title\` (aim for <= ${PLAN_TARGETS.stepTitle} chars), optional \`detail\` (aim for <= ${PLAN_TARGETS.stepDetail.toLocaleString("en-US")} chars), and optional \`blocks\` (up to ${DOCUMENT_LIMITS.stepBlocks} blocks, each \`type: "paragraph"\` or \`type: "list"\` with \`ordered\` + \`items\` of \`{ text, detail }\`; pass \`[]\` when a short \`detail\` covers the step).
+- Never emit an unbroken wall of prose inside a step: for a short 1–2 paragraph step, put concise 2–3 sentence paragraphs in \`detail\` separated by blank lines (\`\\n\\n\`) and pass \`blocks: []\`. When a step covers multiple distinct tasks, files, or sub-steps, put a 1–2 sentence lead-in in \`detail\` (or \`""\`) and break the work into \`blocks\` using short \`paragraph\` blocks and bulleted or numbered \`list\` blocks (using \`item.text\` as the scannable lead-in and \`item.detail\` for concrete file paths, identifiers, and conditions). Split genuinely distinct phases into separate sequential steps so each step stays focused.
 - Leave out effort estimates, deadlines, and PR splits.
 - \`risks\` keep every caveat from the response; \`notes\` hold rationale/alternatives with short labels (up to ${DOCUMENT_LIMITS.notes} notes).
 - Workstreams draws an Approve button that sends "Approved."; do not repeat the approval prompt.
@@ -824,10 +825,14 @@ const PLAN_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["title", "detail"],
+        required: ["title", "detail", "blocks"],
         properties: {
           title: { type: "string" },
           detail: { type: "string" },
+          blocks: {
+            type: "array",
+            items: { $ref: "#/$defs/proseBlock" },
+          },
         },
       },
     },
@@ -1021,27 +1026,41 @@ const FINDING_ITEM_SCHEMA = {
   },
 } as const;
 
-const PROSE_BLOCK_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["type", "text", "ordered", "items"],
-  properties: {
-    type: { type: "string", enum: ["paragraph", "list"] },
-    text: { type: "string" },
-    ordered: { type: "boolean" },
-    items: {
-      type: "array",
+const PROSE_BLOCK_VARIANTS = [
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "text"],
+    properties: {
+      type: { type: "string", const: "paragraph" },
+      text: { type: "string" },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "ordered", "items"],
+    properties: {
+      type: { type: "string", const: "list" },
+      ordered: { type: "boolean" },
       items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["text", "detail"],
-        properties: {
-          text: { type: "string" },
-          detail: { type: "string" },
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["text", "detail"],
+          properties: {
+            text: { type: "string" },
+            detail: { type: "string" },
+          },
         },
       },
     },
   },
+] as const;
+
+const PROSE_BLOCK_SCHEMA = {
+  anyOf: [...PROSE_BLOCK_VARIANTS],
 } as const;
 
 /**
@@ -1565,6 +1584,72 @@ function normalizeExcerptRaw(
   };
 }
 
+function normalizeProseBlocks(
+  rawBlocks: unknown,
+  parse: (s: string) => RichText,
+): unknown {
+  if (!Array.isArray(rawBlocks)) return rawBlocks;
+  return rawBlocks
+    .map((rawBlock): ProseBlock | unknown | null => {
+      if (!rawBlock || typeof rawBlock !== "object" || Array.isArray(rawBlock))
+        return rawBlock;
+      const b = rawBlock as Record<string, unknown>;
+      if (b.type === "paragraph") {
+        const text = optString(b.text);
+        return text ? { type: "paragraph", text: parse(text) } : null;
+      }
+      if (b.type === "list") {
+        const ordered = b.ordered === true;
+        const items = Array.isArray(b.items)
+          ? b.items
+              .filter(
+                (entry) =>
+                  !(typeof entry === "string" && entry.trim() === "") &&
+                  !(
+                    entry &&
+                    typeof entry === "object" &&
+                    !Array.isArray(entry) &&
+                    typeof (entry as Record<string, unknown>).text ===
+                      "string" &&
+                    (
+                      (entry as Record<string, unknown>).text as string
+                    ).trim() === ""
+                  ),
+              )
+              .map((entry): ListItem | unknown => {
+                if (typeof entry === "string") {
+                  const rawText = ordered
+                    ? entry.replace(/^\s*\d+[.)]\s+/, "")
+                    : entry;
+                  return parse(rawText);
+                }
+                if (!entry || typeof entry !== "object" || Array.isArray(entry))
+                  return entry;
+                const obj = entry as Record<string, unknown>;
+                const rawText =
+                  typeof obj.text === "string"
+                    ? ordered
+                      ? obj.text.replace(/^\s*\d+[.)]\s+/, "")
+                      : obj.text
+                    : obj.text;
+                const detail = optString(obj.detail);
+                const text =
+                  typeof rawText === "string" ? parse(rawText) : rawText;
+                return detail ? { text, detail: parse(detail) } : text;
+              })
+          : b.items;
+        if (Array.isArray(items) && items.length === 0) return null;
+        return {
+          type: "list",
+          ...(ordered ? { ordered: true } : {}),
+          items,
+        };
+      }
+      return rawBlock;
+    })
+    .filter((entry): entry is ProseBlock | unknown => entry !== null);
+}
+
 function normalizeEnhancedResponseModule(
   raw: unknown,
   recapLocations?: ReadonlySet<string>,
@@ -1577,77 +1662,7 @@ function normalizeEnhancedResponseModule(
   switch (m.type) {
     case "prose": {
       const title = optString(m.title);
-      const blocks = Array.isArray(m.blocks)
-        ? m.blocks
-            .map((rawBlock): ProseBlock | unknown | null => {
-              if (
-                !rawBlock ||
-                typeof rawBlock !== "object" ||
-                Array.isArray(rawBlock)
-              )
-                return rawBlock;
-              const b = rawBlock as Record<string, unknown>;
-              if (b.type === "paragraph") {
-                const text = optString(b.text);
-                return text ? { type: "paragraph", text: parse(text) } : null;
-              }
-              if (b.type === "list") {
-                const ordered = b.ordered === true;
-                const items = Array.isArray(b.items)
-                  ? b.items
-                      .filter(
-                        (entry) =>
-                          !(typeof entry === "string" && entry.trim() === "") &&
-                          !(
-                            entry &&
-                            typeof entry === "object" &&
-                            !Array.isArray(entry) &&
-                            typeof (entry as Record<string, unknown>).text ===
-                              "string" &&
-                            (
-                              (entry as Record<string, unknown>).text as string
-                            ).trim() === ""
-                          ),
-                      )
-                      .map((entry): ListItem | unknown => {
-                        if (typeof entry === "string") {
-                          const rawText = ordered
-                            ? entry.replace(/^\s*\d+[.)]\s+/, "")
-                            : entry;
-                          return parse(rawText);
-                        }
-                        if (
-                          !entry ||
-                          typeof entry !== "object" ||
-                          Array.isArray(entry)
-                        )
-                          return entry;
-                        const obj = entry as Record<string, unknown>;
-                        const rawText =
-                          typeof obj.text === "string"
-                            ? ordered
-                              ? obj.text.replace(/^\s*\d+[.)]\s+/, "")
-                              : obj.text
-                            : obj.text;
-                        const detail = optString(obj.detail);
-                        const text =
-                          typeof rawText === "string"
-                            ? parse(rawText)
-                            : rawText;
-                        return detail ? { text, detail: parse(detail) } : text;
-                      })
-                  : b.items;
-                if (Array.isArray(items) && items.length === 0) return null;
-                return {
-                  type: "list",
-                  ...(ordered ? { ordered: true } : {}),
-                  items,
-                };
-              }
-              return rawBlock;
-            })
-            .filter((entry): entry is ProseBlock | unknown => entry !== null)
-        : m.blocks;
+      const blocks = normalizeProseBlocks(m.blocks, parse);
       if (Array.isArray(blocks) && blocks.length === 0) return null;
       return {
         type: "prose",
@@ -2841,9 +2856,19 @@ export function normalizePresentationOutput(
             return step;
           const s = step as Record<string, unknown>;
           const detail = optString(s.detail);
+          const rawBlocks =
+            s.blocks === undefined
+              ? undefined
+              : normalizeProseBlocks(s.blocks, parse);
+          const blocks =
+            rawBlocks === undefined ||
+            (Array.isArray(rawBlocks) && rawBlocks.length === 0)
+              ? undefined
+              : rawBlocks;
           return {
             title: typeof s.title === "string" ? parse(s.title) : s.title,
             ...(detail ? { detail: parse(detail) } : {}),
+            ...(blocks !== undefined ? { blocks } : {}),
           };
         })
       : p.steps;

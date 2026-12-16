@@ -173,7 +173,7 @@ function formatValidationRetryPrompt(issues: readonly DocumentIssue[]): string {
     if (overruns.some((o) => o.kind === "Text")) {
       lines.push(
         isPlanIssue
-          ? "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself, split long phases into separate sequential `plan.steps`, or move background rationale to `plan.notes`."
+          ? "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself, split long phases into separate sequential `plan.steps` or structured `blocks` inside a step, or move background rationale to `plan.notes`."
           : "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself or move secondary nuance to `discussion`.",
       );
     }
@@ -181,7 +181,7 @@ function formatValidationRetryPrompt(issues: readonly DocumentIssue[]): string {
   if (spanIssues.length > 0) {
     lines.push(
       isPlanIssue
-        ? "Span limit fix: each inline `code` span or link creates multiple spans, so split dense phases into separate sequential `plan.steps` and avoid unnecessary inline code spans."
+        ? "Span limit fix: each inline `code` span or link creates multiple spans, so split dense phases into separate sequential `plan.steps` or structured `blocks` items and avoid unnecessary inline code spans."
         : "Span limit fix: each inline `code` span or link creates multiple spans, so split dense items across multiple items/paragraphs and avoid unnecessary inline code spans.",
     );
   }

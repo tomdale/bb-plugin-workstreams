@@ -221,6 +221,21 @@ describe("documentSpeechText", () => {
           {
             title: "Expose frontend bridge",
             detail: "Register on window with a Symbol key.",
+            blocks: [
+              {
+                type: "list",
+                items: [
+                  {
+                    text: "Attach play hook",
+                    detail: "Expose speakDocument on the shared slot.",
+                  },
+                ],
+              },
+              {
+                type: "paragraph",
+                text: "Fall back cleanly when Read Aloud is absent.",
+              },
+            ],
           },
           { title: "Add button to briefs" },
         ],
@@ -232,7 +247,7 @@ describe("documentSpeechText", () => {
 
     const spoken = documentSpeechText(planDoc);
     expect(spoken).toBe(
-      "Plan: Bridge Read Aloud. Coordinate playback between both plugins. Step 1: Expose frontend bridge. Register on window with a Symbol key. Step 2: Add button to briefs. Risks. Reload order between plugins. Notes. Scope: Two repositories.",
+      "Plan: Bridge Read Aloud. Coordinate playback between both plugins. Step 1: Expose frontend bridge. Register on window with a Symbol key. Attach play hook. Expose speakDocument on the shared slot. Fall back cleanly when Read Aloud is absent. Step 2: Add button to briefs. Risks. Reload order between plugins. Notes. Scope: Two repositories.",
     );
     expect(spoken).not.toContain("Looks good");
   });

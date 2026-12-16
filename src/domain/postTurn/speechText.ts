@@ -529,6 +529,24 @@ function planSpeech(plan: Plan): string[] {
     const detail = step.detail ? richSpeech(step.detail) : "";
     const body = detail ? `${asSentence(title)} ${detail}` : title;
     pushSentence(out, `Step ${index + 1}: ${body}`);
+    for (const block of step.blocks ?? []) {
+      if (block.type === "paragraph") {
+        pushSentence(out, richSpeech(block.text));
+      } else {
+        block.items.forEach((entry, itemIndex) => {
+          const parts = listItemParts(entry);
+          const lead = richSpeech(parts.text);
+          const itemDetail = parts.detail ? richSpeech(parts.detail) : "";
+          const itemBody = itemDetail
+            ? `${asSentence(lead)} ${itemDetail}`
+            : lead;
+          pushSentence(
+            out,
+            block.ordered ? `${itemIndex + 1}. ${itemBody}` : itemBody,
+          );
+        });
+      }
+    }
   });
   if (plan.risks?.length) {
     pushSentence(out, "Risks");

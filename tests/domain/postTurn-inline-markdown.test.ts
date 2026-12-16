@@ -835,12 +835,143 @@ describe("normalizePresentationOutput", () => {
         findingBlock: {
           anyOf?: Array<{ properties?: { type?: { const?: string } } }>;
         };
+        proseBlock: {
+          anyOf?: Array<{ properties?: { type?: { const?: string } } }>;
+        };
+        plan: {
+          properties?: {
+            steps?: {
+              items?: { required?: string[] };
+            };
+          };
+        };
       };
     };
     const variantTypes = schema.$defs.findingBlock.anyOf?.map(
       (variant) => variant.properties?.type?.const,
     );
     expect(variantTypes).toEqual(["list", "rows", "paragraph", "excerpt"]);
+    const proseBlockVariantTypes = schema.$defs.proseBlock.anyOf?.map(
+      (variant) => variant.properties?.type?.const,
+    );
+    expect(proseBlockVariantTypes).toEqual(["paragraph", "list"]);
+    expect(schema.$defs.plan.properties?.steps?.items?.required).toEqual([
+      "title",
+      "detail",
+      "blocks",
+    ]);
     expect(PRESENTATION_SYSTEM_PROMPT).toContain('type: "rows"');
+  });
+
+  it("normalizes plan step blocks with inline Markdown, PR chips, and ordered numbering cleanup", () => {
+    const knownPrs = [
+      {
+        repository: "acme/api",
+        number: 42,
+        ref: "acme/api#42",
+        url: "https://github.com/acme/api/pull/42",
+      },
+    ];
+    const normalized = normalizePresentationOutput(
+      {
+        kind: "plan",
+        brief: null,
+        plan: {
+          title: "Lock down transcript egress",
+          summary: "Stop external egress before removing the consent gate.",
+          steps: [
+            {
+              title: "Disable third-party telemetry",
+              detail:
+                "Remove external exporters first.\n\nKeep in-house metrics active.",
+              blocks: [
+                {
+                  type: "list",
+                  ordered: false,
+                  items: [
+                    {
+                      text: "Remove exporter hooks",
+                      detail:
+                        "Delete calls in `src/telemetry.ts` and close acme/api#42.",
+                    },
+                    { text: "Verify no fallback keys remain", detail: "" },
+                    { text: "   ", detail: "ignored empty lead" },
+                  ],
+                },
+                {
+                  type: "paragraph",
+                  text: "Confirm retention settings with the org owner.",
+                },
+                { type: "paragraph", text: "   " },
+              ],
+            },
+            {
+              title: "Enforce gateway policy",
+              detail: "",
+              blocks: [
+                {
+                  type: "list",
+                  ordered: true,
+                  items: [
+                    { text: "1. Enable `strictMode: true`", detail: "" },
+                    { text: "2. Run smoke checks", detail: "" },
+                  ],
+                },
+              ],
+            },
+            {
+              title: "Simple step with empty blocks",
+              detail: "One-line follow-up.",
+              blocks: [],
+            },
+          ],
+          risks: [],
+          notes: [],
+          replies: ["Skip step 2"],
+        },
+      },
+      null,
+      knownPrs,
+    );
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const validated = validateDocument(normalized.candidate);
+    expect(validated.ok).toBe(true);
+    if (!validated.ok || !("plan" in validated.document)) return;
+    const [first, second, third] = validated.document.plan.steps;
+    expect(first?.blocks).toEqual([
+      {
+        type: "list",
+        items: [
+          {
+            text: "Remove exporter hooks",
+            detail: [
+              "Delete calls in ",
+              { code: "src/telemetry.ts" },
+              " and close ",
+              {
+                url: "https://github.com/acme/api/pull/42",
+                label: "acme/api#42",
+              },
+              ".",
+            ],
+          },
+          "Verify no fallback keys remain",
+        ],
+      },
+      {
+        type: "paragraph",
+        text: "Confirm retention settings with the org owner.",
+      },
+    ]);
+    expect(second?.detail).toBeUndefined();
+    expect(second?.blocks).toEqual([
+      {
+        type: "list",
+        ordered: true,
+        items: [["Enable ", { code: "strictMode: true" }], "Run smoke checks"],
+      },
+    ]);
+    expect(third?.blocks).toBeUndefined();
   });
 });

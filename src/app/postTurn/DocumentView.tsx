@@ -5621,12 +5621,70 @@ function PlanView({
                 <p className="ws-t-h3 m-0 text-foreground [text-wrap:pretty]">
                   <Rich text={step.title} />
                 </p>
-                {step.detail ? (
-                  <div className="mt-1">
-                    <RichParagraphs
-                      text={step.detail}
-                      className="ws-t-detail m-0 text-muted-foreground [text-wrap:pretty]"
-                    />
+                {step.detail || step.blocks?.length ? (
+                  <div className="mt-1.5 flex flex-col gap-2">
+                    {step.detail ? (
+                      <RichParagraphs
+                        path={`plan.steps[${i}].detail`}
+                        text={step.detail}
+                        className="ws-t-detail m-0 text-muted-foreground [text-wrap:pretty]"
+                      />
+                    ) : null}
+                    {step.blocks?.map((entry, bIdx) => {
+                      const blockPath = `plan.steps[${i}].blocks[${bIdx}]`;
+                      if (entry.type === "paragraph") {
+                        return (
+                          <RichParagraphs
+                            key={bIdx}
+                            path={blockPath}
+                            text={entry.text}
+                            className="ws-t-detail m-0 text-muted-foreground [text-wrap:pretty]"
+                          />
+                        );
+                      }
+                      const List = entry.ordered ? "ol" : "ul";
+                      return (
+                        <List
+                          key={bIdx}
+                          {...{ [PATH]: blockPath }}
+                          className={`ws-t-detail m-0 space-y-1.5 pl-4 text-muted-foreground marker:text-muted-foreground/70 ${
+                            entry.ordered
+                              ? "list-decimal marker:tabular-nums"
+                              : "list-disc"
+                          }`}
+                        >
+                          {entry.items.map((item, j) => {
+                            const parts = listItemParts(item);
+                            const primary = entry.ordered
+                              ? stripLeadingNumber(parts.text)
+                              : parts.text;
+                            return (
+                              <li
+                                key={j}
+                                {...{ [PATH]: `${blockPath}.items[${j}]` }}
+                                className="[text-wrap:pretty]"
+                              >
+                                {parts.detail ? (
+                                  <>
+                                    <span className="font-medium text-foreground">
+                                      <Rich text={primary} />
+                                    </span>
+                                    <div className="mt-0.5 text-muted-foreground">
+                                      <RichParagraphs
+                                        text={parts.detail}
+                                        className="m-0 [text-wrap:pretty]"
+                                      />
+                                    </div>
+                                  </>
+                                ) : (
+                                  <Rich text={primary} />
+                                )}
+                              </li>
+                            );
+                          })}
+                        </List>
+                      );
+                    })}
                   </div>
                 ) : null}
               </div>

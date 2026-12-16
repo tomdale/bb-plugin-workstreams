@@ -31,9 +31,15 @@ import {
   useRegisterThreadComposer,
   useRegisterThreadPanel,
 } from "../../src/app/commit/panel.ts";
-import type { EnhancedResponseDocument } from "../../src/domain/postTurn/document.ts";
+import type {
+  EnhancedResponseDocument,
+  PlanDocument,
+} from "../../src/domain/postTurn/document.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
-import { documentText } from "../../src/domain/postTurn/document.ts";
+import {
+  DOCUMENT_VERSION,
+  documentText,
+} from "../../src/domain/postTurn/document.ts";
 import {
   CORRECTION,
   DEPLOYED_CHANGE,
@@ -896,6 +902,85 @@ describe("plan documents", () => {
     );
     expect(firstStep.querySelector("div")?.className).toContain("max-w-[58ch]");
     expect(view.querySelector("h4")?.className).toContain("ws-t-h2");
+  });
+
+  it("renders structured paragraph and list blocks inside plan steps", async () => {
+    const structuredPlan: PlanDocument = {
+      version: DOCUMENT_VERSION,
+      plan: {
+        title: "Roll out structured plan steps",
+        summary: "Break dense phases into paragraphs and sub-lists.",
+        steps: [
+          {
+            title: "Prepare storage",
+            detail: "Start with durable writes.\n\nKeep the old reader intact.",
+            blocks: [
+              {
+                type: "list",
+                items: [
+                  {
+                    text: "Create migration",
+                    detail: [
+                      "Add ",
+                      { code: "ws_setting" },
+                      " table.\n\nInclude monotonic timestamps.",
+                    ],
+                  },
+                  "Mirror updates for one release",
+                ],
+              },
+              {
+                type: "paragraph",
+                text: "Verify backfill idempotency before switching reads.",
+              },
+            ],
+          },
+          {
+            title: "Verify rollout",
+            blocks: [
+              {
+                type: "list",
+                ordered: true,
+                items: ["Run concurrent writer test", "Check zero lost keys"],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { target } = mountPlan({ document: structuredPlan });
+    await waitFor(() =>
+      expect(
+        target.querySelector('[data-doc-path="plan.steps[0].blocks[0]"]'),
+      ).not.toBeNull(),
+    );
+    const step0 = target.querySelector('[data-doc-path="plan.steps[0]"]')!;
+    expect(
+      step0
+        .querySelector('[data-doc-path="plan.steps[0].detail"]')
+        ?.querySelectorAll("p").length,
+    ).toBe(2);
+    const list0 = step0.querySelector(
+      '[data-doc-path="plan.steps[0].blocks[0]"]',
+    )!;
+    expect(list0.tagName).toBe("UL");
+    const firstItem = list0.querySelector(
+      '[data-doc-path="plan.steps[0].blocks[0].items[0]"]',
+    )!;
+    expect(firstItem.querySelector("span.font-medium")?.textContent).toBe(
+      "Create migration",
+    );
+    expect(firstItem.querySelectorAll("p").length).toBe(2);
+    expect(firstItem.querySelector("code")?.textContent).toBe("ws_setting");
+    expect(
+      step0.querySelector('[data-doc-path="plan.steps[0].blocks[1]"]')
+        ?.textContent,
+    ).toContain("Verify backfill idempotency");
+    const list1 = target.querySelector(
+      '[data-doc-path="plan.steps[1].blocks[0]"]',
+    )!;
+    expect(list1.tagName).toBe("OL");
+    expect(list1.querySelectorAll("li").length).toBe(2);
   });
 
   it("approves through the server and removes the replies", async () => {

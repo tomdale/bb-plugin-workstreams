@@ -59,6 +59,8 @@ export const DOCUMENT_LIMITS = {
   rows: 30,
   /** Steps in a plan. */
   steps: 20,
+  /** Structured paragraph/list blocks inside one plan step. */
+  stepBlocks: 8,
   /** Notes in a plan. */
   notes: 12,
   /** Suggested replies under a plan. */
@@ -385,19 +387,38 @@ const block: z.ZodType<BlockShape> = z.lazy(() =>
 );
 export type Block = BlockShape;
 
+const proseBlockSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("paragraph"),
+    text: richText,
+  }),
+  z.strictObject({
+    type: z.literal("list"),
+    ordered: z.boolean().optional(),
+    items: z.array(listItem).min(1),
+  }),
+]);
+export type ProseBlock = z.infer<typeof proseBlockSchema>;
+
+const planStepSchema = z.strictObject({
+  title: richText,
+  detail: richText.optional(),
+  blocks: z.array(proseBlockSchema).min(1).optional(),
+});
+export type PlanStep = z.infer<typeof planStepSchema>;
+
 /**
  * A plan that waits for the user's approval. It draws as its own form rather
- * than as blocks: numbered steps, then risks and notes, then Approve, with
- * the replies the user might send instead of approving beside it. Each reply
- * is the exact message a click sends; inline code spans render as code on the
- * button while sending the original string.
+ * than as blocks: numbered steps (with optional prose detail and structured
+ * paragraph/list blocks), then risks and notes, then Approve, with the replies
+ * the user might send instead of approving beside it. Each reply is the exact
+ * message a click sends; inline code spans render as code on the button while
+ * sending the original string.
  */
 const planSchema = z.strictObject({
   title: richText,
   summary: richText.optional(),
-  steps: z
-    .array(z.strictObject({ title: richText, detail: richText.optional() }))
-    .min(1),
+  steps: z.array(planStepSchema).min(1),
   risks: z.array(richText).min(1).optional(),
   notes: z
     .array(z.strictObject({ label: richText.optional(), text: richText }))
@@ -686,19 +707,6 @@ const decisionItemSchema = z.strictObject({
   options: z.array(decisionOptionSchema).min(2),
 });
 export type DecisionItem = z.infer<typeof decisionItemSchema>;
-
-const proseBlockSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("paragraph"),
-    text: richText,
-  }),
-  z.strictObject({
-    type: z.literal("list"),
-    ordered: z.boolean().optional(),
-    items: z.array(listItem).min(1),
-  }),
-]);
-export type ProseBlock = z.infer<typeof proseBlockSchema>;
 
 const enhancedResponseModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -2340,8 +2348,36 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     optional(plan.summary, "plan.summary", DOCUMENT_LIMITS.text);
     bounded(plan.steps.length, DOCUMENT_LIMITS.steps, "plan.steps", "steps");
     plan.steps.forEach((step, i) => {
-      text(step.title, `plan.steps[${i}].title`, DOCUMENT_LIMITS.title);
-      optional(step.detail, `plan.steps[${i}].detail`, DOCUMENT_LIMITS.text);
+      const stepPath = `plan.steps[${i}]`;
+      text(step.title, `${stepPath}.title`, DOCUMENT_LIMITS.title);
+      optional(step.detail, `${stepPath}.detail`, DOCUMENT_LIMITS.text);
+      if (step.blocks) {
+        bounded(
+          step.blocks.length,
+          DOCUMENT_LIMITS.stepBlocks,
+          `${stepPath}.blocks`,
+          "blocks",
+        );
+        step.blocks.forEach((entry, j) => {
+          const bPath = `${stepPath}.blocks[${j}]`;
+          if (entry.type === "paragraph") {
+            text(entry.text, `${bPath}.text`, DOCUMENT_LIMITS.text);
+          } else {
+            bounded(
+              entry.items.length,
+              DOCUMENT_LIMITS.listItems,
+              `${bPath}.items`,
+              "items",
+            );
+            entry.items.forEach((item, k) => {
+              const where = `${bPath}.items[${k}]`;
+              const parts = listItemParts(item);
+              text(parts.text, `${where}.text`, DOCUMENT_LIMITS.text);
+              optional(parts.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
+            });
+          }
+        });
+      }
     });
     const risks = plan.risks ?? [];
     bounded(risks.length, DOCUMENT_LIMITS.listItems, "plan.risks", "risks");
@@ -3189,6 +3225,41 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
   return out;
 }
 
+function indentLines(text: string, prefix: string): string {
+  return text
+    .split("\n")
+    .map((line) => (line ? `${prefix}${line}` : ""))
+    .join("\n");
+}
+
+function formatPlanStepMarkdown(step: PlanStep, index: number): string {
+  const sections: string[] = [];
+  if (step.detail) {
+    sections.push(indentLines(richMarkdown(step.detail), "   "));
+  }
+  for (const block of step.blocks ?? []) {
+    if (block.type === "paragraph") {
+      sections.push(indentLines(richMarkdown(block.text), "   "));
+    } else {
+      const lines: string[] = [];
+      block.items.forEach((item, itemIndex) => {
+        const parts = listItemParts(item);
+        const prefix = block.ordered ? `${itemIndex + 1}. ` : "- ";
+        const detailIndent = block.ordered ? "   " : "  ";
+        const itemText = `${prefix}${richMarkdown(parts.text)}${
+          parts.detail
+            ? `\n${indentLines(richMarkdown(parts.detail), detailIndent)}`
+            : ""
+        }`;
+        lines.push(indentLines(itemText, "   "));
+      });
+      sections.push(lines.join("\n"));
+    }
+  }
+  const heading = `${index + 1}. ${richMarkdown(step.title)}`;
+  return sections.length > 0 ? `${heading}\n${sections.join("\n\n")}` : heading;
+}
+
 /**
  * A plan's text form. Suggested replies are offers to the reader, not part of
  * the plan, so they are left out.
@@ -3197,14 +3268,7 @@ function planText(plan: Plan): string[] {
   const out = [`Plan: ${richMarkdown(plan.title)}`];
   if (plan.summary) out.push(richMarkdown(plan.summary));
   out.push(
-    plan.steps
-      .map(
-        (step, i) =>
-          `${i + 1}. ${richMarkdown(step.title)}${
-            step.detail ? `\n   ${richMarkdown(step.detail)}` : ""
-          }`,
-      )
-      .join("\n"),
+    plan.steps.map((step, i) => formatPlanStepMarkdown(step, i)).join("\n"),
   );
   if (plan.risks)
     out.push(

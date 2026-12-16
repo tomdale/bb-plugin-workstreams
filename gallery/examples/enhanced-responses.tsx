@@ -2072,20 +2072,42 @@ const rolloutPlan: PlanDocument = {
     steps: [
       {
         title: "Create the preference table and dual-write helper",
-        detail: [
-          "Add a migration creating ",
-          { code: "ws_preferences" },
-          " with primary key ",
-          { code: "scope_key" },
-          ", JSON payload column ",
-          { code: "value_json" },
-          ", and monotonic ",
-          { code: "updated_at" },
-          ". Update ",
-          { code: "src/storage/prefs.ts" },
-          " so writes commit to SQLite first and mirror to ",
-          { code: "prefs.json" },
-          " for one release.",
+        detail:
+          "Introduce durable SQLite storage while mirroring writes for one release so rollbacks stay lossless.",
+        blocks: [
+          {
+            type: "list",
+            items: [
+              {
+                text: "Add schema migration",
+                detail: [
+                  "Create ",
+                  { code: "ws_preferences" },
+                  " with primary key ",
+                  { code: "scope_key" },
+                  ", JSON payload column ",
+                  { code: "value_json" },
+                  ", and monotonic ",
+                  { code: "updated_at" },
+                  ".",
+                ],
+              },
+              {
+                text: "Update dual-write helper",
+                detail: [
+                  "Change ",
+                  { code: "src/storage/prefs.ts" },
+                  " so writes commit to SQLite first and mirror to ",
+                  { code: "prefs.json" },
+                  " until the next minor release.",
+                ],
+              },
+            ],
+          },
+          {
+            type: "paragraph",
+            text: "Keep read behavior untouched in this step so the migration can ship behind a low-risk commit.",
+          },
         ],
       },
       {

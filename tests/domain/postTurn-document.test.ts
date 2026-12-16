@@ -268,6 +268,105 @@ describe("plan documents", () => {
     ).toEqual(["plan.steps"]);
   });
 
+  it("validates optional paragraph and list blocks inside plan steps and formats them in documentText", () => {
+    const richPlan = plan({
+      steps: [
+        {
+          title: "Migrate preferences",
+          detail: "Keep JSON mirror active during rollout.",
+          blocks: [
+            {
+              type: "list",
+              items: [
+                {
+                  text: "Create SQLite table",
+                  detail: ["Add ", { code: "ws_setting" }, " migration."],
+                },
+                "Mirror writes for one release",
+              ],
+            },
+            {
+              type: "paragraph",
+              text: "Leave reads unchanged until backfill completes.",
+            },
+          ],
+        },
+        {
+          title: "Run verification",
+          blocks: [
+            {
+              type: "list",
+              ordered: true,
+              items: ["Start two writers", "Confirm zero lost updates"],
+            },
+          ],
+        },
+      ],
+    });
+    const validated = validateDocument(richPlan);
+    expect(validated).toEqual({
+      ok: true,
+      document: richPlan,
+    });
+    if (!validated.ok) return;
+    expect(documentText(validated.document)).toContain(
+      [
+        "1. Migrate preferences",
+        "   Keep JSON mirror active during rollout.",
+        "",
+        "   - Create SQLite table",
+        "     Add `ws_setting` migration.",
+        "   - Mirror writes for one release",
+        "",
+        "   Leave reads unchanged until backfill completes.",
+        "2. Run verification",
+        "   1. Start two writers",
+        "   2. Confirm zero lost updates",
+      ].join("\n"),
+    );
+
+    expect(paths(plan({ steps: [{ title: "Step", blocks: [] }] }))).toEqual([
+      "plan.steps[0].blocks",
+    ]);
+    expect(
+      paths(
+        plan({
+          steps: [
+            {
+              title: "Step",
+              blocks: Array.from(
+                { length: DOCUMENT_LIMITS.stepBlocks + 1 },
+                () => ({ type: "paragraph", text: "Point" }),
+              ),
+            },
+          ],
+        }),
+      ),
+    ).toEqual(["plan.steps[0].blocks"]);
+    expect(
+      paths(
+        plan({
+          steps: [
+            {
+              title: "Step",
+              blocks: [
+                { type: "paragraph", text: "<b>bad</b>" },
+                {
+                  type: "list",
+                  items: [{ text: "   ", detail: "<b>also bad</b>" }],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    ).toEqual([
+      "plan.steps[0].blocks[0].text",
+      "plan.steps[0].blocks[1].items[0].text",
+      "plan.steps[0].blocks[1].items[0].detail",
+    ]);
+  });
+
   it("limits replies to distinct one-line messages other than approval", () => {
     expect(paths(plan({ replies: [{ code: "x" }] }))).toEqual([
       "plan.replies[0]",

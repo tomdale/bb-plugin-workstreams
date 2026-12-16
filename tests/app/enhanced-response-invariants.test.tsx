@@ -401,7 +401,19 @@ describe("Enhanced response component text-rendering invariants", () => {
       plan: {
         title: RICH_TOKENS,
         summary: MULTI_PARA_TOKENS,
-        steps: [{ title: RICH_TOKENS, detail: MULTI_PARA_TOKENS }],
+        steps: [
+          {
+            title: RICH_TOKENS,
+            detail: MULTI_PARA_TOKENS,
+            blocks: [
+              { type: "paragraph", text: MULTI_PARA_TOKENS },
+              {
+                type: "list",
+                items: [{ text: RICH_TOKENS, detail: MULTI_PARA_TOKENS }],
+              },
+            ],
+          },
+        ],
         risks: [RICH_TOKENS],
         notes: [{ label: "Note", text: RICH_TOKENS }],
       },
@@ -412,6 +424,14 @@ describe("Enhanced response component text-rendering invariants", () => {
         .querySelector('[data-doc-path="plan.summary"]')
         ?.querySelectorAll("p").length,
     ).toBe(2);
+    expect(
+      container
+        .querySelector('[data-doc-path="plan.steps[0].blocks[0]"]')
+        ?.querySelectorAll("p").length,
+    ).toBe(2);
+    assertInlineContract(
+      container.querySelector('[data-doc-path="plan.steps[0].blocks[1]"]')!,
+    );
     assertInlineContract(container);
 
     // Normalizer parses inline Markdown in decision option labels, flow lanes/steps/exits, and bar labels/summaries/segments.
