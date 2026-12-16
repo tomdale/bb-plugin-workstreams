@@ -205,29 +205,16 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
     onCountChange: (next: number) => void;
   }) => (
     <div className="flex min-h-8 items-center justify-between gap-3">
-      <p
-        className={
-          checked
-            ? "min-w-0 flex-1 truncate text-sm text-foreground"
-            : "min-w-0 flex-1 truncate text-sm text-muted-foreground"
-        }
-      >
-        {label}
-      </p>
-      <div className="flex shrink-0 items-center gap-3">
-        <Stepper
-          size="sm"
-          label={stepperLabel}
-          unit={THREAD_UNIT}
-          value={count}
-          min={min}
-          max={max}
-          disabled={!checked}
-          onChange={(next) => {
-            onCountChange(next);
-            markEdited(id);
-          }}
-        />
+      <div className="flex min-w-0 items-center gap-3">
+        <p
+          className={
+            checked
+              ? "w-24 shrink-0 truncate text-sm text-foreground transition-colors duration-150"
+              : "w-24 shrink-0 truncate text-sm text-muted-foreground transition-colors duration-150"
+          }
+        >
+          {label}
+        </p>
         <SettingSwitch
           size="sm"
           label={label}
@@ -235,6 +222,26 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
           onChange={(next) => {
             onToggle(next);
             if (next) markEdited(id);
+          }}
+        />
+      </div>
+      <div
+        data-section-stepper-slot={id}
+        data-visible={checked ? "true" : "false"}
+        aria-hidden={!checked || undefined}
+        inert={!checked}
+        className="ws-section-stepper-slot flex shrink-0 items-center"
+      >
+        <Stepper
+          size="sm"
+          label={stepperLabel}
+          unit={THREAD_UNIT}
+          value={count}
+          min={min}
+          max={max}
+          onChange={(next) => {
+            onCountChange(next);
+            markEdited(id);
           }}
         />
       </div>
@@ -277,7 +284,7 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
                 <h4 className="text-xs font-medium text-muted-foreground">
                   Sections
                 </h4>
-                <span className="pr-10 text-xs text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   Before Show more
                 </span>
               </div>

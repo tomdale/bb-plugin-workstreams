@@ -299,7 +299,7 @@ it.each([
   },
 );
 
-it("clamps the Recent stepper to 1–20, supports inline editing, and disables in place when Recent is off", async () => {
+it("clamps the Recent stepper to 1–20, supports inline editing, and hides it while preserving its count when Recent is off", async () => {
   const slot = await mount("sidebar");
   const recent = await slot.findByRole("switch", { name: "Recents" });
   const plus = slot.getByRole("button", {
@@ -310,6 +310,11 @@ it("clamps the Recent stepper to 1–20, supports inline editing, and disables i
   });
   const spin = slot.getByRole("spinbutton", { name: "recent threads shown" });
   expect(spin.getAttribute("aria-valuetext")).toBe("5 threads");
+
+  // Toggle switch sits to the right of the section label, before the stepper.
+  expect(
+    recent.compareDocumentPosition(spin) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 
   // Direct inline edit clamps out-of-range input and renders singular at 1.
   fireEvent.click(
@@ -332,17 +337,25 @@ it("clamps the Recent stepper to 1–20, supports inline editing, and disables i
   );
   expect(plus).toHaveProperty("disabled", true);
 
-  // Turning Recents off disables the stepper in place while preserving its remembered count.
+  // Turning Recents off hides the stepper while preserving its remembered count.
+  const stepperSlot = slot.container.querySelector(
+    '[data-section-stepper-slot="recent"]',
+  ) as HTMLElement;
+  expect(stepperSlot.getAttribute("data-visible")).toBe("true");
   fireEvent.click(recent);
-  await waitFor(() => expect(plus).toHaveProperty("disabled", true));
-  expect(minus).toHaveProperty("disabled", true);
+  await waitFor(() =>
+    expect(stepperSlot.getAttribute("data-visible")).toBe("false"),
+  );
+  expect(stepperSlot.getAttribute("aria-hidden")).toBe("true");
   expect(
-    slot.getByLabelText("recent threads shown", { selector: "output" })
-      .textContent,
-  ).toBe("20");
-  // One click restores Recents at its remembered count.
+    slot.queryByRole("spinbutton", { name: "recent threads shown" }),
+  ).toBeNull();
+  // One click restores Recents and reveals its stepper at the remembered count.
   fireEvent.click(recent);
-  await waitFor(() => expect(minus).toHaveProperty("disabled", false));
+  await waitFor(() =>
+    expect(stepperSlot.getAttribute("data-visible")).toBe("true"),
+  );
+  expect(stepperSlot.getAttribute("aria-hidden")).toBeNull();
   expect(
     slot.getByLabelText("recent threads shown", { selector: "output" })
       .textContent,
