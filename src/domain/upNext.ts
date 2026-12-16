@@ -33,13 +33,16 @@
  * ended inside that window above every other thread, before any of this
  * applies; inside each of the two groups the order is the same one above.
  *
- * Up Next then shows the `shown` most urgent of them (see
+ * When the list overflows, the last row rotates through threads BB hasn't
+ * marked read in an hour. The other rows follow the ranking above. A single
+ * row always goes to the highest-ranked thread.
+ *
+ * Up Next shows up to `shown` threads (see
  * {@link UP_NEXT_LIMIT}), and never more: the rest are Trimmed, and those that
  * are unread or awaiting the user wait behind Show more. So the list stays
  * short enough to act on, and a thread awaiting the user is never a reason
- * to grow it. A thread that is read and not awaiting the user only fills a
- * row nothing more urgent wants, and with `fill` off ("Show read threads" in
- * settings) none of them fills one: Up Next lists just the threads that are
+ * to grow it. With `fill` off ("Show read threads" in
+ * settings), Up Next lists just the threads that are
  * unread or awaiting the user, and can be empty.
  *
  * Nested threads never appear on their own (BB doesn't mark a child thread
@@ -89,7 +92,11 @@ export const UP_NEXT_FRESH_WINDOWS = {
 /** A window from {@link UP_NEXT_FRESH_WINDOWS}. */
 export type UpNextFreshWindow = keyof typeof UP_NEXT_FRESH_WINDOWS;
 
+const ROTATION_INTERVAL = 5 * 60_000;
+const ROTATION_AGE = 60 * 60_000;
+
 export type UpNextThread = WorkstreamThread & {
+  readonly lastReadAt?: number | null;
   readonly isUnread: boolean;
   /** BB's execution status; unknown values count as idle. */
   readonly status: string;
@@ -205,7 +212,37 @@ export function agedKind(
     : kind;
 }
 
-/** The next review, decision, or protection transition in Up Next. */
+function rotationDueAt(thread: UpNextThread): number {
+  if (thread.lastReadAt === undefined) return Number.POSITIVE_INFINITY;
+  return (thread.lastReadAt ?? thread.createdAt) + ROTATION_AGE;
+}
+
+export function rotateLastUpNextRow<T>(
+  shown: T[],
+  candidates: readonly T[],
+  threadOf: (entry: T) => UpNextThread | undefined,
+  now: number,
+): void {
+  if (shown.length < 2 || candidates.length <= shown.length) return;
+  const prefix = new Set(shown.slice(0, -1));
+  const slot = Math.floor(now / ROTATION_INTERVAL);
+  const cycle: { entry: T; thread: UpNextThread }[] = [];
+  for (const entry of candidates) {
+    if (prefix.has(entry)) continue;
+    const thread = threadOf(entry);
+    if (thread && rotationDueAt(thread) <= slot * ROTATION_INTERVAL)
+      cycle.push({ entry, thread });
+  }
+  // Creation order keeps score changes from shuffling the rotation.
+  cycle.sort(
+    (a, b) =>
+      a.thread.createdAt - b.thread.createdAt ||
+      a.thread.id.localeCompare(b.thread.id),
+  );
+  if (cycle.length) shown[shown.length - 1] = cycle[slot % cycle.length]!.entry;
+}
+
+/** The next review, decision, protection, or rotation transition in Up Next. */
 export function nextUpNextDeadline<T extends UpNextThread>(
   threads: readonly T[],
   options: Pick<UpNextOptions<T>, "kindOf" | "protectionOf" | "now"> & {
@@ -218,10 +255,14 @@ export function nextUpNextDeadline<T extends UpNextThread>(
   const wakeOf = options.snoozedUntil ?? (() => undefined);
   const protectionOf = options.protectionOf ?? (() => "normal");
   let next = Number.POSITIVE_INFINITY;
+  let firstDue = Number.POSITIVE_INFINITY;
   for (const root of buildForest(visible).threads) {
     const thread = root.thread;
     if (wakeOf(thread) !== undefined || isRunning(thread)) continue;
     const kind = options.kindOf(thread);
+    if (kind !== "waiting") {
+      firstDue = Math.min(firstDue, rotationDueAt(thread));
+    }
     const protection = kind === "waiting" ? "normal" : protectionOf(thread);
     if (
       !thread.hasPendingInteraction &&
@@ -237,6 +278,17 @@ export function nextUpNextDeadline<T extends UpNextThread>(
         thread.latestAttentionAt + UP_NEXT_ESCALATION_MS[protection];
       if (escalateAt > options.now) next = Math.min(next, escalateAt);
     }
+  }
+  if (Number.isFinite(firstDue)) {
+    const tick =
+      (Math.floor(options.now / ROTATION_INTERVAL) + 1) * ROTATION_INTERVAL;
+    next = Math.min(
+      next,
+      Math.max(
+        tick,
+        Math.ceil(firstDue / ROTATION_INTERVAL) * ROTATION_INTERVAL,
+      ),
+    );
   }
   return Number.isFinite(next) ? next : undefined;
 }
@@ -387,6 +439,7 @@ export function selectUpNext<T extends UpNextThread>(
         escalated,
         urgentPending,
         priority: priorityOf ? priorityOf(row.thread) : null,
+        waiting: kind === "waiting",
         onYou: waitsOnUser(kind) || isProtected,
         unread: row.thread.isUnread,
         fresh:
@@ -520,6 +573,12 @@ export function selectUpNext<T extends UpNextThread>(
     }
   }
 
+  rotateLastUpNextRow(
+    shown,
+    includeWaiting ? candidates.filter((entry) => !entry.waiting) : candidates,
+    (entry) => entry.row.thread,
+    options.now,
+  );
   const shownSet = new Set(shown);
   const trimmed = pool.filter((entry) => !shownSet.has(entry));
   return {

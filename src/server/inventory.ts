@@ -17,6 +17,7 @@ export type InventoryThread = WorkstreamThread & {
   readonly projectId: string;
   readonly status: string;
   readonly isUnread: boolean;
+  readonly lastReadAt?: number | null;
   /** Set on forks: the thread this one was forked from. */
   readonly sourceThreadId: string | null;
   readonly environmentId: string | null;
@@ -53,6 +54,7 @@ function toInventoryThread(thread: ThreadResponse): InventoryThread {
     isHidden: thread.visibility === "hidden",
     isArchived: thread.archivedAt !== null,
     isPinned: thread.pinnedAt !== null,
+    lastReadAt: thread.lastReadAt,
     isUnread:
       (thread.latestAttentionAt ?? thread.updatedAt) > (thread.lastReadAt ?? 0),
     pinSortKey: null,

@@ -8,7 +8,12 @@
  * always compute the exact same ordering.
  */
 import type { Row, WorkstreamThread } from "./project.ts";
-import { UP_NEXT_LIMIT, UP_NEXT_MAX, type UpNextThread } from "./upNext.ts";
+import {
+  rotateLastUpNextRow,
+  UP_NEXT_LIMIT,
+  UP_NEXT_MAX,
+  type UpNextThread,
+} from "./upNext.ts";
 import {
   computeTodoUpNextPriority,
   isTodoActive,
@@ -290,6 +295,16 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     }
   }
 
+  rotateLastUpNextRow(
+    shown,
+    combined,
+    ({ item }) =>
+      item.kind === "thread" &&
+      (fill || threadShownSet.has(item.key) || threadMoreSet.has(item.key))
+        ? item.row.thread
+        : undefined,
+    options.now,
+  );
   const shownKeySet = new Set(shown.map((e) => e.item.key));
   const trimmed = combined.filter((e) => !shownKeySet.has(e.item.key));
   const more = trimmed.filter((e) => e.actionable);

@@ -87,6 +87,114 @@ function upNext(
   );
 }
 
+describe("Up Next rotation", () => {
+  const tick = 5 * 60_000;
+  const hour = 12 * tick;
+  const review = (id: string) => ({
+    ...t(id, now, { hasPendingInteraction: true }),
+    lastReadAt: now,
+  });
+  const neglected = (id: string) => ({
+    ...t(id, now - DAY_MS),
+    lastReadAt: now - DAY_MS,
+  });
+
+  it("cycles through every overlooked thread under a full queue of review cards", () => {
+    const reviews = Array.from({ length: 5 }, (_, i) => review(`qu${i}`));
+    const backlog = Array.from({ length: 48 }, (_, i) => neglected(`or${i}`));
+
+    const visited = new Set<string>();
+    for (let i = 0; i < backlog.length; i++) {
+      const projection = projectWorkstreams(
+        [
+          ...reviews.map((thread) => ({
+            ...thread,
+            lastReadAt: now + i * tick,
+          })),
+          ...backlog,
+        ],
+        sections,
+        { now },
+      );
+      const options = {
+        kindOf,
+        now: now + i * tick,
+        priorityOf: (thread: TestThread) =>
+          thread.hasPendingInteraction ? 100 : -100,
+      };
+      const selection = selectUpNext(projection, options);
+      const rows = ids(selection.rows);
+      expect(rows.slice(0, 4)).toEqual(["qu0", "qu1", "qu2", "qu3"]);
+      expect(ids(selection.more)).toContain("qu4");
+      expect(ids(selection.trimmed)).not.toContain(rows[4]);
+      expect(
+        ids(
+          selectUpNext(projection, { ...options, now: options.now + tick - 1 })
+            .rows,
+        ),
+      ).toEqual(rows);
+      visited.add(rows[4]!);
+    }
+    expect(visited).toEqual(new Set(backlog.map((thread) => thread.id)));
+  });
+
+  it("uses BB's read time or creation for never-read threads and wakes on the first eligible tick", () => {
+    const threads = [
+      review("qu1"),
+      review("qu2"),
+      { ...neglected("or1"), lastReadAt: now - hour + 1 },
+      { ...neglected("ou2"), lastReadAt: null, createdAt: now },
+    ];
+    const projection = projectWorkstreams(threads, sections, { now });
+    const rows = (at: number) =>
+      ids(selectUpNext(projection, { kindOf, now: at, shown: 2 }).rows);
+    expect(nextUpNextDeadline(threads, { kindOf, now })).toBe(now + tick);
+    expect(rows(now + tick - 1)).toEqual(["qu1", "qu2"]);
+    expect(rows(now + tick)).toEqual(["qu1", "or1"]);
+    expect(nextUpNextDeadline(threads, { kindOf, now: now + tick })).toBe(
+      now + 2 * tick,
+    );
+    expect([0, 1, 2].map((i) => rows(now + hour + i * tick)[1])).toContain(
+      "ou2",
+    );
+  });
+
+  it("respects focus, exclusions, waiting, read visibility, and a one-row list", () => {
+    const projection = projectWorkstreams(
+      [
+        review("qu1"),
+        review("qu2"),
+        neglected("or1"),
+        neglected("wu1"),
+        neglected("ou2"),
+        { ...neglected("ou3"), sectionId: "sec_b" },
+      ],
+      sections,
+      { now },
+    );
+    for (let i = 0; i < 10; i++) {
+      const options = {
+        kindOf,
+        now: now + i * tick,
+        focused: new Set(["sec_a"]),
+        includeWaiting: true,
+        exclude: (thread: TestThread) => thread.id === "ou2",
+      };
+      expect(
+        ids(
+          selectUpNext(projection, { ...options, shown: 2, fill: false }).rows,
+        ),
+      ).toEqual(["qu1", "qu2"]);
+      expect(
+        ids(selectUpNext(projection, { ...options, shown: 1 }).rows),
+      ).toEqual(["qu1"]);
+      expect(
+        ids(selectUpNext(projection, { ...options, shown: 2 }).rows),
+      ).toEqual(["qu1", "or1"]);
+    }
+  });
+});
+
 describe("selectUpNext", () => {
   it("ranks unread threads before read threads, with blocked > needs-input > complete", () => {
     expect(

@@ -39,10 +39,18 @@ async function world(prefs?: PrefsPatch) {
     title: "Choosing key layout",
     sectionId: section.id,
     latestAttentionAt: now - 5_000,
+    lastReadAt: now - 10_000,
     hasPendingInteraction: true,
   } as never);
-  w.addThread("failed", { status: "error", latestAttentionAt: now - 1_000 });
-  w.addThread("fresh", { latestAttentionAt: now - 2_000 });
+  w.addThread("failed", {
+    status: "error",
+    latestAttentionAt: now - 1_000,
+    lastReadAt: now - 10_000,
+  });
+  w.addThread("fresh", {
+    latestAttentionAt: now - 2_000,
+    lastReadAt: now - 10_000,
+  });
   w.addThread("seen", {
     latestAttentionAt: now - 3_000,
     lastReadAt: now,
@@ -102,6 +110,19 @@ describe("Stream Deck routes", () => {
       workstream: null,
     });
     expect(snapshot.rows[3]).toMatchObject({ mark: null, unread: false });
+  });
+
+  it("rotates an old read thread ahead of recent unread turns", async () => {
+    const w = await world({ upNext: { shown: 2 } });
+    const lastReadAt = Date.now() - 2 * 60 * 60_000;
+    w.addThread("overlooked", {
+      lastReadAt,
+      latestAttentionAt: lastReadAt - 1000,
+    });
+    await w.harness.behavior.callRpc("refresh", null);
+    const snapshot = await upNext(w);
+    expect(ids(snapshot.rows)).toEqual(["ask", "overlooked"]);
+    expect(ids(snapshot.more)).toEqual(["failed", "fresh"]);
   });
 
   it("keeps an aged read thread with an open durable question in Up Next", async () => {

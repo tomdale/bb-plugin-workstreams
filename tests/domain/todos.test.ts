@@ -70,6 +70,20 @@ function makeThreadRow(
 }
 
 describe("domain/todos", () => {
+  it("keeps a neglected thread visible when todos compete for the last row", () => {
+    const rows = [
+      makeThreadRow("recent", { lastReadAt: NOW }),
+      makeThreadRow("old", { isUnread: false, lastReadAt: NOW - DAY }),
+    ];
+    const mixed = selectUpNextWithTodos(
+      { rows, more: [], trimmed: [], focused: false },
+      [makeTodo({ priority: "critical" })],
+      { now: NOW, shown: 2 },
+    );
+    expect(mixed.items.map((item) => item.key)).toEqual(["todo:todo_1", "old"]);
+    expect(mixed.more.map((item) => item.key)).toEqual(["recent"]);
+  });
+
   it("validates http(s) URLs and rejects unsafe schemes", () => {
     expect(safeTodoUrl("https://example.com/docs/abc")).toBe(
       "https://example.com/docs/abc",

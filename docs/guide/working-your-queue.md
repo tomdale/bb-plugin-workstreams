@@ -37,6 +37,12 @@ order (placing a read **Blocked** thread ahead of an unread **Needs input**
 thread), or enable **Prioritize recent threads** to lift threads from the last
 hour through the last week above older items.
 
+When more threads qualify than fit, Up Next reserves the last row for threads BB
+hasn’t marked read in at least an hour. For threads you’ve never read, the hour
+starts at creation. Every five minutes, the row cycles through eligible threads
+outside the higher-ranked rows, even if they look complete. Focus and **Show
+read threads** still apply. If you show one row, urgency decides it.
+
 ### Waiting handoffs after a quick glance
 
 With **Keep waiting handoffs in Up Next** on (the default), Workstreams checks

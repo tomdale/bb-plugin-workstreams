@@ -434,9 +434,16 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    lists every active thread with its computed score and expandable breakdown.
    Replying, snoozing, archiving, or choosing **Dismiss from Up Next** from the
    thread menu clears that hold for the turn. Up Next shows at most **Threads
-   shown** threads (`5` by default), ordered by urgency. Read threads that do
-   not need your action fill unused slots, and turning **Show read threads** off
-   drops them so Up Next lists only unread, blocked, and needs-input threads.
+   shown** threads (`5` by default). Turning **Show read threads** off limits
+   the list to unread threads and threads that need you.
+
+   When more threads qualify than fit, Up Next reserves the last row for threads
+   BB hasn’t marked read in at least an hour. For threads you’ve never read, the
+   hour starts at creation. Every five minutes, the row cycles through eligible
+   threads outside the higher-ranked rows in creation order, regardless of
+   score, urgency or **Prioritize recent threads**. Focus and **Show read
+   threads** still apply. If you show one row, urgency decides it.
+
    **Show N more** lists the remaining unread, blocked, and needs-input threads
    below the cut, and **Show less** collapses them; read threads that do not
    need your action stay in Recents and their workstreams. It re-ranks as
