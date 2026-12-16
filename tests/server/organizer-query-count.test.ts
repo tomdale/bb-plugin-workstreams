@@ -46,7 +46,7 @@ async function countStatements(size: number) {
     analyzer,
     reportedRecaps: (ids) => recaps.forThreads(ids, "reported"),
     onChange: () => {},
-    members: async () => [],
+    hasActiveMembers: async () => false,
   });
   try {
     await service.reconcile();

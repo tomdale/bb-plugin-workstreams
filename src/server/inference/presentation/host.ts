@@ -32,7 +32,7 @@ export async function presentOnHost(options: {
     };
   return await runPresentation({
     input: options.input,
-    outputSchema: presentationOutputSchema(options.model),
+    outputSchema: presentationOutputSchema(),
     model: async ({ messages, outputSchema, maxTokens, signal }) => {
       const completion = await gatewayComplete({
         messages,

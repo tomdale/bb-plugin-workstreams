@@ -21,7 +21,6 @@ import {
   listItemParts,
   plainText,
   type VisualTone,
-  type Block,
   type EnhancedResponseDocument,
   type EnhancedResponseModule,
   type CheckItem,
@@ -1067,10 +1066,8 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
   },
 };
 
-/** Returns a strict JSON Schema compatible with `model`'s provider compiler. */
-export function presentationOutputSchema(
-  _model: string,
-): Record<string, unknown> {
+/** Returns the strict JSON Schema for enhanced response model output. */
+export function presentationOutputSchema(): Record<string, unknown> {
   return OUTPUT_SCHEMA;
 }
 
@@ -2537,135 +2534,6 @@ function normalizeEnhancedResponseModule(
   }
 }
 
-function normalizeBlock(
-  raw: unknown,
-  knownPullRequests?: readonly PullRequestReference[],
-): unknown {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-  const b = raw as Record<string, unknown>;
-  const parse = (s: string) => parseRichTextWithPrs(s, knownPullRequests);
-  switch (b.type) {
-    case "paragraph":
-      return {
-        type: "paragraph",
-        text: typeof b.text === "string" ? parse(b.text) : b.text,
-      };
-    case "note":
-      return {
-        type: "note",
-        text: typeof b.text === "string" ? parse(b.text) : b.text,
-      };
-    case "code": {
-      const label = optString(b.label);
-      return {
-        type: "code",
-        ...(label ? { label: parse(label) } : {}),
-        code: b.code,
-      };
-    }
-    case "callout": {
-      const label = optString(b.label);
-      const text = optString(b.text);
-      return {
-        type: "callout",
-        ...(label ? { label: parse(label) } : {}),
-        title: typeof b.title === "string" ? parse(b.title) : b.title,
-        ...(text ? { text: parse(text) } : {}),
-      };
-    }
-    case "list": {
-      const items = Array.isArray(b.items)
-        ? b.items.map((item): ListItem | unknown => {
-            if (typeof item === "string") return parse(item);
-            if (!item || typeof item !== "object" || Array.isArray(item))
-              return item;
-            const entry = item as Record<string, unknown>;
-            const text =
-              typeof entry.text === "string" ? parse(entry.text) : entry.text;
-            const detail = optString(entry.detail);
-            return detail ? { text, detail: parse(detail) } : text;
-          })
-        : b.items;
-      return {
-        type: "list",
-        ...(b.ordered === true ? { ordered: true } : {}),
-        items,
-      };
-    }
-    case "rows": {
-      const title = optString(b.title);
-      const items = Array.isArray(b.items)
-        ? b.items.map((item): RowItem | unknown => {
-            if (!item || typeof item !== "object" || Array.isArray(item))
-              return item;
-            const row = item as Record<string, unknown>;
-            const detail = optString(row.detail);
-            return {
-              label:
-                typeof row.label === "string" ? parse(row.label) : row.label,
-              text: typeof row.text === "string" ? parse(row.text) : row.text,
-              ...(detail ? { detail: parse(detail) } : {}),
-            };
-          })
-        : b.items;
-      return {
-        type: "rows",
-        ...(title ? { title: parse(title) } : {}),
-        items,
-      };
-    }
-    case "links": {
-      const title = optString(b.title);
-      return {
-        type: "links",
-        ...(title ? { title: parse(title) } : {}),
-        items: normalizeLinkItems(b.items),
-      };
-    }
-    case "checks": {
-      const title = optString(b.title);
-      const scope = optString(b.scope);
-      return {
-        type: "checks",
-        ...(title ? { title: parse(title) } : {}),
-        ...(scope ? { scope: parse(scope) } : {}),
-        items: normalizeCheckItems(b.items, knownPullRequests),
-      };
-    }
-    case "table": {
-      const title = optString(b.title);
-      const caption = optString(b.caption);
-      return {
-        type: "table",
-        ...(title ? { title: parse(title) } : {}),
-        ...(caption ? { caption: parse(caption) } : {}),
-        columns: Array.isArray(b.columns)
-          ? b.columns.map((c) => (typeof c === "string" ? parse(c) : c))
-          : b.columns,
-        rows: Array.isArray(b.rows)
-          ? b.rows.map((row) =>
-              Array.isArray(row)
-                ? row.map((cell) =>
-                    typeof cell === "string" ? parse(cell) : cell,
-                  )
-                : row,
-            )
-          : b.rows,
-      };
-    }
-    case "section":
-      return {
-        type: "section",
-        title: typeof b.title === "string" ? parse(b.title) : b.title,
-        blocks: Array.isArray(b.blocks)
-          ? b.blocks.map((child) => normalizeBlock(child, knownPullRequests))
-          : b.blocks,
-      };
-    default:
-      return raw;
-  }
-}
-
 export type NormalizedPresentation =
   | { kind: "none" }
   | { kind: "document"; candidate: unknown }
@@ -2960,22 +2828,6 @@ export function normalizePresentationOutput(
         modules,
         ...(artifacts.length > 0 ? { artifacts } : {}),
       } satisfies EnhancedResponseDocument,
-    };
-  }
-  if (env.kind === "blocks") {
-    if (!Array.isArray(env.blocks) || env.blocks.length === 0)
-      return {
-        kind: "invalid",
-        reason: 'kind is "blocks" but blocks is empty.',
-      };
-    return {
-      kind: "document",
-      candidate: {
-        version: 1,
-        blocks: env.blocks.map((block) =>
-          normalizeBlock(block, prs),
-        ) as Block[],
-      } satisfies EnhancedDocument,
     };
   }
   if (env.kind === "plan") {

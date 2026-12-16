@@ -10,8 +10,7 @@ import { SpendCapError } from "./spendGuard.ts";
 const KEY = "repair_preview";
 const LIFETIME = 30 * 60_000;
 function missing(error: unknown): boolean {
-  const e = error as { status?: number; statusCode?: number; code?: string };
-  return e?.status === 404 || e?.statusCode === 404 || e?.code === "not_found";
+  return (error as { status?: number })?.status === 404;
 }
 
 /** Reviewable workstream repair, independent of goal/title and status application. */

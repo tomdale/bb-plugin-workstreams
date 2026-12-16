@@ -538,7 +538,7 @@ it("keeps legacy string lists and reads structured review JSON", () => {
     id: "r",
     turnId: "t",
     at: 1,
-    state: "review",
+    state: "complete",
     headline: "Goal",
     latest: ["Legacy result"],
     review: JSON.stringify([
@@ -558,7 +558,7 @@ it("reads a stored single review line as one step", () => {
     id: "r",
     turnId: "t",
     at: 1,
-    state: "review",
+    state: "complete",
     headline: "Goal",
     latest: ["Latest"],
     links: [],
@@ -794,19 +794,6 @@ it("accepts legacy state: review from already-running sessions and stored recaps
   expect(recap.state).toBe("complete");
   expect(recap.review).toEqual(["Open the preview and verify layout"]);
   expect(recap.links).toEqual(legacyCall.links);
-  expect(
-    recapSchema.parse({
-      id: "r",
-      turnId: "t",
-      at: 1,
-      state: "review",
-      headline: "Old stored review",
-      latest: [],
-      review: ["Check it"],
-      links: [],
-      next: [],
-    }).state,
-  ).toBe("complete");
 });
 
 it("derives status lines from headline instead of latest[0] or unblock[0]", () => {

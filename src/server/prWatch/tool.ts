@@ -31,6 +31,18 @@ export const watchParameters = z
   })
   .strict();
 
+export type WatchSummaryInput = Pick<
+  PrWatch,
+  | "id"
+  | "url"
+  | "events"
+  | "note"
+  | "expiresAt"
+  | "status"
+  | "archiveOnTimeout"
+  | "archiveOnClose"
+>;
+
 export function watchSummary({
   id,
   url,
@@ -40,7 +52,7 @@ export function watchSummary({
   status,
   archiveOnTimeout,
   archiveOnClose,
-}: PrWatch) {
+}: WatchSummaryInput) {
   return {
     id,
     url,

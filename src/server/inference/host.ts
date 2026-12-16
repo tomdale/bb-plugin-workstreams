@@ -61,45 +61,9 @@ export default experimental_defineHostEntry({
     readGitHubCommit: async ({ hostname, url }, ctx) => ({
       commit: await readGitHubCommitMetadata({ hostname, url }, ctx.signal),
     }),
-    present: async (
-      {
-        model,
-        response,
-        title,
-        goal,
-        digest,
-        recentRequests,
-        priorEnhancedResponses,
-        pullRequests,
-        workstream,
-        workspaceRoot,
-        userPrompt,
-        isFirstTurn,
-        hasSlackTrigger,
-        hasPullRequestTrigger,
-        interactiveForm,
-        recap,
-      },
-      ctx,
-    ) => {
+    present: async ({ model, ...input }, ctx) => {
       const outcome = await presentOnHost({
-        input: {
-          response,
-          title,
-          goal: goal ?? null,
-          digest: digest ?? null,
-          ...(recentRequests?.length ? { recentRequests } : {}),
-          ...(priorEnhancedResponses?.length ? { priorEnhancedResponses } : {}),
-          ...(pullRequests?.length ? { pullRequests } : {}),
-          workstream,
-          workspaceRoot: workspaceRoot ?? null,
-          userPrompt: userPrompt ?? null,
-          ...(isFirstTurn ? { isFirstTurn: true } : {}),
-          ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
-          ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
-          ...(interactiveForm ? { interactiveForm } : {}),
-          recap: recap ?? null,
-        },
+        input,
         model,
         signal: ctx.signal,
       });

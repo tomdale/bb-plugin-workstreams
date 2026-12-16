@@ -239,10 +239,6 @@ export class StreamDeckFeed {
     },
   ) {}
 
-  get connected(): number {
-    return this.sockets.size;
-  }
-
   add(socket: Socket): void {
     if (this.disposed) return;
     const first = this.sockets.size === 0;

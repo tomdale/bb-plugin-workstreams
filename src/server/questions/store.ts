@@ -1408,7 +1408,6 @@ export class QuestionStore {
         const result = buildPrApprovalToolResult(
           payload,
           response,
-          undefined,
           watchByDefault,
         );
         return {

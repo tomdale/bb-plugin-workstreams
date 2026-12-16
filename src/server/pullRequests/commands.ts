@@ -18,8 +18,12 @@ import {
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import { z } from "zod";
-import { PR_WATCH_EVENTS, type PrWatch } from "../../domain/prWatch.ts";
-import { cancelThreadWatch, watchSummary } from "../prWatch/tool.ts";
+import { PR_WATCH_EVENTS } from "../../domain/prWatch.ts";
+import {
+  cancelThreadWatch,
+  watchSummary,
+  type WatchSummaryInput,
+} from "../prWatch/tool.ts";
 import type { PrWatchService } from "../prWatch/service.ts";
 import { plainText } from "./plainText.ts";
 import { PullRequestError, type PullRequestTracker } from "./tracker.ts";
@@ -219,13 +223,13 @@ export function pullRequestCommands(
     },
     json: { type: "boolean", description: "Print JSON" },
   } as const;
-  const archiveTag = (w: PrWatch) => {
+  const archiveTag = (w: WatchSummaryInput) => {
     const triggers: string[] = [];
     if (w.archiveOnClose) triggers.push("close");
     if (w.archiveOnTimeout) triggers.push("timeout");
     return triggers.length ? `  [archive on ${triggers.join(", ")}]` : "";
   };
-  const showWatches = (rows: PrWatch[], asJson?: boolean) =>
+  const showWatches = (rows: readonly WatchSummaryInput[], asJson?: boolean) =>
     asJson
       ? json({ items: rows.map(watchSummary) })
       : {

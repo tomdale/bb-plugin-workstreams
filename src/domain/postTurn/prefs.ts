@@ -26,9 +26,5 @@ export function responseMode(prefs: PresentationPrefs) {
 
 export function parsePresentationPrefs(raw: unknown): PresentationPrefs {
   const value = raw && typeof raw === "object" ? raw : {};
-  return presentationPrefsSchema.parse({
-    enabled: false,
-    model: DEFAULT_PRESENTATION_MODEL,
-    ...value,
-  });
+  return presentationPrefsSchema.parse(value);
 }

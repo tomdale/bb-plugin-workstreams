@@ -190,7 +190,6 @@ describe("prApproval contracts and translation", () => {
           },
         ],
       }),
-      undefined,
       false,
     );
     expect(unwatched.instruction).not.toContain("WatchPullRequest");

@@ -25,14 +25,13 @@ const CLASSIFICATION_VERSION = "topics-v6";
  * model change never makes one stale; a new request does.
  */
 export function workstreamBasis(input: {
-  version?: string;
   requests?: readonly unknown[];
   project?: string | null;
 }): string {
   return createHash("sha256")
     .update(
       JSON.stringify({
-        version: input.version ?? CLASSIFICATION_VERSION,
+        version: CLASSIFICATION_VERSION,
         requests: input.requests ?? [],
         project: input.project ?? null,
       }),
@@ -427,6 +426,23 @@ export class WorkstreamStore {
     return this.list().find((workstream) => workstream.id === id) ?? null;
   }
 
+  /** Finds a workstream by exact ID, then case-insensitive name, then alias. */
+  findByIdentifier(raw: string): Workstream | null {
+    const needle = raw.trim();
+    if (!needle) return null;
+    const list = this.list();
+    const byId = list.find((w) => w.id === needle);
+    if (byId) return byId;
+    const lowered = needle.toLowerCase();
+    const byName = list.find((w) => w.name.toLowerCase() === lowered);
+    if (byName) return byName;
+    return (
+      list.find((w) =>
+        w.aliases.some((alias) => alias.toLowerCase() === lowered),
+      ) ?? null
+    );
+  }
+
   resolve(name: string, parentId: string | null = null): Workstream | null {
     const target = normalize(name);
     for (const workstream of this.list()) {
@@ -448,7 +464,6 @@ export class WorkstreamStore {
     name: string,
     description: string,
     parentId: string | null = null,
-    aliases: readonly string[] = [],
   ): Workstream {
     const cleanName = name.trim();
     if (!cleanName) throw new Error("A workstream needs a name");
@@ -458,20 +473,12 @@ export class WorkstreamStore {
     assertProposalLevels({ name, description, parentId }, this.list());
 
     const cleanDescription = description.trim();
-    const cleanAliasList = cleanAliases(aliases);
-    if (
-      cleanAliasList.some((alias) => normalize(alias) === normalize(cleanName))
-    )
-      throw new Error("An alias must differ from the name");
-    if (cleanAliasList.some((alias) => this.resolve(alias, parentId)))
-      throw new Error("That alias already names a workstream in this group");
-
     const workstream: Workstream = {
       id: randomUUID(),
       name: cleanName,
       description: cleanDescription,
       parentId,
-      aliases: cleanAliasList,
+      aliases: [],
       origin: "discovered",
       projectId: null,
       projectSource: null,

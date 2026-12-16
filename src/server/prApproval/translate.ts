@@ -96,7 +96,6 @@ function buildInstruction(
 export function buildPrApprovalToolResult(
   payload: PrApprovalPayload,
   response: PrApprovalResponse,
-  answerProjectId?: string,
   watchByDefault = true,
 ): PrApprovalToolResult {
   const byId = new Map(response.pullRequests.map((item) => [item.id, item]));
@@ -146,7 +145,7 @@ export function buildPrApprovalToolResult(
 
   const attachments = response.attachments?.map((attachment) => ({
     type: attachment.type,
-    projectId: answerProjectId ?? attachment.projectId,
+    projectId: attachment.projectId,
     path: attachment.path,
     name: attachment.name ?? attachment.path.split("/").at(-1) ?? "Attachment",
     ...(attachment.mimeType ? { mimeType: attachment.mimeType } : {}),

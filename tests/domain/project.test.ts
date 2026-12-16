@@ -143,7 +143,7 @@ describe("projectWorkstreams", () => {
       sections,
       { now },
     );
-    expect(p.needsYou.map((r) => r.thread.id)).toEqual(["ask"]);
+    expect(p.rowOf.get("ask")?.needsYou).toBe(true);
     expect(p.groups[0]?.needsYou).toBe(1);
     expect(rowIds(p.groups[0]!)).toContain("ask");
   });
@@ -154,7 +154,8 @@ describe("projectWorkstreams", () => {
       sections,
       { now, needsYou: (t) => t.id === "x" },
     );
-    expect(p.needsYou.map((r) => r.thread.id)).toEqual(["x"]);
+    expect(p.rowOf.get("x")?.needsYou).toBe(true);
+    expect(p.groups[0]?.needsYou).toBe(1);
   });
 });
 
@@ -218,8 +219,6 @@ describe("needs-you folding", () => {
 
   it("folds an older child question into its parent's newer one", () => {
     const p = project(now);
-    expect(p.needsYou.map((r) => r.thread.id)).toEqual(["late", "parent"]);
-    expect(p.needsYouVia.get("parent")?.map((t) => t.id)).toEqual(["child"]);
     expect(p.groups[0]?.needsYou).toBe(2);
     // Folded rows still appear exactly once in their group.
     expect(rowIds(p.groups[0]!)).toEqual(["parent", "child", "late"]);
@@ -239,18 +238,12 @@ describe("needs-you folding", () => {
       sections,
       { now, needsYou: () => true },
     );
-    expect(p.needsYouVia.size).toBe(0);
-    expect(p.needsYou).toHaveLength(3);
+    expect(p.groups[0]?.needsYou).toBe(3);
   });
 
   it("keeps a child's question that is newer than the parent's", () => {
     const p = project(now - 20);
-    expect(p.needsYou.map((r) => r.thread.id)).toEqual([
-      "late",
-      "child",
-      "parent",
-    ]);
-    expect(p.needsYouVia.size).toBe(0);
+    expect(p.groups[0]?.needsYou).toBe(3);
   });
 });
 
@@ -328,7 +321,6 @@ describe("snoozed threads", () => {
     const p = project({ asks: now + 1000, beta: null });
     expect(rowIds(p.groups[0]!)).toEqual(["parent", "kid", "grandkid"]);
     expect(p.groups[0]!.needsYou).toBe(0);
-    expect(p.needsYou).toEqual([]);
     expect(p.groups.find((g) => g.id === "sec_b")).toBeUndefined();
     expect(p.all.find((g) => g.id === "sec_b")?.total).toBe(0);
     expect(p.dormant).toEqual([]);

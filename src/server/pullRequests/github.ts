@@ -466,7 +466,7 @@ async function query(
  * it came back empty, errors that name no path (a rate limit, say, which
  * GitHub reports for the whole document).
  */
-function errorsOf(
+export function errorsOf(
   errors: readonly Json[],
   alias: string,
   answered: boolean,
@@ -573,7 +573,6 @@ function errorFailure(
 
 type Pending = {
   url: string;
-  alias: string;
   read: Omit<PullRequestRead, "checks">;
   oid: string;
   contexts: Context[];
@@ -766,7 +765,6 @@ function decodeFirstPage(
   };
   return {
     url,
-    alias: "",
     read,
     oid: oid ?? read.headRefOid,
     contexts,
@@ -866,7 +864,7 @@ export async function readPullRequests(
       unavailableDetails(pr, answered),
     );
     if ("outcome" in decoded) return void results.set(url, decoded);
-    pending.push({ ...decoded, alias });
+    pending.push(decoded);
   });
 
   // Follow every cursor: a short list would read as passing.

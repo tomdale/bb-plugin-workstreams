@@ -1087,6 +1087,13 @@ export const MIGRATIONS = [
   `UPDATE ws_suggestion SET status = 'stale', detail = 'Superseded by unified organizing suggestions.'
    WHERE kind = 'split' AND status = 'pending'`,
   "UPDATE ws_suggestion SET kind = 'edit' WHERE kind = 'split'",
+  // Drop columns left behind when recap reminders were retired.
+  "ALTER TABLE ws_agent_recap DROP COLUMN intercepts",
+  "ALTER TABLE ws_agent_recap DROP COLUMN checked_seq",
+  "ALTER TABLE ws_agent_recap DROP COLUMN capped",
+  "ALTER TABLE ws_agent_recap DROP COLUMN reminder_token",
+  "ALTER TABLE ws_agent_recap DROP COLUMN proven",
+  "ALTER TABLE ws_agent_recap DROP COLUMN accepted_turn",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

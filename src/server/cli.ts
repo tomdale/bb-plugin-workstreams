@@ -138,16 +138,8 @@ function resolveWorkstream(
   workstreamStore: WorkstreamStore,
   arg: string,
 ): Workstream {
-  const direct = workstreamStore.getById(arg);
-  if (direct) return direct;
-  const list = workstreamStore.list();
-  const lowered = arg.trim().toLowerCase();
-  const byName = list.find((e) => e.name.toLowerCase() === lowered);
-  if (byName) return byName;
-  const byAlias = list.find((e) =>
-    e.aliases.some((a) => a.toLowerCase() === lowered),
-  );
-  if (byAlias) return byAlias;
+  const found = workstreamStore.findByIdentifier(arg);
+  if (found) return found;
   throw new PluginCliError(`Unknown workstream or group: "${arg}"`, {
     code: "workstream_not_found",
     hint: "Run `bb workstreams tree` to see workstream and group names.",
@@ -484,7 +476,7 @@ export function registerCli(
     repair?: Repair;
     traces: TraceStore;
     workstreamStore: WorkstreamStore;
-    workstreamMigration?: WorkstreamMigration;
+    workstreamMigration: WorkstreamMigration;
     currentPrefs?: () => Prefs;
     /** Thread snooze read/write operations for `show`, `list`, and `thread` commands. */
     snoozeControl: SnoozeController;
@@ -577,6 +569,7 @@ export function registerCli(
     const now = Date.now();
     const analyzed = analyzer.all();
     const reported = recaps.all();
+    const snoozes = snoozeControl.all();
     // Status follows the shared rule: the agent's recap outranks analysis.
     const work = new Map(
       threads.map((thread) => [
@@ -597,7 +590,7 @@ export function registerCli(
         needsYou: (thread) => needsYou(thread, work.get(thread.id)!),
         order: arrangement.load(),
         snoozedUntil: (thread) => {
-          const snooze = snoozeControl.all()[thread.id];
+          const snooze = snoozes[thread.id];
           return isSnoozed(snooze, now) ? snooze!.until : undefined;
         },
       }),
@@ -1212,8 +1205,6 @@ export function registerCli(
             },
           },
           async run({ options }) {
-            if (!workstreamMigration)
-              throw new PluginCliError("Migration is unavailable.");
             const plan = workstreamMigration.preview(
               options.mapping ? JSON.parse(options.mapping) : {},
             );
@@ -1246,8 +1237,6 @@ export function registerCli(
           ],
           options: { json: { type: "boolean", description: "Print JSON" } },
           async run({ positionals, options }) {
-            if (!workstreamMigration)
-              throw new PluginCliError("Migration is unavailable.");
             const result = await service.exclusive(async () =>
               workstreamMigration.apply(positionals.preview),
             );
@@ -1271,8 +1260,6 @@ export function registerCli(
             },
           ],
           async run({ positionals }) {
-            if (!workstreamMigration)
-              throw new PluginCliError("Migration is unavailable.");
             return {
               exitCode: 0,
               stdout: JSON.stringify(

@@ -24,23 +24,23 @@ const input = {
   workstream: null,
 };
 
-const outputSchema = presentationOutputSchema("openai/gpt-6-luna");
+const outputSchema = presentationOutputSchema();
 
 const VALID_ENVELOPE = {
-  kind: "blocks",
+  kind: "brief",
   plan: null,
-  blocks: [
-    {
-      type: "section",
-      title: "Updated `src/app.ts`",
-      blocks: [
-        {
-          type: "paragraph",
-          text: "Edited [app.ts](src/app.ts#L4) and verified tests.",
-        },
-      ],
-    },
-  ],
+  brief: {
+    verdictLabel: "Done",
+    verdictHeadline: "Updated `src/app.ts`",
+    lead: "Edited [app.ts](src/app.ts#L4) and verified tests.",
+    modules: [
+      {
+        type: "list",
+        title: "Changes",
+        items: ["Edited [app.ts](src/app.ts#L4) and verified tests."],
+      },
+    ],
+  },
 };
 
 function scripted(
@@ -111,14 +111,20 @@ describe("runPresentation", () => {
 
   it("retries once with exact field issues when validation fails, then succeeds", async () => {
     const badEnvelope = {
-      kind: "blocks",
+      kind: "brief",
       plan: null,
-      blocks: [
-        {
-          type: "paragraph",
-          text: "Raw <subagent-id> angle brackets outside code.",
-        },
-      ],
+      brief: {
+        verdictLabel: "Done",
+        verdictHeadline: "Updated `src/app.ts`",
+        lead: "Raw <subagent-id> angle brackets outside code.",
+        modules: [
+          {
+            type: "list",
+            title: "Details",
+            items: ["Raw <subagent-id> angle brackets outside code."],
+          },
+        ],
+      },
     };
     const { model, calls } = scripted([
       {
@@ -375,14 +381,20 @@ describe("runPresentation", () => {
 
   it("marks the outcome invalid after exhausting the retry budget", async () => {
     const badEnvelope = {
-      kind: "blocks",
+      kind: "brief",
       plan: null,
-      blocks: [
-        {
-          type: "paragraph",
-          text: "See [bad](javascript:alert(1)).",
-        },
-      ],
+      brief: {
+        verdictLabel: "Done",
+        verdictHeadline: "Updated `src/app.ts`",
+        lead: "See [bad](javascript:alert(1)).",
+        modules: [
+          {
+            type: "list",
+            title: "Links",
+            items: ["See [bad](javascript:alert(1))."],
+          },
+        ],
+      },
     };
     const { model } = scripted([
       { text: JSON.stringify(badEnvelope) },
@@ -403,7 +415,7 @@ describe("runPresentation", () => {
 
   it("stops immediately without retrying when truncated at max_tokens / length", async () => {
     const { model, calls } = scripted([
-      { text: '{"kind":"blocks","blocks":[', stopReason: "length" },
+      { text: '{"kind":"brief","brief":{', stopReason: "length" },
       { text: JSON.stringify(VALID_ENVELOPE) },
     ]);
     const outcome = await runPresentation({
@@ -598,14 +610,20 @@ describe("runPresentation", () => {
 
   it("records Call 1 validation issues and Call 2 output on attempts when retrying", async () => {
     const badEnvelope = {
-      kind: "blocks",
+      kind: "brief",
       plan: null,
-      blocks: [
-        {
-          type: "paragraph",
-          text: "Raw <subagent-id> angle brackets outside code.",
-        },
-      ],
+      brief: {
+        verdictLabel: "Done",
+        verdictHeadline: "Updated `src/app.ts`",
+        lead: "Raw <subagent-id> angle brackets outside code.",
+        modules: [
+          {
+            type: "list",
+            title: "Details",
+            items: ["Raw <subagent-id> angle brackets outside code."],
+          },
+        ],
+      },
     };
     const { model } = scripted([
       {

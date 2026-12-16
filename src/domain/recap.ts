@@ -375,10 +375,7 @@ export const recapSchema = z
     id: z.string(),
     turnId: z.string(),
     at: z.number(),
-    state: z.preprocess(
-      (value) => (value === "review" ? "complete" : value),
-      z.enum(RECAP_STATES),
-    ),
+    state: z.enum(RECAP_STATES),
     headline: z.string(),
     waitingAgents: z.array(fullWaitingAgentSchema).optional(),
     latest: z.array(storedRecapItemSchema).default([]),

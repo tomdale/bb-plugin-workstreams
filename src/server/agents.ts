@@ -43,15 +43,15 @@ export function registerAgentInstructions(
     thread: ThreadAgentResponses;
   },
   watches: PrWatchService,
-  watchPrByDefault: () => boolean = () => true,
-  todos?: {
+  watchPrByDefault: () => boolean,
+  todos: {
     store: TodoStore;
     workstreams: WorkstreamStore;
     enabled?: () => boolean;
   },
 ): void {
   registerWatchPullRequest(bb, watches);
-  if (todos) registerWorkstreamsTodoTool(bb, todos);
+  registerWorkstreamsTodoTool(bb, todos);
   bb.agents.configure((context) => {
     if (isWorkstreamsWorker(context.pluginMetadata))
       return { tools: [], skills: [] };
@@ -64,8 +64,7 @@ export function registerAgentInstructions(
     presentation.thread.configure(context.thread.id, author === "thread");
     const mode = recaps.configure(context.thread.id, !sideChat);
     const watchByDefault = !sideChat && watchPrByDefault();
-    const todosEnabled =
-      !sideChat && Boolean(todos && (todos.enabled?.() ?? true));
+    const todosEnabled = !sideChat && (todos.enabled?.() ?? true);
     const questions = questionConfig(
       context.provider.capabilities.supportsNativeUserQuestion,
     );

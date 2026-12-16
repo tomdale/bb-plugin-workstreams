@@ -32,7 +32,6 @@ export type FinalMessage = AssistantMessageRef & {
   composeText?: string;
   /** Earlier same-turn assistant message IDs whose prose was absorbed into `composeText`. */
   absorbedMessageIds?: readonly string[];
-  seq: number;
   /** Epoch ms when the assistant response finished, from BB's thread event log. */
   createdAt?: number;
   /**
@@ -46,8 +45,6 @@ export type FinalMessage = AssistantMessageRef & {
    * that triggered this turn, when one did.
    */
   triggerPrompt?: string | null;
-  /** True when the turn was initiated by a synthetic, system, or agent-only request. */
-  isSyntheticTurn?: boolean;
   /** Substantive human requests in this thread up to this turn, oldest first. */
   recentRequests?: readonly string[];
   /** Root-level tool names completed during this turn. */
@@ -404,11 +401,9 @@ export async function findFinalMessage(
       text: item.text,
       ...(composeText !== undefined ? { composeText } : {}),
       ...(absorbedMessageIds !== undefined ? { absorbedMessageIds } : {}),
-      seq: final.seq,
       ...(createdAt !== undefined ? { createdAt } : {}),
       ...(userPrompt !== null ? { userPrompt } : {}),
       ...(triggerPrompt !== null ? { triggerPrompt } : {}),
-      ...(isSyntheticTurn ? { isSyntheticTurn: true } : {}),
       ...(recentRequests.length > 0 ? { recentRequests } : {}),
       ...(turnTools.length > 0 ? { turnTools } : {}),
       ...(isFirstTurn ? { isFirstTurn: true } : {}),

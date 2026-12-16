@@ -175,7 +175,6 @@ function buildAnnotation(
 export function buildToolResult(
   payload: InteractionPayload,
   response: InteractionResponse,
-  answerProjectId?: string,
 ): ToolResult {
   const answers: Record<string, string> = {};
   const annotations: Record<string, ToolResultAnnotation> = {};
@@ -195,15 +194,7 @@ export function buildToolResult(
     }
     const annotation = buildAnnotation(question, answer);
     if (annotation !== null) {
-      annotations[question.prompt] = answerProjectId
-        ? {
-            ...annotation,
-            attachments: annotation.attachments?.map((attachment) => ({
-              ...attachment,
-              projectId: answerProjectId,
-            })),
-          }
-        : annotation;
+      annotations[question.prompt] = annotation;
     }
   }
   return {

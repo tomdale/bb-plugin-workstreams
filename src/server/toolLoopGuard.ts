@@ -56,7 +56,6 @@ export class ToolLoopGuard {
        * the guard checks once more before it stops a turn.
        */
       enabled: (threadId: string, fresh?: boolean) => boolean;
-      onLoop?: (threadId: string) => void;
     },
   ) {}
 
@@ -222,7 +221,6 @@ export class ToolLoopGuard {
         )
           return;
         state.stopped = true;
-        this.deps.onLoop?.(threadId);
         bb.log.warn(`Stopped ${threadId}: ${reason}`);
         try {
           await bb.sdk.threads.stop({ threadId, signal });

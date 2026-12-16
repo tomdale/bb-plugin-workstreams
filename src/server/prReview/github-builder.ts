@@ -1,3 +1,4 @@
+import { normalizedRange } from "../../domain/prReviewAnchor.ts";
 import { reviewTarget } from "./target.ts";
 import type {
   ExistingPendingReview,
@@ -6,11 +7,7 @@ import type {
   PrReviewResultFinding,
   PrReviewTarget,
 } from "./contracts.ts";
-import {
-  lineRange,
-  matchPendingDrafts,
-  pendingReviewBody,
-} from "./pending-snapshot.ts";
+import { matchPendingDrafts, pendingReviewBody } from "./pending-snapshot.ts";
 
 export const CREATED_REVIEW_NODE_ID = "$createReview.node_id";
 const addThread =
@@ -76,7 +73,7 @@ export function buildPrReviewGithubPlan({
     const { target, body } = comment;
     if (target.kind === "review_body") return;
     if (!pendingId && target.kind === "line") {
-      const { line, side, startLine, startSide } = lineRange(target);
+      const { line, side, startLine, startSide } = normalizedRange(target);
       inline.push({
         body,
         path: target.path,
@@ -97,7 +94,7 @@ export function buildPrReviewGithubPlan({
           body,
           ...(target.kind === "file"
             ? { subjectType: "FILE" }
-            : lineRange(target)),
+            : normalizedRange(target)),
         },
       },
     });

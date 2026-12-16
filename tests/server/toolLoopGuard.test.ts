@@ -27,7 +27,11 @@ function world(disableOnLoop = true) {
     sdk: {
       threads: {
         get: async () => thread,
-        stop: async () => ({ ok: true }),
+        stop: async () => {
+          loops++;
+          if (disableOnLoop) enabled = false;
+          return { ok: true };
+        },
         events: {
           list: async (args: {
             types?: readonly string[];
@@ -51,10 +55,6 @@ function world(disableOnLoop = true) {
   const guard = new ToolLoopGuard({
     bb,
     enabled: () => enabled,
-    onLoop: () => {
-      loops++;
-      if (disableOnLoop) enabled = false;
-    },
   });
   cleanups.push(async () => {
     await guard.dispose();

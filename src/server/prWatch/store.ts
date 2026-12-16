@@ -93,8 +93,14 @@ export class PrWatchStore {
   listUnmatchedForPr(prId: string) {
     return this.active("AND pr_id=? AND pending_wake IS NULL", prId);
   }
-  listForThread(threadId: string) {
-    return this.active("AND thread_id=?", threadId);
+  hasActiveForThread(threadId: string): boolean {
+    return (
+      this.db
+        .prepare(
+          "SELECT 1 FROM ws_pr_watch WHERE status='active' AND thread_id=? LIMIT 1",
+        )
+        .get(threadId) !== undefined
+    );
   }
   /** The thread's active watch on a pull request, and whether it holds a wake. */
   activeFor(threadId: string, prId: string) {

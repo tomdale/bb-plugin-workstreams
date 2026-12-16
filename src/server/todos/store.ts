@@ -195,7 +195,6 @@ export class TodoStore {
     readonly status?: TodoStatus | "all";
     readonly workstreamId?: string;
     readonly priority?: TodoPriority;
-    readonly threadId?: string;
     readonly limit?: number;
   }): Todo[] {
     const where: string[] = [];
@@ -211,10 +210,6 @@ export class TodoStore {
     if (filter?.priority !== undefined) {
       where.push("priority = ?");
       params.push(filter.priority);
-    }
-    if (filter?.threadId !== undefined) {
-      where.push("thread_id = ?");
-      params.push(filter.threadId);
     }
     const sql =
       `SELECT * FROM ws_todo` +

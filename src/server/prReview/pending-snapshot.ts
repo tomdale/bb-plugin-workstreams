@@ -7,6 +7,7 @@
  * the joined review ends with, and whether GitHub still matches the snapshot
  * when the agent is about to post. Pure, so the card and the server agree.
  */
+import { normalizedRange } from "../../domain/prReviewAnchor.ts";
 import type {
   ExistingPendingReview,
   PrReviewCommentTarget,
@@ -51,17 +52,6 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 const normalized = (text: string) =>
   text.replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, "");
 
-/** A line target's end line and start line as GitHub stores them. */
-export function lineRange(
-  target: Extract<PrReviewCommentTarget, { kind: "line" }>,
-) {
-  const { line, side, startLine, startSide = side } = target;
-  if (startLine === undefined || line === startLine) return { line, side };
-  return startLine < line
-    ? { line, side, startLine, startSide }
-    : { line: startLine, side: startSide, startLine: line, startSide: side };
-}
-
 /**
  * Whether the snapshot holds the pending review's summary and every draft.
  * Sessions stored before the reader fetched them, and pending reviews with
@@ -92,7 +82,7 @@ export function isSameComment(
   if (target.kind === "review_body" || draft.path !== target.path) return false;
   if (normalized(draft.body) !== normalized(comment.body)) return false;
   if (target.kind === "file") return draft.subjectType === "FILE";
-  const range = lineRange(target);
+  const range = normalizedRange(target);
   return (
     draft.subjectType !== "FILE" &&
     draft.line === range.line &&

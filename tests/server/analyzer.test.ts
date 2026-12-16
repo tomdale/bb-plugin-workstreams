@@ -388,9 +388,9 @@ describe("idle analysis", () => {
     const w = await setup();
     w.addThread("t1", { latestAttentionAt: 10 });
     await w.harness.behavior.callRpc("refresh", null);
-    const legacy = {
+    const stored = {
       recap: "Fixed the parser.",
-      state: "review",
+      state: "complete",
       ask: null,
       subject: "Alpha",
       title: "Make onboarding easier to complete",
@@ -405,7 +405,7 @@ describe("idle analysis", () => {
       .prepare(
         "INSERT INTO ws_analysis (thread_id, revision, at, result) VALUES ('t1', 10, 1, ?)",
       )
-      .run(JSON.stringify(legacy));
+      .run(JSON.stringify(stored));
     const { analysis } = await state(w);
     expect(analysis.t1).toMatchObject({
       recap: "Fixed the parser.",

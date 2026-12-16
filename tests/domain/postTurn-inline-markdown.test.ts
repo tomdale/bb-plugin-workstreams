@@ -108,64 +108,63 @@ describe("parseInlineCode", () => {
 });
 
 describe("normalizePresentationOutput", () => {
-  it("normalizes blocks envelopes, parses inline Markdown, and omits empty sentinels", () => {
+  it("normalizes brief envelopes, parses inline Markdown, and omits empty sentinels", () => {
     const normalized = normalizePresentationOutput({
-      kind: "blocks",
+      kind: "brief",
       plan: null,
-      blocks: [
-        {
-          type: "section",
-          title: "Updated `driver.ts`",
-          blocks: [
-            {
-              type: "rows",
-              title: "",
-              items: [
-                {
-                  label: "Change",
-                  text: "Edited [driver.ts](src/driver.ts#L12) for `<tag>`.",
-                  detail: "",
-                },
-              ],
-            },
-            {
-              type: "checks",
-              title: "",
-              scope: "local",
-              items: [
-                {
-                  name: "Tests",
-                  result: "passed",
-                  detail: "",
-                  passed: 12,
-                  failed: 0,
-                  skipped: -1,
-                },
-              ],
-            },
-            {
-              type: "links",
-              title: "Files",
-              items: [
-                {
-                  label: "Driver",
-                  file: "src/driver.ts",
-                  line: 12,
-                  endLine: 0,
-                  url: "",
-                },
-                {
-                  label: "PR #9",
-                  file: "",
-                  line: 0,
-                  endLine: 0,
-                  url: "https://github.com/acme/repo/pull/9",
-                },
-              ],
-            },
-          ],
-        },
-      ],
+      brief: {
+        verdictLabel: "Done",
+        verdictHeadline: "Updated `driver.ts`",
+        lead: "",
+        modules: [
+          {
+            type: "rows",
+            title: "Summary",
+            items: [
+              {
+                label: "Change",
+                text: "Edited [driver.ts](src/driver.ts#L12) for `<tag>`.",
+                detail: "",
+              },
+            ],
+          },
+          {
+            type: "checks",
+            title: "Verification",
+            scope: "local",
+            items: [
+              {
+                name: "Tests",
+                result: "passed",
+                detail: "",
+                passed: 12,
+                failed: 0,
+                skipped: -1,
+              },
+            ],
+          },
+          {
+            type: "links",
+            title: "Files",
+            items: [
+              {
+                label: "Driver",
+                file: "src/driver.ts",
+                line: 12,
+                endLine: 0,
+                url: "",
+              },
+              {
+                label: "PR #9",
+                file: "",
+                line: 0,
+                endLine: 0,
+                url: "https://github.com/acme/repo/pull/9",
+              },
+            ],
+          },
+        ],
+      },
     });
     expect(normalized.kind).toBe("document");
     if (normalized.kind !== "document") return;
@@ -173,48 +172,49 @@ describe("normalizePresentationOutput", () => {
     expect(valid.ok).toBe(true);
     if (!valid.ok) return;
     expect(valid.document).toEqual({
-      version: 1,
-      blocks: [
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Done",
+        headline: ["Updated ", { code: "driver.ts" }],
+      },
+      modules: [
         {
-          type: "section",
-          title: ["Updated ", { code: "driver.ts" }],
-          blocks: [
+          type: "rows",
+          title: "Summary",
+          items: [
             {
-              type: "rows",
-              items: [
-                {
-                  label: "Change",
-                  text: [
-                    "Edited ",
-                    { file: "src/driver.ts", label: "driver.ts", line: 12 },
-                    " for ",
-                    { code: "<tag>" },
-                    ".",
-                  ],
-                },
+              label: "Change",
+              text: [
+                "Edited ",
+                { file: "src/driver.ts", label: "driver.ts", line: 12 },
+                " for ",
+                { code: "<tag>" },
+                ".",
               ],
             },
+          ],
+        },
+        {
+          type: "checks",
+          title: "Verification",
+          scope: "local",
+          items: [
             {
-              type: "checks",
-              scope: "local",
-              items: [
-                {
-                  name: "Tests",
-                  result: "passed",
-                  totals: { passed: 12, failed: 0 },
-                },
-              ],
+              name: "Tests",
+              result: "passed",
+              totals: { passed: 12, failed: 0 },
             },
+          ],
+        },
+        {
+          type: "links",
+          title: "Files",
+          items: [
+            { label: "Driver", file: "src/driver.ts", line: 12 },
             {
-              type: "links",
-              title: "Files",
-              items: [
-                { label: "Driver", file: "src/driver.ts", line: 12 },
-                {
-                  label: "acme/repo#9",
-                  url: "https://github.com/acme/repo/pull/9",
-                },
-              ],
+              label: "acme/repo#9",
+              url: "https://github.com/acme/repo/pull/9",
             },
           ],
         },
@@ -224,9 +224,20 @@ describe("normalizePresentationOutput", () => {
 
   it("rejects unsafe URL schemes after inline Markdown parsing via validateDocument", () => {
     const normalized = normalizePresentationOutput({
-      kind: "blocks",
+      kind: "brief",
       plan: null,
-      blocks: [{ type: "paragraph", text: "See [bad](javascript:alert(1))." }],
+      brief: {
+        verdictLabel: "Done",
+        verdictHeadline: "Summary",
+        lead: "See [bad](javascript:alert(1)).",
+        modules: [
+          {
+            type: "list",
+            title: "Links",
+            items: ["See [bad](javascript:alert(1))."],
+          },
+        ],
+      },
     });
     expect(normalized.kind).toBe("document");
     if (normalized.kind !== "document") return;
@@ -236,21 +247,11 @@ describe("normalizePresentationOutput", () => {
       expect(valid.issues[0]?.message).toContain("https:// or http://");
   });
 
-  it("returns a flat non-recursive Brief schema compatible with Google, OpenAI, and Anthropic", () => {
-    const google = JSON.stringify(
-      presentationOutputSchema("google/gemini-3.1-flash-lite"),
-    );
-    const openai = JSON.stringify(
-      presentationOutputSchema("openai/gpt-6-luna"),
-    );
-    const anthropic = JSON.stringify(
-      presentationOutputSchema("anthropic/claude-sonnet-5.5"),
-    );
-    expect(google).toBe(openai);
-    expect(anthropic).toBe(openai);
-    expect(google).toContain('"$ref":"#/$defs/brief"');
-    expect(google).not.toContain('"$ref":"#/$defs/block"');
-    expect(google).not.toContain('"const":"section"');
+  it("returns a flat non-recursive Brief schema", () => {
+    const serialized = JSON.stringify(presentationOutputSchema());
+    expect(serialized).toContain('"$ref":"#/$defs/brief"');
+    expect(serialized).not.toContain('"$ref":"#/$defs/block"');
+    expect(serialized).not.toContain('"const":"section"');
   });
 
   it("canonicalizes PR references in briefs into consistent owner/repo#number links while preserving quote excerpts", () => {
@@ -592,7 +593,7 @@ describe("normalizePresentationOutput", () => {
     ]);
 
     // Schema exposes decisions and discussion.items; prompt includes plain-English & proposal guidance.
-    const schemaJson = JSON.stringify(presentationOutputSchema("test"));
+    const schemaJson = JSON.stringify(presentationOutputSchema());
     expect(schemaJson).toContain('"const":"decisions"');
     expect(schemaJson).toContain('"replyText"');
     expect(PRESENTATION_SYSTEM_PROMPT).toContain("`decisions`");
@@ -697,7 +698,7 @@ describe("normalizePresentationOutput", () => {
       },
     ]);
 
-    const schemaJson = JSON.stringify(presentationOutputSchema("test"));
+    const schemaJson = JSON.stringify(presentationOutputSchema());
     expect(schemaJson).toContain('"const":"flow"');
     expect(schemaJson).toContain('"const":"bars"');
     expect(PRESENTATION_SYSTEM_PROMPT).toContain("`flow`");
@@ -829,7 +830,7 @@ describe("normalizePresentationOutput", () => {
       },
     ]);
 
-    const schema = presentationOutputSchema("test") as {
+    const schema = presentationOutputSchema() as {
       $defs: {
         findingBlock: {
           anyOf?: Array<{ properties?: { type?: { const?: string } } }>;

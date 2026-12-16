@@ -59,6 +59,21 @@ it("installs with current storage and no retired state or banner tables", async 
     expect(names).not.toContain("ws_name_observation");
     expect(names).not.toContain("ws_archive_dismissed");
     expect(names).toContain("ws_agent_recap");
+    const recapCols = (
+      db.prepare("PRAGMA table_info(ws_agent_recap)").all() as {
+        name: string;
+      }[]
+    ).map((r) => r.name);
+    for (const retired of [
+      "intercepts",
+      "checked_seq",
+      "capped",
+      "reminder_token",
+      "proven",
+      "accepted_turn",
+    ]) {
+      expect(recapCols).not.toContain(retired);
+    }
     expect(names).toContain("ws_journal");
     expect(names).not.toContain("ws_project_draft");
     expect(names).not.toContain("ws_project_thread");

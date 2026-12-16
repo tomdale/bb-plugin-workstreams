@@ -29,7 +29,7 @@ import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 import { Suggestions } from "./suggestions.ts";
 import { unanimousThreadProjects } from "../domain/workstreamProject.ts";
 import { Repair } from "./reclassification.ts";
-import { sectionMembers } from "./cleanup.ts";
+import { hasActiveSectionMembers } from "./cleanup.ts";
 import { ComposerPreview, type Preview } from "./preview.ts";
 import { GitHubContextFetcher } from "./githubContext/fetcher.ts";
 import { WorkstreamStore, workstreamBasis } from "./workstreams.ts";
@@ -1833,7 +1833,7 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamStore,
     analyzer,
     reportedRecaps: (ids) => recaps.forThreads(ids, "reported"),
-    members: (sectionId) => sectionMembers(bb.sdk, sectionId),
+    hasActiveMembers: (sectionId) => hasActiveSectionMembers(bb.sdk, sectionId),
     journal,
     // A pass writes its layout and status; the organization view re-reads its
     // own state for a change that names no threads.

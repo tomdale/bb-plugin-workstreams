@@ -16,6 +16,7 @@ import {
   type GitHubContextLookup,
 } from "../../domain/githubContext.ts";
 import {
+  errorsOf,
   GhMissingError,
   ghMayContact,
   type GhResult,
@@ -106,18 +107,6 @@ function describeFailure(
     default:
       return text || "GitHub could not be reached.";
   }
-}
-
-function errorsOf(
-  errors: readonly Json[],
-  alias: string,
-  answered: boolean,
-): Json[] {
-  const own = errors.filter(
-    (e) => Array.isArray(e.path) && e.path[0] === alias,
-  );
-  if (own.length > 0 || answered) return own;
-  return errors.filter((e) => !Array.isArray(e.path));
 }
 
 function errorFailure(

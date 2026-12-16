@@ -132,7 +132,7 @@ export function threadStatus(
   )
     return "needs-input";
   if (role === "waiting" || state === "waiting") return "waiting";
-  if (state === "complete" || state === "review") return "complete";
+  if (state === "complete") return "complete";
   return null;
 }
 
@@ -169,7 +169,6 @@ export function slotMarkFor(
 
 /** A stored work state as words, for places that narrate rather than mark. */
 export function workStateLabel(state: string): string {
-  if (state === "review") return STATUS_LABEL.complete;
   return state in STATUS_LABEL
     ? STATUS_LABEL[state as ThreadStatus]
     : STATUS_LABEL["needs-input"];

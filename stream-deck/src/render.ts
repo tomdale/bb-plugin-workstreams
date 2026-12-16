@@ -286,21 +286,16 @@ export function upNextThreads(
   return [...snapshot.rows, ...snapshot.more];
 }
 
-/** How many Up Next threads are unread or wait on the user. */
-export function waitingCount(snapshot: StreamDeckSnapshot): number {
-  return upNextThreads(snapshot).filter(
-    (thread) => thread.unread || thread.onYou,
-  ).length;
-}
-
 /**
  * The Next key: how many Up Next threads are unread or wait on you, red when
  * one is blocked, amber when one needs input, over the words "Up Next". A dash
  * stands in for the count until the first snapshot arrives.
  */
 export function nextKey(snapshot: StreamDeckSnapshot | null): string {
-  const count = snapshot ? waitingCount(snapshot) : 0;
   const threads = snapshot ? upNextThreads(snapshot) : [];
+  const count = threads.filter(
+    (thread) => thread.unread || thread.onYou,
+  ).length;
   const hasBlocked = threads.some((thread) => thread.mark === "blocked");
   const hasOnYou = threads.some((thread) => thread.onYou);
   const fill =

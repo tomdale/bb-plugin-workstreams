@@ -686,6 +686,19 @@ export function endedReviewThreadIds(
 
 // --- Threads ----------------------------------------------------------------
 
+export function comparePullRequestLinks<
+  T extends Pick<TrackedPullRequest, "id">,
+>(
+  a: { readonly pr: T; readonly link: PullRequestThreadLink },
+  b: { readonly pr: T; readonly link: PullRequestThreadLink },
+): number {
+  return (
+    a.link.position - b.link.position ||
+    a.link.createdAt - b.link.createdAt ||
+    a.pr.id.localeCompare(b.pr.id)
+  );
+}
+
 /** The pull requests a thread links, in the order it linked them. */
 export function pullRequestsForThread<T extends TrackedPullRequest>(
   items: readonly T[],
@@ -696,14 +709,7 @@ export function pullRequestsForThread<T extends TrackedPullRequest>(
     const link = pr.links.find((l) => l.threadId === threadId);
     if (link) linked.push({ pr, link });
   }
-  return linked
-    .sort(
-      (a, b) =>
-        a.link.position - b.link.position ||
-        a.link.createdAt - b.link.createdAt ||
-        a.pr.id.localeCompare(b.pr.id),
-    )
-    .map(({ pr }) => pr);
+  return linked.sort(comparePullRequestLinks).map(({ pr }) => pr);
 }
 
 // --- Order ------------------------------------------------------------------

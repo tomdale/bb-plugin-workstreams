@@ -4,7 +4,6 @@ import { buildForest } from "../domain/tree.ts";
 import type { Recap } from "../domain/recap.ts";
 import { isComplete, workView } from "../domain/status.ts";
 import type { Analyzer } from "./analyzer.ts";
-import type { CleanupMember } from "./cleanup.ts";
 import { getMeta, setMeta, type Database } from "./db.ts";
 import type { WorkstreamStore } from "./workstreams.ts";
 import { activeHome } from "../domain/regroup.ts";
@@ -33,7 +32,7 @@ type OrganizerDeps = {
   analyzer: Analyzer;
   /** The agent recap for a thread's latest turn; it outranks analysis. */
   reportedRecaps?: (threadIds: readonly string[]) => Record<string, Recap>;
-  members: (sectionId: string) => Promise<CleanupMember[]>;
+  hasActiveMembers: (sectionId: string) => Promise<boolean>;
   /** Records each pass's section changes in Activity. */
   journal?: Journal;
   onChange: () => void;
@@ -538,11 +537,10 @@ export class Organizer {
               boundWorkstreamId &&
               !selectedWorkstreamIds.includes(boundWorkstreamId)
             ) {
-              const members = await awaitBb(this.deps.members(section.id));
-              const activeMembers = members.filter(
-                (m) => m.archivedAt === null,
+              const hasActive = await awaitBb(
+                this.deps.hasActiveMembers(section.id),
               );
-              if (activeMembers.length === 0) {
+              if (!hasActive) {
                 assertCurrent();
                 // Only sections created by Workstreams may be deleted.
                 const wsRow = this.deps.db

@@ -52,8 +52,6 @@ export type UpNextMixedSelection<T extends WorkstreamThread> = {
   readonly items: readonly UpNextMixedItem<T>[];
   /** Overflow items behind Show more (unread/actionable threads + remaining open todos). */
   readonly more: readonly UpNextMixedItem<T>[];
-  /** All trimmed thread IDs (for existing thread-row presence transitions). */
-  readonly trimmedThreadIds: ReadonlySet<string>;
   /** All trimmed item keys (threads + todos). */
   readonly trimmedKeys: ReadonlySet<string>;
   readonly focused: boolean;
@@ -206,14 +204,10 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
       key: row.thread.id,
       row,
     }));
-    const trimmedThreadIds = new Set(
-      threads.trimmed.map((row) => row.thread.id),
-    );
     return {
       items: shownItems,
       more: moreItems,
-      trimmedThreadIds,
-      trimmedKeys: new Set(trimmedThreadIds),
+      trimmedKeys: new Set(threads.trimmed.map((row) => row.thread.id)),
       focused: threads.focused,
     };
   }
@@ -320,17 +314,14 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
   const trimmed = combined.filter((e) => !shownKeySet.has(e.item.key));
   const more = trimmed.filter((e) => e.actionable);
 
-  const trimmedThreadIds = new Set<string>();
   const trimmedKeys = new Set<string>();
   for (const entry of trimmed) {
     trimmedKeys.add(entry.item.key);
-    if (entry.item.kind === "thread") trimmedThreadIds.add(entry.item.key);
   }
 
   return {
     items: shown.map((e) => e.item),
     more: more.map((e) => e.item),
-    trimmedThreadIds,
     trimmedKeys,
     focused: threads.focused,
   };

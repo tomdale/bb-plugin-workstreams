@@ -182,7 +182,7 @@ export class PrWatchService {
   }
   list(threadId: string) {
     this.expire();
-    return this.deps.store.listForThread(threadId);
+    return this.deps.store.activeSummaries(threadId);
   }
   cancel(id: string) {
     const changed = this.deps.store.cancel(id);
@@ -243,7 +243,7 @@ export class PrWatchService {
         if (
           cancelled &&
           w.archiveOnClose &&
-          store.listForThread(w.threadId).length === 0
+          !store.hasActiveForThread(w.threadId)
         ) {
           const reason = pr.status === "merged" ? "merged" : "closed";
           sends.push(
@@ -369,7 +369,7 @@ export class PrWatchService {
     if (this.deps.isThreadActive?.(threadId) === false) return;
     if (this.deps.hasPendingInteraction?.(threadId)) return;
     if (this.creating.has(threadId)) return;
-    if (store.listForThread(threadId).length > 0) return;
+    if (store.hasActiveForThread(threadId)) return;
 
     let threadTitle: string | null = null;
     // Re-check BB's live thread state so an ending watch never archives a
@@ -401,7 +401,7 @@ export class PrWatchService {
       this.deps.isThreadActive?.(threadId) === false ||
       this.deps.hasPendingInteraction?.(threadId) ||
       this.creating.has(threadId) ||
-      store.listForThread(threadId).length > 0
+      store.hasActiveForThread(threadId)
     ) {
       return;
     }

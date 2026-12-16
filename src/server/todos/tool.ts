@@ -117,18 +117,7 @@ function resolveWorkstreamId(
   workstreams: WorkstreamStore,
   raw: string,
 ): string | null {
-  const needle = raw.trim();
-  if (!needle) return null;
-  const list = workstreams.list();
-  const byId = list.find((w) => w.id === needle);
-  if (byId) return byId.id;
-  const lowered = needle.toLowerCase();
-  const byName = list.find((w) => w.name.toLowerCase() === lowered);
-  if (byName) return byName.id;
-  const byAlias = list.find((w) =>
-    w.aliases.some((alias) => alias.toLowerCase() === lowered),
-  );
-  return byAlias?.id ?? null;
+  return workstreams.findByIdentifier(raw)?.id ?? null;
 }
 
 function todoSummary(todo: Todo, workstreams: WorkstreamStore, now: number) {

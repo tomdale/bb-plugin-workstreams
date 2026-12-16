@@ -81,13 +81,8 @@ function readResult(
   nextDismissedRevision?: number | null,
 ): StoredAnalysis | undefined {
   try {
-    const parsed = JSON.parse(json) as Omit<StoredAnalysis, "state"> & {
-      state?: string;
-    };
-    if (!parsed) return undefined;
-    const base = (
-      parsed.state === "review" ? { ...parsed, state: "complete" } : parsed
-    ) as StoredAnalysis;
+    const base = JSON.parse(json) as StoredAnalysis | null;
+    if (!base) return undefined;
     const dismissed =
       nextDismissedRevision != null && nextDismissedRevision === base.revision;
     if (dismissed) return { ...base, nextDismissed: true };
@@ -597,7 +592,7 @@ export class Analyzer {
       // Requests already titled from need no second look at the title.
       const settled = previous?.requestsKey === context.requestsKey;
       const placing =
-        this.deps.workstreamChoice && this.placement(thread.id).isTask
+        this.deps.workstreamChoice && this.isTopThread(thread.id)
           ? await this.deps.workstreamChoice.question(
               { ...thread, sourceThreadId: context.sourceThreadId },
               context.requests.map((r) => r.text),
@@ -1007,31 +1002,19 @@ export class Analyzer {
   }
 
   /**
-   * The thread's workstream is the section of the thread at the top of its
-   * tree, walked through the reconciler's snapshot of parent links.
+   * Whether the thread sits at the top of its visible tree (either no parent,
+   * or a parent absent from the reconciler's snapshot).
    */
-  private placement(threadId: string): {
-    sectionId: string | null;
-    isTask: boolean;
-  } {
+  private isTopThread(threadId: string): boolean {
     const lookup = this.deps.db.prepare(
-      "SELECT section_id, parent_thread_id FROM ws_seen_thread WHERE thread_id = ?",
+      "SELECT parent_thread_id FROM ws_seen_thread WHERE thread_id = ?",
     );
-    let current = lookup.get(threadId) as
-      | { section_id: string | null; parent_thread_id: string | null }
-      | undefined;
-    if (!current) return { sectionId: null, isTask: true };
-    const isTask =
+    const current = lookup.get(threadId) as
+      { parent_thread_id: string | null } | undefined;
+    if (!current) return true;
+    return (
       current.parent_thread_id === null ||
-      lookup.get(current.parent_thread_id) === undefined;
-    const seen = new Set([threadId]);
-    while (current.parent_thread_id && !seen.has(current.parent_thread_id)) {
-      seen.add(current.parent_thread_id);
-      const parent = lookup.get(current.parent_thread_id) as
-        typeof current | undefined;
-      if (!parent) break;
-      current = parent;
-    }
-    return { sectionId: current.section_id, isTask };
+      lookup.get(current.parent_thread_id) === undefined
+    );
   }
 }

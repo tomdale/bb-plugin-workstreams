@@ -52,7 +52,7 @@ export interface DiffHunk {
 }
 
 /** Normalizes a line target's start and end lines into ascending order. */
-function normalizedRange(target: LineCommentTarget): {
+export function normalizedRange(target: LineCommentTarget): {
   line: number;
   side: DiffSide;
   startLine?: number;

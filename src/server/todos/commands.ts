@@ -31,17 +31,8 @@ function resolveWorkstream(
   workstreams: WorkstreamStore,
   raw: string,
 ): { id: string; name: string } {
-  const needle = raw.trim();
-  const list = workstreams.list();
-  const byId = list.find((w) => w.id === needle);
-  if (byId) return byId;
-  const lowered = needle.toLowerCase();
-  const byName = list.find((w) => w.name.toLowerCase() === lowered);
-  if (byName) return byName;
-  const byAlias = list.find((w) =>
-    w.aliases.some((alias) => alias.toLowerCase() === lowered),
-  );
-  if (byAlias) return byAlias;
+  const found = workstreams.findByIdentifier(raw);
+  if (found) return found;
   throw new PluginCliError(`Workstream not found: ${raw}`, { exitCode: 1 });
 }
 

@@ -9,7 +9,6 @@ import {
   noticeKey,
   textWidth,
   threadKey,
-  waitingCount,
   workstreamArea,
   wrap,
 } from "../src/render.ts";
@@ -100,7 +99,6 @@ it("counts Up Next threads that are unread or wait on you", () => {
     [thread(), thread({ unread: false, onYou: false, mark: null })],
     [thread({ unread: true, onYou: false, mark: "complete" })],
   );
-  expect(waitingCount(value)).toBe(2);
   expect(texts(nextKey(value))).toEqual(["2", "Up Next"]);
   expect(nextKey(value)).toContain('fill="#f5a524"');
   expect(

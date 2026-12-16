@@ -11,9 +11,10 @@ import {
   useRealtime,
   useRealtimeConnectionState,
 } from "@get-bb/plugin-sdk/app";
-import type {
-  PullRequestThreadLink,
-  TrackedPullRequest,
+import {
+  comparePullRequestLinks,
+  type PullRequestThreadLink,
+  type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { useSharedRpc } from "../serverState.ts";
@@ -62,14 +63,7 @@ export function byThread(
   for (const [threadId, entries] of grouped)
     built.set(
       threadId,
-      entries
-        .sort(
-          (a, b) =>
-            a.link.position - b.link.position ||
-            a.link.createdAt - b.link.createdAt ||
-            a.pr.id.localeCompare(b.pr.id),
-        )
-        .map(({ pr }) => pr),
+      entries.sort(comparePullRequestLinks).map(({ pr }) => pr),
     );
   index = built;
   indexes.set(items, index);

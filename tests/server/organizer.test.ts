@@ -842,7 +842,7 @@ describe("organizer triggers", () => {
         service,
         workstreamStore: new WorkstreamStore(db),
         analyzer: { forThreads: () => ({}) } as unknown as Analyzer,
-        members: async () => [],
+        hasActiveMembers: async () => false,
         onChange: () => {},
       });
       await organizer.run();

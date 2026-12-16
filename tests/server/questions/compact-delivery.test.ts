@@ -178,7 +178,6 @@ describe("compact delivered card messages", () => {
           },
         ],
       }),
-      undefined,
       false,
     );
     const editedText = formatDeliveredPrApprovalMessage(

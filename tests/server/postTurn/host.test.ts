@@ -50,20 +50,20 @@ describe("presentOnHost", () => {
   it("composes a validated document in one gatewayComplete call", async () => {
     gatewayCompleteMock.mockResolvedValueOnce({
       text: JSON.stringify({
-        kind: "blocks",
+        kind: "brief",
         plan: null,
-        blocks: [
-          {
-            type: "section",
-            title: "Updated `src/app.ts`",
-            blocks: [
-              {
-                type: "paragraph",
-                text: "Edited [app.ts](src/app.ts) and ran tests.",
-              },
-            ],
-          },
-        ],
+        brief: {
+          verdictLabel: "Done",
+          verdictHeadline: "Updated `src/app.ts`",
+          lead: "Edited [app.ts](src/app.ts) and ran tests.",
+          modules: [
+            {
+              type: "list",
+              title: "Changes",
+              items: ["Edited [app.ts](src/app.ts) and ran tests."],
+            },
+          ],
+        },
       }),
       reasoning: null,
       stopReason: "stop",

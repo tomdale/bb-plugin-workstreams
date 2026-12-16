@@ -55,13 +55,11 @@ export type Group<T extends WorkstreamThread> = {
 };
 
 export type Projection<T extends WorkstreamThread> = {
-  readonly needsYou: readonly Row<T>[];
   /**
    * Pinned top-level threads in BB's pin order, for the Pinned band under Up
-   * Next. An overlay like `needsYou`: each row's thread also stays in its
-   * group. A pinned thread that is snoozed waits in Snoozed until it wakes, and
-   * a pinned child thread stays under its parent thread rather than appearing
-   * alone.
+   * Next. Each row's thread also stays in its group. A pinned thread that is
+   * snoozed waits in Snoozed until it wakes, and a pinned child thread stays
+   * under its parent thread rather than appearing alone.
    */
   readonly pinnedThreads: readonly Row<T>[];
   /**
@@ -85,12 +83,6 @@ export type Projection<T extends WorkstreamThread> = {
   readonly snoozed: readonly Row<T>[];
   /** Every row, snoozed ones included. */
   readonly rowOf: ReadonlyMap<string, Row<T>>;
-  /**
-   * Children whose question folded into their parent's newer one, keyed by
-   * parent id. Folded children stay in their group but leave the Up Next
-   * band and counts, so one decision isn't counted twice.
-   */
-  readonly needsYouVia: ReadonlyMap<string, readonly T[]>;
 };
 
 /**
@@ -363,7 +355,6 @@ export function projectWorkstreams<T extends WorkstreamThread>(
   // A child's question folds into its parent when the parent has a newer
   // turn that also needs input (comparing timestamps only). A pending
   // interaction never folds: only the child can answer it.
-  const needsYouVia = new Map<string, T[]>();
   const folded = new Set<string>();
   for (const row of rowOf.values()) {
     if (!row.needsYou || !row.thread.parentThreadId) continue;
@@ -375,10 +366,6 @@ export function projectWorkstreams<T extends WorkstreamThread>(
     )
       continue;
     folded.add(row.thread.id);
-    needsYouVia.set(parent.thread.id, [
-      ...(needsYouVia.get(parent.thread.id) ?? []),
-      row.thread,
-    ]);
   }
   const counts = (row: Row<T>) => row.needsYou && !folded.has(row.thread.id);
 
@@ -422,11 +409,6 @@ export function projectWorkstreams<T extends WorkstreamThread>(
     else groups.push(g);
   }
 
-  const byAttention = (a: Row<T>, b: Row<T>) =>
-    b.thread.latestAttentionAt - a.thread.latestAttentionAt ||
-    a.thread.id.localeCompare(b.thread.id);
-  const all = [...rowOf.values()];
-  const needsYouRows = all.filter(counts).sort(byAttention);
   const pinnedThreads = activeThreads
     .filter((root) => root.thread.isPinned)
     .map((root) => rowOf.get(root.thread.id)!)
@@ -454,7 +436,6 @@ export function projectWorkstreams<T extends WorkstreamThread>(
   }
 
   return {
-    needsYou: needsYouRows,
     pinnedThreads,
     groups: [...focusedGroups, ...groups],
     all: allGroups,
@@ -462,6 +443,5 @@ export function projectWorkstreams<T extends WorkstreamThread>(
     dormant,
     snoozed,
     rowOf,
-    needsYouVia,
   };
 }

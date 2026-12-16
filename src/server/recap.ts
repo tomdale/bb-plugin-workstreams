@@ -50,7 +50,6 @@ import type { WaitingWatchdogService } from "./waitingWatchdog.ts";
 type Row = {
   thread_id: string;
   epoch: number;
-  accepted_turn: string | null;
   recap: string | null;
   dismissed: number;
   enrolled: number;
@@ -228,7 +227,7 @@ export class AgentRecaps {
           turnId,
           at: Date.now(),
         });
-        if (!this.accept(ctx.threadId, epoch, turnId, recap))
+        if (!this.accept(ctx.threadId, epoch, recap))
           throw new Error(
             "The conversation changed; report the recap for the current turn.",
           );
@@ -686,22 +685,17 @@ export class AgentRecaps {
   }
 
   /** Records the turn's recap, unless fresh input arrived since `epoch`. */
-  private accept(
-    threadId: string,
-    epoch: number,
-    turnId: string,
-    recap: Recap,
-  ): boolean {
+  private accept(threadId: string, epoch: number, recap: Recap): boolean {
     return (
       this.deps.db
         .prepare(
-          `UPDATE ws_agent_recap SET accepted_turn = ?, recap = ?,
+          `UPDATE ws_agent_recap SET recap = ?,
              waiting_nudged = 0, waiting_cancelled = 0,
              waiting_next_at = NULL, waiting_checks = 0, waiting_send_failures = 0,
              waiting_retry_reason = NULL, waiting_first_failure_at = NULL, dismissed = 0
            WHERE thread_id = ? AND epoch = ?`,
         )
-        .run(turnId, JSON.stringify(recap), threadId, epoch).changes === 1
+        .run(JSON.stringify(recap), threadId, epoch).changes === 1
     );
   }
 
@@ -715,7 +709,7 @@ export class AgentRecaps {
     this.deps.db
       .prepare(
         `UPDATE ws_agent_recap SET epoch = epoch + 1,
-           accepted_turn = NULL, recap = NULL, dismissed = 0, waiting_nudged = 0, waiting_cancelled = 0,
+           recap = NULL, dismissed = 0, waiting_nudged = 0, waiting_cancelled = 0,
            waiting_next_at = NULL, waiting_checks = 0, waiting_send_failures = 0,
            waiting_retry_reason = NULL, waiting_first_failure_at = NULL, input_key = ?
          WHERE thread_id = ?`,
