@@ -42,7 +42,9 @@ export function workstreamPathForThread<T extends WorkstreamThread>(
 
 /**
  * Scrolls the sidebar just enough to show the active thread's row whenever a
- * thread becomes active, including the one open when the list mounts.
+ * thread becomes active, including the one open when the list mounts. The
+ * initial reveal on mount snaps directly to the row; switching threads glides
+ * smoothly on {@link ScrollSpring}.
  *
  * Only the thread's row in its workstream (or in Snoozed or Archived) counts,
  * not its copies in Up Next, Pinned, or Recents (see `revealThreadRow`). When
@@ -67,12 +69,18 @@ export function useRevealActiveThread(
 ): void {
   const pending = useRef<string | null>(null);
   const expanded = useRef(false);
+  const lastThreadId = useRef<string | null | undefined>(undefined);
+  const animatePending = useRef(false);
   const stopSettling = useRef<() => void>(() => {});
   const [scrollSpring] = useState(() => new ScrollSpring());
   const hostScroller = useLatest<HTMLElement | null>(scrollElement ?? null);
   useLayoutEffect(() => {
     stopSettling.current();
     scrollSpring.stop();
+    animatePending.current =
+      lastThreadId.current !== undefined &&
+      lastThreadId.current !== activeThreadId;
+    lastThreadId.current = activeThreadId;
     pending.current = activeThreadId;
     expanded.current = false;
   }, [activeThreadId, scrollSpring]);
@@ -95,8 +103,10 @@ export function useRevealActiveThread(
     }
     pending.current = null;
     const scroller = resolveScroller(list, hostScroller.current);
-    const applyScroll = (targetScroller: HTMLElement, target: number) =>
-      scrollSpring.scrollTo(targetScroller, target);
+    const applyScroll = animatePending.current
+      ? (targetScroller: HTMLElement, target: number) =>
+          scrollSpring.scrollTo(targetScroller, target)
+      : undefined;
     const height = revealThreadRow(list, threadId, scroller, applyScroll);
     stopSettling.current = keepRevealed(
       list,
@@ -104,7 +114,7 @@ export function useRevealActiveThread(
       scroller,
       height,
       applyScroll,
-      () => scrollSpring.stop(),
+      applyScroll ? () => scrollSpring.stop() : undefined,
     );
   });
 }

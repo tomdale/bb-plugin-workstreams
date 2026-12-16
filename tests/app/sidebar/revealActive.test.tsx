@@ -246,6 +246,7 @@ describe("the thread list", () => {
   async function mountTall(
     shift = { px: 0 },
     settings: Record<string, boolean> = {},
+    activeThreadId: string | null = null,
   ) {
     const threads = [
       ...Array.from({ length: 30 }, (_, index) =>
@@ -279,7 +280,7 @@ describe("the thread list", () => {
       },
     );
     const slot = await mount(threads, {
-      activeThreadId: null,
+      activeThreadId,
       sections: [section("sec_a", "Alpha"), section("sec_b", "Beta")],
       settings,
     });
@@ -743,6 +744,58 @@ describe("the thread list", () => {
       fireEvent.wheel(document.body);
       act(() => vi.advanceTimersByTime(600));
       expect(layout.scrollTop()).toBe(returning);
+    } finally {
+      vi.useRealTimers();
+      if (originalAnimate) Element.prototype.animate = originalAnimate;
+      else delete (Element.prototype as { animate?: unknown }).animate;
+    }
+  });
+
+  it("snaps to the active thread on initial mount and animates subsequent switches", async () => {
+    const originalAnimate = Element.prototype.animate;
+    Element.prototype.animate = () => ({}) as Animation;
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    try {
+      const { slot, layout } = await mountTall(
+        undefined,
+        { showUpNext: false, showRecent: false },
+        "beta",
+      );
+      // Initial mount snapped immediately without advancing rAF.
+      expect(layout.scrollTop()).toBeGreaterThan(0);
+      const betaRow = slot.container
+        .querySelector<HTMLElement>(
+          '.ws-row[data-row-location="group"] a[data-sidebar-thread-id="beta"]',
+        )!
+        .closest(".ws-row")!;
+      expect(betaRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        VIEW_HEIGHT,
+      );
+
+      // Let mount-time fold animations finish, then switch threads: the switch
+      // glides smoothly instead of snapping.
+      act(() => vi.advanceTimersByTime(600));
+      const beforeSwitch = layout.scrollTop();
+      act(() => slot.selectThread("alpha-0"));
+      expect(layout.scrollTop()).toBe(beforeSwitch);
+      act(() => vi.advanceTimersByTime(48));
+      const mid = layout.scrollTop();
+      expect(mid).toBeLessThan(beforeSwitch);
+      const alphaRow = slot.container
+        .querySelector<HTMLElement>(
+          '.ws-row[data-row-location="group"] a[data-sidebar-thread-id="alpha-0"]',
+        )!
+        .closest(".ws-row")!;
+      expect(alphaRow.getBoundingClientRect().top).toBeLessThan(0);
+
+      act(() => vi.advanceTimersByTime(600));
+      expect(layout.scrollTop()).toBeLessThan(mid);
+      expect(alphaRow.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+      expect(alphaRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        VIEW_HEIGHT,
+      );
     } finally {
       vi.useRealTimers();
       if (originalAnimate) Element.prototype.animate = originalAnimate;
