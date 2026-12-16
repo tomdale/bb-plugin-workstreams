@@ -78,6 +78,22 @@ export function inlineFormKindOf(
   return "question";
 }
 
+/**
+ * Stable coordination key for an active inline form across `QuestionAnchor` and
+ * `PostTurnDocuments`. Pull request reviews use their review session ID so focus
+ * and hosting stay continuous from streaming findings through finalization.
+ */
+export function inlineFormId(
+  pending: PendingQuestion | null,
+  prReviewSession: PrReviewSession | null,
+): string | null {
+  if (pending) {
+    if (isPrReviewPayload(pending.payload)) return pending.payload.session;
+    return pending.id;
+  }
+  return prReviewSession?.session ?? null;
+}
+
 function formAriaLabel(kind: InlineFormKind): string {
   switch (kind) {
     case "pull_request_approval":
@@ -189,6 +205,7 @@ function InlinePrReviewBody({
   sessionOverride,
   containerRef,
   onStepChange,
+  onExpandedChange,
   busy,
   error,
   onSubmit,
@@ -199,6 +216,7 @@ function InlinePrReviewBody({
   sessionOverride?: PrReviewSession | null;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onStepChange?: () => void;
+  onExpandedChange?: (expanded: boolean) => void;
   busy: boolean;
   error: string | null;
   onSubmit: (response: PrReviewResponse) => void;
@@ -209,7 +227,14 @@ function InlinePrReviewBody({
       ? pending.payload.session
       : (sessionOverride?.session ?? null);
   const fetchedSession = usePrReviewSession(threadId, wantedSession);
-  const session = fetchedSession ?? sessionOverride ?? null;
+  const session =
+    fetchedSession &&
+    sessionOverride &&
+    fetchedSession.session === sessionOverride.session
+      ? sessionOverride.updatedAt > fetchedSession.updatedAt
+        ? sessionOverride
+        : fetchedSession
+      : (fetchedSession ?? sessionOverride ?? null);
   const sessionId = session?.session ?? wantedSession;
   const { loadCode, saveDraft } = usePrReviewSessionIo(threadId, sessionId);
   const environmentId = usePrReviewEnvironmentId(threadId);
@@ -281,6 +306,7 @@ function InlinePrReviewBody({
       trackedPullRequest={trackedPullRequest}
       layout="inline"
       onStepChange={revealTopIfClipped}
+      onExpandedChange={onExpandedChange}
     />
   );
 }
@@ -321,10 +347,13 @@ export function EnhancedResponseInlineForm({
       : undefined
   ) as CSSProperties | undefined;
   const containerRef = useRef<HTMLDivElement>(null);
+  const focusedRef = useRef(false);
+  const modalExpandedRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const pendingId = pending?.id ?? prReviewSession?.session ?? null;
+  const formId = inlineFormId(pending, prReviewSession);
   const [prevPendingId, setPrevPendingId] = useState(pendingId);
   if (prevPendingId !== pendingId) {
     setPrevPendingId(pendingId);
@@ -334,8 +363,22 @@ export function EnhancedResponseInlineForm({
 
   useLayoutEffect(() => trackWorkstreamsInteraction(threadId), [threadId]);
 
+  const reportActive = useCallback(() => {
+    onFocusWithinChange?.(focusedRef.current || modalExpandedRef.current);
+  }, [onFocusWithinChange]);
+
+  const handleModalExpandedChange = useCallback(
+    (expanded: boolean) => {
+      modalExpandedRef.current = expanded;
+      reportActive();
+    },
+    [reportActive],
+  );
+
   useEffect(() => {
     return () => {
+      focusedRef.current = false;
+      modalExpandedRef.current = false;
       onFocusWithinChange?.(false);
     };
   }, [onFocusWithinChange]);
@@ -357,7 +400,8 @@ export function EnhancedResponseInlineForm({
         id: pending.id,
         value,
       });
-      clearShowFormNow(pending.id);
+      if (formId) clearShowFormNow(formId);
+      if (pending.id !== formId) clearShowFormNow(pending.id);
       notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
     } catch {
       setError(failureMessage);
@@ -412,11 +456,15 @@ export function EnhancedResponseInlineForm({
       data-ws-accented={accented ? "" : undefined}
       style={accentStyle}
       {...dataAttrs}
-      onFocusCapture={() => onFocusWithinChange?.(true)}
+      onFocusCapture={() => {
+        focusedRef.current = true;
+        reportActive();
+      }}
       onBlurCapture={(event) => {
         const next = event.relatedTarget as Node | null;
         if (!next || !event.currentTarget.contains(next)) {
-          onFocusWithinChange?.(false);
+          focusedRef.current = false;
+          reportActive();
         }
       }}
       className={cn(SURFACE_CLASS, docked ? "mx-auto mb-3 max-w-4xl" : "")}
@@ -428,6 +476,7 @@ export function EnhancedResponseInlineForm({
           sessionOverride={prReviewSession}
           containerRef={containerRef}
           onStepChange={onStepChange}
+          onExpandedChange={handleModalExpandedChange}
           busy={busy}
           error={error}
           onSubmit={(response) =>

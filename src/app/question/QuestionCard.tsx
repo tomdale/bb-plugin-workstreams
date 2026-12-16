@@ -4,11 +4,15 @@ import { QUESTION_CARD_CLASS } from "./question-presentation.tsx";
  * thread.
  *
  * When a turn has an enhanced response, `PostTurnDocuments` embeds the form inline
- * inside the brief itself (`EnhancedResponseInlineForm`). `QuestionAnchor` handles the
- * remaining states cleanly:
- * - Suppresses mid-turn popups while the thread is still running.
+ * inside the response itself (`EnhancedResponseInlineForm`). `QuestionAnchor` handles
+ * the remaining states cleanly:
+ * - Renders pull request review cards (`AddPullRequestReviewFinding` and
+ *   `RequestPullRequestReviewApproval`) immediately in the timeline, including
+ *   live streaming findings while the turn is still running, without waiting for
+ *   enhanced response composition.
+ * - Suppresses other mid-turn popups while the thread is still running.
  * - Shows a quiet inline composing placeholder ("Preparing response… · Show now")
- *   at the end of the timeline while the enhanced response generates.
+ *   at the end of the timeline while non-review enhanced responses generate.
  * - Falls back to rendering the inline form at the end of the timeline when
  *   enhanced responses are off, skipped, or failed (or when the user clicks Show now).
  * - Renders a floating restore pill when the user explicitly dismissed a form.
@@ -63,11 +67,13 @@ import {
   setThreadPresentationStatus,
   useIsEnhancedResponseHostingForm,
   useIsShownNow,
+  useIsStandaloneFormFocused,
   useThreadPresentationStatus,
 } from "../postTurn/enhancedResponseFormState.ts";
 import {
   EnhancedResponseComposingPlaceholder,
   EnhancedResponseInlineForm,
+  inlineFormId,
   inlineFormKindOf,
   restoreButtonLabel,
 } from "../postTurn/EnhancedResponseInlineForm.tsx";
@@ -175,8 +181,14 @@ export function QuestionAnchor() {
     (activeReview.status === "streaming" ||
       activeReview.status === "awaiting_review"),
   );
-  const activeFormId =
-    pending?.id ?? (hasOpenReviewSession ? activeReview!.session : null);
+  const activeFormId = inlineFormId(
+    pending,
+    hasOpenReviewSession ? activeReview : null,
+  );
+  const formKind = pending
+    ? inlineFormKindOf(pending.payload)
+    : "pull_request_review";
+  const isPrReview = formKind === "pull_request_review";
 
   const enhancedResponseStatus = useThreadPresentationStatus(threadId);
   const isEnhancedResponseHosting = useIsEnhancedResponseHostingForm(
@@ -185,6 +197,7 @@ export function QuestionAnchor() {
     anchor,
   );
   const shownNow = useIsShownNow(activeFormId);
+  const standaloneFocused = useIsStandaloneFormFocused(activeFormId, anchor);
 
   // Legacy native interactions (for example, open across a plugin reload
   // before durable-only forms) keep using the native bridge path.
@@ -203,6 +216,24 @@ export function QuestionAnchor() {
     if (!native && pending && !pending.recoverable) refreshPending();
   }, [native, pending, refreshPending]);
 
+  // Remember a PR review that already mounted live during a running turn so
+  // the running -> idle transition never yanks it off screen while waiting for
+  // presentation status.
+  const [liveShownFormId, setLiveShownFormId] = useState<string | null>(null);
+  if (
+    isPrReview &&
+    isRunning &&
+    activeFormId &&
+    liveShownFormId !== activeFormId
+  ) {
+    setLiveShownFormId(activeFormId);
+  } else if (!activeFormId && liveShownFormId !== null) {
+    setLiveShownFormId(null);
+  }
+  const alreadyShownLive = Boolean(
+    activeFormId && liveShownFormId === activeFormId,
+  );
+
   // Track running -> idle transition so we hold briefly until
   // `presentations` reports whether composition started or skipped.
   const [prevRunning, setPrevRunning] = useState(isRunning);
@@ -211,7 +242,7 @@ export function QuestionAnchor() {
     setPrevRunning(isRunning);
     if (!threadId || isRunning) {
       setHoldingPostIdle(false);
-    } else if (activeFormId && enhancedResponseStatus.enabled) {
+    } else if (activeFormId && enhancedResponseStatus.enabled && !isPrReview) {
       setHoldingPostIdle(true);
     }
   }
@@ -307,9 +338,6 @@ export function QuestionAnchor() {
     pending?.hidden ||
     (!pending && hasOpenReviewSession && activeReview?.hidden),
   );
-  const formKind = pending
-    ? inlineFormKindOf(pending.payload)
-    : "pull_request_review";
 
   const pendingTurnComposing = Boolean(
     enhancedResponseStatus.enabled &&
@@ -322,21 +350,31 @@ export function QuestionAnchor() {
     threadId &&
     hasForm &&
     !isHidden &&
-    !isRunning &&
+    (!isRunning || isPrReview) &&
     !isLegacyNativeCard &&
     !isLegacyNativeReview &&
     !isEnhancedResponseHosting,
   );
 
+  // PR reviews render immediately during a turn and while an enhanced response
+  // composes; when opening an already-idle thread they only wait for the local
+  // presentation read (or an already-stored enhanced response mount) so they do
+  // not flash standalone before mounting inside an existing enhanced response.
   const waitingForEnhancedResponse = Boolean(
     shouldRenderManaged &&
+    !isRunning &&
     !shownNow &&
+    !alreadyShownLive &&
+    !standaloneFocused &&
     enhancedResponseStatus.enabled &&
-    (!enhancedResponseStatus.loaded ||
-      enhancedResponseStatus.checking ||
-      pendingTurnComposing ||
-      holdingPostIdle ||
-      (enhancedResponseStoredForTurn && !enhancedResponseMountTimedOut)),
+    (isPrReview
+      ? !enhancedResponseStatus.loaded ||
+        (enhancedResponseStoredForTurn && !enhancedResponseMountTimedOut)
+      : !enhancedResponseStatus.loaded ||
+        enhancedResponseStatus.checking ||
+        pendingTurnComposing ||
+        holdingPostIdle ||
+        (enhancedResponseStoredForTurn && !enhancedResponseMountTimedOut)),
   );
 
   const showsStandalone = shouldRenderManaged && !waitingForEnhancedResponse;
@@ -466,7 +504,10 @@ export function QuestionAnchor() {
             ? managedContent
             : null
         : null}
-      {hasForm && isHidden && !isRunning && !isLegacyNativeReview ? (
+      {hasForm &&
+      isHidden &&
+      (!isRunning || isPrReview) &&
+      !isLegacyNativeReview ? (
         <FloatingRestorePill
           label={restoreButtonLabel(formKind)}
           onClick={restoreHidden}

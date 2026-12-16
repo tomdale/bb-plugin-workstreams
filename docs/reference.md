@@ -1365,11 +1365,12 @@ opening a fresh review card when an existing approval covers the latest commits
 with no new issues. Workstreams registers both tools for every non-worker,
 non-side-chat thread across all providers.
 
-After the turn finishes, Workstreams shows a **Preparing response and PR
-review…** bar with a **Show now** button while the enhanced response composes,
-then renders a collapsed review summary card at the bottom of the response (or
-at the end of the timeline when none is produced), leaving BB's composer
-unlocked:
+Workstreams renders the collapsed review summary card at the end of the timeline
+as soon as the first finding streams in or `RequestPullRequestReviewApproval`
+runs, without waiting for the turn to end or for an enhanced response to
+compose, while leaving BB's composer unlocked. Once an enhanced response
+finishes composing, Workstreams embeds the collapsed card at the bottom of that
+response unless you are focused in the card or have the review modal open:
 
 - The collapsed card shows the pull request link, live status (when tracked in
   Workstreams), reviewed commit SHA (or moved-head notice), pull request title,

@@ -206,9 +206,10 @@ export function useIsShownNow(pendingId: string | null): boolean {
 /** True when focus currently sits inside the standalone form for `pendingId`. */
 export function useIsStandaloneFormFocused(
   pendingId: string | null,
-  row: HTMLElement,
+  row: HTMLElement | null,
 ): boolean {
   useSyncExternalStore(subscribe, snapshotVersion, snapshotVersion);
+  if (!row) return false;
   const anchor = pendingId && focusedStandaloneAnchors.get(pendingId);
   return !!anchor && threadPane(anchor) === threadPane(row);
 }

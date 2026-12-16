@@ -69,7 +69,10 @@ import {
   setThreadPresentationStatus,
   useIsStandaloneFormFocused,
 } from "./enhancedResponseFormState.ts";
-import { EnhancedResponseInlineForm } from "./EnhancedResponseInlineForm.tsx";
+import {
+  EnhancedResponseInlineForm,
+  inlineFormId,
+} from "./EnhancedResponseInlineForm.tsx";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import { usePendingQuestion } from "../question/pending.ts";
 import { usePrReviewSession } from "../prReview/store.ts";
@@ -559,7 +562,14 @@ function DocumentPanel({
   const isRunning = thread?.status === "active";
   const pending = usePendingQuestion(threadId);
   const prReview = usePrReviewSession(threadId);
-  const activeFormId = pending?.id ?? prReview?.session ?? null;
+  const hasOpenReviewSession = Boolean(
+    prReview &&
+    (prReview.status === "streaming" || prReview.status === "awaiting_review"),
+  );
+  const activeFormId = inlineFormId(
+    pending,
+    hasOpenReviewSession ? prReview : null,
+  );
   const standaloneFocused = useIsStandaloneFormFocused(activeFormId, row);
   const matchesPending = Boolean(
     enhanced &&

@@ -7,6 +7,10 @@ import { QuestionAnchor } from "../../../src/app/question/QuestionCard.tsx";
 import { resetActiveEnhancedResponsesForTest } from "../../../src/app/postTurn/activeEnhancedResponses.ts";
 import { resetEnhancedResponseFormStateForTest } from "../../../src/app/postTurn/enhancedResponseFormState.ts";
 import { assistantMessageId } from "../../../src/domain/postTurn/message.ts";
+import {
+  prReviewChannel,
+  questionChannel,
+} from "../../../src/domain/changes.ts";
 import type { InteractionPayload } from "../../../src/server/questions/contracts.ts";
 import type { PrApprovalPayload } from "../../../src/server/prApproval/contracts.ts";
 import {
@@ -1031,5 +1035,405 @@ describe("inline forms inside enhanced responses", () => {
       });
       vi.unstubAllGlobals();
     }
+  });
+
+  it("streams live AddPullRequestReviewFinding updates while running and keeps the review modal open through finalization", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    let currentSession = makePrReviewSession([finding("f1")], {
+      session: "rev_stream",
+      threadId: THREAD,
+      status: "streaming",
+      expectedCount: 2,
+      updatedAt: 1,
+    });
+    let currentPending: Record<string, unknown> | null = null;
+
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          isRunning: true,
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "active" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => currentPending,
+          pr_review_active: () => currentSession,
+          pr_review_session: () => currentSession,
+          pr_review_code: () => CODE,
+        },
+      },
+    );
+
+    const column = slot.getByTestId("timeline-column");
+    const revRegion = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_review"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(revRegion.dataset.wsInlineFormPlacement).toBe("timeline");
+    expect(column.contains(revRegion)).toBe(true);
+    expect(revRegion.textContent).toContain("1 of 2 ready");
+    expect(
+      document.querySelector("[data-ws-enhanced-form-placeholder]"),
+    ).toBeNull();
+
+    // Open the expanded review modal while findings are still streaming.
+    fireEvent.click(slot.getByRole("button", { name: /Review 1 finding/i }));
+    const dialog = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[role="dialog"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+    // Stream a second finding and finalize via RequestPullRequestReviewApproval while still running.
+    currentSession = makePrReviewSession([finding("f1"), finding("f2")], {
+      session: "rev_stream",
+      threadId: THREAD,
+      status: "awaiting_review",
+      expectedCount: 2,
+      updatedAt: 2,
+    });
+    currentPending = {
+      id: "rev_q_stream",
+      turnId: "t1",
+      recoverable: true,
+      hidden: false,
+      payload: {
+        kind: "pull-request-review",
+        session: "rev_stream",
+        pullRequest: currentSession.pullRequest,
+        findingCount: 2,
+      },
+    };
+    await slot.behavior.emitRealtime(prReviewChannel(THREAD), {});
+    await slot.behavior.emitRealtime(questionChannel(THREAD), {});
+
+    await waitFor(() => {
+      expect(revRegion.textContent).toContain("2 findings");
+    });
+    // The expanded modal stayed open on the same mounted PrReviewForm instance.
+    expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+  });
+
+  it("shows RequestPullRequestReviewApproval immediately while enhanced response composes without showing a placeholder", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [],
+            pendingTurns: ["t1"],
+            checking: true,
+          }),
+          question_pending: () => ({
+            id: "rev_q_compose",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: {
+              kind: "pull-request-review",
+              session: "rev_1",
+              pullRequest: prReviewSession.pullRequest,
+              findingCount: prReviewSession.findings.length,
+            },
+          }),
+          pr_review_session: () => prReviewSession,
+          pr_review_active: () => prReviewSession,
+          pr_review_code: () => CODE,
+        },
+      },
+    );
+
+    const column = slot.getByTestId("timeline-column");
+    const revRegion = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_review"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(revRegion.dataset.wsInlineFormPlacement).toBe("timeline");
+    expect(column.contains(revRegion)).toBe(true);
+    expect(
+      document.querySelector("[data-ws-enhanced-form-placeholder]"),
+    ).toBeNull();
+  });
+
+  it("keeps the standalone PR review card and open modal intact when an enhanced response finishes composing", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    let presentationsResponse: Record<string, unknown> = {
+      enabled: true,
+      items: [],
+      pendingTurns: ["t1"],
+      checking: false,
+    };
+
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => presentationsResponse,
+          question_pending: () => ({
+            id: "rev_q_modal",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: {
+              kind: "pull-request-review",
+              session: "rev_1",
+              pullRequest: prReviewSession.pullRequest,
+              findingCount: prReviewSession.findings.length,
+            },
+          }),
+          pr_review_session: () => prReviewSession,
+          pr_review_active: () => prReviewSession,
+          pr_review_code: () => CODE,
+        },
+      },
+    );
+
+    const revRegion = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_review"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(revRegion.dataset.wsInlineFormPlacement).toBe("timeline");
+
+    // Open the expanded review modal; Radix portals it outside the timeline card.
+    fireEvent.click(slot.getByRole("button", { name: /Review 1 finding/i }));
+    const dialog = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[role="dialog"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    // Simulate focus leaving the collapsed card into the portaled dialog.
+    fireEvent.blur(revRegion, { relatedTarget: dialog });
+
+    // Now the enhanced response finishes composing and arrives over realtime.
+    presentationsResponse = {
+      enabled: true,
+      items: [
+        {
+          messageId: finalId,
+          workstream: null,
+          document: ENHANCED_RESPONSE,
+          outcome: null,
+        },
+      ],
+      pendingTurns: [],
+      checking: false,
+    };
+    await slot.behavior.emitRealtime("presentations", { threadId: THREAD });
+
+    const finalRow = findRow(finalId);
+    await waitFor(() => {
+      expect(finalRow.textContent).toContain(
+        "Three trade-offs before implementation",
+      );
+    });
+    // The standalone card and open modal stayed mounted without being stolen by DocumentPanel.
+    expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+    expect(
+      document.querySelectorAll('[data-ws-inline-form="pull_request_review"]'),
+    ).toHaveLength(1);
+    expect(revRegion.dataset.wsInlineFormPlacement).toBe("timeline");
+  });
+
+  it("adopts an idle unfocused PR review card into the enhanced response once composition finishes", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    let presentationsResponse: Record<string, unknown> = {
+      enabled: true,
+      items: [],
+      pendingTurns: ["t1"],
+      checking: false,
+    };
+
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => presentationsResponse,
+          question_pending: () => ({
+            id: "rev_q_adopt",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: {
+              kind: "pull-request-review",
+              session: "rev_1",
+              pullRequest: prReviewSession.pullRequest,
+              findingCount: prReviewSession.findings.length,
+            },
+          }),
+          pr_review_session: () => prReviewSession,
+          pr_review_active: () => prReviewSession,
+          pr_review_code: () => CODE,
+        },
+      },
+    );
+
+    const standalone = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_review"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(standalone.dataset.wsInlineFormPlacement).toBe("timeline");
+
+    presentationsResponse = {
+      enabled: true,
+      items: [
+        {
+          messageId: finalId,
+          workstream: null,
+          document: ENHANCED_RESPONSE,
+          outcome: null,
+        },
+      ],
+      pendingTurns: [],
+      checking: false,
+    };
+    await slot.behavior.emitRealtime("presentations", { threadId: THREAD });
+
+    const finalRow = findRow(finalId);
+    await waitFor(() => {
+      const embedded = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_review"]',
+      );
+      expect(embedded?.dataset.wsInlineFormPlacement).toBe("enhanced");
+      expect(finalRow.contains(embedded)).toBe(true);
+    });
+    expect(
+      document.querySelectorAll('[data-ws-inline-form="pull_request_review"]'),
+    ).toHaveLength(1);
+  });
+
+  it("shows the restore pill when a live streaming PR review is dismissed during a running turn", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const hiddenStreaming = makePrReviewSession([finding("f1")], {
+      session: "rev_hidden",
+      threadId: THREAD,
+      status: "streaming",
+      hidden: true,
+      expectedCount: 2,
+    });
+
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          isRunning: true,
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "active" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => null,
+          pr_review_active: () => hiddenStreaming,
+          pr_review_session: () => hiddenStreaming,
+          pr_review_code: () => CODE,
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(
+        slot.getByRole("button", { name: "Show PR review" }),
+      ).not.toBeNull();
+    });
+    expect(
+      document.querySelector('[data-ws-inline-form="pull_request_review"]'),
+    ).toBeNull();
   });
 });

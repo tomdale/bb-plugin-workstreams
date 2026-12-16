@@ -148,6 +148,8 @@ export interface PrReviewFormProps {
   layout?: PrReviewFormLayout;
   /** Called after navigating to another step so clipped hosts can adjust if needed. */
   onStepChange?: () => void;
+  /** Reports when the expanded review modal opens or closes so inline hosts keep this mount intact. */
+  onExpandedChange?: (expanded: boolean) => void;
 }
 
 type CodeEntry = { code: PrReviewCode | null; error: boolean };
@@ -310,6 +312,7 @@ export function PrReviewForm({
   defaultExpanded = false,
   layout = "inline",
   onStepChange,
+  onExpandedChange,
 }: PrReviewFormProps) {
   const storageKey = `ws-pr-review:${session.session}`;
   const indexId = `ws-pr-review-index-${session.session}`;
@@ -467,9 +470,19 @@ export function PrReviewForm({
     [storageKey, syncTextDrafts],
   );
   const setExpandedRef = useRef(setExpanded);
+  const onExpandedChangeRef = useRef(onExpandedChange);
   useLayoutEffect(() => {
     setExpandedRef.current = setExpanded;
+    onExpandedChangeRef.current = onExpandedChange;
   });
+  useLayoutEffect(() => {
+    onExpandedChangeRef.current?.(expanded);
+  }, [expanded]);
+  useLayoutEffect(() => {
+    return () => {
+      onExpandedChangeRef.current?.(false);
+    };
+  }, []);
   useEffect(() => {
     setSubmitHoldUndoHandler(holdKey, () => {
       setExpandedRef.current(true);
