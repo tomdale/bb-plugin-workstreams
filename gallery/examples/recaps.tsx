@@ -9,10 +9,13 @@ import {
   type RecapLayout,
 } from "../../src/domain/recapPrefs";
 import {
+  GalleryActivity,
   Section,
   Segmented,
   Stage,
   Toggle,
+  ToolbarButton,
+  ToolbarRow,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -279,11 +282,13 @@ function RecapSpecimen({
   state,
   layout = "full",
   archive = false,
+  onAction,
 }: {
   preset: Preset;
   state: Recap["state"];
   layout?: RecapLayout;
   archive?: boolean;
+  onAction?: (message: string) => void;
 }) {
   return (
     <RecapFrame>
@@ -292,6 +297,14 @@ function RecapSpecimen({
         layout={layout}
         showArchive={archive}
         agents={agents}
+        onSend={onAction ? (action) => onAction(`Sent: ${action}`) : undefined}
+        onCompose={
+          onAction
+            ? (action) => onAction(`Loaded in composer: ${action}`)
+            : undefined
+        }
+        onDismiss={onAction ? () => onAction("Dismissed recap") : undefined}
+        onArchive={onAction ? () => onAction("Archived thread") : undefined}
       />
     </RecapFrame>
   );
@@ -337,6 +350,13 @@ function RecapPage() {
   const [state, setState] = useState<LeadState>("review");
   const [layout, setLayout] = useState<RecapLayout>("full");
   const [archive, setArchive] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [log, setLog] = useState<string[]>([]);
+  const [variantLog, setVariantLog] = useState<string[]>([]);
+  const record = (message: string) =>
+    setLog((items) => [message, ...items].slice(0, 5));
+  const recordVariant = (message: string) =>
+    setVariantLog((items) => [message, ...items].slice(0, 5));
   const [full, compact] = RECAP_LAYOUT_OPTIONS;
   return (
     <>
@@ -348,12 +368,28 @@ function RecapPage() {
           sources={["src/app/composer/RecapCard.tsx"]}
           source={source}
           controls={
-            <>
+            <ToolbarRow
+              end={
+                dismissed ? (
+                  <ToolbarButton
+                    onClick={() => {
+                      setDismissed(false);
+                      record("Restored recap");
+                    }}
+                  >
+                    Restore recap
+                  </ToolbarButton>
+                ) : undefined
+              }
+            >
               <Segmented
                 showLabel
                 label="State"
                 value={state}
-                onChange={setState}
+                onChange={(next) => {
+                  setState(next);
+                  setDismissed(false);
+                }}
                 options={leadStates}
               />
               <Segmented
@@ -368,50 +404,88 @@ function RecapPage() {
                 checked={archive}
                 onChange={setArchive}
               />
-            </>
+            </ToolbarRow>
           }
         >
           <RecapFrame maxWidth={720}>
-            <RecapCardPreview
-              recap={recapForLead(state)}
-              layout={layout}
-              showArchive={archive}
-              agents={agents}
-            />
+            {dismissed ? (
+              <p className="m-0 py-4 text-center text-xs text-muted-foreground">
+                Recap dismissed. Use Restore recap in the toolbar to bring it
+                back.
+              </p>
+            ) : (
+              <RecapCardPreview
+                recap={recapForLead(state)}
+                layout={layout}
+                showArchive={archive}
+                agents={agents}
+                onSend={(action) => record(`Sent: ${action}`)}
+                onCompose={(action) => record(`Loaded in composer: ${action}`)}
+                onDismiss={() => {
+                  setDismissed(true);
+                  record("Dismissed recap");
+                }}
+                onArchive={() => record("Archived thread")}
+              />
+            )}
           </RecapFrame>
         </Stage>
+        <GalleryActivity entries={log} />
       </div>
 
       <Section title="States">
         <Stage>
           <Variants minWidth="20rem">
             <Variant label="Ready for review" hideLabel>
-              <RecapSpecimen preset="review" state="complete" />
+              <RecapSpecimen
+                preset="review"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Complete" hideLabel>
-              <RecapSpecimen preset="summary" state="complete" />
+              <RecapSpecimen
+                preset="summary"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Waiting" hideLabel>
-              <RecapSpecimen preset="summary" state="waiting" />
+              <RecapSpecimen
+                preset="summary"
+                state="waiting"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Blocked" hideLabel>
-              <RecapSpecimen preset="summary" state="blocked" />
+              <RecapSpecimen
+                preset="summary"
+                state="blocked"
+                onAction={recordVariant}
+              />
             </Variant>
           </Variants>
         </Stage>
+        <GalleryActivity entries={variantLog} />
       </Section>
 
       <Section title="Layouts">
         <Stage>
           <Variants minWidth="20rem">
             <Variant label={full!.label} note={full!.description}>
-              <RecapSpecimen preset="review" state="complete" layout="full" />
+              <RecapSpecimen
+                preset="review"
+                state="complete"
+                layout="full"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label={compact!.label} note={compact!.description}>
               <RecapSpecimen
                 preset="review"
                 state="complete"
                 layout="minimal"
+                onAction={recordVariant}
               />
             </Variant>
           </Variants>
@@ -422,16 +496,32 @@ function RecapPage() {
         <Stage>
           <Variants minWidth="20rem">
             <Variant label="Goal only">
-              <RecapSpecimen preset="goal-only" state="complete" />
+              <RecapSpecimen
+                preset="goal-only"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Long results and review">
-              <RecapSpecimen preset="long" state="complete" />
+              <RecapSpecimen
+                preset="long"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Artifacts and file locations">
-              <RecapSpecimen preset="artifacts" state="complete" />
+              <RecapSpecimen
+                preset="artifacts"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Commit hashes">
-              <RecapSpecimen preset="hashes" state="complete" />
+              <RecapSpecimen
+                preset="hashes"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
           </Variants>
         </Stage>
@@ -441,13 +531,26 @@ function RecapPage() {
         <Stage>
           <Variants minWidth="20rem">
             <Variant label="Multiple next actions">
-              <RecapSpecimen preset="next" state="complete" />
+              <RecapSpecimen
+                preset="next"
+                state="complete"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Awaited agent states">
-              <RecapSpecimen preset="agents" state="waiting" />
+              <RecapSpecimen
+                preset="agents"
+                state="waiting"
+                onAction={recordVariant}
+              />
             </Variant>
             <Variant label="Archive button">
-              <RecapSpecimen preset="review" state="complete" archive />
+              <RecapSpecimen
+                preset="review"
+                state="complete"
+                archive
+                onAction={recordVariant}
+              />
             </Variant>
           </Variants>
         </Stage>

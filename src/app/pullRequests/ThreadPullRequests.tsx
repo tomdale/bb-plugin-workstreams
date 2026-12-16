@@ -292,12 +292,16 @@ function PrWatchIndicator({
   );
 }
 
-const PullRequestCardRow = memo(function PullRequestCardRow({
+export const PullRequestCardRow = memo(function PullRequestCardRow({
   pr,
   threadId,
+  watch: providedWatch,
+  onOpen,
 }: {
   pr: TrackedPullRequest;
   threadId: string;
+  watch?: PrWatchSummary | null;
+  onOpen?: (url: string) => void;
 }) {
   const navigate = useBbNavigate();
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -306,7 +310,8 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
       activeWatchForPullRequest(server.pullRequestWatches, threadId, pr),
     [threadId, pr],
   );
-  const watch = useSharedServerStateSelector(selectWatch);
+  const liveWatch = useSharedServerStateSelector(selectWatch);
+  const watch = providedWatch !== undefined ? providedWatch : liveWatch;
   const cue = pullRequestCue(pr);
   const watchAriaLabel = watch ? prWatchStatus(watch).ariaLabel : null;
   const title = pr.title.trim() || `Pull request ${pr.number}`;
@@ -381,6 +386,10 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
                 url
                   ? () => {
                       trigger.close();
+                      if (onOpen) {
+                        onOpen(url);
+                        return;
+                      }
                       if (!navigate.openUrl(url)) {
                         window.open(url, "_blank", "noopener,noreferrer");
                       }
@@ -395,10 +404,14 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
   );
 });
 
-const ThreadPullRequestBarChip = memo(function ThreadPullRequestBarChip({
+export const ThreadPullRequestBarChip = memo(function ThreadPullRequestBarChip({
   pr,
+  watch,
+  onOpen,
 }: {
   pr: TrackedPullRequest;
+  watch?: PrWatchSummary | null;
+  onOpen?: (url: string) => void;
 }) {
   const cue = pullRequestCue(pr);
   const title = pr.title.trim() || `Pull request ${pr.number}`;
@@ -427,10 +440,19 @@ const ThreadPullRequestBarChip = memo(function ThreadPullRequestBarChip({
     <PullRequestChip
       variant="bar"
       tracked={pr}
+      watch={watch}
       href={url}
       tone={tone}
       shape={shape}
       ariaLabel={label}
+      onNavigate={
+        onOpen && url
+          ? (event) => {
+              event.preventDefault();
+              onOpen(url);
+            }
+          : undefined
+      }
     >
       {content}
     </PullRequestChip>

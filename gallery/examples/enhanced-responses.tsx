@@ -1,10 +1,26 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { UrlLink } from "@get-bb/plugin-sdk/app";
+import { Icon } from "../../components/ui/icon";
+import { Hint } from "../../src/app/Hint";
 import { FixedClock } from "../../src/app/clock";
 import { applyDecisionDraft } from "../../src/app/commit/panel";
+import { PullRequestPopover } from "../../src/app/pullRequests/PullRequestPopover";
+import {
+  pullRequestShape,
+  pullRequestTone,
+} from "../../src/app/pullRequests/model";
+import { ThreadChip } from "../../src/app/thread/ThreadChip";
+import { PULL_REQUEST_ICON } from "../../src/app/workstream-icon";
 import {
   DocumentInteractionsContext,
   DocumentView,
+  FileChipLabel,
+  UrlChipLabel,
+  type DocumentFileLinkProps,
   type DocumentInteractions,
+  type DocumentPullRequestProps,
+  type DocumentShaProps,
+  type DocumentUrlLinkProps,
 } from "../../src/app/postTurn/DocumentView";
 import type {
   EnhancedResponseDocument,
@@ -12,6 +28,13 @@ import type {
 } from "../../src/domain/postTurn/document";
 import { Section, Segmented, Stage, Toggle, Variant } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
+import {
+  samplePrApproved,
+  samplePrChangesRequested,
+  samplePrFailing,
+  samplePrMerged,
+  sampleWatchActive,
+} from "./fixtures";
 
 const COPY = { label: "Copy", icon: null };
 const GALLERY_NOW = Date.parse("2026-12-11T19:33:00Z");
@@ -159,8 +182,182 @@ const GALLERY_ENHANCED_RESPONSE_IMAGES: Readonly<Record<string, string>> = {
   ),
 };
 
-const IMAGE_GALLERY_INTERACTIONS: DocumentInteractions = {
+const GALLERY_PR_BY_NUMBER = new Map([
+  [512, samplePrApproved],
+  [214, samplePrFailing],
+  [42, samplePrChangesRequested],
+  [498, samplePrMerged],
+]);
+
+function GalleryCodeCopyButton({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      onClick={() => {
+        void navigator.clipboard?.writeText(code).catch(() => {});
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      <Icon name={copied ? "Check" : "Copy"} className="size-3" />
+      <span>{copied ? "Copied" : "Copy"}</span>
+    </button>
+  );
+}
+
+function GalleryShaChip({ sha, label }: DocumentShaProps) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Hint label={copied ? "Copied commit SHA" : `Copy ${sha}`}>
+      <button
+        type="button"
+        data-doc-sha={sha}
+        data-copied={copied ? "" : undefined}
+        className="ws-sha-chip"
+        onClick={() => {
+          void navigator.clipboard?.writeText(sha).catch(() => {});
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        }}
+      >
+        <span className="ws-sha-chip-icon" aria-hidden="true">
+          <Icon
+            name={copied ? "Check" : "workstreams/git-commit"}
+            className="size-3"
+          />
+        </span>
+        <span>{sha.slice(0, 7)}</span>
+        {label ? <span className="ws-sha-chip-label">{label}</span> : null}
+      </button>
+    </Hint>
+  );
+}
+
+function GalleryPullRequestChip({
+  pr: ref,
+  label,
+  chip,
+}: DocumentPullRequestProps) {
+  const number = ref.number;
+  const repo = ref.repository;
+  const url = ref.url;
+  const pr = GALLERY_PR_BY_NUMBER.get(number) ?? {
+    ...samplePrApproved,
+    id: `pr-gallery-${number}`,
+    number,
+    repository: repo || samplePrApproved.repository,
+    url:
+      url ||
+      `https://github.com/${repo || samplePrApproved.repository}/pull/${number}`,
+    title: label || `Pull request #${number}`,
+  };
+  const shape = pullRequestShape(pr.status);
+  const tone = pullRequestTone(pr);
+  const watch = number === 214 ? sampleWatchActive : null;
+  const shortRepo = (repo || pr.repository).split("/").pop() ?? pr.repository;
+  return (
+    <PullRequestPopover pr={pr} watch={watch} shape={shape} tone={tone}>
+      {(trigger) => (
+        <span className="inline-flex max-w-full min-w-0 align-baseline">
+          <UrlLink
+            href={pr.url}
+            data-doc-pr={`${pr.repository}#${pr.number}`}
+            data-status={pr.status}
+            data-tone={tone}
+            data-inline={!chip ? "" : undefined}
+            aria-describedby={trigger["aria-describedby"]}
+            className="ws-enhanced-pr-chip ws-pr-toned"
+            onClick={() => trigger.close()}
+            onPointerEnter={trigger.onPointerEnter}
+            onPointerLeave={trigger.onPointerLeave}
+            onFocus={trigger.onFocus}
+            onBlur={trigger.onBlur}
+            onKeyDown={trigger.onKeyDown}
+          >
+            <span className="ws-enhanced-pr-icon" aria-hidden="true">
+              <Icon name={PULL_REQUEST_ICON[shape]} className="size-3" />
+            </span>
+            <span className="ws-enhanced-pr-repo">{shortRepo}</span>
+            <span className="ws-enhanced-pr-num">#{pr.number}</span>
+            {label ? (
+              <span className="ws-enhanced-pr-label">{label}</span>
+            ) : null}
+          </UrlLink>
+        </span>
+      )}
+    </PullRequestPopover>
+  );
+}
+
+const GALLERY_CHIP_CLASS =
+  "inline-flex max-w-[16rem] min-w-0 items-center gap-1 rounded-[var(--ws-radius-inline)] border border-border/80 bg-surface-recessed/50 px-1.5 py-0.5 text-[12px] font-medium leading-4 text-foreground/90 no-underline transition-colors hover:border-foreground/25 hover:text-foreground";
+const GALLERY_INLINE_LINK_CLASS =
+  "font-medium text-file-accent underline-offset-2 hover:underline";
+
+const GALLERY_ENHANCED_INTERACTIONS: DocumentInteractions = {
   imageSrc: (file) => GALLERY_ENHANCED_RESPONSE_IMAGES[file] ?? null,
+  copyCode: (code) => <GalleryCodeCopyButton code={code} />,
+  sha: (props) => <GalleryShaChip {...props} />,
+  pr: (props) => <GalleryPullRequestChip {...props} />,
+  thread: (threadId, hash) => (
+    <ThreadChip
+      threadId={threadId}
+      hash={hash}
+      inline
+      preview={{
+        title:
+          threadId === "thr_gallery_parent"
+            ? "Session cache invalidation"
+            : `Related thread ${threadId.slice(0, 8)}`,
+        status: "complete",
+        workstreamName: "Core Storage",
+        popover: {
+          workstreamColor: { hue: 47, level: 0 },
+          projectName: "flag-router",
+          age: "12m ago",
+          linkedPrs: [samplePrApproved],
+          analysis: {
+            title: null,
+            recap:
+              "Moved cache eviction into the post-commit hook with load regression coverage.",
+            state: "complete",
+            ask: null,
+            revision: 1,
+            at: GALLERY_NOW,
+            model: "gallery",
+          },
+        },
+      }}
+    />
+  ),
+  file: ({ file, label, line, endLine, chip }: DocumentFileLinkProps) => {
+    const locationText = line
+      ? endLine && endLine !== line
+        ? `${file}:${line}-${endLine}`
+        : `${file}:${line}`
+      : file;
+    return (
+      <Hint label={locationText}>
+        <span
+          className={
+            chip ? GALLERY_CHIP_CLASS : "font-mono text-[12px] text-file-accent"
+          }
+        >
+          {chip ? <FileChipLabel label={label} /> : label}
+        </span>
+      </Hint>
+    );
+  },
+  url: ({ url, label, chip }: DocumentUrlLinkProps) => (
+    <UrlLink
+      href={url}
+      className={chip ? GALLERY_CHIP_CLASS : GALLERY_INLINE_LINK_CLASS}
+    >
+      {chip ? <UrlChipLabel label={label} /> : label}
+    </UrlLink>
+  ),
 };
 
 const verificationImagesEnhancedResponse: EnhancedResponseDocument = {
@@ -1175,6 +1372,7 @@ function ProposalWithDecisionsPreview({
   const [draft, setDraft] = useState("");
   const interactions = useMemo<DocumentInteractions>(
     () => ({
+      ...GALLERY_ENHANCED_INTERACTIONS,
       draftReply: (nextDraft, previousDraft) => {
         setDraft(
           (current) =>
@@ -1286,57 +1484,59 @@ function EnhancedResponseExample() {
   const hue = accents.find((option) => option.value === accent)!.hue;
   return (
     <FixedClock.Provider value={GALLERY_NOW}>
-      <div className="gallery-section">
-        <Stage
-          size="lg"
-          label="Enhanced response"
-          sources={[
-            DOCUMENT_VIEW,
-            "src/domain/postTurn/document.ts",
-            "src/app/styles.css",
-          ]}
-          source={enhancedResponseSource}
-          controls={
-            <>
-              <Segmented
-                showLabel
-                label="Workstream color"
-                value={accent}
-                onChange={setAccent}
-                options={accents}
-              />
-              <Toggle
-                label="Artifacts"
-                checked={verdict}
-                onChange={setVerdict}
-              />
-            </>
-          }
-        >
-          <EnhancedResponseFrame>
-            <DocumentView
-              document={multiModuleEnhancedResponse}
-              workstream={{
-                name: "Core Storage",
-                color: hue === null ? null : { hue, level: 0 },
-              }}
-              showVerdict={verdict}
-              copy={COPY}
-            />
-          </EnhancedResponseFrame>
-        </Stage>
-      </div>
-
-      <Section
-        title="Images"
-        description="Thumbnails open a lightbox fitted to the pane; clicking the image or Full size shows it at 100%."
+      <DocumentInteractionsContext.Provider
+        value={GALLERY_ENHANCED_INTERACTIONS}
       >
-        <Stage sources={["src/app/postTurn/ImageLightbox.tsx", DOCUMENT_VIEW]}>
-          <Variant label="Wide, tall, and compact captures" hideLabel>
+        <div className="gallery-section">
+          <Stage
+            size="lg"
+            label="Enhanced response"
+            sources={[
+              DOCUMENT_VIEW,
+              "src/domain/postTurn/document.ts",
+              "src/app/styles.css",
+            ]}
+            source={enhancedResponseSource}
+            controls={
+              <>
+                <Segmented
+                  showLabel
+                  label="Workstream color"
+                  value={accent}
+                  onChange={setAccent}
+                  options={accents}
+                />
+                <Toggle
+                  label="Artifacts"
+                  checked={verdict}
+                  onChange={setVerdict}
+                />
+              </>
+            }
+          >
             <EnhancedResponseFrame>
-              <DocumentInteractionsContext.Provider
-                value={IMAGE_GALLERY_INTERACTIONS}
-              >
+              <DocumentView
+                document={multiModuleEnhancedResponse}
+                workstream={{
+                  name: "Core Storage",
+                  color: hue === null ? null : { hue, level: 0 },
+                }}
+                showVerdict={verdict}
+                copy={COPY}
+              />
+            </EnhancedResponseFrame>
+          </Stage>
+        </div>
+
+        <Section
+          title="Images"
+          description="Thumbnails open a lightbox fitted to the pane; clicking the image or Full size shows it at 100%."
+        >
+          <Stage
+            sources={["src/app/postTurn/ImageLightbox.tsx", DOCUMENT_VIEW]}
+          >
+            <Variant label="Wide, tall, and compact captures" hideLabel>
+              <EnhancedResponseFrame>
                 <DocumentView
                   document={verificationImagesEnhancedResponse}
                   workstream={{
@@ -1346,376 +1546,379 @@ function EnhancedResponseExample() {
                   createdAt={GALLERY_NOW - 12 * MINUTE_MS}
                   copy={COPY}
                 />
-              </DocumentInteractionsContext.Provider>
-            </EnhancedResponseFrame>
-          </Variant>
-        </Stage>
-      </Section>
+              </EnhancedResponseFrame>
+            </Variant>
+          </Stage>
+        </Section>
 
-      <Section title="Structured prose">
-        <EnhancedResponseStages
-          sources={[
-            DOCUMENT_VIEW,
-            "src/server/inference/presentation/prompt.ts",
-          ]}
+        <Section title="Structured prose">
+          <EnhancedResponseStages
+            sources={[
+              DOCUMENT_VIEW,
+              "src/server/inference/presentation/prompt.ts",
+            ]}
+          >
+            {[
+              <Variant
+                key="Structured prose sections"
+                label="Structured prose sections"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={structuredProseEnhancedResponse}
+                    workstream={{
+                      name: "Billing",
+                      color: { hue: 28, level: 0 },
+                    }}
+                    createdAt={GALLERY_NOW - 31 * MINUTE_MS}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Structured prose, narrow"
+                label="Structured prose, narrow"
+              >
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={structuredProseEnhancedResponse}
+                    workstream={{
+                      name: "Billing",
+                      color: { hue: 28, level: 0 },
+                    }}
+                    createdAt={GALLERY_NOW - 31 * MINUTE_MS}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
+
+        <Section title="Long code excerpt peek">
+          <EnhancedResponseStages
+            sources={[
+              DOCUMENT_VIEW,
+              "src/domain/postTurn/codeBlocks.ts",
+              "src/app/styles.css",
+            ]}
+          >
+            {[
+              <Variant
+                key="Long open code excerpt with 9-line fade peek"
+                label="Long open code excerpt with 9-line fade peek"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={longCodePeekEnhancedResponse}
+                    workstream={{
+                      name: "Platform",
+                      color: { hue: 214, level: 0 },
+                    }}
+                    createdAt={GALLERY_NOW - 4 * MINUTE_MS}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
+
+        <Section title="Design proposal with decisions and specs">
+          <EnhancedResponseStages
+            sources={[
+              DOCUMENT_VIEW,
+              "src/app/commit/panel.ts",
+              "src/server/inference/presentation/prompt.ts",
+            ]}
+          >
+            {[
+              <Variant
+                key="Design proposal with interactive decisions and folded specs"
+                label="Design proposal with interactive decisions and folded specs"
+              >
+                <ProposalWithDecisionsPreview />
+              </Variant>,
+              <Variant
+                key="Design proposal, narrow"
+                label="Design proposal, narrow"
+              >
+                <ProposalWithDecisionsPreview narrow />
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
+
+        <Section title="Declarative flow diagrams and segmented bars">
+          <EnhancedResponseStages
+            sources={[
+              DOCUMENT_VIEW,
+              "src/domain/postTurn/document.ts",
+              "src/server/inference/presentation/prompt.ts",
+            ]}
+          >
+            {[
+              <Variant
+                key="Lifecycle flow SVG, slot cells, and proportional bars"
+                label="Lifecycle flow SVG, slot cells, and proportional bars"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={flowAndBarsEnhancedResponse}
+                    workstream={{
+                      name: "Queue policy",
+                      color: { hue: 214, level: 0 },
+                    }}
+                    createdAt={GALLERY_NOW - 7 * MINUTE_MS}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Flow and bars, narrow"
+                label="Flow and bars, narrow"
+              >
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={flowAndBarsEnhancedResponse}
+                    workstream={{
+                      name: "Queue policy",
+                      color: { hue: 214, level: 0 },
+                    }}
+                    createdAt={GALLERY_NOW - 7 * MINUTE_MS}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
+
+        <Section title="Findings, lists, and rows">
+          <EnhancedResponseStages
+            sources={[
+              DOCUMENT_VIEW,
+              "src/server/inference/presentation/prompt.ts",
+            ]}
+          >
+            {[
+              <Variant
+                key="Grouped deep audit with excerpts and appendices"
+                label="Grouped deep audit with excerpts and appendices"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={groupedAuditEnhancedResponse}
+                    workstream={{ name: "Workstreams Plugin", color: null }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Findings and a numbered trace"
+                label="Findings and a numbered trace"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={mixedAuditEnhancedResponse}
+                    workstream={{ name: "Security", color: null }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="List, rows, and checks"
+                label="List, rows, and checks"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={shippedSummaryEnhancedResponse}
+                    workstream={{ name: "Platform", color: null }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Findings, narrow" label="Findings, narrow">
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={mixedAuditEnhancedResponse}
+                    workstream={{ name: "Security", color: null }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
+
+        <Section
+          title="Pull requests"
+          description="A pull request given as task context renders as a card with its description collapsed."
         >
-          {[
-            <Variant
-              key="Structured prose sections"
-              label="Structured prose sections"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={structuredProseEnhancedResponse}
-                  workstream={{
-                    name: "Billing",
-                    color: { hue: 28, level: 0 },
-                  }}
-                  createdAt={GALLERY_NOW - 31 * MINUTE_MS}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant
-              key="Structured prose, narrow"
-              label="Structured prose, narrow"
-            >
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={structuredProseEnhancedResponse}
-                  workstream={{
-                    name: "Billing",
-                    color: { hue: 28, level: 0 },
-                  }}
-                  createdAt={GALLERY_NOW - 31 * MINUTE_MS}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
+          <EnhancedResponseStages
+            sources={[
+              DOCUMENT_VIEW,
+              "src/domain/postTurn/pullRequestTrigger.ts",
+              "src/domain/postTurn/githubMarkdown.ts",
+            ]}
+          >
+            {[
+              <Variant key="Open, under review" label="Open, under review">
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={openPullRequestEnhancedResponse}
+                    workstream={{ name: "Pull Request Reviews", color: null }}
+                    showVerdict
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Collapsed reference PR"
+                label="Collapsed reference PR"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={collapsedReferencePrEnhancedResponse}
+                    workstream={{
+                      name: "Search Index",
+                      color: { hue: 265, level: 0 },
+                    }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Collapsed reference PR, narrow"
+                label="Collapsed reference PR, narrow"
+              >
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={collapsedReferencePrEnhancedResponse}
+                    workstream={{
+                      name: "Search Index",
+                      color: { hue: 265, level: 0 },
+                    }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Merged" label="Merged">
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={mergedReferencePrEnhancedResponse}
+                    workstream={{
+                      name: "Webhooks",
+                      color: { hue: 215, level: 0 },
+                    }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Draft and closed" label="Draft and closed">
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={draftAndClosedPrEnhancedResponse}
+                    workstream={{ name: "CLI", color: null }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Open, narrow" label="Open, narrow">
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={openPullRequestEnhancedResponse}
+                    workstream={{ name: "Pull Request Reviews", color: null }}
+                    showVerdict
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
 
-      <Section title="Long code excerpt peek">
-        <EnhancedResponseStages
-          sources={[
-            DOCUMENT_VIEW,
-            "src/domain/postTurn/codeBlocks.ts",
-            "src/app/styles.css",
-          ]}
-        >
-          {[
-            <Variant
-              key="Long open code excerpt with 9-line fade peek"
-              label="Long open code excerpt with 9-line fade peek"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={longCodePeekEnhancedResponse}
-                  workstream={{
-                    name: "Platform",
-                    color: { hue: 214, level: 0 },
-                  }}
-                  createdAt={GALLERY_NOW - 4 * MINUTE_MS}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
+        <Section title="Slack messages">
+          <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
+            {[
+              <Variant
+                key="Channel thread from a bot"
+                label="Channel thread from a bot"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={channelThreadEnhancedResponse}
+                    workstream={{
+                      name: "Security",
+                      color: { hue: 295, level: 0 },
+                    }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Direct messages" label="Direct messages">
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={multiMessageDmEnhancedResponse}
+                    workstream={{
+                      name: "Platform",
+                      color: { hue: 175, level: 0 },
+                    }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Private channel, narrow"
+                label="Private channel, narrow"
+              >
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={privateChannelEnhancedResponse}
+                    workstream={{ name: "Release", color: null }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
 
-      <Section title="Design proposal with decisions and specs">
-        <EnhancedResponseStages
-          sources={[
-            DOCUMENT_VIEW,
-            "src/app/commit/panel.ts",
-            "src/server/inference/presentation/prompt.ts",
-          ]}
-        >
-          {[
-            <Variant
-              key="Design proposal with interactive decisions and folded specs"
-              label="Design proposal with interactive decisions and folded specs"
-            >
-              <ProposalWithDecisionsPreview />
-            </Variant>,
-            <Variant
-              key="Design proposal, narrow"
-              label="Design proposal, narrow"
-            >
-              <ProposalWithDecisionsPreview narrow />
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
-
-      <Section title="Declarative flow diagrams and segmented bars">
-        <EnhancedResponseStages
-          sources={[
-            DOCUMENT_VIEW,
-            "src/domain/postTurn/document.ts",
-            "src/server/inference/presentation/prompt.ts",
-          ]}
-        >
-          {[
-            <Variant
-              key="Lifecycle flow SVG, slot cells, and proportional bars"
-              label="Lifecycle flow SVG, slot cells, and proportional bars"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={flowAndBarsEnhancedResponse}
-                  workstream={{
-                    name: "Queue policy",
-                    color: { hue: 214, level: 0 },
-                  }}
-                  createdAt={GALLERY_NOW - 7 * MINUTE_MS}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Flow and bars, narrow" label="Flow and bars, narrow">
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={flowAndBarsEnhancedResponse}
-                  workstream={{
-                    name: "Queue policy",
-                    color: { hue: 214, level: 0 },
-                  }}
-                  createdAt={GALLERY_NOW - 7 * MINUTE_MS}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
-
-      <Section title="Findings, lists, and rows">
-        <EnhancedResponseStages
-          sources={[
-            DOCUMENT_VIEW,
-            "src/server/inference/presentation/prompt.ts",
-          ]}
-        >
-          {[
-            <Variant
-              key="Grouped deep audit with excerpts and appendices"
-              label="Grouped deep audit with excerpts and appendices"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={groupedAuditEnhancedResponse}
-                  workstream={{ name: "Workstreams Plugin", color: null }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant
-              key="Findings and a numbered trace"
-              label="Findings and a numbered trace"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={mixedAuditEnhancedResponse}
-                  workstream={{ name: "Security", color: null }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant
-              key="List, rows, and checks"
-              label="List, rows, and checks"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={shippedSummaryEnhancedResponse}
-                  workstream={{ name: "Platform", color: null }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Findings, narrow" label="Findings, narrow">
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={mixedAuditEnhancedResponse}
-                  workstream={{ name: "Security", color: null }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
-
-      <Section
-        title="Pull requests"
-        description="A pull request given as task context renders as a card with its description collapsed."
-      >
-        <EnhancedResponseStages
-          sources={[
-            DOCUMENT_VIEW,
-            "src/domain/postTurn/pullRequestTrigger.ts",
-            "src/domain/postTurn/githubMarkdown.ts",
-          ]}
-        >
-          {[
-            <Variant key="Open, under review" label="Open, under review">
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={openPullRequestEnhancedResponse}
-                  workstream={{ name: "Pull Request Reviews", color: null }}
-                  showVerdict
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant
-              key="Collapsed reference PR"
-              label="Collapsed reference PR"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={collapsedReferencePrEnhancedResponse}
-                  workstream={{
-                    name: "Search Index",
-                    color: { hue: 265, level: 0 },
-                  }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant
-              key="Collapsed reference PR, narrow"
-              label="Collapsed reference PR, narrow"
-            >
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={collapsedReferencePrEnhancedResponse}
-                  workstream={{
-                    name: "Search Index",
-                    color: { hue: 265, level: 0 },
-                  }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Merged" label="Merged">
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={mergedReferencePrEnhancedResponse}
-                  workstream={{
-                    name: "Webhooks",
-                    color: { hue: 215, level: 0 },
-                  }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Draft and closed" label="Draft and closed">
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={draftAndClosedPrEnhancedResponse}
-                  workstream={{ name: "CLI", color: null }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Open, narrow" label="Open, narrow">
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={openPullRequestEnhancedResponse}
-                  workstream={{ name: "Pull Request Reviews", color: null }}
-                  showVerdict
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
-
-      <Section title="Slack messages">
-        <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
-          {[
-            <Variant
-              key="Channel thread from a bot"
-              label="Channel thread from a bot"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={channelThreadEnhancedResponse}
-                  workstream={{
-                    name: "Security",
-                    color: { hue: 295, level: 0 },
-                  }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Direct messages" label="Direct messages">
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={multiMessageDmEnhancedResponse}
-                  workstream={{
-                    name: "Platform",
-                    color: { hue: 175, level: 0 },
-                  }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant
-              key="Private channel, narrow"
-              label="Private channel, narrow"
-            >
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={privateChannelEnhancedResponse}
-                  workstream={{ name: "Release", color: null }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
-
-      <Section title="Approval plan">
-        <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
-          {[
-            <Variant
-              key="Accented plan awaiting approval"
-              label="Accented plan awaiting approval"
-            >
-              <EnhancedResponseFrame>
-                <DocumentView
-                  document={rolloutPlan}
-                  workstream={{
-                    name: "Core Storage",
-                    color: { hue: 47, level: 0 },
-                  }}
-                  createdAt={GALLERY_NOW - 2 * HOUR_MS}
-                  original={{ label: "Original" }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-            <Variant key="Plan, narrow" label="Plan, narrow">
-              <EnhancedResponseFrame narrow>
-                <DocumentView
-                  document={rolloutPlan}
-                  workstream={{ name: "Core Storage", color: null }}
-                  createdAt={GALLERY_NOW - 2 * HOUR_MS}
-                  original={{ label: "Original" }}
-                  copy={COPY}
-                />
-              </EnhancedResponseFrame>
-            </Variant>,
-          ]}
-        </EnhancedResponseStages>
-      </Section>
+        <Section title="Approval plan">
+          <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
+            {[
+              <Variant
+                key="Accented plan awaiting approval"
+                label="Accented plan awaiting approval"
+              >
+                <EnhancedResponseFrame>
+                  <DocumentView
+                    document={rolloutPlan}
+                    workstream={{
+                      name: "Core Storage",
+                      color: { hue: 47, level: 0 },
+                    }}
+                    createdAt={GALLERY_NOW - 2 * HOUR_MS}
+                    original={{ label: "Original" }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Plan, narrow" label="Plan, narrow">
+                <EnhancedResponseFrame narrow>
+                  <DocumentView
+                    document={rolloutPlan}
+                    workstream={{ name: "Core Storage", color: null }}
+                    createdAt={GALLERY_NOW - 2 * HOUR_MS}
+                    original={{ label: "Original" }}
+                    copy={COPY}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
+      </DocumentInteractionsContext.Provider>
     </FixedClock.Provider>
   );
 }

@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { ReviewTriageForm } from "../../src/app/reviewTriage/ReviewTriageForm";
+import { INLINE_REVIEW_CARD_CLASS } from "../../src/app/prReview/PrReviewCard";
+import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
+import {
+  ReviewTriageForm,
+  type ReviewTriageFormLayout,
+} from "../../src/app/reviewTriage/ReviewTriageForm";
 import { ReviewTriageHistoryCard } from "../../src/app/reviewTriage/ReviewTriageHistory";
 import type { PrReviewCode } from "../../src/server/prReview/contracts";
 import type {
@@ -7,8 +12,15 @@ import type {
   ReviewTriageSession,
 } from "../../src/server/reviewTriage/contracts";
 import type { ReviewTriageHistory } from "../../src/server/reviewTriage/history";
-import { GalleryActivity, Segmented, Stage, ToolbarRow } from "../ExampleFrame";
+import {
+  GalleryActivity,
+  Section,
+  Segmented,
+  Stage,
+  ToolbarRow,
+} from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
+import { samplePrChangesRequested } from "./fixtures";
 
 const CACHE_CODE: PrReviewCode = {
   path: "src/cache/keys.ts",
@@ -224,6 +236,7 @@ const historyRecord: ReviewTriageHistory = {
 
 function ReviewTriageGallery() {
   const [mode, setMode] = useState<"pr" | "local">("pr");
+  const [layout, setLayout] = useState<ReviewTriageFormLayout>("docked");
   const [log, setLog] = useState<string[]>([]);
   const record = (response: ReviewTriageResponse) => {
     setLog((prev) => [
@@ -247,6 +260,7 @@ function ReviewTriageGallery() {
           controls={
             <ToolbarRow>
               <Segmented
+                showLabel
                 label="Triage mode"
                 value={mode}
                 onChange={setMode}
@@ -255,39 +269,63 @@ function ReviewTriageGallery() {
                   { value: "local", label: "Local audit" },
                 ]}
               />
+              <Segmented
+                showLabel
+                label="Layout"
+                value={layout}
+                onChange={setLayout}
+                options={[
+                  { value: "docked", label: "Docked" },
+                  { value: "inline", label: "Inline" },
+                ]}
+              />
             </ToolbarRow>
           }
         >
-          <div className="mx-auto w-full max-w-4xl rounded-lg border border-border bg-background px-4 py-3">
-            <ReviewTriageForm
-              key={session.session}
-              session={session}
-              submittable
-              loadCode={async (itemId) =>
-                itemId.includes("poll") || itemId.includes("jitter")
-                  ? POLL_CODE
-                  : CACHE_CODE
+          <div className="gallery-trim w-full">
+            <div
+              className={
+                layout === "inline"
+                  ? INLINE_REVIEW_CARD_CLASS
+                  : QUESTION_CARD_CLASS
               }
-              saveDraft={async () => undefined}
-              onSubmit={record}
-              onDismiss={() =>
-                setLog((prev) => ["dismissed", ...prev.slice(0, 4)])
-              }
-              busy={false}
-            />
+            >
+              <ReviewTriageForm
+                key={`${session.session}-${layout}`}
+                session={session}
+                submittable
+                layout={layout}
+                trackedPullRequest={
+                  mode === "pr" ? samplePrChangesRequested : null
+                }
+                loadCode={async (itemId) =>
+                  itemId.includes("poll") || itemId.includes("jitter")
+                    ? POLL_CODE
+                    : CACHE_CODE
+                }
+                saveDraft={async () => undefined}
+                onSubmit={record}
+                onDismiss={() =>
+                  setLog((prev) => ["dismissed", ...prev.slice(0, 4)])
+                }
+                busy={false}
+              />
+            </div>
           </div>
-          {log.length > 0 ? <GalleryActivity entries={log} /> : null}
         </Stage>
+        <GalleryActivity entries={log} />
       </div>
-      <div className="gallery-section">
+      <Section
+        title="History"
+        description="The record left in the thread once review triage is confirmed."
+      >
         <Stage
-          size="lg"
           label="Timeline receipt"
           sources={["src/app/reviewTriage/ReviewTriageHistory.tsx"]}
         >
           <ReviewTriageHistoryCard record={historyRecord} />
         </Stage>
-      </div>
+      </Section>
     </>
   );
 }

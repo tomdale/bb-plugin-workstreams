@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, type CSSProperties } from "react";
 import { WorkstreamIcon } from "../../src/app/WorkstreamIcon";
 import { WorkstreamName } from "../../src/app/WorkstreamName";
 import { RecapCardPreview } from "../../src/app/composer/RecapCard";
+import { usePrefsSelector } from "../../src/app/prefs";
 import { QuestionForm } from "../../src/app/question/question-form";
 import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
 import {
@@ -329,18 +330,25 @@ useLayoutEffect(() => installColorTokens(prefs), [prefs]);
 const COLORS_PREVIEW_ROOTS =
   '[data-bb-plugin="workstreams"] [data-ws-colors-preview], [data-bb-plugin-root]:not([data-bb-plugin]) [data-ws-colors-preview]';
 
-export function ColorsExample({
+function ColorsExampleInner({
   initialPrefs = defaults,
   initialToken = "needsInput",
-}: ColorsExampleProps) {
-  const mode = useGalleryMode();
-  const embedded = mode === "embedded";
-  const [prefs, setPrefs] = useState<ColorPrefs>(() => ({ ...initialPrefs }));
+  embedded,
+  userColors,
+}: ColorsExampleProps & {
+  embedded: boolean;
+  userColors?: ColorPrefs | null;
+}) {
+  const basePrefs = (embedded ? userColors : null) ?? initialPrefs;
+  const [editedPrefs, setEditedPrefs] = useState<ColorPrefs | null>(null);
+  const prefs = editedPrefs ?? basePrefs;
   const [token, setToken] = useState<ColorToken>(initialToken);
-  const [hex, setHex] = useState("#ff00ff");
+  const [editedHex, setEditedHex] = useState<string | null>(null);
   const [surface, setSurface] = useState<Surface>("page");
   const [answers, setAnswers] = useState<string[]>([]);
   const choice = prefs[token];
+  const hex =
+    editedHex ?? (choice.kind === "custom" ? choice.color : "#ff00ff");
   const parsedHex = colorChoiceSchema.safeParse({ kind: "custom", color: hex });
   useLayoutEffect(
     () =>
@@ -356,8 +364,9 @@ export function ColorsExample({
         ? "var(--background)"
         : `var(--surface-${surface}-solid)`,
   };
-  const setChoice = (next: ColorChoice) =>
-    setPrefs((current) => ({ ...current, [token]: next }));
+  const setChoice = (next: ColorChoice) => {
+    setEditedPrefs((current) => ({ ...(current ?? basePrefs), [token]: next }));
+  };
   const record = (message: string) =>
     setAnswers((items) => [message, ...items].slice(0, 5));
   const content = (
@@ -372,14 +381,26 @@ export function ColorsExample({
             <>
               <ToolbarRow
                 end={
-                  <ToolbarButton
-                    onClick={() => {
-                      setPrefs({ ...defaults });
-                      setHex("#ff00ff");
-                    }}
-                  >
-                    Reset colors
-                  </ToolbarButton>
+                  <>
+                    {embedded && userColors ? (
+                      <ToolbarButton
+                        onClick={() => {
+                          setEditedPrefs(null);
+                          setEditedHex(null);
+                        }}
+                      >
+                        Use my settings
+                      </ToolbarButton>
+                    ) : null}
+                    <ToolbarButton
+                      onClick={() => {
+                        setEditedPrefs({ ...defaults });
+                        setEditedHex("#ff00ff");
+                      }}
+                    >
+                      Reset colors
+                    </ToolbarButton>
+                  </>
                 }
               >
                 <Segmented<ColorToken>
@@ -389,12 +410,7 @@ export function ColorsExample({
                   options={tokenOptions}
                   onChange={(next) => {
                     setToken(next);
-                    const nextChoice = prefs[next];
-                    setHex(
-                      nextChoice.kind === "custom"
-                        ? nextChoice.color
-                        : "#ff00ff",
-                    );
+                    setEditedHex(null);
                   }}
                 />
               </ToolbarRow>
@@ -413,7 +429,7 @@ export function ColorsExample({
                         parsedHex.success && parsedHex.data.kind === "custom"
                           ? parsedHex.data.color
                           : "#ff00ff";
-                      setHex(color);
+                      setEditedHex(color);
                       setChoice({ kind, color });
                     }
                   }}
@@ -435,7 +451,7 @@ export function ColorsExample({
                       value={choice.color}
                       options={customOptions}
                       onChange={(color) => {
-                        setHex(color);
+                        setEditedHex(color);
                         setChoice({ kind: "custom", color });
                       }}
                     />
@@ -444,7 +460,7 @@ export function ColorsExample({
                       value={hex}
                       invalid={!parsedHex.success}
                       onChange={(value) => {
-                        setHex(value);
+                        setEditedHex(value);
                         const parsed = colorChoiceSchema.safeParse({
                           kind: "custom",
                           color: value,
@@ -466,9 +482,12 @@ export function ColorsExample({
                 <Toggle
                   label="Vivid colors"
                   checked={prefs.vivid}
-                  onChange={(vivid) =>
-                    setPrefs((current) => ({ ...current, vivid }))
-                  }
+                  onChange={(vivid) => {
+                    setEditedPrefs((current) => ({
+                      ...(current ?? basePrefs),
+                      vivid,
+                    }));
+                  }}
                 />
               </ToolbarRow>
             </>
@@ -618,6 +637,20 @@ export function ColorsExample({
     </>
   );
   return embedded ? <div data-ws-colors-preview="">{content}</div> : content;
+}
+
+function EmbeddedColorsExample(props: ColorsExampleProps) {
+  const userColors = usePrefsSelector((p) => p?.colors ?? null);
+  return <ColorsExampleInner {...props} embedded userColors={userColors} />;
+}
+
+export function ColorsExample(props: ColorsExampleProps) {
+  const mode = useGalleryMode();
+  return mode === "embedded" ? (
+    <EmbeddedColorsExample {...props} />
+  ) : (
+    <ColorsExampleInner {...props} embedded={false} />
+  );
 }
 
 export const colorsExample: GalleryExample = {

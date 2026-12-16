@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Dialog } from "../../components/ui/dialog";
+import { Dialog, DialogContent } from "../../components/ui/dialog";
 import { CompactViewportOverrideProvider } from "../../components/ui/hooks/use-compact-viewport";
 import { SuggestionsReview } from "../../src/app/sidebar/SuggestionsReview";
 import type { SidebarView } from "../../src/app/sidebar/suggestionMiniatures";
@@ -17,7 +17,14 @@ import {
 import { projectWorkstreams } from "../../src/domain/project";
 import type { TidyEdit } from "../../src/domain/tidy";
 import type { SuggestionsStateWire } from "../../src/server/contract";
-import { GalleryNotes, Section, Stage, Variant } from "../ExampleFrame";
+import {
+  GalleryNotes,
+  Section,
+  Stage,
+  ToolbarButton,
+  ToolbarRow,
+  Variant,
+} from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 /**
@@ -513,7 +520,48 @@ const suggestionsSource = `import { SuggestionsReview } from "../src/app/sidebar
   />
 </Dialog>`;
 
+function LiveSuggestionsModal({
+  open,
+  onOpenChange,
+  suggestions,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  suggestions: Suggestion[];
+}) {
+  const { feed, rpc } = useFakeFeed(suggestions);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="flex h-[min(82dvh,680px)] w-[min(94vw,1040px)] max-w-none flex-col gap-0 overflow-hidden p-0"
+        aria-describedby={undefined}
+      >
+        <SuggestionsReview
+          rpc={rpc}
+          feed={feed}
+          sidebar={sidebar}
+          focusInitial={{ current: () => {} }}
+          onClose={() => onOpenChange(false)}
+          onOpenOrganize={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function SuggestionsExample() {
+  const [modalOpen, setModalOpen] = useState(false);
+  const allSuggestions = [
+    split,
+    signIn,
+    merge,
+    group,
+    rename,
+    reparent,
+    refile,
+    retire,
+    mobile,
+  ];
   return (
     <>
       <div className="gallery-section">
@@ -522,23 +570,25 @@ function SuggestionsExample() {
           label="Suggestions review"
           sources={SOURCES}
           source={suggestionsSource}
+          controls={
+            <ToolbarRow
+              end={
+                <ToolbarButton onClick={() => setModalOpen(true)}>
+                  Open live modal…
+                </ToolbarButton>
+              }
+            />
+          }
         >
           <Variant label="Seven suggestions" hideLabel>
-            <Frame
-              suggestions={[
-                split,
-                signIn,
-                merge,
-                group,
-                rename,
-                reparent,
-                refile,
-                retire,
-                mobile,
-              ]}
-            />
+            <Frame suggestions={allSuggestions} />
           </Variant>
         </Stage>
+        <LiveSuggestionsModal
+          open={modalOpen}
+          onOpenChange={setModalOpen}
+          suggestions={allSuggestions}
+        />
         <GalleryNotes>
           <p>
             Accept or Decline with A and D, step with J and K, and Undo with U.

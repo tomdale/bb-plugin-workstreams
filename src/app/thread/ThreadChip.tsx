@@ -21,7 +21,11 @@ import type { Recap } from "../../domain/recap.ts";
 import { workView } from "../../domain/status.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
-import { ThreadPopover, type ThreadChipTone } from "./ThreadPopover.tsx";
+import {
+  ThreadPopover,
+  type ThreadChipTone,
+  type ThreadPopoverPreview,
+} from "./ThreadPopover.tsx";
 import { useUnlistedThread, type UnlistedThread } from "./unlistedThreads.ts";
 
 const STARTING_STATUSES = new Set(["starting", "starting-environment"]);
@@ -137,12 +141,24 @@ export function deriveThreadChipInfo(input: {
   };
 }
 
+export type ThreadChipPreview = {
+  readonly title: string;
+  readonly status?: ThreadStatus | null;
+  readonly tone?: ThreadChipTone;
+  readonly statusLabel?: string | null;
+  readonly workstreamName?: string | null;
+  readonly hasDraft?: boolean;
+  readonly popover?: ThreadPopoverPreview;
+  readonly onClick?: () => void;
+};
+
 export const ThreadChip = memo(function ThreadChip({
   threadId,
   fallback,
   href: fallbackHref,
   hash,
   inline = false,
+  preview,
 }: {
   threadId: string;
   fallback?: string;
@@ -151,26 +167,41 @@ export const ThreadChip = memo(function ThreadChip({
   hash?: string;
   /** Cap width for inline prose (enhanced responses, RecapCard) so long titles stay scannable. */
   inline?: boolean;
+  /** Sample overrides for rendering live chips and popovers outside real threads. */
+  preview?: ThreadChipPreview;
 }) {
-  const thread = useSidebarThread(threadId);
-  const unlisted = useUnlistedThread(thread ? null : threadId);
+  const thread = useSidebarThread(preview ? "" : threadId);
+  const unlisted = useUnlistedThread(preview || thread ? null : threadId);
   const analysis = useSharedServerStateSelector((server) =>
-    thread ? server.analysis[threadId] : undefined,
+    !preview && thread ? server.analysis[threadId] : undefined,
   );
   const recap = useSharedServerStateSelector((server) =>
-    thread ? server.recaps[threadId] : undefined,
+    !preview && thread ? server.recaps[threadId] : undefined,
   );
 
-  const info = deriveThreadChipInfo({
-    threadId,
-    thread,
-    unlisted,
-    analysis,
-    recap,
-    fallback,
-    fallbackHref,
-    hash,
-  });
+  const info: ThreadChipInfo = preview
+    ? {
+        href: fallbackHref ?? `#${encodeURIComponent(threadId)}`,
+        title: preview.title,
+        status: preview.status ?? null,
+        tone: preview.tone ?? preview.status ?? "muted",
+        statusLabel:
+          preview.statusLabel !== undefined
+            ? preview.statusLabel
+            : preview.status
+              ? STATUS_LABEL[preview.status]
+              : null,
+      }
+    : deriveThreadChipInfo({
+        threadId,
+        thread,
+        unlisted,
+        analysis,
+        recap,
+        fallback,
+        fallbackHref,
+        hash,
+      });
 
   return (
     <ThreadPopover
@@ -180,6 +211,9 @@ export const ThreadChip = memo(function ThreadChip({
       title={info.title}
       tone={info.tone}
       statusLabel={info.statusLabel}
+      workstreamName={preview?.workstreamName}
+      hasDraft={preview?.hasDraft}
+      preview={preview?.popover}
       side="top"
       align="start"
     >
@@ -192,7 +226,13 @@ export const ThreadChip = memo(function ThreadChip({
             data-tone={info.tone}
             data-inline={inline ? "" : undefined}
             className="ws-thread-chip ws-thread-toned"
-            onClick={() => trigger.close()}
+            onClick={(event) => {
+              trigger.close();
+              if (preview?.onClick) {
+                event.preventDefault();
+                preview.onClick();
+              }
+            }}
             onPointerEnter={trigger.onPointerEnter}
             onPointerLeave={trigger.onPointerLeave}
             onFocus={trigger.onFocus}
@@ -203,7 +243,13 @@ export const ThreadChip = memo(function ThreadChip({
               <Icon name="UserRound" aria-hidden className="size-[0.95em]" />
             </span>
             <span className="min-w-0 truncate">
-              {thread ? <ThreadTitle threadId={threadId} /> : info.title}
+              {preview ? (
+                info.title
+              ) : thread ? (
+                <ThreadTitle threadId={threadId} />
+              ) : (
+                info.title
+              )}
             </span>
           </UrlLink>
         </span>

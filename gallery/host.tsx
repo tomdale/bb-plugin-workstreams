@@ -60,10 +60,19 @@ const assets: Readonly<Record<string, string>> = {
   "workstreams/workstream": new URL("../assets/workstream.svg", import.meta.url)
     .href,
   "workstreams/tag": new URL("../assets/tag.svg", import.meta.url).href,
+  "workstreams/sparkles": new URL("../assets/sparkles.svg", import.meta.url)
+    .href,
   "workstreams/pr-open": new URL("../assets/pr-open.svg", import.meta.url).href,
   "workstreams/pr-draft": new URL("../assets/pr-draft.svg", import.meta.url)
     .href,
+  "workstreams/pr-merged": new URL("../assets/pr-merged.svg", import.meta.url)
+    .href,
+  "workstreams/pr-closed": new URL("../assets/pr-closed.svg", import.meta.url)
+    .href,
+  "workstreams/git-commit": new URL("../assets/git-commit.svg", import.meta.url)
+    .href,
   "workstreams/trace": new URL("../assets/trace.svg", import.meta.url).href,
+  "workstreams/watch": new URL("../assets/watch.svg", import.meta.url).href,
 };
 
 function GalleryIcon({
@@ -314,7 +323,58 @@ export function installGalleryHost(): () => void {
       experimental_useQuestionFormHost: () => questionFormHost,
       experimental_useSidebarThreads: () => sidebarThreads,
       experimental_useThreadRequests: () => threadRequests,
+      experimental_useSidebarThreadSplit: () => ({
+        isAvailable: false,
+        layout: { panes: [] },
+        splitProps: {},
+      }),
+      useSidebarThreadDraft: () => ({ hasUnsubmittedDraft: false }),
+      useSidebarThreadRowStatus: () => null,
+      useSidebarThreadShortcut: () => null,
       experimental_ThreadRowMetadata: () => null,
+      experimental_ThreadActionsContextMenu: ({
+        children,
+      }: {
+        children: React.ReactNode;
+      }) => React.createElement(React.Fragment, null, children),
+      experimental_ThreadContextCardRow: ({
+        leading,
+        title,
+        meta,
+        trailing,
+        onClick,
+      }: {
+        leading?: React.ReactNode;
+        title?: React.ReactNode;
+        meta?: React.ReactNode;
+        trailing?: React.ReactNode;
+        onClick?: () => void;
+      }) =>
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick,
+            className:
+              "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-state-hover",
+          },
+          leading,
+          React.createElement(
+            "span",
+            {
+              className: "min-w-0 flex-1 truncate font-medium text-foreground",
+            },
+            title,
+          ),
+          meta
+            ? React.createElement(
+                "span",
+                { className: "shrink-0 text-muted-foreground" },
+                meta,
+              )
+            : null,
+          trailing,
+        ),
     } satisfies Partial<PluginSdkApp>,
   };
   return () => {

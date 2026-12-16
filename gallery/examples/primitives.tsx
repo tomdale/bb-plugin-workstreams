@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { usePortalScopeProps } from "../../lib/portal-scope";
 import { Chip } from "../../src/app/primitives/Chip";
 import {
   Drawer,
@@ -505,6 +506,77 @@ function MenuSpecimen({
   );
 }
 
+function LiveMenuSpecimen() {
+  const portalScope = usePortalScopeProps();
+  const [sort, setSort] = useState("Recent activity");
+  const [lastAction, setLastAction] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <Button type="button" size="sm" variant="outline" className="gap-1.5">
+            <span>Sort: {sort}</span>
+            <Icon
+              name="ChevronDown"
+              className="size-3.5 text-muted-foreground"
+            />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            {...portalScope}
+            align="start"
+            sideOffset={6}
+            className={menuSurfaceClass("48")}
+          >
+            <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+              Sort workstreams
+            </DropdownMenu.Label>
+            {["Alphabetical", "Recent activity"].map((option) => (
+              <DropdownMenu.Item
+                key={option}
+                className={cn(MENU_ITEM_CLASS, MENU_ITEM_HIGHLIGHT_TEXT_CLASS)}
+                onSelect={() => {
+                  setSort(option);
+                  setLastAction(`Sorted by ${option}`);
+                }}
+              >
+                <span className="flex-1">{option}</span>
+                {sort === option ? (
+                  <Icon
+                    name="Check"
+                    className="size-3.5 text-muted-foreground"
+                  />
+                ) : null}
+              </DropdownMenu.Item>
+            ))}
+            <DropdownMenu.Item
+              disabled
+              className={cn(
+                MENU_ITEM_CLASS,
+                MENU_ITEM_HIGHLIGHT_TEXT_CLASS,
+                MENU_ITEM_DISABLED_CLASS,
+              )}
+            >
+              Manual
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+            <DropdownMenu.Item
+              className={cn(MENU_ITEM_CLASS, MENU_ITEM_HIGHLIGHT_TEXT_CLASS)}
+              onSelect={() => setLastAction("Rename requested")}
+            >
+              Rename…
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      {lastAction ? (
+        <span className="text-xs text-muted-foreground">{lastAction}</span>
+      ) : null}
+    </div>
+  );
+}
+
 function MenuExample() {
   return (
     <PrimitivePage
@@ -521,6 +593,12 @@ function MenuExample() {
         content: <MenuSpecimen width="48" highlighted="Recent activity" />,
       }}
       sections={[
+        {
+          label: "Live dropdown menu",
+          description:
+            "A real Radix DropdownMenu portaled with the same surface, item, label, and separator classes.",
+          content: <LiveMenuSpecimen />,
+        },
         {
           label: "Wider surface",
           description: "Surface widths are 48, 52, 56, and 60.",

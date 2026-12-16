@@ -60,6 +60,7 @@ export const HomeThreadRow = memo(function HomeThreadRow({
   toggleDisclosure,
   slotRef,
   leaving,
+  preview,
 }: {
   thread: PluginSidebarThread;
   analysis?: ServerState["analysis"][string];
@@ -85,6 +86,12 @@ export const HomeThreadRow = memo(function HomeThreadRow({
   slotRef?: (element: HTMLElement | null) => void;
   /** The row is leaving that list. */
   leaving?: boolean;
+  /** Sample overrides for rendering Home rows in the Gallery. */
+  preview?: {
+    readonly title?: string;
+    readonly hasDraft?: boolean;
+    readonly onClick?: () => void;
+  };
 }) {
   const work = workView(thread, analysis, recap);
   return (
@@ -129,6 +136,7 @@ export const HomeThreadRow = memo(function HomeThreadRow({
       }
       slotRef={slotRef}
       leaving={leaving}
+      preview={preview}
     />
   );
 });
@@ -157,6 +165,7 @@ export function HomeRow({
   disclosure,
   slotRef,
   leaving = false,
+  preview,
 }: {
   thread: PluginSidebarThread;
   work: WorkView | undefined;
@@ -183,8 +192,16 @@ export function HomeRow({
   disclosure?: { open: boolean; count: number; toggle: () => void };
   slotRef?: (element: HTMLElement | null) => void;
   leaving?: boolean;
+  preview?: {
+    readonly title?: string;
+    readonly hasDraft?: boolean;
+    readonly onClick?: () => void;
+  };
 }) {
-  const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
+  const { hasUnsubmittedDraft: liveHasDraft } = useSidebarThreadDraft(
+    thread.id,
+  );
+  const hasUnsubmittedDraft = preview?.hasDraft ?? liveHasDraft;
   const slotMark = slotMarkFor(thread, work ?? { kind: "none" });
   const inlineDot =
     thread.isUnread && slotMark !== null && !dotMark(slotMark.kind);
@@ -202,6 +219,14 @@ export function HomeRow({
           className="ws-home-link"
           href={thread.href}
           data-ws-home-thread={thread.id}
+          onClick={
+            preview?.onClick
+              ? (event) => {
+                  event.preventDefault();
+                  preview.onClick?.();
+                }
+              : undefined
+          }
         >
           {showMarkSlot ? (
             <span className="ws-home-mark">
@@ -224,7 +249,7 @@ export function HomeRow({
                   aria-label="Unread"
                 />
               ) : null}
-              <ThreadTitle threadId={thread.id} />
+              {preview?.title ?? <ThreadTitle threadId={thread.id} />}
             </span>
             {workstream || ask ? (
               <span className="ws-home-meta">

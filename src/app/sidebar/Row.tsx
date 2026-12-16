@@ -32,6 +32,7 @@ import { toggleThreadPin } from "../thread/pinAction.ts";
 import { HoverAction, RowActions, RowPressButton } from "./HoverActions.tsx";
 import { SnoozeAction, type SnoozeActionSpec } from "./SnoozeAction.tsx";
 import { MAX_INDENT, rowGeometry } from "./rowGeometry.ts";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import {
   hasLeftSidebar,
   primaryPullRequest,
@@ -66,6 +67,16 @@ export type RowWorkstream = {
   readonly prefixColor?: WorkstreamColor;
 };
 
+export type RowPreviewOptions = {
+  readonly title?: string;
+  readonly pullRequests?: readonly TrackedPullRequest[];
+  readonly hasDraft?: boolean;
+  readonly onOpen?: () => void;
+  readonly onPin?: () => void;
+  readonly onArchive?: () => void;
+  readonly onOpenPullRequest?: (url: string) => void;
+};
+
 export function Row({
   thread,
   depth,
@@ -80,6 +91,7 @@ export function Row({
   snoozeAction,
   disclosure,
   onNavigate,
+  preview,
 }: {
   thread: PluginSidebarThread;
   depth: number;
@@ -118,6 +130,8 @@ export function Row({
   /** Present when the row has child threads: the expand/collapse toggle. */
   disclosure?: { expanded: boolean; toggle: () => void };
   onNavigate: () => void;
+  /** Sample overrides for rendering live sidebar rows in the Gallery without mutating real threads. */
+  preview?: RowPreviewOptions;
 }) {
   const traits = placement ? LOCATION_TRAITS[placement] : STANDALONE_TRAITS;
   const timestamps = usePrefsSelector(
@@ -150,10 +164,15 @@ export function Row({
   const showPullRequests = usePrefsSelector(
     (prefs) => prefs?.sidebar.showPullRequests ?? true,
   );
-  const linked = usePullRequestSelector(
-    (state) => linkedPullRequests(state, showPullRequests ? thread.id : null),
-    `${showPullRequests}\n${thread.id}`,
+  const liveLinked = usePullRequestSelector(
+    (state) =>
+      linkedPullRequests(
+        state,
+        !preview && showPullRequests ? thread.id : null,
+      ),
+    `${!preview && showPullRequests}\n${thread.id}`,
   );
+  const linked = preview?.pullRequests ?? liveLinked;
   // A merged or closed pull request leaves the thread row badge an hour after
   // it ended; the shared clock re-checks on the minute.
   const left = useClock((now) =>
@@ -179,15 +198,26 @@ export function Row({
   const threadRequests = experimental_useThreadRequests();
   const openThread = (event: MouseEvent) => {
     event.preventDefault();
+    if (preview?.onOpen) {
+      preview.onOpen();
+      return;
+    }
     navigate.toThread(thread.id, { split: event.metaKey || event.ctrlKey });
     onNavigate();
   };
   const openPullRequest = (url: string) => {
+    if (preview?.onOpenPullRequest) {
+      preview.onOpenPullRequest(url);
+      return;
+    }
     const safe = safeExternalUrl(url);
     if (safe) navigate.openUrl(safe);
   };
   const { splitProps } = experimental_useSidebarThreadSplit(thread.id);
-  const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
+  const { hasUnsubmittedDraft: liveHasDraft } = useSidebarThreadDraft(
+    thread.id,
+  );
+  const hasUnsubmittedDraft = preview?.hasDraft ?? liveHasDraft;
   const rowStatus = useSidebarThreadRowStatus(thread.id);
   const shortcut = useSidebarThreadShortcut(thread.id);
   const explicitSlot = slotWidth !== undefined;
@@ -312,7 +342,9 @@ export function Row({
           label={thread.isPinned ? "Unpin" : "Pin"}
           pressed={thread.isPinned}
           className={thread.isPinned ? "text-foreground" : undefined}
-          onClick={() => toggleThreadPin(sdk, thread)}
+          onClick={() =>
+            preview?.onPin ? preview.onPin() : toggleThreadPin(sdk, thread)
+          }
         >
           <Icon name="Pin" className="size-3" />
         </HoverAction>
@@ -324,7 +356,11 @@ export function Row({
         <HoverAction
           compact={compactActions}
           label="Archive"
-          onClick={() => void requestArchive(threadRequests, [thread.id])}
+          onClick={() =>
+            preview?.onArchive
+              ? preview.onArchive()
+              : void requestArchive(threadRequests, [thread.id])
+          }
         >
           <Icon name="Archive" className="size-3" />
         </HoverAction>
@@ -400,7 +436,7 @@ export function Row({
         <span className="ws-unread-inline" role="img" aria-label="Unread" />
       ) : null}
       <span className={inlineDot ? "min-w-0 truncate" : undefined}>
-        <ThreadTitle threadId={thread.id} />
+        {preview?.title ?? <ThreadTitle threadId={thread.id} />}
       </span>
     </span>
   );

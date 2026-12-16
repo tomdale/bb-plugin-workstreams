@@ -357,6 +357,9 @@ const PrBodyPreview = memo(function PrBodyPreview({ body }: { body: string }) {
 interface PrApprovalFormProps {
   persistenceKey?: string;
   projectId?: string | null;
+  onUploadAttachment?: (
+    file: File,
+  ) => Promise<PrApprovalFormState["attachments"][number]>;
   pullRequests: readonly PrApprovalDraft[];
   summary?: string;
   disabled: boolean;
@@ -369,6 +372,7 @@ interface PrApprovalFormProps {
 export function PrApprovalForm({
   persistenceKey,
   projectId: targetProjectId,
+  onUploadAttachment,
   pullRequests,
   summary,
   disabled,
@@ -405,6 +409,7 @@ export function PrApprovalForm({
   const softKeyboard = isCompactViewport && pointerCoarse;
   const context = useBbContext();
   const projectId = targetProjectId ?? context.projectId;
+  const canAttach = Boolean(onUploadAttachment || projectId);
   const sdk = useSdk();
 
   const latestState = useRef(formState);
@@ -631,23 +636,25 @@ export function PrApprovalForm({
   );
 
   const attachFiles = async (files: File[]) => {
-    if (!projectId || files.length === 0) return;
+    if (!canAttach || files.length === 0) return;
     setUploading(true);
     setAttachmentError(null);
     try {
       const uploaded = await Promise.all(
-        files.map((file) =>
-          sdk.projects.attachments.upload({ projectId, clientFile: file }),
-        ),
+        files.map(async (file) => {
+          if (onUploadAttachment) return onUploadAttachment(file);
+          const attachment = await sdk.projects.attachments.upload({
+            projectId: projectId!,
+            clientFile: file,
+          });
+          return { ...attachment, projectId: projectId! };
+        }),
       );
       const base = mergePendingText(latestState.current);
       pendingTextRef.current = { drafts: {} };
       const next = {
         ...base,
-        attachments: [
-          ...base.attachments,
-          ...uploaded.map((attachment) => ({ ...attachment, projectId })),
-        ],
+        attachments: [...base.attachments, ...uploaded],
       };
       latestState.current = next;
       setFormState(next);
@@ -1260,11 +1267,11 @@ export function PrApprovalForm({
                 {attachmentError}
               </p>
             ) : null}
-            {projectId ||
+            {canAttach ||
             formState.feedback.length >= FEEDBACK_COUNT_THRESHOLD ? (
               <div className="flex items-center justify-between gap-3 border-t border-border/70 px-2 py-1">
                 <div className="flex min-w-0 items-center gap-2">
-                  {projectId ? (
+                  {canAttach ? (
                     <Button
                       type="button"
                       variant="ghost"

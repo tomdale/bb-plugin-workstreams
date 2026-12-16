@@ -16,16 +16,21 @@ import {
   Variants,
 } from "./ExampleFrame";
 import { colorsExample } from "./examples/colors";
+import { composerBannersExample } from "./examples/composerBanners";
 import { enhancedResponseExample } from "./examples/enhanced-responses";
+import { hoverCardsExample } from "./examples/hoverCards";
 import { layoutExample } from "./examples/layout";
 import { prApprovalExample } from "./examples/prApproval";
 import { prReviewExample } from "./examples/prReview";
+import { queueHomeExample } from "./examples/queueHome";
 import { reviewTriageExample } from "./examples/reviewTriage";
 import { questionExample } from "./examples/questions";
 import { recapExample } from "./examples/recaps";
 import { settingsExample } from "./examples/settings";
+import { sidebarExample } from "./examples/sidebar";
 import { overlaysExample } from "./examples/overlays";
 import { suggestionsExample } from "./examples/suggestions";
+import { threadContextExample } from "./examples/threadContext";
 import { primitiveExamples } from "./examples/primitives";
 import { WorkstreamIcon } from "../src/app/WorkstreamIcon";
 import { WorkstreamName } from "../src/app/WorkstreamName";
@@ -433,6 +438,11 @@ export const examples: GalleryExample[] = [
     render: () => <IdentityExample />,
   },
   ...primitiveExamples,
+  sidebarExample,
+  hoverCardsExample,
+  composerBannersExample,
+  queueHomeExample,
+  threadContextExample,
   settingsExample,
   overlaysExample,
   suggestionsExample,

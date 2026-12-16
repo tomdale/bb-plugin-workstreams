@@ -51,7 +51,7 @@ type WorkstreamButtonProps = {
   disabled?: boolean;
 };
 
-function WorkstreamButton({
+export function WorkstreamButton({
   label,
   isAutomatic,
   provenance = null,

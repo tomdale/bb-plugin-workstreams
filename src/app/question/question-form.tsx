@@ -351,6 +351,7 @@ interface QuestionInputBlockProps {
   advance: "next" | "submit";
   shortcuts: ReadonlyMap<string, QuestionShortcut>;
   projectId?: string | null;
+  onUploadAttachment?: (file: File) => Promise<QuestionAttachment>;
 }
 
 /** The character count appears only as the answer nears its limit. */
@@ -369,6 +370,7 @@ function QuestionInputBlock({
   advance,
   shortcuts,
   projectId: targetProjectId,
+  onUploadAttachment,
 }: QuestionInputBlockProps) {
   const options = question.options;
   const isCompactViewport = useIsCompactViewport();
@@ -376,25 +378,28 @@ function QuestionInputBlock({
   const softKeyboard = isCompactViewport && pointerCoarse;
   const context = useBbContext();
   const projectId = targetProjectId ?? context.projectId;
+  const canAttach = Boolean(onUploadAttachment || projectId);
   const sdk = useSdk();
   const [uploading, setUploading] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const freeformLabel = `${question.shortLabel} answer`;
   const attachFiles = async (files: File[]) => {
-    if (!projectId || files.length === 0) return;
+    if (!canAttach || files.length === 0) return;
     setUploading(true);
     setAttachmentError(null);
     try {
       const uploaded = await Promise.all(
-        files.map((file) =>
-          sdk.projects.attachments.upload({ projectId, clientFile: file }),
-        ),
+        files.map(async (file) => {
+          if (onUploadAttachment) return onUploadAttachment(file);
+          const attachment = await sdk.projects.attachments.upload({
+            projectId: projectId!,
+            clientFile: file,
+          });
+          return { ...attachment, projectId: projectId! };
+        }),
       );
-      onAttachmentsChange([
-        ...state.otherAttachments,
-        ...uploaded.map((attachment) => ({ ...attachment, projectId })),
-      ]);
+      onAttachmentsChange([...state.otherAttachments, ...uploaded]);
     } catch (error) {
       setAttachmentError(
         error instanceof Error ? error.message : String(error),
@@ -627,7 +632,7 @@ function QuestionInputBlock({
                 variant="ghost"
                 size="icon"
                 aria-label="Attach files or images"
-                disabled={disabled || uploading || !projectId}
+                disabled={disabled || uploading || !canAttach}
                 onClick={() => fileInputRef.current?.click()}
                 className="size-7"
               >
@@ -637,7 +642,7 @@ function QuestionInputBlock({
                   <Icon name="Plus" className="size-4" />
                 )}
               </Button>
-              {!projectId ? (
+              {!canAttach ? (
                 <span className="text-xs text-muted-foreground">
                   Attachments need a project.
                 </span>
@@ -718,6 +723,7 @@ export type QuestionFormLayout = "docked" | "inline";
 interface QuestionFormProps {
   persistenceKey?: string;
   projectId?: string | null;
+  onUploadAttachment?: (file: File) => Promise<QuestionAttachment>;
   questions: readonly Question[];
   disabled: boolean;
   cancelDisabled: boolean;
@@ -732,6 +738,7 @@ interface QuestionFormProps {
 export function QuestionForm({
   persistenceKey,
   projectId,
+  onUploadAttachment,
   questions,
   disabled,
   cancelDisabled,
@@ -1143,6 +1150,7 @@ export function QuestionForm({
             advance={isLast ? "submit" : "next"}
             shortcuts={shortcuts}
             projectId={projectId}
+            onUploadAttachment={onUploadAttachment}
           />
         </div>
         {!isInline && scrollFade.top ? (

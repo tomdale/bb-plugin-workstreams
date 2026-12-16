@@ -19,6 +19,7 @@ import {
   Variants,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
+import { uploadGalleryAttachment } from "./fixtures";
 
 const singlePr: PrApprovalDraft = {
   id: "pr0",
@@ -359,6 +360,7 @@ function PrApprovalExample() {
               <PrApprovalForm
                 key={`${preset}-${reset}`}
                 pullRequests={pullRequestsFor[preset]}
+                onUploadAttachment={uploadGalleryAttachment}
                 summary={
                   preset === "stack"
                     ? "Two-PR stack in base-to-tip order. Both branches are pushed and ready."

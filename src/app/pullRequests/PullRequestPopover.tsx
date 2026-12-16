@@ -106,7 +106,7 @@ const WATCH_HEADING_CLASS: Readonly<Record<PullRequestWatchTone, string>> = {
 };
 
 /** Mounted only while the popover is open so closed triggers do not subscribe to the clock. */
-function PullRequestPopoverBody({
+export function PullRequestPopoverBody({
   pr,
   watch,
   shape,

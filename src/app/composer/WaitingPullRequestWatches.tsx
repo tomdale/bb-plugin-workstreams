@@ -12,7 +12,15 @@ import { useSharedServerStateSelector } from "../serverState.ts";
 
 const ACTION = "h-7 px-2 text-xs max-md:pointer-coarse:h-9";
 
-function WatchRow({ watch }: { watch: PrWatchSummary }) {
+function WatchRow({
+  watch,
+  onCheck,
+  onCancel,
+}: {
+  watch: PrWatchSummary;
+  onCheck?: (watch: PrWatchSummary) => Promise<string | void> | string | void;
+  onCancel?: (watch: PrWatchSummary) => Promise<void> | void;
+}) {
   const rpc = useRpc<RpcContract>();
   const [busy, setBusy] = useState<"check" | "cancel" | null>(null);
   const [message, setMessage] = useState("");
@@ -27,11 +35,18 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
     setMessage("");
     try {
       if (action === "check") {
-        const { watch: result } = await rpc.call("pullRequestWatchCheckNow", {
-          id: watch.id,
-        });
-        if (result?.status === "active" && !result.waitingForSpendCap)
-          setMessage("Still watching");
+        if (onCheck) {
+          const note = await onCheck(watch);
+          if (note) setMessage(note);
+        } else {
+          const { watch: result } = await rpc.call("pullRequestWatchCheckNow", {
+            id: watch.id,
+          });
+          if (result?.status === "active" && !result.waitingForSpendCap)
+            setMessage("Still watching");
+        }
+      } else if (onCancel) {
+        await onCancel(watch);
       } else {
         await rpc.call("pullRequestWatchCancel", { id: watch.id });
       }
@@ -113,6 +128,34 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
   );
 }
 
+export function WaitingPullRequestWatchList({
+  watches,
+  compact = false,
+  onCheck,
+  onCancel,
+}: {
+  watches: readonly PrWatchSummary[];
+  compact?: boolean;
+  onCheck?: (watch: PrWatchSummary) => Promise<string | void> | string | void;
+  onCancel?: (watch: PrWatchSummary) => Promise<void> | void;
+}) {
+  return (
+    <ul
+      aria-label="Watched pull requests"
+      className={`thread-scrollbar max-h-[min(40dvh,18rem)] list-none overflow-y-auto overscroll-contain p-0 ${compact ? "mt-1" : "mt-1.5"}`}
+    >
+      {watches.map((watch) => (
+        <WatchRow
+          key={watch.id}
+          watch={watch}
+          onCheck={onCheck}
+          onCancel={onCancel}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export function WaitingPullRequestWatches({
   threadId,
   children,
@@ -134,14 +177,7 @@ export function WaitingPullRequestWatches({
   );
   if (!watches?.length) return children;
   const list = (
-    <ul
-      aria-label="Watched pull requests"
-      className={`thread-scrollbar max-h-[min(40dvh,18rem)] list-none overflow-y-auto overscroll-contain p-0 ${compact ? "mt-1" : "mt-1.5"}`}
-    >
-      {watches.map((watch) => (
-        <WatchRow key={watch.id} watch={watch} />
-      ))}
-    </ul>
+    <WaitingPullRequestWatchList watches={watches} compact={compact} />
   );
   // Watches that report what the recap waits for replace its countdown; a
   // recap that waits on something else keeps its status check, and shows it.

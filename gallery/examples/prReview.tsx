@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { INLINE_REVIEW_CARD_CLASS } from "../../src/app/prReview/PrReviewCard";
-import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
+import {
+  PrReviewForm,
+  type PrReviewFormLayout,
+} from "../../src/app/prReview/PrReviewForm";
 import { PrReviewHistoryCard } from "../../src/app/prReview/PrReviewHistory";
+import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
 import type { TrackedPullRequest } from "../../src/domain/pullRequests";
 import type {
   PrReviewCode,
@@ -323,22 +327,28 @@ function Card({
   session,
   streaming = false,
   moved = false,
+  layout = "inline",
   onResult,
 }: {
   session: PrReviewSession;
   streaming?: boolean;
   moved?: boolean;
+  layout?: PrReviewFormLayout;
   onResult: (text: string) => void;
 }) {
   return (
     <div className="gallery-trim w-full">
-      <div className={INLINE_REVIEW_CARD_CLASS}>
+      <div
+        className={
+          layout === "inline" ? INLINE_REVIEW_CARD_CLASS : QUESTION_CARD_CLASS
+        }
+      >
         <PrReviewForm
           session={session}
           streaming={streaming}
           submittable={!streaming}
           trackedPullRequest={trackedPullRequest}
-          layout="inline"
+          layout={layout}
           {...io(moved)}
           onSubmit={(response) =>
             onResult(
@@ -547,6 +557,7 @@ const prReviewSource = `import { PrReviewForm } from "../../src/app/prReview/PrR
 
 function PrReviewExample() {
   const [step, setStep] = useState<Step>("stream");
+  const [layout, setLayout] = useState<PrReviewFormLayout>("inline");
   const [count, stream] = useStreamedCount();
   const [log, setLog] = useState<string[]>([]);
   const record = (message: string) =>
@@ -563,13 +574,14 @@ function PrReviewExample() {
               findings: findings.slice(0, count),
             }}
             streaming={streaming}
+            layout={layout}
             onResult={record}
           />
         );
       case "active":
-        return <Card session={baseSession} onResult={record} />;
+        return <Card session={baseSession} layout={layout} onResult={record} />;
       case "revised":
-        return <Card session={revised} onResult={record} />;
+        return <Card session={revised} layout={layout} onResult={record} />;
       case "moved":
         return (
           <Card
@@ -579,6 +591,7 @@ function PrReviewExample() {
               currentHeadSha: "c41e9a0f3b",
             }}
             moved
+            layout={layout}
             onResult={record}
           />
         );
@@ -586,11 +599,18 @@ function PrReviewExample() {
         return (
           <Card
             session={{ ...submitSession, session: "gallery-submit" }}
+            layout={layout}
             onResult={record}
           />
         );
       case "pending":
-        return <Card session={pendingSubmitSession} onResult={record} />;
+        return (
+          <Card
+            session={pendingSubmitSession}
+            layout={layout}
+            onResult={record}
+          />
+        );
     }
   })();
   return (
@@ -606,31 +626,45 @@ function PrReviewExample() {
           ]}
           source={prReviewSource}
           controls={
-            <ToolbarRow
-              end={
-                <ToolbarButton
-                  onClick={() => {
-                    setStep("stream");
-                    stream();
-                  }}
-                >
-                  Stream findings
-                </ToolbarButton>
-              }
-            >
-              <Segmented
-                showLabel
-                label="Step"
-                value={step}
-                onChange={setStep}
-                options={steps}
-              />
-            </ToolbarRow>
+            <>
+              <ToolbarRow
+                end={
+                  <ToolbarButton
+                    onClick={() => {
+                      setStep("stream");
+                      stream();
+                    }}
+                  >
+                    Stream findings
+                  </ToolbarButton>
+                }
+              >
+                <Segmented
+                  showLabel
+                  label="Step"
+                  value={step}
+                  onChange={setStep}
+                  options={steps}
+                />
+              </ToolbarRow>
+              <ToolbarRow>
+                <Segmented
+                  showLabel
+                  label="Layout"
+                  value={layout}
+                  onChange={setLayout}
+                  options={[
+                    { value: "inline", label: "Inline" },
+                    { value: "docked", label: "Docked" },
+                  ]}
+                />
+              </ToolbarRow>
+            </>
           }
         >
           <div className="space-y-3">
-            <AgentMessage />
-            <div key={step}>{card}</div>
+            {layout === "inline" ? <AgentMessage /> : null}
+            <div key={`${step}-${layout}`}>{card}</div>
           </div>
         </Stage>
         <GalleryActivity entries={log} />

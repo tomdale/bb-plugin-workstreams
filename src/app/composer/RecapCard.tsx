@@ -1762,8 +1762,10 @@ const CrownBody = memo(function CrownBody({
 });
 
 /**
- * A recap card as it appears above the composer, for showing outside a
- * thread. It is inert: dismiss, Archive, and links do nothing.
+ * A recap card as it appears above the composer, for showing outside a thread.
+ * When no action callbacks are supplied (e.g. Settings miniature previews), the
+ * card stays inert. Passing callbacks enables full hover/click interactivity
+ * (for example in the debug Gallery).
  */
 export function RecapCardPreview({
   recap,
@@ -1772,6 +1774,10 @@ export function RecapCardPreview({
   className,
   agents = null,
   paused = false,
+  onSend,
+  onCompose,
+  onDismiss,
+  onArchive,
 }: {
   recap: Recap;
   layout: RecapLayout;
@@ -1781,10 +1787,18 @@ export function RecapCardPreview({
   agents?: Readonly<Record<string, AgentView>> | null;
   /** Hidden carousel slides do not run their waiting countdown. */
   paused?: boolean;
+  onSend?: (action: string) => void | Promise<void>;
+  onCompose?: (action: string) => void;
+  onDismiss?: () => void;
+  onArchive?: () => void;
 }) {
+  const interactive = Boolean(onSend || onCompose || onDismiss || onArchive);
   return (
     <PreviewAgents.Provider value={agents}>
-      <div inert className={cn(cardClass(recap.state, layout), className)}>
+      <div
+        inert={!interactive ? true : undefined}
+        className={cn(cardClass(recap.state, layout), className)}
+      >
         <CardBody
           recap={recap}
           layout={layout}
@@ -1795,6 +1809,16 @@ export function RecapCardPreview({
           archiveBusy={false}
           archiveError={null}
           waitingCancelled={paused}
+          onSend={
+            onSend
+              ? async (action) => {
+                  await onSend(action);
+                }
+              : undefined
+          }
+          onCompose={onCompose}
+          onDismiss={onDismiss}
+          onArchive={onArchive}
         />
       </div>
     </PreviewAgents.Provider>

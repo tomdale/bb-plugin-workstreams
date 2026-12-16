@@ -192,7 +192,21 @@ function StaticDialog({
   );
 }
 
-function OverlayButtons({ record }: { record: (message: string) => void }) {
+type DialogState = "ready" | "saving" | "error";
+
+const dialogStates = [
+  { value: "ready", label: "Ready" },
+  { value: "saving", label: "Saving" },
+  { value: "error", label: "Save rejected" },
+] as const satisfies readonly { value: DialogState; label: string }[];
+
+function OverlayButtons({
+  dialogState,
+  record,
+}: {
+  dialogState: DialogState;
+  record: (message: string) => void;
+}) {
   const [name, setName] = useState("Check the release notes");
   const [value, setValue] = useState(name);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -204,6 +218,11 @@ function OverlayButtons({ record }: { record: (message: string) => void }) {
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (dialogState === "saving") return;
+    if (dialogState === "error") {
+      record("Rename rejected");
+      return;
+    }
     if (value.trim()) finishSave();
   };
   return (
@@ -267,8 +286,12 @@ function OverlayButtons({ record }: { record: (message: string) => void }) {
           <RenameForm
             heading={<DialogTitle>Rename thread</DialogTitle>}
             value={value}
-            busy={false}
-            error={null}
+            busy={dialogState === "saving"}
+            error={
+              dialogState === "error"
+                ? "Couldn’t save the name. Try again."
+                : null
+            }
             autoFocus
             onChange={setValue}
             onSubmit={submit}
@@ -317,6 +340,7 @@ function useLog() {
 
 function OverlaysExample() {
   const [presentation, setPresentation] = useState<Presentation>("viewport");
+  const [dialogState, setDialogState] = useState<DialogState>("ready");
   const [overlayLog, recordOverlay] = useLog();
   const [rowLog, recordRow] = useLog();
   const label = presentations.find(
@@ -336,23 +360,39 @@ function OverlaysExample() {
           ]}
           source={overlaysSource}
           controls={
-            <Segmented
-              showLabel
-              label="Presentation"
-              value={presentation}
-              onChange={setPresentation}
-              options={presentations}
-            />
+            <>
+              <Segmented
+                showLabel
+                label="Presentation"
+                value={presentation}
+                onChange={setPresentation}
+                options={presentations}
+              />
+              <Segmented
+                showLabel
+                label="Dialog state"
+                value={dialogState}
+                onChange={setDialogState}
+                options={dialogStates}
+              />
+            </>
           }
         >
           <Variant label={label} hideLabel>
             {presentation === "viewport" ? (
-              <OverlayButtons record={recordOverlay} />
+              <OverlayButtons
+                dialogState={dialogState}
+                record={recordOverlay}
+              />
             ) : (
               <CompactViewportOverrideProvider
                 isCompactViewport={presentation === "drawer"}
               >
-                <OverlayButtons key={presentation} record={recordOverlay} />
+                <OverlayButtons
+                  key={presentation}
+                  dialogState={dialogState}
+                  record={recordOverlay}
+                />
               </CompactViewportOverrideProvider>
             )}
           </Variant>

@@ -35,7 +35,11 @@ import {
 } from "../../domain/presentation.ts";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import { itemParts, plainText, type Recap } from "../../domain/recap.ts";
-import { isSnoozed, wakeSentence } from "../../domain/snooze.ts";
+import {
+  isSnoozed,
+  wakeSentence,
+  type ThreadSnooze,
+} from "../../domain/snooze.ts";
 import { upNextKind, workView } from "../../domain/status.ts";
 import { agedKind, UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
 import {
@@ -84,6 +88,19 @@ export type ThreadChipTone = ThreadStatus | "muted";
 
 export type ThreadPopoverTrigger = HoverPopoverTrigger;
 
+export type ThreadPopoverPreview = {
+  readonly analysis?: StoredAnalysis;
+  readonly recap?: Recap;
+  readonly pendingPrompt?: string;
+  readonly snooze?: ThreadSnooze;
+  readonly linkedPrs?: readonly TrackedPullRequest[];
+  readonly workstreamColor?: WorkstreamColor | null;
+  readonly prefixColor?: WorkstreamColor;
+  readonly projectName?: string | null;
+  readonly categoryName?: string | null;
+  readonly age?: string | null;
+};
+
 export function ThreadPopover({
   threadId,
   thread,
@@ -91,6 +108,9 @@ export function ThreadPopover({
   title,
   tone,
   statusLabel,
+  workstreamName,
+  hasDraft,
+  preview,
   side = "top",
   align = "start",
   children,
@@ -101,6 +121,9 @@ export function ThreadPopover({
   title: string;
   tone: ThreadChipTone;
   statusLabel: string | null;
+  workstreamName?: string | null;
+  hasDraft?: boolean;
+  preview?: ThreadPopoverPreview;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   children: (trigger: ThreadPopoverTrigger) => ReactNode;
@@ -119,6 +142,9 @@ export function ThreadPopover({
           title={title}
           tone={tone}
           statusLabel={statusLabel}
+          workstreamName={workstreamName}
+          hasDraft={hasDraft}
+          preview={preview}
         />
       )}
     >
@@ -226,6 +252,7 @@ export function ThreadPopoverBody({
   workstreamName: providedWorkstreamName,
   hasDraft = false,
   showUpNextReason = false,
+  preview,
 }: {
   threadId: string;
   thread: PluginSidebarThread | undefined;
@@ -239,32 +266,40 @@ export function ThreadPopoverBody({
   hasDraft?: boolean;
   /** Include the Up Next ranking explanation section (for Up Next rows). */
   showUpNextReason?: boolean;
+  /** Sample state overrides for rendering live popovers outside a real thread. */
+  preview?: ThreadPopoverPreview;
 }) {
   const isArchived = Boolean(thread?.isArchived || unlisted?.isArchived);
   const goalContext = useGoalContext(
-    thread && !thread.isArchived ? threadId : null,
+    !preview && thread && !thread.isArchived ? threadId : null,
   );
   const outsideRecord = useThreadRecordSelector(
-    !thread || thread.isArchived ? threadId : null,
+    !preview && (!thread || thread.isArchived) ? threadId : null,
     (record) => record,
   );
-  const analysis = useSharedServerStateSelector(
+  const storedAnalysis = useSharedServerStateSelector(
     (server) => server.analysis[threadId],
   );
   const snapshotRecap = useSharedServerStateSelector(
     (server) => server.recaps[threadId],
   );
-  const pendingPrompt = useSharedServerStateSelector(
+  const storedPendingPrompt = useSharedServerStateSelector(
     (server) => server.pendingQuestionPrompts?.[threadId],
   );
-  const snooze = useSharedServerStateSelector(
+  const storedSnooze = useSharedServerStateSelector(
     (server) => server.snoozes[threadId],
   );
   const tree = useSharedServerStateSelector((server) => server.tree);
-  const recap =
-    thread && !thread.isArchived ? snapshotRecap : outsideRecord?.recap;
+  const analysis = preview ? preview.analysis : storedAnalysis;
+  const pendingPrompt = preview ? preview.pendingPrompt : storedPendingPrompt;
+  const snooze = preview ? preview.snooze : storedSnooze;
+  const recap = preview
+    ? preview.recap
+    : thread && !thread.isArchived
+      ? snapshotRecap
+      : outsideRecord?.recap;
   const projectId = thread?.projectId ?? unlisted?.projectId ?? null;
-  const projectName = useSidebarThreadsSelector(
+  const liveProjectName = useSidebarThreadsSelector(
     useCallback(
       ({ projects }) =>
         projectId && projectId !== "proj_personal"
@@ -273,6 +308,10 @@ export function ThreadPopoverBody({
       [projectId],
     ),
   );
+  const projectName =
+    preview && "projectName" in preview
+      ? (preview.projectName ?? null)
+      : liveProjectName;
   const sectionId = thread?.sectionId ?? null;
   const sectionName = useSidebarThreadsSelector(
     useCallback(
@@ -306,42 +345,50 @@ export function ThreadPopoverBody({
     null;
   const colorKey = sectionId ?? workstreamId;
   const workstreamColor: WorkstreamColor | null =
-    workstreamName && colorKey && tree
-      ? colorForWorkstream(colorKey, tree, workstreamNode?.id ?? workstreamId)
-      : workstreamName
-        ? (goalContext?.workstream?.color ?? null)
-        : null;
+    preview && "workstreamColor" in preview
+      ? (preview.workstreamColor ?? null)
+      : workstreamName && colorKey && tree
+        ? colorForWorkstream(colorKey, tree, workstreamNode?.id ?? workstreamId)
+        : workstreamName
+          ? (goalContext?.workstream?.color ?? null)
+          : null;
   const prefixColor: WorkstreamColor | undefined =
-    workstreamNode?.parentId && tree
-      ? colorForWorkstream(
-          workstreamNode.parentId,
-          tree,
-          workstreamNode.parentId,
-        )
-      : undefined;
+    preview && "prefixColor" in preview
+      ? preview.prefixColor
+      : workstreamNode?.parentId && tree
+        ? colorForWorkstream(
+            workstreamNode.parentId,
+            tree,
+            workstreamNode.parentId,
+          )
+        : undefined;
 
   const categoryName =
-    workstreamId && tree?.categories?.[workstreamId]
-      ? (tree.categories[workstreamId].categories.find(({ threadIds }) =>
-          threadIds.includes(threadId),
-        )?.name ?? null)
-      : null;
+    preview && "categoryName" in preview
+      ? (preview.categoryName ?? null)
+      : workstreamId && tree?.categories?.[workstreamId]
+        ? (tree.categories[workstreamId].categories.find(({ threadIds }) =>
+            threadIds.includes(threadId),
+          )?.name ?? null)
+        : null;
 
   const ageTimestamp = isArchived
     ? (thread?.archivedAt ?? thread?.latestAttentionAt ?? null)
     : (thread?.latestAttentionAt ?? null);
-  const age = useClock((now) =>
+  const liveAge = useClock((now) =>
     ageTimestamp ? relativeAgeLabel(ageTimestamp, now) : null,
   );
+  const age = preview && "age" in preview ? (preview.age ?? null) : liveAge;
   const snoozeWake = useClock((now) =>
     !isArchived && snooze && isSnoozed(snooze, now)
       ? wakeSentence(snooze.until, now, Boolean(snooze.events))
       : null,
   );
-  const linkedPrs = usePullRequestSelector(
+  const liveLinkedPrs = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId),
     threadId,
   );
+  const linkedPrs = preview?.linkedPrs ?? liveLinkedPrs;
 
   const effectiveTone: ThreadChipTone = snoozeWake ? "muted" : tone;
   const effectiveStatusLabel = snoozeWake ? "Snoozed" : statusLabel;

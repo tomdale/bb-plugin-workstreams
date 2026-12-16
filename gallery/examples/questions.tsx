@@ -19,6 +19,7 @@ import {
   useGalleryMode,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
+import { uploadGalleryAttachment } from "./fixtures";
 
 const questionOptions = [
   {
@@ -336,6 +337,7 @@ function Card({
       <div className={QUESTION_CARD_CLASS}>
         <QuestionForm
           questions={questions}
+          onUploadAttachment={uploadGalleryAttachment}
           disabled={state === "disabled" || state === "submitting"}
           cancelDisabled={state === "disabled" || state === "cancel-disabled"}
           error={

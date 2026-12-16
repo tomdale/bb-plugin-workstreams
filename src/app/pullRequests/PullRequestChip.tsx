@@ -10,6 +10,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import type { PrWatchSummary } from "../../server/contract.ts";
 import { Hint } from "../Hint.tsx";
 import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import type { PullRequestShape, PullRequestTone } from "./model.ts";
@@ -30,6 +31,8 @@ export interface PullRequestChipProps {
   variant?: PullRequestChipVariant;
   /** The tracked pull request; its popover opens on hover and focus. */
   tracked?: TrackedPullRequest | null;
+  /** Optional active watch for this pull request. */
+  watch?: PrWatchSummary | null;
   /** Safe external URL; the chip renders as a link only when present. */
   href: string | null;
   tone: PullRequestTone;
@@ -47,6 +50,7 @@ export interface PullRequestChipProps {
 export function PullRequestChip({
   variant = "inline",
   tracked,
+  watch,
   href,
   tone,
   shape,
@@ -62,6 +66,7 @@ export function PullRequestChip({
     return (
       <PullRequestPopover
         pr={tracked}
+        watch={watch}
         shape={shape}
         tone={tone}
         side="top"

@@ -140,4 +140,49 @@ describe("GalleryView (in-app debug Gallery)", () => {
 
     slot.lifecycle.unmount();
   });
+
+  it("renders interactive Recap actions, enabled Question attachments, and all new component pages", async () => {
+    const slot = renderSlot(
+      { component: GalleryView },
+      { initialPage: "recap-card" },
+      { context: { projectId: null, threadId: null } },
+    );
+
+    expect(
+      await slot.findByRole("heading", { name: "Recap card", level: 1 }),
+    ).toBeTruthy();
+
+    // Recap card is interactive (not inert): clicking a next action logs it.
+    fireEvent.click(
+      slot.getAllByRole("button", { name: "Inspect the summary" })[0]!,
+    );
+    expect(
+      await slot.findByText("Sent: Inspect the release summary"),
+    ).toBeTruthy();
+
+    // Question form attaches files cleanly even with null projectId.
+    const nav = slot.getByRole("navigation", { name: "Design system" });
+    fireEvent.click(within(nav).getByRole("link", { name: "Question form" }));
+    expect(
+      await slot.findByRole("heading", { name: "Question form", level: 1 }),
+    ).toBeTruthy();
+    expect(slot.queryByText("Attachments need a project.")).toBeNull();
+
+    // Every newly added component page renders cleanly inside BB's slot runtime.
+    for (const pageName of [
+      "Sidebar rows",
+      "Hover cards",
+      "Composer banners",
+      "Queue and Home",
+      "Thread context",
+      "Review triage",
+    ]) {
+      fireEvent.click(within(nav).getByRole("link", { name: pageName }));
+      expect(
+        await slot.findByRole("heading", { name: pageName, level: 1 }),
+      ).toBeTruthy();
+    }
+
+    slot.lifecycle.unmount();
+  });
 });
