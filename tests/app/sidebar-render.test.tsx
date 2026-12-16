@@ -943,3 +943,72 @@ it("keeps thread titles at their default color in workstreams and Up Next", asyn
   }
   slot.lifecycle.unmount();
 });
+
+it("paginates Archived and Snoozed with Show more and Show less using their configured limits", async () => {
+  const future = Date.now() + 24 * 60 * 60 * 1000;
+  const archivedThreads = [1, 2, 3, 4, 5].map((index) =>
+    sidebarThread(`arch-${index}`, {
+      title: `Archived ${index}`,
+      isArchived: true,
+      archivedAt: 1000 - index * 10,
+    }),
+  );
+  const snoozedThreads = [1, 2, 3, 4, 5].map((index) =>
+    sidebarThread(`nap-${index}`, {
+      title: `Snoozed ${index}`,
+    }),
+  );
+  const slot = await mount([...archivedThreads, ...snoozedThreads], {
+    settings: {
+      showUpNext: false,
+      showRecent: false,
+      showArchived: true,
+      showSnoozed: true,
+      archivedLimit: 2,
+      snoozedLimit: 2,
+    },
+    snoozes: Object.fromEntries(
+      snoozedThreads.map((thread, index) => [
+        thread.id,
+        {
+          until: future + index * 60_000,
+          attentionAt: 0,
+          at: 500,
+        },
+      ]),
+    ),
+  });
+
+  // Expand Archived (grouped by default, so open its Other group too):
+  // shows 2 rows initially, Show 2 more reveals 4, Show less collapses back to 2.
+  fireEvent.click(slot.getByRole("button", { name: /^Archived\d*$/ }));
+  const archivedRegion = slot.getByRole("region", { name: "Archived" });
+  const archivedMore = await within(archivedRegion).findByRole("button", {
+    name: "Show 2 more",
+  });
+  fireEvent.click(
+    within(archivedRegion).getByRole("button", { name: /^Other\d*$/ }),
+  );
+  expect(within(archivedRegion).getAllByRole("link")).toHaveLength(2);
+  fireEvent.click(archivedMore);
+  expect(within(archivedRegion).getAllByRole("link")).toHaveLength(4);
+  fireEvent.click(
+    within(archivedRegion).getByRole("button", { name: "Show less" }),
+  );
+  expect(within(archivedRegion).getAllByRole("link")).toHaveLength(2);
+
+  // Expand Snoozed: shows 2 rows initially, Show 2 more reveals 4, Show less collapses back to 2.
+  fireEvent.click(slot.getByRole("button", { name: /^Snoozed\d*$/ }));
+  const snoozedRegion = slot.getByRole("region", { name: "Snoozed" });
+  const snoozedMore = await within(snoozedRegion).findByRole("button", {
+    name: "Show 2 more",
+  });
+  expect(within(snoozedRegion).getAllByRole("link")).toHaveLength(2);
+  fireEvent.click(snoozedMore);
+  expect(within(snoozedRegion).getAllByRole("link")).toHaveLength(4);
+  fireEvent.click(
+    within(snoozedRegion).getByRole("button", { name: "Show less" }),
+  );
+  expect(within(snoozedRegion).getAllByRole("link")).toHaveLength(2);
+  slot.lifecycle.unmount();
+});

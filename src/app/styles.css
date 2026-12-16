@@ -864,47 +864,6 @@ body:has([data-ws-suggestions])
 .ws-sidebar-preview .ws-needs::after {
   display: none;
 }
-/* Live spotlight when hovering or focusing a Row details control beside the
-   Sidebar settings preview. */
-.ws-sidebar-preview[data-spotlight="rows"]
-  .ws-row[data-density-row]:not([data-multiline])::before {
-  background-color: color-mix(in oklab, var(--primary) 10%, transparent);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--primary) 35%, transparent);
-}
-.ws-sidebar-preview[data-spotlight="rows"]
-  .ws-row[data-density-row][data-multiline]
-  .ws-row-sub {
-  color: var(--foreground);
-  background-color: color-mix(in oklab, var(--primary) 14%, transparent);
-  border-radius: 3px;
-  padding-inline: 3px;
-  margin-inline: -3px;
-}
-.ws-sidebar-preview[data-spotlight="timestamps"] [data-timestamp],
-.ws-sidebar-preview[data-spotlight="threadCount"] [data-preview-total] {
-  border-radius: 4px;
-  padding-inline: 3px;
-  color: var(--foreground);
-  background-color: color-mix(in oklab, var(--primary) 16%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 45%, transparent);
-}
-.ws-sidebar-preview[data-spotlight="timestamps"] [data-timestamp] {
-  margin-inline: -3px;
-}
-.ws-sidebar-preview[data-spotlight="needsYouCount"] [data-preview-needs-you] {
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 55%, transparent);
-}
-.ws-sidebar-preview[data-spotlight="timestamps"][data-timestamps="hide"]
-  .ws-row[data-row-location="group"]::before,
-.ws-sidebar-preview[data-spotlight="threadCount"][data-thread-count="never"]
-  [data-preview-ws-header]::before,
-.ws-sidebar-preview[data-spotlight="needsYouCount"][data-needs-you-count="never"]
-  [data-preview-ws-header]::before {
-  background-color: color-mix(in oklab, var(--primary) 8%, transparent);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--primary) 30%, transparent);
-}
 @media (prefers-reduced-motion: reduce) {
   .ws-needs,
   .ws-needs::after {

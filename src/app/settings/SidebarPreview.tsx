@@ -1,20 +1,22 @@
 /**
- * Interactive sidebar preview inside Settings → Workstreams → Sidebar.
+ * Live, inert preview of the Workstreams sidebar inside
+ * Settings → Workstreams → Sidebar.
  *
- * Integrates section visibility switches (Up Next, Recents + count stepper,
- * Archived, Snoozed) directly into the sidebar's own section headers while
- * keeping thread rows inert (no navigation or thread mutations). Hovering or
- * focusing a Row details control beside the preview spotlights the matching
- * rows, timestamps, or header counts inside the sidebar.
+ * Draws pure BB sidebar UI — zero embedded settings switches, steppers, or
+ * navigation links. Section headings, workstream folders, and Show more / Show
+ * less controls fold locally inside the preview, and editing a section on the
+ * left calmly unfolds and scrolls that section into view inside the preview
+ * container.
  */
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import {
   dotMark,
   needYouLabel,
   type SlotMark,
 } from "../../domain/presentation.ts";
-import { RECENT_LIMIT, type Prefs } from "../../domain/prefs.ts";
+import { paginateWindow } from "../../domain/upNext.ts";
+import type { Prefs } from "../../domain/prefs.ts";
 import {
   workstreamColorStyle,
   type WorkstreamColor,
@@ -28,10 +30,13 @@ import { StatusMark } from "../sidebar/StatusMark.tsx";
 import { FULL_SLOT_PX } from "../sidebar/statusSlot.ts";
 import { SIDEBAR_GEOMETRY } from "../sidebar/tokens.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
-import { SettingSwitch, Stepper } from "./ui.tsx";
 
-export type SidebarSpotlight =
-  "rows" | "timestamps" | "threadCount" | "needsYouCount" | null;
+export type PreviewSectionId = "up-next" | "recent" | "archived" | "snoozed";
+
+export type PreviewSectionEdit = {
+  readonly section: PreviewSectionId;
+  readonly seq: number;
+};
 
 type PreviewWorkstreamIdentity = {
   readonly id: string;
@@ -157,7 +162,66 @@ const WORKSTREAMS: readonly PreviewWorkstreamGroup[] = [
   },
 ];
 
-const UP_NEXT_THREADS: readonly PreviewThread[] = [BILLING_THREADS[0]!];
+/**
+ * Pool of 10 threads matching `UP_NEXT_SHOWN.max`, so stepping Up Next from
+ * 1 through 10 changes the visible row count and Show more footer cleanly.
+ */
+const UP_NEXT_THREADS: readonly PreviewThread[] = [
+  BILLING_THREADS[0]!,
+  SEARCH_THREADS[0]!,
+  SEARCH_THREADS[1]!,
+  SEARCH_THREADS[2]!,
+  {
+    id: "up-next-webhook-schema",
+    title: "Approve webhook schema",
+    workstream: BILLING_WS,
+    mark: NEEDS_INPUT_MARK,
+    isUnread: true,
+    age: "19m",
+    subtitle: "Confirm v2 invoice.paid payload fields",
+  },
+  {
+    id: "up-next-oauth-callback",
+    title: "Review OAuth callback host",
+    workstream: ACCOUNT_WS,
+    mark: BLOCKED_MARK,
+    age: "42m",
+    subtitle: "Needs redirect URI allowlist update",
+  },
+  {
+    id: "up-next-docs-migration",
+    title: "Sign off migration guide",
+    workstream: DOCS_WS,
+    mark: COMPLETE_MARK,
+    isUnread: true,
+    age: "1h",
+    subtitle: "Draft ready for final review",
+  },
+  {
+    id: "up-next-seat-overage",
+    title: "Check seat overage cap",
+    workstream: BILLING_WS,
+    mark: COMPLETE_MARK,
+    age: "2h",
+    subtitle: "Proration tests green on staging",
+  },
+  {
+    id: "up-next-german-stopwords",
+    title: "German stopword list",
+    workstream: SEARCH_WS,
+    mark: COMPLETE_MARK,
+    age: "4h",
+    subtitle: "Updated compound-noun stopword list",
+  },
+  {
+    id: "up-next-mfa-recovery",
+    title: "MFA recovery codes copy",
+    workstream: ACCOUNT_WS,
+    mark: COMPLETE_MARK,
+    age: "6h",
+    subtitle: "Tightened printable backup code phrasing",
+  },
+];
 
 /**
  * Pool of 20 recent threads matching `RECENT_LIMIT.max`, ordered by recency,
@@ -300,6 +364,48 @@ const ARCHIVED_THREADS: readonly PreviewThread[] = [
     mark: null,
     age: "3w",
   },
+  {
+    id: "rotate-webhook-signing",
+    title: "Rotate webhook signing key",
+    workstream: BILLING_WS,
+    mark: null,
+    age: "3w",
+  },
+  {
+    id: "deprecate-xml-feeds",
+    title: "Remove XML invoice export",
+    workstream: BILLING_WS,
+    mark: null,
+    age: "4w",
+  },
+  {
+    id: "sso-cert-renewal",
+    title: "Renew SAML signing certificate",
+    workstream: ACCOUNT_WS,
+    mark: null,
+    age: "1mo",
+  },
+  {
+    id: "reindex-help-articles",
+    title: "Reindex help center articles",
+    workstream: DOCS_WS,
+    mark: null,
+    age: "1mo",
+  },
+  {
+    id: "drop-legacy-throttle",
+    title: "Drop legacy Redis throttle",
+    workstream: SEARCH_WS,
+    mark: null,
+    age: "1mo",
+  },
+  {
+    id: "audit-role-grants",
+    title: "Audit workspace role grants",
+    workstream: ACCOUNT_WS,
+    mark: null,
+    age: "2mo",
+  },
 ];
 
 const SNOOZED_THREADS: readonly PreviewThread[] = [
@@ -321,24 +427,63 @@ const SNOOZED_THREADS: readonly PreviewThread[] = [
     wakeTime: "Mon 9am",
     subtitle: "Verify restore timing on the staging replica",
   },
+  {
+    id: "eu-vat-rate-update",
+    title: "Apply updated EU VAT rates",
+    workstream: BILLING_WS,
+    mark: COMPLETE_MARK,
+    age: "3d",
+    wakeTime: "Thu 10am",
+    subtitle: "Scheduled ahead of next billing cycle",
+  },
+  {
+    id: "search-shard-rebalance",
+    title: "Rebalance search shards",
+    workstream: SEARCH_WS,
+    mark: COMPLETE_MARK,
+    age: "4d",
+    wakeTime: "Fri 2pm",
+    subtitle: "Run during low-traffic maintenance window",
+  },
+  {
+    id: "sdk-release-notes",
+    title: "Publish SDK release notes",
+    workstream: DOCS_WS,
+    mark: COMPLETE_MARK,
+    age: "5d",
+    wakeTime: "Next week",
+    subtitle: "Wait for final package publish confirmation",
+  },
+  {
+    id: "annual-renewal-check",
+    title: "Confirm enterprise renewal terms",
+    workstream: BILLING_WS,
+    mark: COMPLETE_MARK,
+    age: "6d",
+    wakeTime: "Next week",
+    subtitle: "Waiting on signed order form",
+  },
+  {
+    id: "scim-group-cleanup",
+    title: "Clean up stale SCIM groups",
+    workstream: ACCOUNT_WS,
+    mark: COMPLETE_MARK,
+    age: "1w",
+    wakeTime: "In 2w",
+    subtitle: "Re-check after directory sync completes",
+  },
 ];
 
 function PreviewSectionHeading({
   title,
   open,
-  enabled = true,
   count,
   onToggleFold,
-  controls,
 }: {
   title: string;
   open: boolean;
-  /** When false, the section is toggled off in settings and renders as a dimmed header slot. */
-  enabled?: boolean;
   count?: number;
   onToggleFold: () => void;
-  /** Integrated section controls (stepper and/or visibility switch) at the trailing edge. */
-  controls?: ReactNode;
 }) {
   const { sectionHeading } = SIDEBAR_GEOMETRY;
   return (
@@ -346,32 +491,76 @@ function PreviewSectionHeading({
       className="flex min-h-6 items-center gap-2 pr-1"
       style={{
         marginTop: 4,
-        marginBottom: enabled && open ? 4 : 2,
+        marginBottom: open ? 4 : 2,
         paddingLeft: sectionHeading.leftInset,
       }}
     >
-      {enabled ? (
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggleFold}
+        className="ws-text-section flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-muted-foreground hover:text-foreground focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <span className="truncate">{title}</span>
+        <FoldChevron open={open} />
+        {!open && count !== undefined ? (
+          <span className="ml-auto pr-1 font-normal tabular-nums text-muted-foreground/80">
+            {count}
+          </span>
+        ) : null}
+      </button>
+    </div>
+  );
+}
+
+function PreviewPagination({
+  nextCount,
+  expanded,
+  onMore,
+  onLess,
+  toneClass = "text-muted-foreground hover:text-foreground",
+  paddingLeft = SIDEBAR_GEOMETRY.sectionHeading.leftInset,
+}: {
+  nextCount: number;
+  expanded: boolean;
+  onMore: () => void;
+  onLess: () => void;
+  toneClass?: string;
+  paddingLeft?: number;
+}) {
+  if (nextCount <= 0 && !expanded) return null;
+  const controlClass = cn(
+    "min-w-0 flex-1 cursor-pointer rounded-md py-0.5 pr-2 text-left text-[12px] transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
+    toneClass,
+  );
+  return (
+    <div className="mt-0.5 flex items-center gap-1">
+      {nextCount > 0 ? (
         <button
           type="button"
-          aria-expanded={open}
-          onClick={onToggleFold}
-          className="ws-text-section flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-muted-foreground hover:text-foreground focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          onClick={onMore}
+          className={controlClass}
+          style={{ paddingLeft }}
         >
-          <span className="truncate">{title}</span>
-          <FoldChevron open={open} />
-          {!open && count !== undefined ? (
-            <span className="ml-auto pr-1 font-normal tabular-nums text-muted-foreground/80">
-              {count}
-            </span>
-          ) : null}
+          {`Show ${nextCount} more`}
         </button>
-      ) : (
-        <span className="ws-text-section min-w-0 flex-1 truncate text-muted-foreground/45">
-          {title}
-        </span>
-      )}
-      {controls ? (
-        <div className="flex shrink-0 items-center gap-2">{controls}</div>
+      ) : null}
+      {expanded ? (
+        <button
+          type="button"
+          onClick={onLess}
+          className={
+            nextCount > 0
+              ? cn(
+                  "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
+                  toneClass,
+                )
+              : controlClass
+          }
+          style={nextCount > 0 ? undefined : { paddingLeft }}
+        >
+          Show less
+        </button>
       ) : null}
     </div>
   );
@@ -600,21 +789,19 @@ function PreviewRow({
 }
 
 /**
- * Interactive preview of the Workstreams sidebar. Each optional section
- * (`Up Next`, `Recents`, `Archived`, `Snoozed`) carries its live settings
- * switch right in its header so turning a section off collapses it into a
- * quiet ghosted slot in place. Thread rows stay inert, while section and
- * workstream headers fold locally.
+ * Pure preview of the Workstreams sidebar. Shows only real sidebar bands,
+ * rows, folding headers, and Show more / Show less controls.
  */
 export function SidebarPreview({
   sidebar,
-  onChange,
-  spotlight = null,
+  upNextShown,
+  editedSection = null,
 }: {
   sidebar: Prefs["sidebar"];
-  onChange: (patch: Partial<Prefs["sidebar"]>) => void;
-  spotlight?: SidebarSpotlight;
+  upNextShown: number;
+  editedSection?: PreviewSectionEdit | null;
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [recentOpen, setRecentOpen] = useState(true);
   const [workstreamsOpen, setWorkstreamsOpen] = useState(true);
   const [openWorkstreams, setOpenWorkstreams] = useState<
@@ -626,36 +813,139 @@ export function SidebarPreview({
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [snoozedOpen, setSnoozedOpen] = useState(false);
 
-  const visibleRecent = RECENT_THREADS.slice(0, sidebar.recentLimit);
+  const [upNextExpanded, setUpNextExpanded] = useState(false);
+  const [recentPages, setRecentPages] = useState(1);
+  const [archivedPages, setArchivedPages] = useState(1);
+  const [snoozedPages, setSnoozedPages] = useState(1);
+
+  const [lastUpNextShown, setLastUpNextShown] = useState(upNextShown);
+  if (lastUpNextShown !== upNextShown) {
+    setLastUpNextShown(upNextShown);
+    if (upNextExpanded) setUpNextExpanded(false);
+  }
+  const [lastRecentLimit, setLastRecentLimit] = useState(sidebar.recentLimit);
+  if (lastRecentLimit !== sidebar.recentLimit) {
+    setLastRecentLimit(sidebar.recentLimit);
+    if (recentPages !== 1) setRecentPages(1);
+  }
+  const [lastArchivedLimit, setLastArchivedLimit] = useState(
+    sidebar.archivedLimit,
+  );
+  if (lastArchivedLimit !== sidebar.archivedLimit) {
+    setLastArchivedLimit(sidebar.archivedLimit);
+    if (archivedPages !== 1) setArchivedPages(1);
+  }
+  const [lastSnoozedLimit, setLastSnoozedLimit] = useState(
+    sidebar.snoozedLimit,
+  );
+  if (lastSnoozedLimit !== sidebar.snoozedLimit) {
+    setLastSnoozedLimit(sidebar.snoozedLimit);
+    if (snoozedPages !== 1) setSnoozedPages(1);
+  }
+
+  const [lastEditedSeq, setLastEditedSeq] = useState<number | null>(null);
+  if (editedSection && editedSection.seq !== lastEditedSeq) {
+    setLastEditedSeq(editedSection.seq);
+    if (editedSection.section === "recent" && sidebar.showRecent && !recentOpen)
+      setRecentOpen(true);
+    if (
+      editedSection.section === "archived" &&
+      sidebar.showArchived &&
+      !archivedOpen
+    )
+      setArchivedOpen(true);
+    if (
+      editedSection.section === "snoozed" &&
+      sidebar.showSnoozed &&
+      !snoozedOpen
+    )
+      setSnoozedOpen(true);
+  }
+
+  // Calmly scroll an edited section into view inside the preview scroller only
+  // when the user actually edits that section.
+  useEffect(() => {
+    if (!editedSection) return;
+    const { section } = editedSection;
+
+    const frame = requestAnimationFrame(() => {
+      const scroller = scrollRef.current;
+      if (!scroller || typeof scroller.scrollTo !== "function") return;
+      const target = scroller.querySelector<HTMLElement>(
+        `[data-preview-section="${section}"]`,
+      );
+      if (!target) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const topOffset = targetRect.top - scrollerRect.top + scroller.scrollTop;
+      const bottomOffset =
+        targetRect.bottom - scrollerRect.top + scroller.scrollTop;
+      if (
+        topOffset < scroller.scrollTop ||
+        bottomOffset > scroller.scrollTop + scroller.clientHeight
+      ) {
+        const reduced =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        scroller.scrollTo({
+          top: Math.max(0, topOffset - 8),
+          behavior: reduced ? "auto" : "smooth",
+        });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editedSection]);
+
+  const upNextVisible = upNextExpanded
+    ? UP_NEXT_THREADS
+    : UP_NEXT_THREADS.slice(0, upNextShown);
+  const upNextRemaining = UP_NEXT_THREADS.length - upNextVisible.length;
+  const recentWindow = paginateWindow(
+    RECENT_THREADS,
+    sidebar.recentLimit,
+    recentPages,
+  );
+  const archivedWindow = paginateWindow(
+    ARCHIVED_THREADS,
+    sidebar.archivedLimit,
+    archivedPages,
+  );
+  const snoozedWindow = paginateWindow(
+    SNOOZED_THREADS,
+    sidebar.snoozedLimit,
+    snoozedPages,
+  );
+
   const toggleWorkstream = (id: string) => {
     setOpenWorkstreams((current) => ({ ...current, [id]: !current[id] }));
   };
 
-  // Pick one visible non-snoozed row to show the hover state while the pointer
-  // is outside the preview in `Timestamp: On hover` mode.
+  // Pick one visible non-snoozed row to illustrate hover timestamps while the
+  // pointer is outside the preview in `Timestamp: On hover` mode.
   const hoverTargetKey: string | null =
     sidebar.timestamps !== "hover"
       ? null
       : workstreamsOpen && openWorkstreams.billing
         ? `group:${BILLING_THREADS[0]!.id}`
-        : sidebar.showUpNext
-          ? `up-next:${UP_NEXT_THREADS[0]!.id}`
-          : sidebar.showRecent && recentOpen && visibleRecent.length > 0
-            ? `recent:${visibleRecent[0]!.id}`
+        : sidebar.showUpNext && upNextVisible.length > 0
+          ? `up-next:${upNextVisible[0]!.id}`
+          : sidebar.showRecent && recentOpen && recentWindow.rows.length > 0
+            ? `recent:${recentWindow.rows[0]!.id}`
             : workstreamsOpen && openWorkstreams.search
               ? `group:${SEARCH_THREADS[0]!.id}`
               : sidebar.showArchived && archivedOpen
-                ? `archived:${ARCHIVED_THREADS[0]!.id}`
+                ? `archived:${archivedWindow.rows[0]!.id}`
                 : null;
 
   return (
     <div
+      ref={scrollRef}
       data-sidebar-preview=""
-      data-spotlight={spotlight ?? undefined}
       data-timestamps={sidebar.timestamps}
       data-thread-count={sidebar.threadCount}
       data-needs-you-count={sidebar.needsYouCount}
-      className="ws-sidebar-preview max-h-176 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-2.5 text-sidebar-foreground select-none"
+      className="ws-sidebar-preview max-h-144 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-2.5 text-sidebar-foreground select-none"
       style={
         {
           "--ws-group-slot-width": `${FULL_SLOT_PX}px`,
@@ -664,112 +954,77 @@ export function SidebarPreview({
         } as CSSProperties
       }
     >
-      {/* Up Next: amber band when on, quiet header row when off. */}
-      <div
-        data-preview-section="up-next"
-        data-enabled={sidebar.showUpNext ? "true" : "false"}
-        className={cn(
-          sidebar.showUpNext
-            ? "ws-needs flex flex-col px-1 pt-1.5 pb-1" // slop-ok: 2 the Up Next band, an established product surface
-            : "flex min-h-6 items-center justify-between gap-2 py-1 pr-1 pl-2.5",
-        )}
-      >
-        {sidebar.showUpNext ? (
-          <>
-            <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-1.5">
-              <span className="ws-band-heading ws-needs-heading text-[12px] font-semibold">
-                Up Next
-              </span>
-              <SettingSwitch
-                size="sm"
-                label="Up Next"
-                checked={sidebar.showUpNext}
-                onChange={(showUpNext) => onChange({ showUpNext })}
-              />
-            </div>
-            <ul className="mt-0.5">
-              {UP_NEXT_THREADS.map((item) => (
-                <li key={item.id} className="list-none">
-                  <PreviewRow
-                    item={item}
-                    placement="up-next"
-                    rows={sidebar.rows}
-                    timestamps={sidebar.timestamps}
-                    slotWidth={FULL_SLOT_PX}
-                    previewHover={hoverTargetKey === `up-next:${item.id}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <>
-            <span className="text-[12px] font-medium text-muted-foreground/55">
+      {sidebar.showUpNext ? (
+        <div
+          data-preview-section="up-next"
+          className="ws-needs mb-2.5 flex flex-col px-1 pt-1.5 pb-1" // slop-ok: 2 the Up Next band, an established product surface
+        >
+          <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-1.5">
+            <span className="ws-band-heading ws-needs-heading text-[12px] font-semibold">
               Up Next
             </span>
-            <SettingSwitch
-              size="sm"
-              label="Up Next"
-              checked={sidebar.showUpNext}
-              onChange={(showUpNext) => onChange({ showUpNext })}
-            />
-          </>
-        )}
-      </div>
-
-      {/* Recents: integrated stepper + switch right in the section header. */}
-      <div
-        data-preview-section="recent"
-        data-enabled={sidebar.showRecent ? "true" : "false"}
-        className="mt-2.5"
-      >
-        <PreviewSectionHeading
-          title="Recents"
-          open={recentOpen}
-          enabled={sidebar.showRecent}
-          count={visibleRecent.length}
-          onToggleFold={() => setRecentOpen((open) => !open)}
-          controls={
-            <>
-              {sidebar.showRecent ? (
-                <Stepper
-                  size="xs"
-                  label="recent threads shown"
-                  value={sidebar.recentLimit}
-                  min={RECENT_LIMIT.min}
-                  max={RECENT_LIMIT.max}
-                  onChange={(recentLimit) => onChange({ recentLimit })}
-                />
-              ) : null}
-              <SettingSwitch
-                size="sm"
-                label="Recents"
-                checked={sidebar.showRecent}
-                onChange={(showRecent) => onChange({ showRecent })}
-              />
-            </>
-          }
-        />
-        {sidebar.showRecent && recentOpen ? (
-          <ul>
-            {visibleRecent.map((item) => (
+          </div>
+          <ul className="mt-0.5">
+            {upNextVisible.map((item) => (
               <li key={item.id} className="list-none">
                 <PreviewRow
                   item={item}
-                  placement="recent"
+                  placement="up-next"
                   rows={sidebar.rows}
                   timestamps={sidebar.timestamps}
                   slotWidth={FULL_SLOT_PX}
-                  previewHover={hoverTargetKey === `recent:${item.id}`}
+                  previewHover={hoverTargetKey === `up-next:${item.id}`}
                 />
               </li>
             ))}
           </ul>
-        ) : null}
-      </div>
+          <PreviewPagination
+            nextCount={upNextRemaining}
+            expanded={upNextExpanded}
+            onMore={() => setUpNextExpanded(true)}
+            onLess={() => setUpNextExpanded(false)}
+            toneClass="ws-needs-input-text"
+            paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset + 8}
+          />
+        </div>
+      ) : null}
 
-      {/* Workstreams: always shown; one expanded + one collapsed to demonstrate counts. */}
-      <div data-preview-section="workstreams" className="mt-2.5">
+      {sidebar.showRecent ? (
+        <div data-preview-section="recent" className="mb-2.5">
+          <PreviewSectionHeading
+            title="Recents"
+            open={recentOpen}
+            count={recentWindow.rows.length}
+            onToggleFold={() => setRecentOpen((open) => !open)}
+          />
+          {recentOpen ? (
+            <>
+              <ul>
+                {recentWindow.rows.map((item) => (
+                  <li key={item.id} className="list-none">
+                    <PreviewRow
+                      item={item}
+                      placement="recent"
+                      rows={sidebar.rows}
+                      timestamps={sidebar.timestamps}
+                      slotWidth={FULL_SLOT_PX}
+                      previewHover={hoverTargetKey === `recent:${item.id}`}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <PreviewPagination
+                nextCount={recentWindow.nextCount}
+                expanded={recentWindow.expanded}
+                onMore={() => setRecentPages((pages) => pages + 1)}
+                onLess={() => setRecentPages(1)}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div data-preview-section="workstreams">
         <PreviewSectionHeading
           title="Workstreams"
           open={workstreamsOpen}
@@ -871,82 +1126,74 @@ export function SidebarPreview({
         ) : null}
       </div>
 
-      {/* Archived: toggleable in place, locally expandable when on. */}
-      <div
-        data-preview-section="archived"
-        data-enabled={sidebar.showArchived ? "true" : "false"}
-        className="mt-2.5"
-      >
-        <PreviewSectionHeading
-          title="Archived"
-          open={archivedOpen}
-          enabled={sidebar.showArchived}
-          count={ARCHIVED_THREADS.length}
-          onToggleFold={() => setArchivedOpen((open) => !open)}
-          controls={
-            <SettingSwitch
-              size="sm"
-              label="Archived"
-              checked={sidebar.showArchived}
-              onChange={(showArchived) => onChange({ showArchived })}
-            />
-          }
-        />
-        {sidebar.showArchived && archivedOpen ? (
-          <ul>
-            {ARCHIVED_THREADS.map((item) => (
-              <li key={item.id} className="list-none">
-                <PreviewRow
-                  item={item}
-                  placement="archived"
-                  rows={sidebar.rows}
-                  timestamps={sidebar.timestamps}
-                  slotWidth={0}
-                  previewHover={hoverTargetKey === `archived:${item.id}`}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      {sidebar.showArchived ? (
+        <div data-preview-section="archived" className="mt-2.5">
+          <PreviewSectionHeading
+            title="Archived"
+            open={archivedOpen}
+            count={ARCHIVED_THREADS.length}
+            onToggleFold={() => setArchivedOpen((open) => !open)}
+          />
+          {archivedOpen ? (
+            <>
+              <ul>
+                {archivedWindow.rows.map((item) => (
+                  <li key={item.id} className="list-none">
+                    <PreviewRow
+                      item={item}
+                      placement="archived"
+                      rows={sidebar.rows}
+                      timestamps={sidebar.timestamps}
+                      slotWidth={0}
+                      previewHover={hoverTargetKey === `archived:${item.id}`}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <PreviewPagination
+                nextCount={archivedWindow.nextCount}
+                expanded={archivedWindow.expanded}
+                onMore={() => setArchivedPages((pages) => pages + 1)}
+                onLess={() => setArchivedPages(1)}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
-      {/* Snoozed: toggleable in place, locally expandable when on. */}
-      <div
-        data-preview-section="snoozed"
-        data-enabled={sidebar.showSnoozed ? "true" : "false"}
-        className="mt-1"
-      >
-        <PreviewSectionHeading
-          title="Snoozed"
-          open={snoozedOpen}
-          enabled={sidebar.showSnoozed}
-          count={SNOOZED_THREADS.length}
-          onToggleFold={() => setSnoozedOpen((open) => !open)}
-          controls={
-            <SettingSwitch
-              size="sm"
-              label="Snoozed"
-              checked={sidebar.showSnoozed}
-              onChange={(showSnoozed) => onChange({ showSnoozed })}
-            />
-          }
-        />
-        {sidebar.showSnoozed && snoozedOpen ? (
-          <ul>
-            {SNOOZED_THREADS.map((item) => (
-              <li key={item.id} className="list-none">
-                <PreviewRow
-                  item={item}
-                  placement="snoozed"
-                  rows={sidebar.rows}
-                  timestamps={sidebar.timestamps}
-                  slotWidth={FULL_SLOT_PX}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      {sidebar.showSnoozed ? (
+        <div data-preview-section="snoozed" className="mt-1">
+          <PreviewSectionHeading
+            title="Snoozed"
+            open={snoozedOpen}
+            count={SNOOZED_THREADS.length}
+            onToggleFold={() => setSnoozedOpen((open) => !open)}
+          />
+          {snoozedOpen ? (
+            <>
+              <ul>
+                {snoozedWindow.rows.map((item) => (
+                  <li key={item.id} className="list-none">
+                    <PreviewRow
+                      item={item}
+                      placement="snoozed"
+                      rows={sidebar.rows}
+                      timestamps={sidebar.timestamps}
+                      slotWidth={FULL_SLOT_PX}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <PreviewPagination
+                nextCount={snoozedWindow.nextCount}
+                expanded={snoozedWindow.expanded}
+                onMore={() => setSnoozedPages((pages) => pages + 1)}
+                onLess={() => setSnoozedPages(1)}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

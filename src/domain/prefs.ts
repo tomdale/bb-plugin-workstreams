@@ -79,6 +79,10 @@ export const DEFAULT_MODELS = {
 
 export const RECENT_LIMIT = { min: 1, max: 20, fallback: 5 } as const;
 
+export const SNOOZED_LIMIT = { min: 1, max: 20, fallback: 5 } as const;
+
+export const ARCHIVED_LIMIT = { min: 1, max: 20, fallback: 5 } as const;
+
 /** Up Next's row count before Show more: one through its Show-more ceiling. */
 export const UP_NEXT_SHOWN = {
   min: 1,
@@ -86,17 +90,16 @@ export const UP_NEXT_SHOWN = {
   fallback: UP_NEXT_LIMIT,
 } as const;
 
-const recentLimit = z
-  .number()
-  .int()
-  .transform((n) => Math.min(RECENT_LIMIT.max, Math.max(RECENT_LIMIT.min, n)));
+const clampLimit = (bounds: { min: number; max: number }) =>
+  z
+    .number()
+    .int()
+    .transform((n) => Math.min(bounds.max, Math.max(bounds.min, n)));
 
-const upNextShown = z
-  .number()
-  .int()
-  .transform((n) =>
-    Math.min(UP_NEXT_SHOWN.max, Math.max(UP_NEXT_SHOWN.min, n)),
-  );
+const recentLimit = clampLimit(RECENT_LIMIT);
+const snoozedLimit = clampLimit(SNOOZED_LIMIT);
+const archivedLimit = clampLimit(ARCHIVED_LIMIT);
+const upNextShown = clampLimit(UP_NEXT_SHOWN);
 
 const freshWindows = Object.keys(UP_NEXT_FRESH_WINDOWS) as [
   UpNextFreshWindow,
@@ -131,8 +134,12 @@ const GROUPS = {
     phoneHome: [z.boolean(), true],
     /** How workstream groups are ordered in the sidebar. */
     groupSort: [z.enum(["alphabetical", "activity", "manual"]), "alphabetical"],
-    /** How many threads the Recents section shows. */
+    /** How many threads the Recents section shows before Show more. */
     recentLimit: [recentLimit, RECENT_LIMIT.fallback],
+    /** How many threads the Snoozed section shows before Show more. */
+    snoozedLimit: [snoozedLimit, SNOOZED_LIMIT.fallback],
+    /** How many threads the Archived section shows before Show more. */
+    archivedLimit: [archivedLimit, ARCHIVED_LIMIT.fallback],
     /** Thread ages on rows: always, on hover or focus, or never. */
     timestamps: [z.enum(["show", "hover", "hide"]), "show"],
     /**

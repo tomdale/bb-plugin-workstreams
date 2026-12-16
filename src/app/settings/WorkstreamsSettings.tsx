@@ -16,7 +16,12 @@ import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { RECENT_LIMIT, UP_NEXT_SHOWN } from "../../domain/prefs.ts";
+import {
+  ARCHIVED_LIMIT,
+  RECENT_LIMIT,
+  SNOOZED_LIMIT,
+  UP_NEXT_SHOWN,
+} from "../../domain/prefs.ts";
 import { DEFAULT_WAKE_EVENTS } from "../../domain/wake.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
@@ -717,6 +722,18 @@ function FilteredSettingsView({
         return (
           <CompactSettingRow
             label="Up Next"
+            accessory={
+              <Stepper
+                size="sm"
+                label="Up Next threads shown"
+                unit={["thread", "threads"]}
+                value={prefs.upNext.shown}
+                min={UP_NEXT_SHOWN.min}
+                max={UP_NEXT_SHOWN.max}
+                disabled={!prefs.sidebar.showUpNext}
+                onChange={(shown) => update({ upNext: { shown } })}
+              />
+            }
             control={
               <SettingSwitch
                 size="sm"
@@ -732,18 +749,16 @@ function FilteredSettingsView({
           <CompactSettingRow
             label="Recents"
             accessory={
-              prefs.sidebar.showRecent ? (
-                <Stepper
-                  size="sm"
-                  label="recent threads shown"
-                  value={prefs.sidebar.recentLimit}
-                  min={RECENT_LIMIT.min}
-                  max={RECENT_LIMIT.max}
-                  onChange={(recentLimit) =>
-                    update({ sidebar: { recentLimit } })
-                  }
-                />
-              ) : null
+              <Stepper
+                size="sm"
+                label="recent threads shown"
+                unit={["thread", "threads"]}
+                value={prefs.sidebar.recentLimit}
+                min={RECENT_LIMIT.min}
+                max={RECENT_LIMIT.max}
+                disabled={!prefs.sidebar.showRecent}
+                onChange={(recentLimit) => update({ sidebar: { recentLimit } })}
+              />
             }
             control={
               <SettingSwitch
@@ -759,6 +774,20 @@ function FilteredSettingsView({
         return (
           <CompactSettingRow
             label="Snoozed"
+            accessory={
+              <Stepper
+                size="sm"
+                label="snoozed threads shown"
+                unit={["thread", "threads"]}
+                value={prefs.sidebar.snoozedLimit}
+                min={SNOOZED_LIMIT.min}
+                max={SNOOZED_LIMIT.max}
+                disabled={!prefs.sidebar.showSnoozed}
+                onChange={(snoozedLimit) =>
+                  update({ sidebar: { snoozedLimit } })
+                }
+              />
+            }
             control={
               <SettingSwitch
                 size="sm"
@@ -773,6 +802,20 @@ function FilteredSettingsView({
         return (
           <CompactSettingRow
             label="Archived"
+            accessory={
+              <Stepper
+                size="sm"
+                label="archived threads shown"
+                unit={["thread", "threads"]}
+                value={prefs.sidebar.archivedLimit}
+                min={ARCHIVED_LIMIT.min}
+                max={ARCHIVED_LIMIT.max}
+                disabled={!prefs.sidebar.showArchived}
+                onChange={(archivedLimit) =>
+                  update({ sidebar: { archivedLimit } })
+                }
+              />
+            }
             control={
               <SettingSwitch
                 size="sm"
@@ -878,6 +921,7 @@ function FilteredSettingsView({
               <Stepper
                 size="sm"
                 label="threads shown"
+                unit={["thread", "threads"]}
                 value={prefs.upNext.shown}
                 min={UP_NEXT_SHOWN.min}
                 max={UP_NEXT_SHOWN.max}

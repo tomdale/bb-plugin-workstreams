@@ -3,6 +3,9 @@ import { experimental_useSidebarThreads, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import type { RpcContract } from "../../server/contract.ts";
 import {
+  ARCHIVED_LIMIT,
+  RECENT_LIMIT,
+  SNOOZED_LIMIT,
   UP_NEXT_SHOWN,
   type Prefs,
   type PrefsPatch,
@@ -16,7 +19,11 @@ import { SnoozeIcon } from "../snooze/icons.tsx";
 import { PullRequestWakeEvents } from "../snooze/SnoozeSettings.tsx";
 import { ColorSettings } from "./ColorSettings.tsx";
 import { ModelField } from "./ModelField.tsx";
-import { SidebarPreview, type SidebarSpotlight } from "./SidebarPreview.tsx";
+import {
+  SidebarPreview,
+  type PreviewSectionEdit,
+  type PreviewSectionId,
+} from "./SidebarPreview.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
 import {
   ChoiceDropdown,
@@ -153,61 +160,185 @@ export const COUNT_VISIBILITY_OPTIONS = [
   { value: "never", label: "Never" },
 ] as const;
 
+const THREAD_UNIT = ["thread", "threads"] as const;
+
 export function SidebarSettings() {
   const { prefs, update, error } = useFeaturePrefs();
-  const [spotlight, setSpotlight] = useState<SidebarSpotlight>(null);
+  const [editedSection, setEditedSection] = useState<PreviewSectionEdit | null>(
+    null,
+  );
   if (!prefs) return <Loading />;
-  const updateSidebar = (patch: Partial<Prefs["sidebar"]>) =>
+
+  const markEdited = (section: PreviewSectionId) =>
+    setEditedSection((current) => ({
+      section,
+      seq: (current?.seq ?? 0) + 1,
+    }));
+
+  const updateSidebar = (
+    patch: Partial<Prefs["sidebar"]>,
+    section?: PreviewSectionId,
+  ) => {
     update({ sidebar: patch });
-  const choiceRow = <V extends string>(
+    if (section) markEdited(section);
+  };
+
+  const sectionRow = ({
+    id,
+    label,
+    checked,
+    onToggle,
+    count,
+    min,
+    max,
+    stepperLabel,
+    onCountChange,
+  }: {
+    id: PreviewSectionId;
+    label: string;
+    checked: boolean;
+    onToggle: (next: boolean) => void;
+    count: number;
+    min: number;
+    max: number;
+    stepperLabel: string;
+    onCountChange: (next: number) => void;
+  }) => (
+    <div className="flex min-h-8 items-center justify-between gap-3">
+      <p
+        className={
+          checked
+            ? "min-w-0 flex-1 truncate text-sm text-foreground"
+            : "min-w-0 flex-1 truncate text-sm text-muted-foreground"
+        }
+      >
+        {label}
+      </p>
+      <div className="flex shrink-0 items-center gap-3">
+        <Stepper
+          size="sm"
+          label={stepperLabel}
+          unit={THREAD_UNIT}
+          value={count}
+          min={min}
+          max={max}
+          disabled={!checked}
+          onChange={(next) => {
+            onCountChange(next);
+            markEdited(id);
+          }}
+        />
+        <SettingSwitch
+          size="sm"
+          label={label}
+          checked={checked}
+          onChange={(next) => {
+            onToggle(next);
+            if (next) markEdited(id);
+          }}
+        />
+      </div>
+    </div>
+  );
+
+  const detailRow = <V extends string>(
     label: string,
-    target: Exclude<SidebarSpotlight, null>,
     value: V,
     options: readonly { value: V; label: string }[],
     onChange: (value: V) => void,
   ) => (
-    <div
-      className="-mx-2 space-y-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/40 focus-within:bg-accent/40"
-      onMouseEnter={() => setSpotlight(target)}
-      onMouseLeave={() =>
-        setSpotlight((current) => (current === target ? null : current))
-      }
-      onFocus={() => setSpotlight(target)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setSpotlight((current) => (current === target ? null : current));
-        }
-      }}
-    >
-      <p className="text-sm font-medium text-foreground">{label}</p>
-      <SegmentedControl
-        fullWidth
-        label={label}
-        value={value}
-        options={options}
-        onChange={onChange}
-      />
+    <div className="flex min-h-8 items-center justify-between gap-3 @max-[24rem]/settings:flex-col @max-[24rem]/settings:items-start @max-[24rem]/settings:gap-1.5">
+      <p className="min-w-0 text-sm text-foreground">{label}</p>
+      <div className="shrink-0 @max-[24rem]/settings:w-full">
+        <SegmentedControl
+          label={label}
+          value={value}
+          options={options}
+          onChange={onChange}
+        />
+      </div>
     </div>
   );
+
   return (
     <div className="space-y-4">
       <SettingsSaveError error={error} />
-      <div className="flex flex-col gap-5 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start">
-        <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:w-72">
-          <SettingsGroup title="Sections">
-            <SidebarPreview
-              sidebar={prefs.sidebar}
-              onChange={updateSidebar}
-              spotlight={spotlight}
-            />
-          </SettingsGroup>
-        </div>
-        <div className="min-w-0 flex-1 space-y-4">
-          <SettingsGroup title="Row details">
-            <SectionRows compact>
-              {choiceRow(
+      <div className="flex flex-col gap-9 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start">
+        <div className="min-w-0 flex-1 space-y-7 @min-[44rem]/settings:max-w-md">
+          <section aria-label="Sections">
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <h4 className="text-xs font-medium text-muted-foreground">
+                Sections
+              </h4>
+              <span className="pr-10 text-xs text-muted-foreground">
+                Before Show more
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {sectionRow({
+                id: "up-next",
+                label: "Up Next",
+                checked: prefs.sidebar.showUpNext,
+                onToggle: (showUpNext) => updateSidebar({ showUpNext }),
+                count: prefs.upNext.shown,
+                min: UP_NEXT_SHOWN.min,
+                max: UP_NEXT_SHOWN.max,
+                stepperLabel: "Up Next threads shown",
+                onCountChange: (shown) => update({ upNext: { shown } }),
+              })}
+              {sectionRow({
+                id: "recent",
+                label: "Recents",
+                checked: prefs.sidebar.showRecent,
+                onToggle: (showRecent) => updateSidebar({ showRecent }),
+                count: prefs.sidebar.recentLimit,
+                min: RECENT_LIMIT.min,
+                max: RECENT_LIMIT.max,
+                stepperLabel: "recent threads shown",
+                onCountChange: (recentLimit) => updateSidebar({ recentLimit }),
+              })}
+              <div className="flex min-h-8 items-center justify-between gap-3">
+                <p className="min-w-0 flex-1 truncate text-sm text-foreground">
+                  Workstreams
+                </p>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  Always shown
+                </span>
+              </div>
+              {sectionRow({
+                id: "archived",
+                label: "Archived",
+                checked: prefs.sidebar.showArchived,
+                onToggle: (showArchived) => updateSidebar({ showArchived }),
+                count: prefs.sidebar.archivedLimit,
+                min: ARCHIVED_LIMIT.min,
+                max: ARCHIVED_LIMIT.max,
+                stepperLabel: "archived threads shown",
+                onCountChange: (archivedLimit) =>
+                  updateSidebar({ archivedLimit }),
+              })}
+              {sectionRow({
+                id: "snoozed",
+                label: "Snoozed",
+                checked: prefs.sidebar.showSnoozed,
+                onToggle: (showSnoozed) => updateSidebar({ showSnoozed }),
+                count: prefs.sidebar.snoozedLimit,
+                min: SNOOZED_LIMIT.min,
+                max: SNOOZED_LIMIT.max,
+                stepperLabel: "snoozed threads shown",
+                onCountChange: (snoozedLimit) =>
+                  updateSidebar({ snoozedLimit }),
+              })}
+            </div>
+          </section>
+
+          <section aria-label="Row details">
+            <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+              Row details
+            </h4>
+            <div className="space-y-2">
+              {detailRow(
                 "Rows",
-                "rows",
                 prefs.sidebar.rows,
                 [
                   { value: "compact", label: "Compact" },
@@ -215,9 +346,8 @@ export function SidebarSettings() {
                 ],
                 (rows) => updateSidebar({ rows }),
               )}
-              {choiceRow(
+              {detailRow(
                 "Timestamp",
-                "timestamps",
                 prefs.sidebar.timestamps,
                 [
                   { value: "show", label: "Always" },
@@ -226,38 +356,49 @@ export function SidebarSettings() {
                 ],
                 (timestamps) => updateSidebar({ timestamps }),
               )}
-              {choiceRow(
+              {detailRow(
                 "Thread count",
-                "threadCount",
                 prefs.sidebar.threadCount,
                 COUNT_VISIBILITY_OPTIONS,
                 (threadCount) => updateSidebar({ threadCount }),
               )}
-              {choiceRow(
+              {detailRow(
                 "Threads that need you",
-                "needsYouCount",
                 prefs.sidebar.needsYouCount,
                 COUNT_VISIBILITY_OPTIONS,
                 (needsYouCount) => updateSidebar({ needsYouCount }),
               )}
-            </SectionRows>
-          </SettingsGroup>
-          <SettingsGroup title="Home screen">
-            <SectionRows>
-              <SettingRow
-                label="Up Next and workstreams on phones"
-                description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
-                control={
-                  <SettingSwitch
-                    size="sm"
-                    label="Up Next and workstreams on phones"
-                    checked={prefs.sidebar.phoneHome}
-                    onChange={(phoneHome) => updateSidebar({ phoneHome })}
-                  />
-                }
-              />
-            </SectionRows>
-          </SettingsGroup>
+            </div>
+          </section>
+
+          <section aria-label="Home screen">
+            <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+              Home screen
+            </h4>
+            <SettingRow
+              label="Up Next and workstreams on phones"
+              description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
+              control={
+                <SettingSwitch
+                  size="sm"
+                  label="Up Next and workstreams on phones"
+                  checked={prefs.sidebar.phoneHome}
+                  onChange={(phoneHome) => updateSidebar({ phoneHome })}
+                />
+              }
+            />
+          </section>
+        </div>
+
+        <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:sticky @min-[44rem]/settings:top-4 @min-[44rem]/settings:w-72">
+          <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+            Preview
+          </h4>
+          <SidebarPreview
+            sidebar={prefs.sidebar}
+            upNextShown={prefs.upNext.shown}
+            editedSection={editedSection}
+          />
         </div>
       </div>
     </div>
@@ -309,6 +450,7 @@ export function UpNextSettings() {
               <Stepper
                 size="sm"
                 label="threads shown"
+                unit={THREAD_UNIT}
                 value={prefs.upNext.shown}
                 min={UP_NEXT_SHOWN.min}
                 max={UP_NEXT_SHOWN.max}

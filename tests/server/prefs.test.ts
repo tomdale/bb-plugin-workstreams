@@ -57,6 +57,8 @@ describe("Workstreams prefs", () => {
       showArchived: true,
       showPullRequests: true,
       recentLimit: 5,
+      snoozedLimit: 5,
+      archivedLimit: 5,
       groupSort: "alphabetical",
       timestamps: "show",
       rows: "compact",
@@ -326,16 +328,26 @@ describe("Workstreams prefs", () => {
     expect(seeded.analysis.model).toEqual(DEFAULT_MODELS.thread);
     expect(
       savePrefs(db, {
-        sidebar: { recentLimit: 100, showSnoozed: false, showArchived: false },
+        sidebar: {
+          recentLimit: 100,
+          snoozedLimit: 0,
+          archivedLimit: 99,
+          showSnoozed: false,
+          showArchived: false,
+        },
       }).sidebar,
     ).toMatchObject({
       recentLimit: 20,
+      snoozedLimit: 1,
+      archivedLimit: 20,
       showSnoozed: false,
       showArchived: false,
     });
     expect(seedPrefs(db).analysis.model).toEqual(seeded.analysis.model);
     expect(loadPrefs(db).sidebar).toMatchObject({
       recentLimit: 20,
+      snoozedLimit: 1,
+      archivedLimit: 20,
       showSnoozed: false,
       showArchived: false,
     });

@@ -6,6 +6,7 @@ import {
   type Row,
 } from "../../domain/project.ts";
 import { groupThreads, type WorkstreamNode } from "../../domain/groups.ts";
+import { paginateWindow } from "../../domain/upNext.ts";
 import type { BandSort } from "./useBandOptions.ts";
 
 export type ThreadRow = Row<PluginSidebarThread>;
@@ -215,6 +216,28 @@ export type BandGroupPlan = {
   readonly trees: ThreadRow[][];
 };
 
+function groupOrderedTrees(
+  ordered: readonly ThreadRow[][],
+  grouped: boolean,
+  nameOf: ReadonlyMap<string, string>,
+): BandGroupPlan[] {
+  if (!grouped) return [{ id: null, name: null, trees: [...ordered] }];
+  const groups = new Map<string | null, ThreadRow[][]>();
+  for (const tree of ordered) {
+    // A workstream the sidebar doesn't list falls under Other.
+    const workstreamId = tree[0]!.workstreamId;
+    const id = workstreamId && nameOf.has(workstreamId) ? workstreamId : null;
+    const group = groups.get(id) ?? [];
+    group.push(tree);
+    groups.set(id, group);
+  }
+  const name = (id: string | null) =>
+    id ? (nameOf.get(id) ?? OTHER_NAME) : OTHER_NAME;
+  return [...groups]
+    .sort(([a], [b]) => name(a).localeCompare(name(b)))
+    .map(([id, trees]) => ({ id, name: name(id), trees }));
+}
+
 /**
  * Sort band rows as trees so child threads stay under their parent even when
  * grouped: snoozed rows already arrive flattened in tree order, while recent
@@ -237,21 +260,43 @@ export function planBandRows(
   const ordered = [...trees].sort((a, b) =>
     compareBandRows(a[0]!, b[0]!, options.sort, snoozeOf),
   );
-  if (!options.grouped) return [{ id: null, name: null, trees: ordered }];
-  const groups = new Map<string | null, ThreadRow[][]>();
-  for (const tree of ordered) {
-    // A workstream the sidebar doesn't list falls under Other.
-    const workstreamId = tree[0]!.workstreamId;
-    const id = workstreamId && nameOf.has(workstreamId) ? workstreamId : null;
-    const group = groups.get(id) ?? [];
-    group.push(tree);
-    groups.set(id, group);
-  }
-  const name = (id: string | null) =>
-    id ? (nameOf.get(id) ?? OTHER_NAME) : OTHER_NAME;
-  return [...groups]
-    .sort(([a], [b]) => name(a).localeCompare(name(b)))
-    .map(([id, trees]) => ({ id, name: name(id), trees }));
+  return groupOrderedTrees(ordered, options.grouped, nameOf);
+}
+
+/**
+ * Sorts a band's top-level thread trees, slices them to `pages` batches of
+ * `pageSize`, and optionally groups the visible window by workstream.
+ */
+export function paginateBandRows(
+  rows: readonly ThreadRow[],
+  placement: "snoozed" | "archived",
+  options: { sort: BandSort; grouped: boolean },
+  snoozeOf: SnoozeOf,
+  nameOf: ReadonlyMap<string, string>,
+  pageSize: number,
+  pages: number,
+): {
+  readonly planned: BandGroupPlan[];
+  readonly visibleRows: ThreadRow[];
+  readonly pages: number;
+  readonly remaining: number;
+  readonly nextCount: number;
+  readonly expanded: boolean;
+} {
+  const trees =
+    placement === "snoozed" ? treesOf(rows) : rows.map((row) => [row]);
+  const ordered = [...trees].sort((a, b) =>
+    compareBandRows(a[0]!, b[0]!, options.sort, snoozeOf),
+  );
+  const window = paginateWindow(ordered, pageSize, pages);
+  return {
+    planned: groupOrderedTrees(window.rows, options.grouped, nameOf),
+    visibleRows: window.rows.flat(),
+    pages: window.pages,
+    remaining: window.remaining,
+    nextCount: window.nextCount,
+    expanded: window.expanded,
+  };
 }
 
 /**

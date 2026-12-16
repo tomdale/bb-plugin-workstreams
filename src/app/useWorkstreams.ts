@@ -20,7 +20,11 @@ import type { Recap } from "../domain/recap.ts";
 import { workView } from "../domain/status.ts";
 import { upNextOrder } from "../domain/upNextNavigation.ts";
 import type { ManualOrder } from "../domain/order.ts";
-import { RECENT_LIMIT } from "../domain/prefs.ts";
+import {
+  ARCHIVED_LIMIT,
+  RECENT_LIMIT,
+  SNOOZED_LIMIT,
+} from "../domain/prefs.ts";
 import type { PrWatchSummary } from "../server/contract.ts";
 import type { StoredAnalysis } from "../server/analyzer.ts";
 import type { WorkstreamState } from "../domain/workstreams.ts";
@@ -234,7 +238,9 @@ export function useWorkstreams() {
     showRecent: prefs?.sidebar.showRecent ?? true,
     recentLimit: prefs?.sidebar.recentLimit ?? RECENT_LIMIT.fallback,
     showSnoozed: prefs?.sidebar.showSnoozed ?? true,
+    snoozedLimit: prefs?.sidebar.snoozedLimit ?? SNOOZED_LIMIT.fallback,
     showArchived: prefs?.sidebar.showArchived ?? true,
+    archivedLimit: prefs?.sidebar.archivedLimit ?? ARCHIVED_LIMIT.fallback,
   };
 }
 

@@ -84,11 +84,12 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
     section: "sidebar",
     group: "Sections",
     label: "Snoozed",
-    keywords: "sidebar section fold snooze",
+    keywords: "sidebar section fold snooze limit count threads shown",
     isModified: ({ prefs }) =>
       Boolean(
         prefs &&
-        prefs.sidebar.showSnoozed !== DEFAULT_PREFS.sidebar.showSnoozed,
+        (prefs.sidebar.showSnoozed !== DEFAULT_PREFS.sidebar.showSnoozed ||
+          prefs.sidebar.snoozedLimit !== DEFAULT_PREFS.sidebar.snoozedLimit),
       ),
   },
   {
@@ -96,11 +97,12 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
     section: "sidebar",
     group: "Sections",
     label: "Archived",
-    keywords: "sidebar section fold archive",
+    keywords: "sidebar section fold archive limit count threads shown",
     isModified: ({ prefs }) =>
       Boolean(
         prefs &&
-        prefs.sidebar.showArchived !== DEFAULT_PREFS.sidebar.showArchived,
+        (prefs.sidebar.showArchived !== DEFAULT_PREFS.sidebar.showArchived ||
+          prefs.sidebar.archivedLimit !== DEFAULT_PREFS.sidebar.archivedLimit),
       ),
   },
   {

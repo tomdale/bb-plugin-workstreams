@@ -181,6 +181,14 @@ export async function mount(
               typeof options.settings?.recentLimit === "number"
                 ? options.settings.recentLimit
                 : 5,
+            snoozedLimit:
+              typeof options.settings?.snoozedLimit === "number"
+                ? options.settings.snoozedLimit
+                : 5,
+            archivedLimit:
+              typeof options.settings?.archivedLimit === "number"
+                ? options.settings.archivedLimit
+                : 5,
             groupSort: options.settings?.groupSort ?? "alphabetical",
             timestamps: options.settings?.timestamps ?? "show",
             rows: options.settings?.rows ?? "compact",
@@ -346,6 +354,14 @@ export async function mount(
               recentLimit:
                 typeof options.settings?.recentLimit === "number"
                   ? options.settings.recentLimit
+                  : 5,
+              snoozedLimit:
+                typeof options.settings?.snoozedLimit === "number"
+                  ? options.settings.snoozedLimit
+                  : 5,
+              archivedLimit:
+                typeof options.settings?.archivedLimit === "number"
+                  ? options.settings.archivedLimit
                   : 5,
               groupSort: patch.sidebar.groupSort,
               timestamps: "show",

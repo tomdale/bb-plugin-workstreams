@@ -567,17 +567,25 @@ export type RecentWindow<T extends WorkstreamThread> = {
   readonly expanded: boolean;
 };
 
+/** One paginated window over an ordered list, revealed `pageSize` items at a time. */
+export type PaginatedWindow<T> = {
+  readonly rows: readonly T[];
+  readonly pages: number;
+  readonly remaining: number;
+  readonly nextCount: number;
+  readonly expanded: boolean;
+};
+
 /**
- * Recents revealed one batch of `pageSize` threads at a time. Clamping `pages`
- * to the candidate count clears `expanded` when threads leave and the list
- * shrinks back into a single batch, so later arrivals do not jump open.
+ * Slices `all` into `pages` batches of `pageSize`, clamping `pages` to the
+ * candidate count so shrinking lists clear `expanded` automatically and later
+ * arrivals do not jump open.
  */
-export function selectRecentWindow<T extends WorkstreamThread>(
-  projection: Projection<T>,
+export function paginateWindow<T>(
+  all: readonly T[],
   pageSize: number,
   pages: number,
-): RecentWindow<T> {
-  const all = recentCandidates(projection);
+): PaginatedWindow<T> {
   const size = Math.max(1, Math.floor(pageSize));
   const maxPages = Math.max(1, Math.ceil(all.length / size));
   const clampedPages = Math.min(Math.max(1, Math.floor(pages)), maxPages);
@@ -590,6 +598,19 @@ export function selectRecentWindow<T extends WorkstreamThread>(
     nextCount: Math.min(size, remaining),
     expanded: clampedPages > 1,
   };
+}
+
+/**
+ * Recents revealed one batch of `pageSize` threads at a time. Clamping `pages`
+ * to the candidate count clears `expanded` when threads leave and the list
+ * shrinks back into a single batch, so later arrivals do not jump open.
+ */
+export function selectRecentWindow<T extends WorkstreamThread>(
+  projection: Projection<T>,
+  pageSize: number,
+  pages: number,
+): RecentWindow<T> {
+  return paginateWindow(recentCandidates(projection), pageSize, pages);
 }
 
 /**

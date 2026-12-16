@@ -299,13 +299,31 @@ it.each([
   },
 );
 
-it("clamps the Recent stepper to 1–20 and hides it when Recent is off", async () => {
+it("clamps the Recent stepper to 1–20, supports inline editing, and disables in place when Recent is off", async () => {
   const slot = await mount("sidebar");
   const recent = await slot.findByRole("switch", { name: "Recents" });
   const plus = slot.getByRole("button", {
     name: "Increase recent threads shown",
   });
-  for (let index = 0; index < 30; index++) fireEvent.click(plus);
+  const minus = slot.getByRole("button", {
+    name: "Decrease recent threads shown",
+  });
+  const spin = slot.getByRole("spinbutton", { name: "recent threads shown" });
+  expect(spin.getAttribute("aria-valuetext")).toBe("5 threads");
+
+  // Direct inline edit clamps out-of-range input and renders singular at 1.
+  fireEvent.click(
+    slot.getByRole("button", { name: "Edit recent threads shown" }),
+  );
+  const input = slot.getByRole("textbox", { name: "recent threads shown" });
+  fireEvent.change(input, { target: { value: "1" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() =>
+    expect(spin.getAttribute("aria-valuetext")).toBe("1 thread"),
+  );
+  expect(minus).toHaveProperty("disabled", true);
+
+  for (let index = 0; index < 25; index++) fireEvent.click(plus);
   await waitFor(() =>
     expect(
       slot.getByLabelText("recent threads shown", { selector: "output" })
@@ -313,126 +331,129 @@ it("clamps the Recent stepper to 1–20 and hides it when Recent is off", async 
     ).toBe("20"),
   );
   expect(plus).toHaveProperty("disabled", true);
+
+  // Turning Recents off disables the stepper in place while preserving its remembered count.
   fireEvent.click(recent);
-  await waitFor(() =>
-    expect(
-      slot.queryByRole("button", { name: "Increase recent threads shown" }),
-    ).toBeNull(),
-  );
+  await waitFor(() => expect(plus).toHaveProperty("disabled", true));
+  expect(minus).toHaveProperty("disabled", true);
+  expect(
+    slot.getByLabelText("recent threads shown", { selector: "output" })
+      .textContent,
+  ).toBe("20");
+  // One click restores Recents at its remembered count.
+  fireEvent.click(recent);
+  await waitFor(() => expect(minus).toHaveProperty("disabled", false));
+  expect(
+    slot.getByLabelText("recent threads shown", { selector: "output" })
+      .textContent,
+  ).toBe("20");
 });
 
-it("updates the inert sidebar preview live for every section toggle and Recents limit", async () => {
+it("keeps the sidebar preview pure and updates it live for every section toggle and count", async () => {
   const slot = await mount("sidebar");
   const sections = (await slot.findByRole("region", {
     name: "Sections",
   })) as HTMLElement;
-  const preview = sections.querySelector(
+  const preview = slot.container.querySelector(
     "[data-sidebar-preview]",
   ) as HTMLElement;
   expect(preview).not.toBeNull();
 
-  // Inert: preview renders no navigation links.
+  // Pure sidebar preview: zero navigation links, switches, or steppers inside it.
   expect(preview.querySelectorAll("a[href]")).toHaveLength(0);
+  expect(within(preview).queryAllByRole("switch")).toHaveLength(0);
+  expect(within(preview).queryAllByRole("spinbutton")).toHaveLength(0);
 
-  // All 4 optional sections are integrated with switches and enabled at defaults.
+  // Sections mirrors sidebar order with Workstreams anchored as Always shown.
+  expect(within(sections).getByText("Before Show more")).toBeTruthy();
+  expect(within(sections).getByText("Workstreams")).toBeTruthy();
+  expect(within(sections).getByText("Always shown")).toBeTruthy();
+
+  // Default counts render in Up Next and Recents, with Show more footers.
   expect(
-    preview.querySelector(
-      '[data-preview-section="up-next"][data-enabled="true"]',
-    ),
-  ).not.toBeNull();
-  const recentSection = () =>
-    preview.querySelector('[data-preview-section="recent"]');
-  expect(
-    recentSection()?.querySelectorAll('[data-row-location="recent"]'),
+    preview.querySelectorAll('[data-row-location="up-next"]'),
   ).toHaveLength(5);
-  expect(
-    preview.querySelector(
-      '[data-preview-section="archived"][data-enabled="true"]',
-    ),
-  ).not.toBeNull();
-  expect(
-    preview.querySelector(
-      '[data-preview-section="snoozed"][data-enabled="true"]',
-    ),
-  ).not.toBeNull();
+  expect(preview.querySelectorAll('[data-row-location="recent"]')).toHaveLength(
+    5,
+  );
 
-  // Stepping Recents count inside the preview immediately changes the number of Recents rows.
+  // Stepping Up Next, Recents, Archived, and Snoozed updates preview counts live.
   fireEvent.click(
-    within(preview).getByRole("button", {
+    within(sections).getByRole("button", {
+      name: "Decrease Up Next threads shown",
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      preview.querySelectorAll('[data-row-location="up-next"]'),
+    ).toHaveLength(4),
+  );
+
+  fireEvent.click(
+    within(sections).getByRole("button", {
       name: "Increase recent threads shown",
     }),
   );
   await waitFor(() =>
     expect(
-      recentSection()?.querySelectorAll('[data-row-location="recent"]'),
+      preview.querySelectorAll('[data-row-location="recent"]'),
     ).toHaveLength(6),
   );
+
+  // Stepping Archived and Snoozed unfolds those sections in the preview and updates row count.
   fireEvent.click(
-    within(preview).getByRole("button", {
-      name: "Decrease recent threads shown",
-    }),
-  );
-  fireEvent.click(
-    within(preview).getByRole("button", {
-      name: "Decrease recent threads shown",
+    within(sections).getByRole("button", {
+      name: "Decrease archived threads shown",
     }),
   );
   await waitFor(() =>
     expect(
-      recentSection()?.querySelectorAll('[data-row-location="recent"]'),
+      preview.querySelectorAll('[data-row-location="archived"]'),
+    ).toHaveLength(4),
+  );
+  fireEvent.click(
+    within(sections).getByRole("button", {
+      name: "Decrease snoozed threads shown",
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      preview.querySelectorAll('[data-row-location="snoozed"]'),
     ).toHaveLength(4),
   );
 
-  // Toggling each integrated switch off disables the section in place and hides its rows.
-  for (const [label, key, rowLocation] of [
-    ["Up Next", "up-next", "up-next"],
-    ["Recents", "recent", "recent"],
-    ["Archived", "archived", "archived"],
-    ["Snoozed", "snoozed", "snoozed"],
+  // Toggling each switch off hides its section cleanly from the pure preview.
+  for (const [label, key] of [
+    ["Up Next", "up-next"],
+    ["Recents", "recent"],
+    ["Archived", "archived"],
+    ["Snoozed", "snoozed"],
   ] as const) {
-    fireEvent.click(within(preview).getByRole("switch", { name: label }));
+    fireEvent.click(within(sections).getByRole("switch", { name: label }));
     await waitFor(() =>
       expect(
-        preview
-          .querySelector(`[data-preview-section="${key}"]`)
-          ?.getAttribute("data-enabled"),
-      ).toBe("false"),
+        preview.querySelector(`[data-preview-section="${key}"]`),
+      ).toBeNull(),
     );
-    expect(
-      preview.querySelectorAll(`[data-row-location="${rowLocation}"]`),
-    ).toHaveLength(0);
-    // Switch remains reachable in the dimmed header so the user can turn it back on.
-    expect(
-      within(preview)
-        .getByRole("switch", { name: label })
-        .getAttribute("aria-checked"),
-    ).toBe("false");
   }
 });
 
-it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Threads that need you, with spotlight linkage", async () => {
+it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Threads that need you", async () => {
   const slot = await mount("sidebar");
-  const sections = (await slot.findByRole("region", {
-    name: "Sections",
+  const details = (await slot.findByRole("region", {
+    name: "Row details",
   })) as HTMLElement;
-  const preview = sections.querySelector(
+  const preview = slot.container.querySelector(
     "[data-sidebar-preview]",
   ) as HTMLElement;
-  const details = slot.getByRole("region", { name: "Row details" });
-
-  // Hovering/focusing a Row details control spotlights the matching target in the preview.
   const timestampGroup = within(details).getByRole("radiogroup", {
     name: "Timestamp",
   });
-  fireEvent.mouseEnter(timestampGroup.parentElement!);
-  expect(preview.getAttribute("data-spotlight")).toBe("timestamps");
-  fireEvent.mouseLeave(timestampGroup.parentElement!);
-  expect(preview.getAttribute("data-spotlight")).toBeNull();
 
   // Compact rows: Up Next stays multi-line; Recents and Workstreams stay 1-line.
   expect(
     preview.querySelectorAll('[data-row-location="up-next"][data-multiline]'),
-  ).toHaveLength(1);
+  ).toHaveLength(5);
   expect(
     preview.querySelectorAll('[data-row-location="group"][data-multiline]'),
   ).toHaveLength(0);
@@ -461,7 +482,7 @@ it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Thre
   fireEvent.click(within(preview).getByRole("button", { name: /^Archived/ }));
   expect(
     preview.querySelectorAll('[data-row-location="archived"]'),
-  ).toHaveLength(2);
+  ).toHaveLength(5);
   expect(
     preview.querySelectorAll('[data-row-location="archived"][data-multiline]'),
   ).toHaveLength(0);

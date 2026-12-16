@@ -106,6 +106,7 @@ import {
   foldKey,
   foldDefault,
   visibleEntries,
+  paginateBandRows,
   planBandRows,
   planArchived,
   type BandGroupPlan,
@@ -189,6 +190,10 @@ function ThreadList({
   const [showMore, setShowMore] = useState(false);
   const [recentPages, setRecentPages] = useState(1);
   const [lastRecentLimit, setLastRecentLimit] = useState(ws.recentLimit);
+  const [archivedPages, setArchivedPages] = useState(1);
+  const [lastArchivedLimit, setLastArchivedLimit] = useState(ws.archivedLimit);
+  const [snoozedPages, setSnoozedPages] = useState(1);
+  const [lastSnoozedLimit, setLastSnoozedLimit] = useState(ws.snoozedLimit);
   const [showLower, setShowLower] = useState(false);
   // Other workstreams the user expanded since revealing them. Not
   // persisted: each reveal starts with every one collapsed.
@@ -777,28 +782,74 @@ function ThreadList({
     enterDelayMs: 0,
     responseMs: 240,
   });
-  const snoozedPlan = useMemo(
+  const effectiveArchivedPages =
+    lastArchivedLimit === ws.archivedLimit ? archivedPages : 1;
+  if (lastArchivedLimit !== ws.archivedLimit) {
+    setLastArchivedLimit(ws.archivedLimit);
+    if (archivedPages !== 1) setArchivedPages(1);
+  }
+  const effectiveSnoozedPages =
+    lastSnoozedLimit === ws.snoozedLimit ? snoozedPages : 1;
+  if (lastSnoozedLimit !== ws.snoozedLimit) {
+    setLastSnoozedLimit(ws.snoozedLimit);
+    if (snoozedPages !== 1) setSnoozedPages(1);
+  }
+  const snoozedWindow = useMemo(
     () =>
-      planBandRows(
+      paginateBandRows(
         projection.snoozed,
         "snoozed",
         bandOptions.snoozed,
         planningSnoozeOf,
         nameOf,
+        ws.snoozedLimit,
+        effectiveSnoozedPages,
       ),
-    [projection.snoozed, bandOptions.snoozed, planningSnoozeOf, nameOf],
+    [
+      projection.snoozed,
+      bandOptions.snoozed,
+      planningSnoozeOf,
+      nameOf,
+      ws.snoozedLimit,
+      effectiveSnoozedPages,
+    ],
   );
-  const archivedPlan = useMemo(
+  if (
+    snoozedPages !== snoozedWindow.pages &&
+    lastSnoozedLimit === ws.snoozedLimit
+  )
+    setSnoozedPages(snoozedWindow.pages);
+  const archivedWindow = useMemo(
     () =>
-      planBandRows(
+      paginateBandRows(
         archivedRows,
         "archived",
         bandOptions.archived,
         planningSnoozeOf,
         nameOf,
+        ws.archivedLimit,
+        effectiveArchivedPages,
       ),
-    [archivedRows, bandOptions.archived, planningSnoozeOf, nameOf],
+    [
+      archivedRows,
+      bandOptions.archived,
+      planningSnoozeOf,
+      nameOf,
+      ws.archivedLimit,
+      effectiveArchivedPages,
+    ],
   );
+  if (
+    archivedPages !== archivedWindow.pages &&
+    lastArchivedLimit === ws.archivedLimit
+  )
+    setArchivedPages(archivedWindow.pages);
+  const archivedControlInset = bandOptions.archived.grouped
+    ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
+    : bandTitleInset(slotWidthOf(archivedWindow.visibleRows));
+  const snoozedControlInset = bandOptions.snoozed.grouped
+    ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
+    : bandTitleInset(slotWidthOf(snoozedWindow.visibleRows));
   /** A band's rows, drawn in one list or grouped by workstream. */
   const bandBody = (
     placement: BandId,
@@ -1425,7 +1476,43 @@ function ThreadList({
               />
             }
           >
-            {bandBody("archived", archivedRows, archivedPlan)}
+            {bandBody(
+              "archived",
+              archivedWindow.visibleRows,
+              archivedWindow.planned,
+            )}
+            {archivedWindow.nextCount > 0 || archivedWindow.expanded ? (
+              <li className="flex list-none items-center gap-1">
+                {archivedWindow.nextCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setArchivedPages((pages) => pages + 1)}
+                    className={recentControlClass}
+                    style={{ paddingLeft: archivedControlInset }}
+                  >
+                    {`Show ${archivedWindow.nextCount} more`}
+                  </button>
+                ) : null}
+                {archivedWindow.expanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setArchivedPages(1)}
+                    className={
+                      archivedWindow.nextCount > 0
+                        ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
+                        : recentControlClass
+                    }
+                    style={
+                      archivedWindow.nextCount > 0
+                        ? undefined
+                        : { paddingLeft: archivedControlInset }
+                    }
+                  >
+                    Show less
+                  </button>
+                ) : null}
+              </li>
+            ) : null}
             {archived.experimental_archived?.status === "loading" ? (
               <li className="list-none px-2 py-1 text-xs text-muted-foreground">
                 Loading archived threads…
@@ -1469,7 +1556,43 @@ function ThreadList({
               />
             }
           >
-            {bandBody("snoozed", projection.snoozed, snoozedPlan)}
+            {bandBody(
+              "snoozed",
+              snoozedWindow.visibleRows,
+              snoozedWindow.planned,
+            )}
+            {snoozedWindow.nextCount > 0 || snoozedWindow.expanded ? (
+              <li className="flex list-none items-center gap-1">
+                {snoozedWindow.nextCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSnoozedPages((pages) => pages + 1)}
+                    className={recentControlClass}
+                    style={{ paddingLeft: snoozedControlInset }}
+                  >
+                    {`Show ${snoozedWindow.nextCount} more`}
+                  </button>
+                ) : null}
+                {snoozedWindow.expanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setSnoozedPages(1)}
+                    className={
+                      snoozedWindow.nextCount > 0
+                        ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
+                        : recentControlClass
+                    }
+                    style={
+                      snoozedWindow.nextCount > 0
+                        ? undefined
+                        : { paddingLeft: snoozedControlInset }
+                    }
+                  >
+                    Show less
+                  </button>
+                ) : null}
+              </li>
+            ) : null}
           </Band>
         ) : null}
         <CustomSnoozeDialog
