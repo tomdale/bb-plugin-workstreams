@@ -8,8 +8,15 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const toast = vi.hoisted(() =>
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }),
+);
+vi.mock("sonner", () => ({ toast }));
+
 import type { PrReviewCode } from "../../../src/server/prReview/contracts.ts";
 import type { ReviewTriageSession } from "../../../src/server/reviewTriage/contracts.ts";
+import { clearAllSubmitHolds } from "../../../src/app/prReview/submitHold.ts";
 import {
   ReviewTriageForm,
   TRIAGE_UNDO_SECONDS,
@@ -17,7 +24,11 @@ import {
 import { ReviewTriageHistoryCard } from "../../../src/app/reviewTriage/ReviewTriageHistory.tsx";
 
 afterEach(() => {
+  clearAllSubmitHolds();
   cleanup();
+  toast.mockClear();
+  toast.dismiss.mockClear();
+  toast.error.mockClear();
   vi.useRealTimers();
 });
 
@@ -183,29 +194,61 @@ describe("ReviewTriageForm", () => {
     expect(dialog.getByText("Deferred as follow-ups")).toBeTruthy();
     expect(dialog.getByText("Resolves thread")).toBeTruthy();
 
-    // Confirm starts the 5s undo hold when posting to GitHub.
+    // Confirm closes the modal immediately and starts the 5s undo toast when posting to GitHub.
     fireEvent.click(
       dialog.getByRole("button", { name: /Post 1 reply \(1 resolve\)/i }),
     );
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(
-      dialog.getByText(`Confirming in ${TRIAGE_UNDO_SECONDS}s`),
-    ).toBeTruthy();
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(toast).toHaveBeenCalledWith(
+      `Confirming triage in ${TRIAGE_UNDO_SECONDS}s`,
+      expect.objectContaining({
+        id: "ws-submit-hold:review-triage:triage_abc123",
+        duration: Infinity,
+        description:
+          "Post 1 reply (1 resolve) and defer 1 on kestrel-dev/flag-router#42",
+        action: expect.objectContaining({ label: "Undo" }),
+      }),
+    );
 
-    // Undo cancels the hold.
-    fireEvent.click(dialog.getByRole("button", { name: /Undo/i }));
+    // Undo in the toast cancels the hold and reopens the modal.
+    const toastOpts = toast.mock.calls[0]![1] as {
+      action: { onClick: () => void };
+    };
+    act(() => {
+      toastOpts.action.onClick();
+    });
+    expect(toast.dismiss).toHaveBeenCalledWith(
+      "ws-submit-hold:review-triage:triage_abc123",
+    );
+    const reopened = within(view.getByRole("dialog"));
     act(() => {
       vi.advanceTimersByTime(6000);
     });
     expect(onSubmit).not.toHaveBeenCalled();
 
-    // Confirm again and let the countdown finish.
+    // Confirm again: modal closes immediately, toast counts down, and submits at 0s.
+    toast.mockClear();
+    toast.dismiss.mockClear();
     fireEvent.click(
-      dialog.getByRole("button", { name: /Post 1 reply \(1 resolve\)/i }),
+      reopened.getByRole("button", { name: /Post 1 reply \(1 resolve\)/i }),
     );
-    act(() => {
-      vi.advanceTimersByTime(TRIAGE_UNDO_SECONDS * 1000);
-    });
+    expect(view.queryByRole("dialog")).toBeNull();
+    for (let i = 0; i < TRIAGE_UNDO_SECONDS; i += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    expect(toast.mock.calls.map((call) => call[0])).toEqual([
+      "Confirming triage in 5s",
+      "Confirming triage in 4s",
+      "Confirming triage in 3s",
+      "Confirming triage in 2s",
+      "Confirming triage in 1s",
+    ]);
+    expect(toast.dismiss).toHaveBeenCalledWith(
+      "ws-submit-hold:review-triage:triage_abc123",
+    );
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
       kind: "review-triage",

@@ -14,9 +14,10 @@
  * S skips, D opens a Discuss note, E and P edit and preview the comment, O
  * opens the file, [ and ] move the anchor (with Shift to extend it), G goes
  * to Submit, and Cmd+Enter does the step's primary action. Held keys repeat
- * only navigation and anchor moves. During the five-second submission hold
- * every shortcut but Escape (which undoes it) is ignored, and any edit
- * cancels the hold.
+ * only navigation and anchor moves. Submitting closes the review modal
+ * immediately and runs the five-second undo countdown in a toast (clicking
+ * Undo cancels submission and reopens the modal while this thread is open).
+ * If reopened during the hold, Escape or any edit cancels it.
  */
 import {
   useCallback,
@@ -96,6 +97,12 @@ import {
   type FindingDraft,
   type ReviewStep,
 } from "./pr-review-state.ts";
+import {
+  cancelSubmitHold,
+  setSubmitHoldUndoHandler,
+  startSubmitHold,
+  useSubmitHold,
+} from "./submitHold.ts";
 import { FOOTER_BUTTON_CLASS, Keys, TextButton } from "./ui.tsx";
 
 /** Seconds the reviewer has to undo a submission. */
@@ -334,10 +341,8 @@ export function PrReviewForm({
   const [eventEdit, setEventEdit] = useState<PrReviewEvent | null>(null);
   const [summaryEdit, setSummaryEdit] = useState<string | null>(null);
   const [summaryView, setSummaryView] = useState<SummaryView>("preview");
-  const [hold, setHold] = useState<{
-    remaining: number;
-    response: PrReviewResponse;
-  } | null>(null);
+  const holdKey = `pr-review:${session.session}`;
+  const holdRemaining = useSubmitHold(holdKey);
   const [advancing, setAdvancing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [noteSyncVersion, bumpNoteSyncVersion] = useReducer(
@@ -359,7 +364,6 @@ export function PrReviewForm({
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const undoRef = useRef<HTMLButtonElement>(null);
   const peekTimer = useRef<number | null>(null);
   const advanceTimer = useRef<number | null>(null);
   const saveTimers = useRef(new Map<string, number>());
@@ -368,7 +372,8 @@ export function PrReviewForm({
   const sessionRef = useRef(session);
   const localRef = useRef(local);
   const saveRef = useRef(saveDraft);
-  const holdRef = useRef(hold);
+  const onSubmitRef = useRef(onSubmit);
+  const holdRemainingRef = useRef(holdRemaining);
   const eventEditRef = useRef(eventEdit);
   const summaryEditRef = useRef(summaryEdit);
   const onStepChangeRef = useRef(onStepChange);
@@ -378,7 +383,8 @@ export function PrReviewForm({
     sessionRef.current = session;
     localRef.current = local;
     saveRef.current = saveDraft;
-    holdRef.current = hold;
+    onSubmitRef.current = onSubmit;
+    holdRemainingRef.current = holdRemaining;
     eventEditRef.current = eventEdit;
     summaryEditRef.current = summaryEdit;
     onStepChangeRef.current = onStepChange;
@@ -389,10 +395,10 @@ export function PrReviewForm({
 
   /** Undoes a pending submission; any edit during the hold calls it. */
   const cancelHold = useCallback(() => {
-    if (!holdRef.current) return;
-    holdRef.current = null;
-    setHold(null);
-  }, []);
+    if (holdRemainingRef.current === null) return;
+    holdRemainingRef.current = null;
+    cancelSubmitHold(holdKey);
+  }, [holdKey]);
 
   const readDraft = useCallback((finding: PrReviewStoredFinding) => {
     const base = effectiveDraft(localRef.current, sessionRef.current, finding);
@@ -448,11 +454,26 @@ export function PrReviewForm({
     return localRef.current;
   }, [summaryEdit]);
 
-  const setExpanded = (value: boolean) => {
-    syncTextDrafts();
-    setExpandedState(value);
-    writeStorage(`${storageKey}:expanded`, value ? "1" : null);
-  };
+  const setExpanded = useCallback(
+    (value: boolean) => {
+      syncTextDrafts();
+      setExpandedState(value);
+      writeStorage(`${storageKey}:expanded`, value ? "1" : null);
+    },
+    [storageKey, syncTextDrafts],
+  );
+  const setExpandedRef = useRef(setExpanded);
+  useLayoutEffect(() => {
+    setExpandedRef.current = setExpanded;
+  });
+  useEffect(() => {
+    setSubmitHoldUndoHandler(holdKey, () => {
+      setExpandedRef.current(true);
+    });
+    return () => {
+      setSubmitHoldUndoHandler(holdKey, null);
+    };
+  }, [holdKey]);
   const setQueuedSend = (value: boolean) => {
     setQueuedSendState(value);
     writeStorage(`${storageKey}:queued`, value ? "1" : null);
@@ -811,6 +832,7 @@ export function PrReviewForm({
     if (busy) return;
     if (submittable && !streaming) {
       setQueuedSend(false);
+      setExpanded(false);
       onSubmit(buildDiscussResponse(session, decided));
     } else {
       setQueuedSend(true);
@@ -914,7 +936,7 @@ export function PrReviewForm({
     !busy &&
     !blockedReason &&
     !gatedEvent &&
-    !hold;
+    holdRemaining === null;
 
   const startSubmit = () => {
     const syncedDrafts = draftsFor(syncTextDrafts(), session);
@@ -930,33 +952,24 @@ export function PrReviewForm({
     if (!canPost) return;
     for (const id of [...saveTimers.current.keys()]) flushSave(id);
     if (envelopeTimer.current !== null) saveEnvelope();
-    const next = {
-      remaining: UNDO_SECONDS,
-      response: buildSubmitResponse(session, syncedDrafts, latestEnvelope),
-    };
-    holdRef.current = next;
-    setHold(next);
-    requestAnimationFrame(() => undoRef.current?.focus());
+    const response = buildSubmitResponse(session, syncedDrafts, latestEnvelope);
+    const syncedCounts = reviewCounts(session, syncedDrafts);
+    const actionSummary = submitLabel(
+      latestEnvelope.event,
+      submitCommentCount(latestEnvelope.event, syncedCounts, session),
+    );
+    const prLabel = pullRequestLabel(session.pullRequest);
+    holdRemainingRef.current = UNDO_SECONDS;
+    setExpanded(false);
+    startSubmitHold({
+      key: holdKey,
+      seconds: UNDO_SECONDS,
+      formatMessage: (remaining) => `Submitting review in ${remaining}s`,
+      description: `${actionSummary} on ${prLabel}`,
+      cancelledMessage: "Review submission cancelled",
+      commit: () => onSubmitRef.current(response),
+    });
   };
-
-  useEffect(() => {
-    if (!hold) return;
-    const delay = hold.remaining <= 0 ? 0 : 1000;
-    const timer = window.setTimeout(() => {
-      const nextRemaining = hold.remaining - 1;
-      if (nextRemaining <= 0) {
-        setHold(null);
-        setExpanded(false);
-        onSubmit(hold.response);
-      } else {
-        setHold((prev) =>
-          prev ? { ...prev, remaining: nextRemaining } : prev,
-        );
-      }
-    }, delay);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hold]);
 
   // Code -----------------------------------------------------------------
 
@@ -1114,7 +1127,7 @@ export function PrReviewForm({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (holdRef.current) {
+    if (holdRemainingRef.current !== null) {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -1240,7 +1253,7 @@ export function PrReviewForm({
   );
   const breakdown = dispositionBreakdown(findings);
   const decisionLine = decisionSummary(counts);
-  const disabled = busy || hold !== null;
+  const disabled = busy || holdRemaining !== null;
   const waitingOnAgent = !streaming && !submittable;
 
   const openModal = (target?: ReviewStep) => {
@@ -1275,27 +1288,28 @@ export function PrReviewForm({
     </span>
   );
 
-  const footerStatus = hold ? (
-    <span
-      role="status"
-      aria-live="polite"
-      className="text-[13px] font-medium tabular-nums text-(--ws-needs-input-text)"
-    >
-      Submitting in {hold.remaining} s
-    </span>
-  ) : busy ? (
-    <span
-      role="status"
-      className="flex items-center gap-1.5 text-[13px] text-muted-foreground"
-    >
-      <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
-      Sending
-    </span>
-  ) : waitingOnAgent ? (
-    <span role="status" className="text-[13px] text-muted-foreground">
-      Waiting for the agent's reply
-    </span>
-  ) : null;
+  const footerStatus =
+    holdRemaining !== null ? (
+      <span
+        role="status"
+        aria-live="polite"
+        className="text-[13px] font-medium tabular-nums text-(--ws-needs-input-text)"
+      >
+        Submitting in {holdRemaining}s
+      </span>
+    ) : busy ? (
+      <span
+        role="status"
+        className="flex items-center gap-1.5 text-[13px] text-muted-foreground"
+      >
+        <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+        Sending
+      </span>
+    ) : waitingOnAgent ? (
+      <span role="status" className="text-[13px] text-muted-foreground">
+        Waiting for the agent's reply
+      </span>
+    ) : null;
 
   const footerError = error ?? saveError;
   const approveReason =
@@ -1329,9 +1343,8 @@ export function PrReviewForm({
       ) : null}
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {footerStatus}
-        {hold ? (
+        {holdRemaining !== null ? (
           <Button
-            ref={undoRef}
             type="button"
             size="sm"
             variant="outline"
@@ -1579,13 +1592,13 @@ export function PrReviewForm({
         currentHeadSha={session.currentHeadSha}
         trackedPullRequest={trackedPullRequest}
         trailing={
-          hold ? (
+          holdRemaining !== null ? (
             <span
               role="status"
               aria-live="polite"
               className="text-xs font-medium tabular-nums text-(--ws-needs-input-text)"
             >
-              Submitting in {hold.remaining} s
+              Submitting in {holdRemaining}s
             </span>
           ) : (
             progressReadout
@@ -1706,7 +1719,7 @@ export function PrReviewForm({
           </p>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {hold ? (
+          {holdRemaining !== null ? (
             <>
               {footerStatus}
               <Button
@@ -1860,7 +1873,7 @@ export function PrReviewForm({
           onEscapeKeyDown={(event) => {
             // Escape undoes a pending submission rather than hiding it, and
             // inside a field it leaves that field's mode, not the dialog.
-            if (holdRef.current) {
+            if (holdRemainingRef.current !== null) {
               event.preventDefault();
               cancelHold();
             } else if (isTypingTarget(event.target)) event.preventDefault();

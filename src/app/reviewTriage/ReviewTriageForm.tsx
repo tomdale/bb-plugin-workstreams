@@ -40,6 +40,12 @@ import { safeExternalUrl } from "../pullRequests/model.ts";
 import type { CodeView } from "../prReview/FindingCode.tsx";
 import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
 import {
+  cancelSubmitHold,
+  setSubmitHoldUndoHandler,
+  startSubmitHold,
+  useSubmitHold,
+} from "../prReview/submitHold.ts";
+import {
   FOOTER_BUTTON_CLASS,
   Keys,
   SectionHeading,
@@ -355,13 +361,13 @@ export function ReviewTriageForm({
   const [noteVersion, setNoteVersion] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
   const [advancing, setAdvancing] = useState(false);
-  const [hold, setHold] = useState<{
-    seconds: number;
-    response: ReviewTriageResponse;
-  } | null>(null);
-  const holdRef = useRef<typeof hold>(null);
+  const holdKey = `review-triage:${session.session}`;
+  const holdRemaining = useSubmitHold(holdKey);
+  const holdRemainingRef = useRef(holdRemaining);
+  const onSubmitRef = useRef(onSubmit);
   useLayoutEffect(() => {
-    holdRef.current = hold;
+    holdRemainingRef.current = holdRemaining;
+    onSubmitRef.current = onSubmit;
   });
 
   const modalFormRef = useRef<HTMLDivElement>(null);
@@ -370,7 +376,6 @@ export function ReviewTriageForm({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holdTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const syncedRevisions = useRef(
     new Map(session.items.map((item) => [item.id, item.revision])),
@@ -414,10 +419,18 @@ export function ReviewTriageForm({
   }, [session]);
 
   useEffect(() => {
+    setSubmitHoldUndoHandler(holdKey, () => {
+      setExpanded(true);
+    });
+    return () => {
+      setSubmitHoldUndoHandler(holdKey, null);
+    };
+  }, [holdKey]);
+
+  useEffect(() => {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
-      if (holdTimerRef.current) clearInterval(holdTimerRef.current);
     };
   }, []);
 
@@ -460,12 +473,10 @@ export function ReviewTriageForm({
   const doneCount = decidedCount(counts);
 
   const cancelHold = useCallback(() => {
-    if (holdTimerRef.current) {
-      clearInterval(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    setHold(null);
-  }, []);
+    if (holdRemainingRef.current === null) return;
+    holdRemainingRef.current = null;
+    cancelSubmitHold(holdKey);
+  }, [holdKey]);
 
   const persistItem = useCallback(
     (
@@ -629,7 +640,7 @@ export function ReviewTriageForm({
   );
 
   const startConfirm = useCallback(() => {
-    if (busy || !submittable) return;
+    if (busy || !submittable || holdRemainingRef.current !== null) return;
     if (counts.discuss > 0) {
       sendResponseNow(buildDiscussResponse(session, draftsRef.current));
       return;
@@ -644,32 +655,21 @@ export function ReviewTriageForm({
       sendResponseNow(response);
       return;
     }
-    cancelHold();
-    let remaining = TRIAGE_UNDO_SECONDS;
-    setHold({ seconds: remaining, response });
-    holdTimerRef.current = setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        if (holdTimerRef.current) {
-          clearInterval(holdTimerRef.current);
-          holdTimerRef.current = null;
-        }
-        setHold(null);
-        setExpanded(false);
-        onSubmit(response);
-      } else {
-        setHold({ seconds: remaining, response });
-      }
-    }, 1000);
-  }, [
-    busy,
-    cancelHold,
-    counts,
-    onSubmit,
-    sendResponseNow,
-    session,
-    submittable,
-  ]);
+    const actionSummary = confirmLabel(counts);
+    const description = session.pullRequest
+      ? `${actionSummary} on ${triagePrLabel(session.pullRequest)}`
+      : actionSummary;
+    holdRemainingRef.current = TRIAGE_UNDO_SECONDS;
+    setExpanded(false);
+    startSubmitHold({
+      key: holdKey,
+      seconds: TRIAGE_UNDO_SECONDS,
+      formatMessage: (remaining) => `Confirming triage in ${remaining}s`,
+      description,
+      cancelledMessage: "Triage confirmation cancelled",
+      commit: () => onSubmitRef.current(response),
+    });
+  }, [busy, counts, holdKey, sendResponseNow, session, submittable]);
 
   const openFile = useCallback(() => {
     if (!current?.location) return;
@@ -723,7 +723,7 @@ export function ReviewTriageForm({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (holdRef.current) {
+    if (holdRemainingRef.current !== null) {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -829,19 +829,24 @@ export function ReviewTriageForm({
     setExpanded(true);
   };
 
-  const holdStatus = hold ? (
-    <span role="status" className="text-xs tabular-nums text-muted-foreground">
-      Confirming in {hold.seconds}s
-    </span>
-  ) : busy ? (
-    <span
-      role="status"
-      className="flex items-center gap-1.5 text-xs text-muted-foreground"
-    >
-      <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
-      Sending
-    </span>
-  ) : null;
+  const holdStatus =
+    holdRemaining !== null ? (
+      <span
+        role="status"
+        aria-live="polite"
+        className="text-xs font-medium tabular-nums text-(--ws-needs-input-text)"
+      >
+        Confirming in {holdRemaining}s
+      </span>
+    ) : busy ? (
+      <span
+        role="status"
+        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+        Sending
+      </span>
+    ) : null;
 
   const summarySentence =
     doneCount > 0 ? decisionSummary(counts) : recommendationBreakdown(session);
@@ -927,7 +932,7 @@ export function ReviewTriageForm({
           </p>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {hold ? (
+          {holdRemaining !== null ? (
             <>
               {holdStatus}
               <Button
@@ -1084,7 +1089,7 @@ export function ReviewTriageForm({
           ) : null}
 
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {hold ? (
+            {holdRemaining !== null ? (
               <>
                 {holdStatus}
                 <Button
@@ -1411,7 +1416,7 @@ export function ReviewTriageForm({
             modalFormRef.current?.focus({ preventScroll: true });
           }}
           onEscapeKeyDown={(event) => {
-            if (holdRef.current) {
+            if (holdRemainingRef.current !== null) {
               event.preventDefault();
               cancelHold();
             } else if (isTypingTarget(event.target)) {

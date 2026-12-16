@@ -8,14 +8,25 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const toast = vi.hoisted(() =>
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }),
+);
+vi.mock("sonner", () => ({ toast }));
+
 import type { TrackedPullRequest } from "../../../src/domain/pullRequests.ts";
 import * as FindingCodeModule from "../../../src/app/prReview/FindingCode.tsx";
 import { PrReviewForm } from "../../../src/app/prReview/PrReviewForm.tsx";
+import { clearAllSubmitHolds } from "../../../src/app/prReview/submitHold.ts";
 import { CODE, finding, session } from "./fixtures.ts";
 
 beforeEach(() => sessionStorage.clear());
 afterEach(() => {
+  clearAllSubmitHolds();
   cleanup();
+  toast.mockClear();
+  toast.dismiss.mockClear();
+  toast.error.mockClear();
   vi.useRealTimers();
 });
 
@@ -173,7 +184,7 @@ describe("PrReviewForm", () => {
     });
   });
 
-  it("holds submission for five seconds with Undo", async () => {
+  it("closes immediately on submit and counts down five seconds in a toast with Undo", async () => {
     vi.useFakeTimers();
     const p = props({
       session: session([finding("a")], {
@@ -187,14 +198,46 @@ describe("PrReviewForm", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Post 1 comment" }),
     );
-    expect(within(dialog).getByText("Submitting in 5 s")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
-    expect(within(dialog).queryByText(/Submitting in/)).toBeNull();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Post 1 comment" }),
+    // Modal closes immediately so the screen is not blocked during the countdown.
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(toast).toHaveBeenCalledWith(
+      "Submitting review in 5s",
+      expect.objectContaining({
+        id: "ws-submit-hold:pr-review:s1",
+        duration: Infinity,
+        description: "Post 1 comment on kestrel-dev/flag-router#42",
+        action: expect.objectContaining({ label: "Undo" }),
+      }),
     );
-    for (let i = 0; i < 6; i += 1)
+
+    // Clicking Undo in the toast cancels the hold and reopens the modal.
+    const toastOpts = toast.mock.calls[0]![1] as {
+      action: { onClick: () => void };
+    };
+    act(() => {
+      toastOpts.action.onClick();
+    });
+    expect(toast.dismiss).toHaveBeenCalledWith("ws-submit-hold:pr-review:s1");
+    const reopened = view.getByRole("dialog");
+    expect(within(reopened).queryByText(/Submitting in/)).toBeNull();
+
+    // Submitting again closes the modal immediately and finishes after 5s.
+    toast.mockClear();
+    toast.dismiss.mockClear();
+    fireEvent.click(
+      within(reopened).getByRole("button", { name: "Post 1 comment" }),
+    );
+    expect(view.queryByRole("dialog")).toBeNull();
+    for (let i = 0; i < 5; i += 1)
       await act(async () => vi.advanceTimersByTime(1000));
+    expect(toast.mock.calls.map((call) => call[0])).toEqual([
+      "Submitting review in 5s",
+      "Submitting review in 4s",
+      "Submitting review in 3s",
+      "Submitting review in 2s",
+      "Submitting review in 1s",
+    ]);
+    expect(toast.dismiss).toHaveBeenCalledWith("ws-submit-hold:pr-review:s1");
     expect(p.onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
         outcome: "submit",
@@ -835,7 +878,7 @@ describe("PrReviewForm submission hold", () => {
       decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
     });
 
-  it("ignores shortcuts other than Escape during the hold", async () => {
+  it("closes immediately on submit and finishes submitting even if the card unmounts", async () => {
     vi.useFakeTimers();
     const p = props({ session: approved() });
     const view = renderSlot({ component: PrReviewForm }, p);
@@ -844,30 +887,59 @@ describe("PrReviewForm submission hold", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Post 1 comment" }),
     );
-    fireEvent.keyDown(formOf(view), { key: "k" });
-    fireEvent.keyDown(formOf(view), { key: "Enter", metaKey: true });
-    expect(within(dialog).getByText("Submitting in 5 s")).toBeTruthy();
-    expect(
-      within(dialog).getByRole("heading", { name: "Submit review" }),
-    ).toBeTruthy();
-    fireEvent.keyDown(formOf(view), { key: "Escape" });
-    expect(within(dialog).queryByText(/Submitting in/)).toBeNull();
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.getAllByText("Submitting in 5s").length).toBeGreaterThan(0);
+
+    // Navigating away unmounts the form, yet the countdown toast finishes and submits.
+    view.unmount();
+    for (let i = 0; i < 5; i += 1)
+      await act(async () => vi.advanceTimersByTime(1000));
+    expect(p.onSubmit).toHaveBeenCalledTimes(1);
+    expect(toast.dismiss).toHaveBeenCalledWith("ws-submit-hold:pr-review:s1");
+  });
+
+  it("cancels the hold from the collapsed card without reopening the dialog", async () => {
+    vi.useFakeTimers();
+    const p = props({ session: approved() });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    fireEvent.click(
+      within(view.getByRole("dialog")).getByRole("button", {
+        name: "Post 1 comment",
+      }),
+    );
+    expect(view.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Undo" }));
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByText(/Submitting in/)).toBeNull();
+    expect(toast.dismiss).toHaveBeenCalledWith("ws-submit-hold:pr-review:s1");
+
     for (let i = 0; i < 6; i += 1)
       await act(async () => vi.advanceTimersByTime(1000));
     expect(p.onSubmit).not.toHaveBeenCalled();
   });
 
-  it("cancels the hold with Escape in the expanded dialog and stays open", async () => {
+  it("cancels the hold with Escape when the modal is reopened mid-countdown", async () => {
     vi.useFakeTimers();
     sessionStorage.setItem("ws-pr-review:s1:expanded", "1");
     sessionStorage.setItem("ws-pr-review:s1:step", "submit");
     const p = props({ session: approved(), defaultExpanded: false });
     const view = renderSlot({ component: PrReviewForm }, p);
-    const dialog = view.getByRole("dialog");
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Post 1 comment" }),
+      within(view.getByRole("dialog")).getByRole("button", {
+        name: "Post 1 comment",
+      }),
     );
-    expect(within(dialog).getByText("Submitting in 5 s")).toBeTruthy();
+    expect(view.queryByRole("dialog")).toBeNull();
+
+    // Clicking a finding dot on the collapsed card reopens the modal during the hold.
+    fireEvent.click(view.getByRole("button", { name: /Finding 1 of 1/ }));
+    const dialog = view.getByRole("dialog");
+    expect(within(dialog).getByText("Submitting in 5s")).toBeTruthy();
+    fireEvent.keyDown(formOf(view), { key: "k" });
+    fireEvent.keyDown(formOf(view), { key: "Enter", metaKey: true });
+    expect(within(dialog).getByText("Submitting in 5s")).toBeTruthy();
     fireEvent.keyDown(within(dialog).getByRole("button", { name: "Undo" }), {
       key: "Escape",
     });

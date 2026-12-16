@@ -1386,9 +1386,11 @@ unlocked:
   every approved comment. Workstreams enables submitting **Request changes**
   once an independent verifier checks every approved blocking finding
   (`confirmed` or `partly_confirmed`, not `refuted`), and lists partly confirmed
-  findings with a reminder to inspect their caveats. After you confirm,
-  Workstreams waits 5 seconds with an **Undo** button before it sends the GitHub
-  review payloads to the agent.
+  findings with a reminder to inspect their caveats. After you confirm, the
+  modal closes right away and Workstreams shows a five-second countdown toast
+  with an **Undo** button before sending the GitHub review payloads to the agent
+  (clicking **Undo** cancels submission and reopens the modal while the thread
+  is open).
 - GitHub allows one pending review per reviewer, so when you already have one on
   the pull request, the approved comments join it. The **Submit review** step
   shows that review's summary, which the submitted review keeps with yours added
@@ -1437,14 +1439,15 @@ and post-fix reply and thread-resolution approval.
   `source.threadId` is present.
 - Reopening the same `session` after a **Discuss** round or after pushing fixes
   preserves every unchanged decision while resetting only revised items.
-- When you confirm decisions that include GitHub replies, Workstreams waits `5`
-  seconds with an **Undo** button, then delivers a compact decision summary and
-  an approval token. The agent exports the ordered `gh api --hostname <host>`
-  operations (`addPullRequestReviewThreadReply`, `resolveReviewThread`, or REST
-  comment replies) with
-  `bb workstreams pr triage-plan <session> --approval <id>`. Completed sessions
-  appear in the timeline as collapsible `workstreams/review-triage` receipts
-  with **Show edits** diffs.
+- When you confirm decisions that include GitHub replies, the modal closes right
+  away and Workstreams shows a five-second countdown toast with an **Undo**
+  button before delivering a compact decision summary and an approval token
+  (clicking **Undo** cancels confirmation and reopens the modal while the thread
+  is open). The agent exports the ordered `gh api --hostname <host>` operations
+  (`addPullRequestReviewThreadReply`, `resolveReviewThread`, or REST comment
+  replies) with `bb workstreams pr triage-plan <session> --approval <id>`.
+  Completed sessions appear in the timeline as collapsible
+  `workstreams/review-triage` receipts with **Show edits** diffs.
 
 ### Pull request watches (`WatchPullRequest`)
 

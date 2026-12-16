@@ -6,6 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { Toaster } from "sonner";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { WorkstreamIcon } from "../src/app/WorkstreamIcon";
@@ -487,6 +488,7 @@ export default function App() {
           {!example?.fullWidth && <OnThisPage sections={sections} />}
         </div>
       </main>
+      <Toaster position="bottom-right" theme={theme} />
     </div>
   );
 }
