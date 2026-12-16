@@ -307,6 +307,7 @@ export async function fakeWorld(
 
   const text = (value: string) => [{ type: "text", text: value }];
   const host = await createInitializedTestPluginHost({
+    agentSkillIds: ["workstreams-response"],
     pluginId: "workstreams",
     experimental_callHostRpc: async (call) => {
       if (call.method === "embed") {

@@ -1,8 +1,5 @@
 /**
- * The Enhanced responses experiment's settings: off by default. While on,
- * agents in visible top-level threads write their final response as plain
- * Markdown instead of a reply block, and Workstreams composes an enhanced
- * document below it after each turn with the chosen model.
+ * Keep the author and presenter model when the user switches the feature off.
  */
 import { z } from "zod";
 import { modelChoiceSchema, type ModelChoice } from "../prefs.ts";
@@ -18,9 +15,14 @@ export const DEFAULT_PRESENTATION_MODEL: ModelChoice = {
 
 export const presentationPrefsSchema = z.object({
   enabled: z.boolean().catch(false),
+  mode: z.enum(["presenter", "thread"]).catch("presenter"),
   model: modelChoiceSchema.catch(DEFAULT_PRESENTATION_MODEL),
 });
 export type PresentationPrefs = z.infer<typeof presentationPrefsSchema>;
+
+export function responseMode(prefs: PresentationPrefs) {
+  return prefs.enabled ? prefs.mode : "off";
+}
 
 export function parsePresentationPrefs(raw: unknown): PresentationPrefs {
   const value = raw && typeof raw === "object" ? raw : {};

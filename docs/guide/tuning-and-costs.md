@@ -14,7 +14,7 @@ Workstreams** (search `model` in the settings bar to view all three together):
 | ---------------------- | --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Thread model**       | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`none`)   | Fast per-thread model: previews drafts, titles new threads, picks workstreams (starts, turn ends, group drops, and split arrivals), settles goals and fallback status, runs category-fit checks, and judges waiting subagents. |
 | **Organize model**     | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`medium`) | Proposes organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review, and creates or rearranges categories inside workstreams holding `6+` visible threads.                                |
-| **Enhanced responses** | **Recaps → Enhanced responses**   | `Off`, `openai/gpt-6-luna`      | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs.                                                       |
+| **Enhanced responses** | **Recaps → Enhanced responses**   | `Off`, `openai/gpt-6-luna`      | Thread agent uses the thread's model. Presenter (default) adds a separate call to an AI Gateway model with JSON Schema support after eligible turns.                                                                           |
 
 ### AI Gateway models vs. BB provider worker models
 
@@ -166,9 +166,9 @@ strangely, misses an enhanced response, or behaves unexpectedly:
    - **GitHub:** Live PR polling cadence, active and past `WatchPullRequest`
      baselines, PR review and approval sessions, GitHub context cache TTLs, and
      machine `gh` readiness.
-   - **Missing enhanced response bar:** When Enhanced responses is on and a turn
-     has no stored enhanced response, a compact bar beneath the reply states why
-     it was skipped or failed and offers **Retry** / **Generate**.
+   - **Missing enhanced response bar:** In Presenter mode, when a turn has no
+     stored enhanced response, a compact bar beneath the reply states why it was
+     skipped or failed and offers **Retry** / **Generate**.
 
 ### Useful CLI diagnostics
 

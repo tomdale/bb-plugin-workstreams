@@ -1388,6 +1388,22 @@ it("withdraws Archive once the user continues the thread", async () => {
   expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
 });
 
+it("shows the live thread recap while writing but defers next actions", async () => {
+  sendingOverride.value = true;
+  const recap = { ...RECAP, id: recapId, live: true, next: ["Check again"] };
+  const slot = await mount({
+    recap,
+    watchRpc: { state: () => ({ ...emptyState(), recaps: { t1: recap } }) },
+  });
+  expect(
+    await slot.findByRole("region", { name: "Latest recap" }),
+  ).toBeTruthy();
+  expect(slot.queryByText("Check again")).toBeNull();
+  sendingOverride.value = false;
+  slot.lifecycle.rerender(<RecapCard />);
+  expect((await slot.findAllByText("Check again")).length).toBeGreaterThan(0);
+});
+
 it("still offers Archive when the recap arrives while the turn is running", async () => {
   sendingOverride.value = true;
   const slot = await mount({ archivable: true });

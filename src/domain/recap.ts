@@ -395,6 +395,7 @@ export const recapSchema = z
     next: z.array(fullNextActionSchema).default([]),
     /** A Waiting recap whose status check was cancelled; set on read, never stored. */
     cancelled: z.literal(true).optional(),
+    live: z.literal(true).optional(),
   })
   .transform(({ waitingAgents, ...recap }) => ({
     ...recap,

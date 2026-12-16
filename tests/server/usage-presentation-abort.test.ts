@@ -97,6 +97,22 @@ async function composing(onAbort: (signal: AbortSignal) => unknown) {
 }
 
 describe("an enhanced-response composition stopped mid-flight", () => {
+  it("aborts and accounts for the presenter when the user switches to Thread agent", async () => {
+    const s = await composing((signal) => {
+      throw signal.reason;
+    });
+    await s.w.harness.behavior.callRpc("setPresentationPrefs", {
+      patch: { mode: "thread" },
+    });
+    await vi.waitFor(() =>
+      expect(s.rows()).toMatchObject([{ status: "aborted", calls: 1 }]),
+    );
+    expect(await s.stored()).toEqual({ items: [], tableRows: 0 });
+    expect(
+      await s.w.harness.behavior.callRpc("presentations", { threadId: "task" }),
+    ).toMatchObject({ pendingTurns: [], eligible: false });
+  });
+
   it("records one aborted request of unknown tokens and cost, and stores no document", async () => {
     const s = await composing((signal) => {
       throw signal.reason;

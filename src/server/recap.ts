@@ -161,6 +161,7 @@ export class AgentRecaps {
       onWaitingCancelled?: (threadId: string) => void;
       /** A recap was accepted for this thread and turn. */
       onRecap?: (threadId: string, turnId: string) => void;
+      feedback?: (threadId: string, recap: Recap) => string | null;
       /** A thread's recap record changed. */
       onChange: (threadId: string) => void;
     },
@@ -231,10 +232,12 @@ export class AgentRecaps {
           throw new Error(
             "The conversation changed; report the recap for the current turn.",
           );
+        const feedback = this.deps.feedback?.(ctx.threadId, recap);
         this.deps.onRecap?.(ctx.threadId, turnId);
         this.scheduleWaiting(ctx.threadId, recap);
         this.deps.onChange(ctx.threadId);
-        return recapMarkdown(recap);
+        const report = recapMarkdown(recap);
+        return feedback ? report + "\n\n" + feedback : report;
       },
     });
   }

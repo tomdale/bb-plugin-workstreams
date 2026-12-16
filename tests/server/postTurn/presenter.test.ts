@@ -279,6 +279,7 @@ describe("PostTurnPresenter", () => {
         store: new PresentationStore(db),
         prefs: () => ({
           enabled: true,
+          mode: "presenter",
           model: DEFAULT_PRESENTATION_MODEL,
           ...options.prefs,
           ...overrides.prefs,
@@ -438,9 +439,8 @@ describe("PostTurnPresenter", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(w.compose).not.toHaveBeenCalled();
     expect(off.compose).not.toHaveBeenCalled();
-    expect(w.presenter.appliesTo({ parentThreadId: null })).toBe(true);
-    expect(w.presenter.appliesTo({ parentThreadId: "thr_parent" })).toBe(false);
-    expect(off.presenter.appliesTo({ parentThreadId: null })).toBe(false);
+    expect(w.presenter.enabled()).toBe(true);
+    expect(off.presenter.enabled()).toBe(false);
   });
 
   it("composes on idle for a visible thread with no parent", async () => {
@@ -1683,7 +1683,11 @@ describe("PresentationStore", () => {
       const presenter = new PostTurnPresenter({
         sdk: () => sdkFor(log),
         store,
-        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        prefs: () => ({
+          enabled: true,
+          mode: "presenter",
+          model: DEFAULT_PRESENTATION_MODEL,
+        }),
         compose,
         title: () => "Stale schema",
         workstream: () => null,
@@ -1848,6 +1852,7 @@ describe("inline brief forms turn capture & presenter eligibility", () => {
         store,
         prefs: () => ({
           enabled: true,
+          mode: "presenter",
           model: DEFAULT_PRESENTATION_MODEL,
         }),
         compose,
@@ -1922,7 +1927,11 @@ describe("inline brief forms turn capture & presenter eligibility", () => {
       const presenter = new PostTurnPresenter({
         sdk: () => sdkFor(log),
         store,
-        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        prefs: () => ({
+          enabled: true,
+          mode: "presenter",
+          model: DEFAULT_PRESENTATION_MODEL,
+        }),
         compose,
         title: () => "Brief issues",
         workstream: () => null,
@@ -2018,7 +2027,11 @@ describe("inline brief forms turn capture & presenter eligibility", () => {
       const presenter = new PostTurnPresenter({
         sdk: () => sdkFor(log),
         store,
-        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        prefs: () => ({
+          enabled: true,
+          mode: "presenter",
+          model: DEFAULT_PRESENTATION_MODEL,
+        }),
         compose: async () => {
           throw Object.assign(new Error("host plugin worker exited (0)"), {
             traceId: "trace-worker-exit",
@@ -2088,7 +2101,11 @@ describe("inline brief forms turn capture & presenter eligibility", () => {
       const presenter = new PostTurnPresenter({
         sdk: () => sdkFor(log),
         store,
-        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        prefs: () => ({
+          enabled: true,
+          mode: "presenter",
+          model: DEFAULT_PRESENTATION_MODEL,
+        }),
         compose: async () => ({
           kind: "document",
           document: DEPLOYED_CHANGE,

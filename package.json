@@ -27,6 +27,9 @@
         "watch": "./assets/watch.svg"
       }
     },
+    "skills": [
+      "skills"
+    ],
     "server": "./src/server/index.ts",
     "app": "./src/app/index.tsx",
     "host": "./src/server/inference/host.ts"

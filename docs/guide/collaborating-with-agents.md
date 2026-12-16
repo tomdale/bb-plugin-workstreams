@@ -50,13 +50,16 @@ timeline when Enhanced responses are off or skipped) and inside the
 ## Reading enhanced responses and Plans (Enhanced responses)
 
 **Enhanced responses** is an opt-in experiment (**Settings → Workstreams →
-Recaps → Enhanced responses**). While enabled, Workstreams lets agents write
-plain-Markdown replies and then runs a structured-output composer on the
-analysis machine to replace the assistant column with a scannable **enhanced
-response** (or an interactive **Plan** card) while preserving BB's original
-message underneath.
+Recaps → Enhanced responses**). Turn it on and choose who writes the response:
 
-### What an enhanced response gives you
+- **Thread agent** gives the agent a writing skill. If you also use recaps, the
+  agent gets feedback from the recap tool before it writes. You can read the
+  recap while BB streams the reply. Workstreams skips the second model call.
+- **Presenter** (the default) turns the finished reply into a scannable
+  **enhanced response** or an interactive **Plan** using the model you choose.
+  You can still read the original Markdown underneath.
+
+### What Presenter mode gives you
 
 Instead of hunting through paragraphs for the verdict, test results, and changed
 files, an enhanced response lays out the turn's answer in structured modules

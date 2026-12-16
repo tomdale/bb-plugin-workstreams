@@ -55,6 +55,32 @@ const list = async (w: World, threadId: string) =>
   };
 
 describe("bb workstreams present", () => {
+  it("keeps the presenter out of thread mode, including manual generation", async () => {
+    const w = await setup(() => composed);
+    const rpc = w.harness.behavior;
+    await rpc.callRpc("setPresentationPrefs", {
+      patch: { enabled: true, mode: "thread" },
+    });
+    const text =
+      "Changed the calendar.\n\n- Updated the time zone.\n- Verified the import.";
+    const turnId = finish(w, "task", text);
+    await idle(w, "task", text);
+    expect(await list(w, "task")).toMatchObject({
+      enabled: true,
+      eligible: false,
+      items: [],
+    });
+    expect(
+      JSON.stringify(
+        await rpc.callRpc("presentation_generate", {
+          threadId: "task",
+          turnId,
+        }),
+      ),
+    ).toContain("Thread agent mode");
+    expect((await rpc.runCli(["present", "task"])).exitCode).not.toBe(0);
+    expect(w.presents).toEqual([]);
+  });
   it("refuses while off, for a child thread, and for --document without the server switch", async () => {
     const w = await setup();
     w.addThread("kid", { parentThreadId: "task", title: "Child" });
@@ -178,6 +204,10 @@ describe("Enhanced responses through the plugin", () => {
     await idle(w, "task", text);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(w.presents).toHaveLength(1);
+    await w.harness.behavior.callRpc("setPresentationPrefs", {
+      patch: { mode: "thread" },
+    });
+    expect((await list(w, "task")).items[0]?.messageId).toBe(messageId);
     // Nothing was sent to the working agent's thread.
     expect(w.sent).toEqual([]);
     await w.harness.behavior.emitThreadEvent("thread.deleted", {

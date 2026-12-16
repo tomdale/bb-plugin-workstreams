@@ -387,11 +387,13 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
     section: "recaps",
     group: "Enhanced responses",
     label: "Enhanced responses",
-    keywords: "experimental document presentation model recap response",
+    keywords:
+      "experimental document presentation model recap response thread agent presenter",
     isModified: ({ presentation }) =>
       Boolean(
         presentation &&
         (presentation.enabled ||
+          presentation.mode === "thread" ||
           !sameJson(presentation.model, DEFAULT_PRESENTATION_MODEL)),
       ),
   },

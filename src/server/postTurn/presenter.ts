@@ -50,7 +50,10 @@ import {
   pullRequestSummary,
   toPresentationRecap,
 } from "../../domain/postTurn/message.ts";
-import type { PresentationPrefs } from "../../domain/postTurn/prefs.ts";
+import {
+  responseMode,
+  type PresentationPrefs,
+} from "../../domain/postTurn/prefs.ts";
 import type { Recap } from "../../domain/recap.ts";
 import { splitThreadMentions } from "../../domain/threadMentions.ts";
 import { findFinalMessage, type FinalMessage } from "./anchor.ts";
@@ -347,17 +350,24 @@ export class PostTurnPresenter {
   }
 
   enabled(): boolean {
-    return this.deps.prefs().enabled;
+    return responseMode(this.deps.prefs()) === "presenter";
   }
 
-  /** Whether the experiment's response contract applies to a thread's agent. */
-  appliesTo(thread: { parentThreadId: string | null }): boolean {
-    return this.enabled() && thread.parentThreadId === null;
+  disabledReason(): string {
+    return this.deps.prefs().enabled
+      ? "Thread agent mode does not use the presenter."
+      : "Enhanced responses are off.";
+  }
+
+  stopComposing(): void {
+    const threads = new Set(this.cancels.keys());
+    for (const row of this.deps.store.listPending()) threads.add(row.threadId);
+    for (const threadId of threads) this.cancelPending(threadId);
   }
 
   /** A turn ended. Composes in the background; never throws. */
   onIdle(thread: ThreadFacts, lastAssistantText: string | null): void {
-    if (!this.deps.prefs().enabled) return;
+    if (!this.enabled()) return;
     if (
       thread.visibility !== "visible" ||
       thread.parentThreadId ||
@@ -382,7 +392,7 @@ export class PostTurnPresenter {
       olderThan: now - PENDING_MAX_AGE_MS,
       maxAttempts: MAX_ATTEMPTS,
     });
-    if (!this.deps.prefs().enabled) return;
+    if (!this.enabled()) return;
     const openTopLevel = new Set<string>();
     for (const thread of threads) {
       if (!thread.parentThreadId && !thread.isHidden && !thread.isArchived)
@@ -438,6 +448,8 @@ export class PostTurnPresenter {
     lastAssistantText: string | null,
     options: { document?: unknown; turnId?: string; force?: boolean } = {},
   ): Promise<PresentOutcome> {
+    if (!this.enabled())
+      return { kind: "skipped", reason: this.disabledReason() };
     return await this.presentInternal(threadId, lastAssistantText, options);
   }
 
@@ -731,9 +743,9 @@ export class PostTurnPresenter {
         this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: "This response already has one." };
       }
-      if (!this.deps.prefs().enabled) {
+      if (!this.enabled()) {
         this.safeClearPending(message.messageId, message.threadId);
-        return { kind: "skipped", reason: "Enhanced responses are off." };
+        return { kind: "skipped", reason: this.disabledReason() };
       }
       const recorded = this.deps.store.recordPendingAttempt(message.messageId);
       const attempts = recorded > 0 ? recorded : 1;
@@ -898,6 +910,8 @@ export class PostTurnPresenter {
       }
       let result: ComposeResult;
       try {
+        if (combined.aborted || !this.enabled())
+          return { kind: "skipped", reason: "Presentation cancelled." };
         result = await this.deps.compose({
           threadId: message.threadId,
           response: responseText,
@@ -1037,7 +1051,7 @@ export class PostTurnPresenter {
     const delayMs = this.deps.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
     const timer = setTimeout(() => {
       this.retries.delete(messageId);
-      if (this.controller.signal.aborted || !this.deps.prefs().enabled) return;
+      if (this.controller.signal.aborted || !this.enabled()) return;
       this.presentInBackground(threadId, null, {
         turnId,
         pendingMessageId: messageId,

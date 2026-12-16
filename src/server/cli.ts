@@ -956,10 +956,13 @@ export function registerCli(
           },
           async run({ positionals, options }) {
             if (!presenter?.enabled())
-              throw new PluginCliError("Enhanced responses are off.", {
-                code: "presentation_off",
-                hint: "Turn on Enhanced responses in Workstreams' Recap settings.",
-              });
+              throw new PluginCliError(
+                presenter?.disabledReason() ?? "Enhanced responses are off.",
+                {
+                  code: "presentation_off",
+                  hint: "Turn on Enhanced responses and choose Presenter in Workstreams’ Recap settings.",
+                },
+              );
             const thread = await bb.sdk.threads.get({
               threadId: positionals.thread,
             });

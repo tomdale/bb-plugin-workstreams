@@ -998,8 +998,23 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
 
 ### Enhanced responses (experiment)
 
-**Enhanced responses** is off by default (Settings → Workstreams → Recaps).
-While it is on:
+**Enhanced responses** is off by default (Settings → Workstreams → Recaps). Turn
+it on and choose a **Response author**. Workstreams remembers your choice and
+the presenter model when you turn the setting off. Existing installations start
+with **Presenter**. Both modes leave child threads and side chats alone. BB
+picks up the skill and instructions the next time it configures the thread
+agent.
+
+- **Thread agent** gives the agent the `workstreams-response` writing skill.
+  With **End turns with a recap** on, the recap tool returns guidance based on
+  the reported results, review steps and links. The completed recap can appear
+  while BB streams the agent's Markdown. Next actions wait for the turn to end.
+  This mode makes no presenter request and creates no separate document or Plan.
+- **Presenter** uses the selected AI Gateway model after the turn. Switching
+  away cancels pending compositions. You can read saved documents in either mode
+  while Enhanced responses is on.
+
+In Presenter mode:
 
 - Agents in top-level threads write each final response as plain Markdown: the
   answer first, qualifications beside the claims they limit, exact source names,
@@ -2048,7 +2063,7 @@ defaults, and **Show in** opens the matching section.
 | **Threads** | **Show workstream and similar threads in context card**                 | `On`                                      | Under **Context card**: adds the thread's assigned workstream and a foldable **Similar threads** section to BB's thread context card.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Recaps**  | **End turns with a recap**                                              | `On`                                      | Under **Recap card**: gives agents `WorkstreamsRecap` and displays the recap card above the composer. Turning it off hides **Layout** and the preview carousel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Recaps**  | **Layout**                                                              | `Full` (`Full` / `Compact`)               | Under **Recap card**: card layout on desktop (`Compact` is always used on phones), with a live preview carousel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Recaps**  | **Enhanced responses** (switch + model)                                 | `Off`, `openai/gpt-6-luna`                | Under **Enhanced responses**: experimental. After each turn in a top-level thread, the chosen AI Gateway model composes a document below the final response. The model reasons at its provider's default; the picker's reasoning level is not sent. See [Enhanced responses](#enhanced-responses-experiment).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Recaps**  | **Enhanced responses** (switch, author and model)                       | `Off`, `openai/gpt-6-luna`                | Choose **Thread agent** for Markdown with writing guidance or **Presenter** (default) for a separate document from the selected AI Gateway model. Workstreams uses the provider's default reasoning level for the presenter. See [Enhanced responses](#enhanced-responses-experiment).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **GitHub**  | **Watch opened and reviewed pull requests**                             | `On`                                      | Under **Tracking & display**: controls whether Workstreams tells agents to watch open pull requests they create, contribute to, or submit a review on with `WatchPullRequest`, leaving unrelated pull requests they only read or cite unwatched unless you ask. New sessions pick up changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | **GitHub**  | **Show pull request badges in sidebar**                                 | `On`                                      | Under **Tracking & display**: shows or hides tracked pull request badges on sidebar thread rows while keeping tracking, polling, CLI commands, and thread chips running.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **GitHub**  | **Wake snoozed threads on pull request updates**                        | All `On`                                  | `Changes requested`, `Checks failed`, and `Ready to merge` switches, synced directly with **Snooze → Wake events**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -2160,7 +2175,7 @@ bb workstreams usage [--range 1h|24h|7d|30d|90d] [--json]
 # Let model calls through past every limit reached now, until its window resets
 bb workstreams usage resume [--json]
 
-# Compose an enhanced response for a thread's latest finished response, or validate and store a given document (Enhanced responses must be on)
+# Compose an enhanced response for a thread's latest finished response, or validate and store a given document (requires Presenter mode)
 bb workstreams present <thread-id> [--turn <turn-id>] [--document <json>] [--json]
 # --document needs the BB server started with WORKSTREAMS_PRESENT_DOCUMENTS=1, for testing the drawn view
 ```
@@ -2367,13 +2382,13 @@ What the UI shows:
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.
-- **Missing enhanced response status and retry:** When **Enhanced responses** is
-  on, a finished top-level assistant message that has no stored enhanced
-  response shows a compact debug bar underneath it with the failure or skip
-  reason (such as a worker exit, validation error, or short-reply skip), a
-  trace-inspect button when a presentation trace was recorded, and a **Retry**
-  or **Generate** button that composes one on demand. While an automatic retry
-  is pending, the bar shows the failing error beside the spinner.
+- **Missing enhanced response status and retry:** In **Presenter** mode,
+  Workstreams shows a compact debug bar under finished top-level replies with no
+  stored enhanced response. It includes the failure or skip reason (such as a
+  worker exit, validation error, or short-reply skip), a trace-inspect button
+  when a presentation trace was recorded, and a **Retry** or **Generate** button
+  that composes one on demand. While an automatic retry is pending, the bar
+  shows the failing error beside the spinner.
 - **GitHub and pull request diagnostics:** With **Debug UI** on, the Workstreams
   page adds a **GitHub** tab (`/plugins/workstreams/home/github` or `/prs`)
   covering:

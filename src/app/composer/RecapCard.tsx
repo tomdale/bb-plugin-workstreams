@@ -2165,9 +2165,18 @@ export function RecapCard() {
     });
   }, [composer, threadId, inlineEditor]);
 
+  const liveRecap = useSharedServerStateSelector((server) => {
+    const current = threadId && server.recaps[threadId];
+    return (
+      !!current && current.live === true && current.id === visibleRecap?.id
+    );
+  });
   // The live question card owns the turn's ending until it is resolved.
   const available =
-    threadId !== null && !sending && !inlineEditor && !hasPendingInteraction;
+    threadId !== null &&
+    (!sending || (liveRecap && !isSubmitting)) &&
+    !inlineEditor &&
+    !hasPendingInteraction;
   // Because the state word lives inside the enhanced response's inline header, skip
   // rendering an empty crown when there are no links, next actions, or Archive.
   const crownHasContent = Boolean(
@@ -2437,6 +2446,7 @@ export function RecapCard() {
                 <div ref={bodyRef}>
                   <CardBody
                     {...frame}
+                    recap={sending ? { ...frame.recap, next: [] } : frame.recap}
                     onArchive={onArchive}
                     onDismiss={onDismiss}
                     onSend={onSend}

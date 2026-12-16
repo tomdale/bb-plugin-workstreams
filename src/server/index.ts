@@ -139,6 +139,8 @@ import {
 import { PresentationStore } from "./postTurn/store.ts";
 import { registerEnhancedResponseImageRoute } from "./postTurn/images.ts";
 import { PlanOutcomes } from "./postTurn/planOutcomes.ts";
+import { ThreadAgentResponses } from "./postTurn/threadAgent.ts";
+import { responseMode } from "../domain/postTurn/prefs.ts";
 import { PostTurnPresenter, type Compose } from "./postTurn/presenter.ts";
 import { SpendCapError, SpendGuard } from "./spendGuard.ts";
 import {
@@ -1034,7 +1036,11 @@ export default async function plugin(bb: BbPluginApi) {
       },
     log: (message) => bb.log.warn(message),
   });
+  let presentationPrefs = loadPresentationPrefs(db);
+  const author = () => responseMode(presentationPrefs);
+  const threadResponses = new ThreadAgentResponses(() => author() === "thread");
   recaps = new AgentRecaps({
+    feedback: (threadId, recap) => threadResponses.feedback(threadId, recap),
     bb,
     db,
     prefs: () => loadRecapPrefs(db),
@@ -1322,7 +1328,6 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const presentations = new PresentationStore(db);
   registerEnhancedResponseImageRoute(bb, presentations);
-  let presentationEnabled = loadPresentationPrefs(db).enabled;
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend
    * cap pauses calls the response gets no document and nothing is sent. A
@@ -2278,6 +2283,7 @@ export default async function plugin(bb: BbPluginApi) {
     }
   });
   bb.events.on("thread.archived", ({ thread }) => {
+    threadResponses.configure(thread.id, false);
     recaps.onArchived(thread.id);
     if (thread.pinnedAt !== null)
       void bb.sdk.threads
@@ -2329,6 +2335,7 @@ export default async function plugin(bb: BbPluginApi) {
     embeddings.forget(thread.id);
     starts.forget(thread.id);
     workstreamChoice.forget(thread.id);
+    threadResponses.configure(thread.id, false);
     recaps.forget(thread.id);
     questions.forget(thread.id);
     reviewSessions.deleteByThread(thread.id);
@@ -2372,7 +2379,8 @@ export default async function plugin(bb: BbPluginApi) {
     if (thread.visibility === "hidden") return;
     analyzer.onIdle(thread, lastAssistantText);
     upNextSignals.onIdle(thread, lastAssistantText);
-    presenter.onIdle(thread, lastAssistantText);
+    if (!threadResponses.finish(thread.id))
+      presenter.onIdle(thread, lastAssistantText);
     if (organizedThread(thread)) triggerOrganizer(200);
     return recaps.onIdle(thread.id);
   });
@@ -2453,9 +2461,10 @@ export default async function plugin(bb: BbPluginApi) {
     recaps: () => {
       const visible = recaps.visible();
       const enhancedResponseRecaps: string[] = [];
-      if (presentationEnabled) {
+      if (presentationPrefs.enabled) {
         const keys = presentations.enhancedResponseTurnKeys();
         for (const [threadId, recap] of Object.entries(visible)) {
+          if (threadResponses.isLive(threadId, recap)) recap.live = true;
           if (keys.has(`${threadId}:${recap.turnId}`))
             enhancedResponseRecaps.push(recap.id);
         }
@@ -2703,7 +2712,7 @@ export default async function plugin(bb: BbPluginApi) {
   registerAgentInstructions(
     bb,
     recaps,
-    presenter,
+    { mode: author, thread: threadResponses },
     watches,
     () => loadPrefs(db).pullRequests.watchByDefault,
     {
@@ -3257,7 +3266,8 @@ export default async function plugin(bb: BbPluginApi) {
     presentationPrefs: async () => ({ prefs: loadPresentationPrefs(db) }),
     setPresentationPrefs: async ({ patch }) => {
       const prefs = savePresentationPrefs(db, patch);
-      presentationEnabled = prefs.enabled;
+      presentationPrefs = prefs;
+      if (author() !== "presenter") presenter.stopComposing();
       bb.realtime.publish("presentationPrefs", { prefs });
       notify({ slices: ["recaps"] });
       return { prefs };
@@ -3273,7 +3283,7 @@ export default async function plugin(bb: BbPluginApi) {
       const liveWorkstream = documentWorkstream(threadId);
       return {
         enabled: true,
-        eligible,
+        eligible: eligible && author() === "presenter",
         items: presentations
           .list(threadId)
           .map(
@@ -3301,11 +3311,11 @@ export default async function plugin(bb: BbPluginApi) {
     },
     presentation_generate: ({ threadId, turnId }) =>
       userFacing(async () => {
-        if (!loadPresentationPrefs(db).enabled) {
+        if (!presenter.enabled()) {
           return {
             outcome: {
               kind: "skipped" as const,
-              reason: "Enhanced responses are off.",
+              reason: presenter.disabledReason(),
             },
           };
         }

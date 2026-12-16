@@ -362,6 +362,51 @@ describe("configure", () => {
     expect(delivered(disabled)).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
   });
 
+  it("scopes the writing skill, live recap and tool feedback to thread authors", async () => {
+    const w = await setup();
+    const rpc = w.harness.behavior;
+    const patch = (mode: string) =>
+      rpc.callRpc("setPresentationPrefs", { patch: { enabled: true, mode } });
+    await patch("thread");
+    const task = await resolve(w, { id: "task" });
+    expect(task.skills).toEqual(["workstreams-response"]);
+    expect(task.instructions).toContain("Thread agent mode");
+    expect(
+      (await resolve(w, { id: "kid", parentThreadId: "task" })).skills,
+    ).toEqual([]);
+    expect(
+      (
+        await resolve(
+          w,
+          { id: "side" },
+          { origin: { kind: "fork", pluginId: "side-chat" } },
+        )
+      ).skills,
+    ).toEqual([]);
+    w.turn("task");
+    const report = () =>
+      rpc.callAgentTool(
+        "WorkstreamsRecap",
+        {
+          state: "complete",
+          headline: "Updated the calendar",
+          latest: ["Two tests timed out"],
+        },
+        { threadId: "task" },
+      );
+    expect(JSON.stringify(await report())).toContain(
+      "Keep failed runs visible",
+    );
+    expect(await rpc.callRpc("state", null)).toMatchObject({
+      recaps: { task: { live: true } },
+    });
+    await patch("presenter");
+    expect(JSON.stringify(await report())).not.toContain(
+      "Keep failed runs visible",
+    );
+    expect((await resolve(w, { id: "task" })).skills).toEqual([]);
+  });
+
   it("gives top-level threads the plain response contract while Enhanced responses is on", async () => {
     const w = await setup();
     const before = await resolve(w, { id: "task" });

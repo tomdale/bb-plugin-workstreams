@@ -12,6 +12,7 @@ import { usePresentationPrefs } from "../postTurn/prefs.ts";
 import { ModelField } from "../settings/ModelField.tsx";
 import {
   SectionRows,
+  SegmentedControl,
   SettingRow,
   SettingSwitch,
   SettingsGroup,
@@ -34,10 +35,6 @@ function LayoutGlyph({ layout }: { layout: RecapLayout }) {
   );
 }
 
-/**
- * The Enhanced responses experiment: its switch beside the model that
- * composes each document. Hidden until its stored value has loaded.
- */
 export function EnhancedResponsesRow({
   onError,
 }: {
@@ -60,21 +57,53 @@ export function EnhancedResponsesRow({
   };
   return (
     <div className="space-y-2">
-      <ModelField
+      <SettingRow
         label="Enhanced responses"
         description={
           prefs.enabled
-            ? "Experimental. After each turn in a top-level thread, this model rebuilds the final response as a document below it. The model reasons at its default level. Applies to each thread's next session."
+            ? "Choose who prepares the final response in top-level threads."
             : "Experimental. Off: responses appear as the agent wrote them."
         }
-        gatewayOnly="Choose a Pi AI Gateway model; this one can't compose documents."
-        choice={prefs.model}
-        onChange={(model) => change({ model })}
-        enabled={{
-          checked: prefs.enabled,
-          onChange: (enabled) => change({ enabled }),
-        }}
+        control={
+          <SettingSwitch
+            label="Enhanced responses"
+            checked={prefs.enabled}
+            onChange={(enabled) => change({ enabled })}
+          />
+        }
       />
+      {prefs.enabled && (
+        <>
+          <SettingRow
+            label="Response author"
+            description={
+              prefs.mode === "thread"
+                ? "The thread agent uses a writing skill and guidance from the recap tool. BB shows its Markdown as it arrives, without a second model."
+                : "A separate model rebuilds the final response as a document below it after the turn ends."
+            }
+            control={
+              <SegmentedControl
+                label="Response author"
+                value={prefs.mode ?? "presenter"}
+                options={[
+                  { value: "thread", label: "Thread agent" },
+                  { value: "presenter", label: "Presenter" },
+                ]}
+                onChange={(mode) => change({ mode })}
+              />
+            }
+          />
+          {prefs.mode !== "thread" && (
+            <ModelField
+              label="Presenter model"
+              description="Uses the model’s default reasoning level."
+              gatewayOnly="Choose a Pi AI Gateway model; this one can't compose documents."
+              choice={prefs.model}
+              onChange={(model) => change({ model })}
+            />
+          )}
+        </>
+      )}
       {!onError && localError ? (
         <p role="alert" className="text-sm text-destructive">
           {localError}

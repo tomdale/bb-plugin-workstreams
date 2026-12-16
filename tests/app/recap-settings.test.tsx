@@ -115,7 +115,8 @@ it("previews the recap card in each state and the chosen layout", async () => {
 it("turns Enhanced responses on once its stored setting has loaded", async () => {
   const { RecapSettings } =
     await import("../../src/app/recap/RecapSettings.tsx");
-  const presentation = {
+  let presentation = {
+    mode: "presenter",
     enabled: false,
     model: {
       kind: "gateway",
@@ -131,7 +132,10 @@ it("turns Enhanced responses on once its stored setting has loaded", async () =>
         recapPrefs: () => ({ prefs: PREFS }),
         presentationPrefs: () => ({ prefs: presentation }),
         setPresentationPrefs: (input: unknown) => ({
-          prefs: { ...presentation, ...(input as { patch: object }).patch },
+          prefs: (presentation = {
+            ...presentation,
+            ...(input as { patch: object }).patch,
+          }),
         }),
       } as never,
     },
@@ -151,4 +155,20 @@ it("turns Enhanced responses on once its stored setting has loaded", async () =>
   expect(
     await slot.findByText(/rebuilds the final response as a document below it/),
   ).toBeTruthy();
+  fireEvent.click(slot.getByRole("radio", { name: "Thread agent" }));
+  expect(await slot.findByText(/without a second model/)).toBeTruthy();
+  expect(slot.queryByText("Presenter model")).toBeNull();
+  fireEvent.click(slot.getByRole("switch", { name: "Enhanced responses" }));
+  await waitFor(() =>
+    expect(
+      slot.queryByRole("radiogroup", { name: "Response author" }),
+    ).toBeNull(),
+  );
+  fireEvent.click(slot.getByRole("switch", { name: "Enhanced responses" }));
+  expect(
+    await slot.findByRole("radio", { name: "Thread agent", checked: true }),
+  ).toBeTruthy();
+  fireEvent.click(slot.getByRole("radio", { name: "Presenter" }));
+  expect(await slot.findByText("Presenter model")).toBeTruthy();
+  expect(presentation.model.model).toBe("anthropic/claude-sonnet-5.5");
 });

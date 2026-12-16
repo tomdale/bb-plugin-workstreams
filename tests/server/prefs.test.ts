@@ -651,6 +651,7 @@ describe("Workstreams prefs", () => {
     });
     expect(upgraded).toEqual({
       enabled: true,
+      mode: "presenter",
       model: DEFAULT_PRESENTATION_MODEL,
     });
 
@@ -658,7 +659,10 @@ describe("Workstreams prefs", () => {
       enabled: true,
       model: { kind: "gateway", model: "openai/gpt-6.1-terra" },
     };
-    expect(await runUpgrade(customModel)).toEqual(customModel);
+    expect(await runUpgrade(customModel)).toEqual({
+      ...customModel,
+      mode: "presenter",
+    });
 
     const customTier = {
       enabled: true,
@@ -668,6 +672,9 @@ describe("Workstreams prefs", () => {
         serviceTier: "fast",
       },
     };
-    expect(await runUpgrade(customTier)).toEqual(customTier);
+    expect(await runUpgrade(customTier)).toEqual({
+      ...customTier,
+      mode: "presenter",
+    });
   });
 });
