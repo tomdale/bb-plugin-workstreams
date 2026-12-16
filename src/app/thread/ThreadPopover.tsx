@@ -301,6 +301,7 @@ export function ThreadPopoverBody({
   workstreamName: providedWorkstreamName,
   hasDraft = false,
   showUpNextReason = false,
+  rotatedUpNext = false,
 }: {
   threadId: string;
   thread: PluginSidebarThread | undefined;
@@ -314,6 +315,8 @@ export function ThreadPopoverBody({
   hasDraft?: boolean;
   /** Include the Up Next ranking explanation section (for Up Next rows). */
   showUpNextReason?: boolean;
+  /** True when Up Next's overlooked-thread rotation placed this thread in the last row. */
+  rotatedUpNext?: boolean;
 }) {
   const isArchived = Boolean(thread?.isArchived || unlisted?.isArchived);
   const goalContext = useGoalContext(
@@ -626,7 +629,10 @@ export function ThreadPopoverBody({
       ) : null}
 
       {showUpNextReason && thread ? (
-        <ThreadUpNextReasonSection thread={thread} />
+        <ThreadUpNextReasonSection
+          thread={thread}
+          rotatedUpNext={rotatedUpNext}
+        />
       ) : null}
 
       {showFooter ? (
@@ -657,21 +663,24 @@ export function ThreadPopoverBody({
 }
 
 const STRENGTH_LABEL: Readonly<Record<UpNextFactorStrength, string>> = {
-  3: "Strong factor",
-  2: "Moderate factor",
-  1: "Light factor",
+  3: "Strong boost",
+  2: "Moderate boost",
+  1: "Light boost",
 };
 
 /**
  * Compact Up Next ranking explanation mounted only when hovering a top-level
  * thread row inside the Up Next band: leads with one plain-English reason and
- * expands qualitative factor strength bars on demand via a `Why` disclosure.
- * Internal machinery (Protected tier, raw score) renders only when Debug UI is on.
+ * expands the placement rule plus grouped higher/lower signals on demand via
+ * a `Why` disclosure. Internal machinery (Protected tier, raw score) renders
+ * only when Debug UI is on.
  */
 function ThreadUpNextReasonSection({
   thread,
+  rotatedUpNext,
 }: {
   thread: PluginSidebarThread;
+  rotatedUpNext: boolean;
 }) {
   const fixedNow = useContext(FixedClock);
   const minuteTick = useClock((t) => Math.floor(t / 60_000));
@@ -731,6 +740,7 @@ function ThreadUpNextReasonSection({
       unreadFirst,
       freshWithinMs: UP_NEXT_FRESH_WINDOWS[freshWindow],
       freshWindowLabel: freshWindow === "off" ? null : freshWindow,
+      rotatedOverlooked: rotatedUpNext,
       now,
     });
   }, [
@@ -745,66 +755,55 @@ function ThreadUpNextReasonSection({
     protectWaiting,
     unreadFirst,
     freshWindow,
+    rotatedUpNext,
   ]);
-
-  const hasDetails =
-    summary.factors.length > 0 || Boolean(summary.tierNote) || debugUi;
 
   return (
     <div
-      className="ws-pr-popover-section flex flex-col gap-1.5 px-3.5 py-2.5"
+      className="ws-pr-popover-section flex flex-col gap-1 px-3.5 py-2.5"
       data-ws-up-next-reason=""
     >
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-medium text-foreground">Up Next</span>
-        {hasDetails ? (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((open) => !open)}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <DisclosureChevron open={expanded} className="text-current" />
-            <span>Why</span>
-          </button>
-        ) : null}
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <DisclosureChevron open={expanded} className="text-current" />
+          <span>Why</span>
+        </button>
       </div>
 
       <p className="ws-pr-popover-wrap m-0 text-foreground">
         {summary.headline}
       </p>
 
-      {expanded && hasDetails ? (
+      {expanded ? (
         <div
-          className="ws-pr-popover-section mt-0.5 flex flex-col gap-2 pt-2"
+          className="ws-pr-popover-section mt-1 flex flex-col gap-2.5 pt-2.5"
           data-ws-up-next-details=""
         >
-          {summary.tierNote ? (
-            <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
-              {summary.tierNote}
-            </p>
-          ) : null}
+          <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+            {summary.placementNote}
+          </p>
 
-          {summary.factors.length > 0 ? (
-            <ul
-              className="m-0 flex list-none flex-col gap-1.5 p-0"
-              data-ws-up-next-factors=""
-            >
-              {summary.factors.map((factor) => (
-                <li
-                  key={factor.id}
-                  className="flex min-w-0 items-center justify-between gap-3"
-                >
-                  <span
-                    className={
-                      factor.direction === "up"
-                        ? "min-w-0 truncate text-foreground"
-                        : "min-w-0 truncate text-muted-foreground"
-                    }
+          {summary.higher.length > 0 ? (
+            <div className="flex flex-col gap-1" data-ws-up-next-higher="">
+              <p className="ws-upnext-group-label">Ranked higher by</p>
+              <ul
+                className="m-0 flex list-none flex-col gap-1.5 p-0"
+                data-ws-up-next-factors=""
+              >
+                {summary.higher.map((factor) => (
+                  <li
+                    key={factor.id}
+                    className="flex min-w-0 items-center justify-between gap-3"
                   >
-                    {factor.label}
-                  </span>
-                  {factor.direction === "up" ? (
+                    <span className="min-w-0 truncate text-foreground">
+                      {factor.label}
+                    </span>
                     <span
                       className="ws-upnext-meter"
                       role="img"
@@ -823,12 +822,26 @@ function ThreadUpNextReasonSection({
                         data-on={factor.strength >= 3 ? "true" : "false"}
                       />
                     </span>
-                  ) : (
-                    <span className="ws-upnext-down-cue">{factor.cue}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {summary.lower.length > 0 ? (
+            <div className="flex flex-col gap-1" data-ws-up-next-lower="">
+              <p className="ws-upnext-group-label">Ranked lower by</p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {summary.lower.map((factor) => (
+                  <li
+                    key={factor.id}
+                    className="min-w-0 truncate text-muted-foreground"
+                  >
+                    {factor.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {debugUi ? (

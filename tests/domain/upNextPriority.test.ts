@@ -726,7 +726,7 @@ describe("explainUpNextEscalation", () => {
 });
 
 describe("summarizeUpNextPriority", () => {
-  it("summarizes escalated threads in plain English with qualitative strength bars and no jargon", () => {
+  it("summarizes escalated threads in plain English with grouped higher/lower signals and no jargon", () => {
     const now = base + 35 * MIN;
     const thread = makeThread({ latestAttentionAt: base });
     const priority = computeUpNextPriority({
@@ -748,30 +748,26 @@ describe("summarizeUpNextPriority", () => {
     });
 
     expect(summary.headline).toBe(
-      "Colleague waiting on a quick reply for 35m. Promoted above unread threads.",
+      "Colleague waiting on a reply (35m). Promoted near the top.",
     );
-    expect(summary.tierNote).toContain("Promoted after 15m");
+    expect(summary.placementNote).toContain("after 15m");
     expect(summary.headline.toLowerCase()).not.toContain("grace");
     expect(summary.headline.toLowerCase()).not.toContain("protected");
-    expect((summary.tierNote ?? "").toLowerCase()).not.toContain("grace");
-    expect((summary.tierNote ?? "").toLowerCase()).not.toContain("protected");
+    expect(summary.placementNote.toLowerCase()).not.toContain("grace");
+    expect(summary.placementNote.toLowerCase()).not.toContain("protected");
 
-    expect(summary.factors.find((f) => f.id === "replyOwedToPerson")).toEqual({
+    expect(summary.higher.find((f) => f.id === "replyOwedToPerson")).toEqual({
       id: "replyOwedToPerson",
       label: "Reply owed to colleague",
-      direction: "up",
       strength: 3,
     });
-    expect(summary.factors.find((f) => f.id === "recency")).toEqual({
+    expect(summary.higher.find((f) => f.id === "recency")).toEqual({
       id: "recency",
-      label: "Finished 35m ago",
-      direction: "up",
+      label: "Recent activity",
       strength: 2,
     });
     // Sub-0.5 exploratory noise (-0.15) is excluded from the summary.
-    expect(
-      summary.factors.find((f) => f.id === "exploratoryOrIterative"),
-    ).toBeUndefined();
+    expect(summary.lower).toEqual([]);
     // Internal machinery is preserved solely in the debug payload.
     expect(summary.debug).toEqual({
       score: priority.score,
@@ -780,7 +776,7 @@ describe("summarizeUpNextPriority", () => {
     });
   });
 
-  it("describes pre-escalation handoffs, open cards, deferred reviews, aged read filler, and normal tiers cleanly", () => {
+  it("explains rotated overlooked threads, 19h-old read filler without fake recency boosts, open cards, and deferred reviews", () => {
     const now = base + 10 * MIN;
     const waitingHandoffThread = makeThread({
       latestAttentionAt: base,
@@ -826,7 +822,7 @@ describe("summarizeUpNextPriority", () => {
       now,
     });
     expect(pendingSummary.headline).toBe(
-      "Top of Up Next while a PR approval card is open.",
+      "Waiting on your open PR approval card.",
     );
 
     const generalReviewThread = makeThread({
@@ -849,15 +845,11 @@ describe("summarizeUpNextPriority", () => {
       now,
     });
     expect(generalReviewSummary.headline).toBe(
-      "General PR review with an open card, ranked below direct asks.",
+      "General PR review with an open card, kept below direct asks.",
     );
-    expect(
-      generalReviewSummary.factors.find((f) => f.id === "generalPrReview"),
-    ).toEqual({
+    expect(generalReviewSummary.lower).toContainEqual({
       id: "generalPrReview",
       label: "Not requested directly",
-      direction: "down",
-      cue: "Deferred",
     });
 
     const recentNormal = makeThread({ latestAttentionAt: base });
@@ -878,13 +870,63 @@ describe("summarizeUpNextPriority", () => {
       }).headline,
     ).toBe("Blocked on you inside your 6h recent window.");
 
-    const agedNow = base + 3 * DAY_MS;
-    const agedReadThread = makeThread({
+    // 19h-old read exploratory thread with unreadFirst=false: never shows
+    // "Turn finished 19h ago." or a fake positive recency boost.
+    const nineteenHoursLater = base + 19 * 60 * MIN;
+    const oldReadThread = makeThread({
       latestAttentionAt: base,
       isUnread: false,
     });
+    const oldReadPriority = computeUpNextPriority({
+      thread: oldReadThread,
+      kind: "other",
+      signals: makeSignals({
+        alreadyCompleted: 0.88,
+        exploratoryOrIterative: 0.76,
+      }),
+      now: nineteenHoursLater,
+    });
+    const oldReadFiller = summarizeUpNextPriority({
+      thread: oldReadThread,
+      kind: "other",
+      priority: oldReadPriority,
+      unreadFirst: false,
+      now: nineteenHoursLater,
+    });
+    expect(oldReadFiller.headline).toBe(
+      "Filling an open slot because nothing more urgent needed it.",
+    );
+    expect(oldReadFiller.placementNote).toContain("Show read threads");
+    expect(oldReadFiller.higher).toEqual([]);
+    expect(oldReadFiller.lower).toEqual([
+      { id: "alreadyCompleted", label: "Work looks complete" },
+      { id: "exploratoryOrIterative", label: "Exploratory thread" },
+    ]);
+
+    // Same 19h-old thread when rotated into the last Up Next slot.
+    const rotatedSummary = summarizeUpNextPriority({
+      thread: {
+        ...oldReadThread,
+        lastReadAt: base,
+        createdAt: base - 60 * MIN,
+      },
+      kind: "other",
+      priority: oldReadPriority,
+      unreadFirst: false,
+      rotatedOverlooked: true,
+      now: nineteenHoursLater,
+    });
+    expect(rotatedSummary.headline).toBe(
+      "Not opened in 19h. Rotated into the last slot.",
+    );
+    expect(rotatedSummary.placementNote).toContain("cycles the last row");
+    expect(rotatedSummary.higher).toEqual([]);
+    expect(rotatedSummary.debug.label).toBe("Rotated slot");
+
+    // 3-day-old read filler includes age under Ranked lower by.
+    const agedNow = base + 3 * DAY_MS;
     const agedReadPriority = computeUpNextPriority({
-      thread: agedReadThread,
+      thread: oldReadThread,
       kind: "other",
       signals: makeSignals({
         alreadyCompleted: 0.88,
@@ -893,34 +935,20 @@ describe("summarizeUpNextPriority", () => {
       now: agedNow,
     });
     const agedSummary = summarizeUpNextPriority({
-      thread: agedReadThread,
+      thread: oldReadThread,
       kind: "other",
       priority: agedReadPriority,
       unreadFirst: true,
       now: agedNow,
     });
     expect(agedSummary.headline).toBe(
-      "Filling an open slot. Already read and 3 days old.",
+      "Filling an open slot because nothing more urgent needed it.",
     );
-    expect(agedSummary.factors).toEqual([
-      {
-        id: "alreadyCompleted",
-        label: "Work looks complete",
-        direction: "down",
-        cue: "Lowered",
-      },
-      {
-        id: "staleDecay",
-        label: "3 days old",
-        direction: "down",
-        cue: "Aged",
-      },
-      {
-        id: "exploratoryOrIterative",
-        label: "Exploratory thread",
-        direction: "down",
-        cue: "Lowered",
-      },
+    expect(agedSummary.higher).toEqual([]);
+    expect(agedSummary.lower).toEqual([
+      { id: "alreadyCompleted", label: "Work looks complete" },
+      { id: "staleDecay", label: "3 days old" },
+      { id: "exploratoryOrIterative", label: "Exploratory thread" },
     ]);
   });
 });

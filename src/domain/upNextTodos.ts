@@ -44,6 +44,7 @@ export type UpNextThreadSelection<T extends WorkstreamThread> = {
   readonly more: readonly Row<T>[];
   readonly trimmed: readonly Row<T>[];
   readonly focused: boolean;
+  readonly rotatedThreadId?: string | null;
 };
 
 export type UpNextMixedSelection<T extends WorkstreamThread> = {
@@ -56,6 +57,8 @@ export type UpNextMixedSelection<T extends WorkstreamThread> = {
   /** All trimmed item keys (threads + todos). */
   readonly trimmedKeys: ReadonlySet<string>;
   readonly focused: boolean;
+  /** Thread ID swapped into the last row by overlooked-thread rotation, if any. */
+  readonly rotatedThreadId: string | null;
 };
 
 export const todoItemKey = (id: string) => `todo:${id}`;
@@ -212,6 +215,7 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
       trimmedThreadIds,
       trimmedKeys: new Set(trimmedThreadIds),
       focused: threads.focused,
+      rotatedThreadId: threads.rotatedThreadId ?? null,
     };
   }
 
@@ -295,7 +299,7 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     }
   }
 
-  rotateLastUpNextRow(
+  const rotatedThreadId = rotateLastUpNextRow(
     shown,
     combined,
     ({ item }) =>
@@ -322,5 +326,6 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     trimmedThreadIds,
     trimmedKeys,
     focused: threads.focused,
+    rotatedThreadId,
   };
 }

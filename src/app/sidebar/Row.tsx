@@ -76,6 +76,7 @@ export function Row({
   placement,
   work,
   slotWidth,
+  rotatedUpNext = false,
   subtitle,
   multiline,
   snoozeAction,
@@ -107,6 +108,8 @@ export function Row({
    * the list (see `slotWidthOf`); 0 folds the slot away.
    */
   slotWidth?: number;
+  /** True when Up Next's overlooked-thread rotation placed this thread in the last row. */
+  rotatedUpNext?: boolean;
   /** Description line under the title, such as what the thread asks of Tom. */
   subtitle?: string | null;
   /**
@@ -447,6 +450,7 @@ export function Row({
       work={work}
       workstreamName={workstream?.name}
       hasDraft={hasUnsubmittedDraft}
+      rotatedUpNext={rotatedUpNext}
     >
       {(popover) =>
         isMultiline ? (

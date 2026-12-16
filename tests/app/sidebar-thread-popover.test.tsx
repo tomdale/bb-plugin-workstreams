@@ -429,23 +429,29 @@ describe("sidebar thread row hover detail popover", () => {
     expect(reasonSection).not.toBeNull();
     expect(reasonSection.textContent).toContain("Up Next");
     expect(reasonSection.textContent).toContain(
-      "Top of Up Next while a question card is open.",
+      "Waiting on your open question card.",
     );
-    // Resting view stays compact with factor details behind the Why disclosure.
-    expect(reasonSection.querySelector("[data-ws-up-next-factors]")).toBeNull();
+    // Resting view stays compact with placement note and factors behind the Why disclosure.
+    expect(reasonSection.querySelector("[data-ws-up-next-details]")).toBeNull();
     expect(reasonSection.textContent).not.toContain("+18.0");
     expect(reasonSection.textContent).not.toContain("Base");
     expect(reasonSection.textContent).not.toContain("0.95");
     expect(reasonSection.textContent?.toLowerCase()).not.toContain("protected");
     expect(reasonSection.textContent?.toLowerCase()).not.toContain("grace");
 
-    // Expanding Why reveals qualitative strength bars without raw numbers or debug internals.
+    // Expanding Why reveals the placement rule and grouped qualitative strength bars.
     const whyButton = within(reasonSection as HTMLElement).getByRole("button", {
       name: "Why",
     });
     expect(whyButton.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(whyButton);
     expect(whyButton.getAttribute("aria-expanded")).toBe("true");
+    const details = reasonSection.querySelector("[data-ws-up-next-details]")!;
+    expect(details).not.toBeNull();
+    expect(details.textContent).toContain(
+      "Open decision cards stay at the top of Up Next until you respond.",
+    );
+    expect(details.textContent).toContain("Ranked higher by");
     const factorsList = reasonSection.querySelector(
       "[data-ws-up-next-factors]",
     )!;
@@ -453,10 +459,10 @@ describe("sidebar thread row hover detail popover", () => {
     expect(factorsList.textContent).toContain("Open question card");
     expect(factorsList.textContent).toContain("Reply owed to colleague");
     expect(factorsList.textContent).toContain("Quick action closes it");
-    expect(factorsList.textContent).toContain("Finished 35m ago");
+    expect(factorsList.textContent).toContain("Recent activity");
     expect(
       within(factorsList as HTMLElement).getAllByRole("img", {
-        name: /factor$/,
+        name: /boost$/,
       }).length,
     ).toBeGreaterThan(0);
     expect(reasonSection.textContent).not.toContain("+18.0");

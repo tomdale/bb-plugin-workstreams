@@ -268,6 +268,7 @@ export function SidebarThreadPopover({
   work,
   workstreamName,
   hasDraft = false,
+  rotatedUpNext = false,
   children,
 }: {
   thread: PluginSidebarThread;
@@ -276,6 +277,7 @@ export function SidebarThreadPopover({
   work?: WorkView;
   workstreamName?: string | null;
   hasDraft?: boolean;
+  rotatedUpNext?: boolean;
   children: (trigger: SidebarThreadPopoverTrigger) => ReactNode;
 }) {
   const portalScope = usePortalScopeProps();
@@ -341,6 +343,7 @@ export function SidebarThreadPopover({
               workstreamName={workstreamName}
               hasDraft={hasDraft}
               showUpNextReason={showUpNextReason}
+              rotatedUpNext={rotatedUpNext}
             />
           </Popover.Content>
         </Popover.Portal>
@@ -355,12 +358,14 @@ function SidebarThreadPopoverContent({
   workstreamName,
   hasDraft,
   showUpNextReason,
+  rotatedUpNext,
 }: {
   thread: PluginSidebarThread;
   work?: WorkView;
   workstreamName?: string | null;
   hasDraft: boolean;
   showUpNextReason: boolean;
+  rotatedUpNext: boolean;
 }) {
   const { tone, statusLabel } = deriveSidebarThreadStatus(thread, work);
   return (
@@ -373,6 +378,7 @@ function SidebarThreadPopoverContent({
       workstreamName={workstreamName}
       hasDraft={hasDraft}
       showUpNextReason={showUpNextReason}
+      rotatedUpNext={rotatedUpNext}
     />
   );
 }

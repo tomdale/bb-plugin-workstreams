@@ -895,36 +895,42 @@ export function buildUpNextPriorityRows<
   };
 }
 
-/** Maximum qualitative factors shown inside the expanded Up Next Why panel. */
+/** Maximum total factors shown across higher/lower groups in the Why panel. */
 const MAX_SUMMARY_FACTORS = 5;
 
 /** Minimum absolute point contribution before a factor counts as noise. */
 const MIN_SUMMARY_FACTOR_POINTS = 0.5;
 
+/**
+ * Only surface recency as a positive boost when the turn actually finished
+ * recently (within 3 hours, where the hyperbolic recency score is >= 4 pts).
+ * Showing "Finished 19h ago" as a positive boost confuses users.
+ */
+const MAX_RECENCY_BOOST_MIN = 180;
+
 /** Qualitative strength bucket (3 = strong, 2 = moderate, 1 = light). */
 export type UpNextFactorStrength = 1 | 2 | 3;
 
-export type UpNextReasonFactor =
-  | {
-      readonly id: string;
-      readonly label: string;
-      readonly direction: "up";
-      readonly strength: UpNextFactorStrength;
-    }
-  | {
-      readonly id: string;
-      readonly label: string;
-      readonly direction: "down";
-      readonly cue: string;
-    };
+export type UpNextBoostFactor = {
+  readonly id: string;
+  readonly label: string;
+  readonly strength: UpNextFactorStrength;
+};
+
+export type UpNextLowerFactor = {
+  readonly id: string;
+  readonly label: string;
+};
 
 export type UpNextPrioritySummary = {
   /** One plain-English sentence explaining why this thread is in Up Next. */
   readonly headline: string;
-  /** Optional muted tier explanation shown inside the expanded Why disclosure. */
-  readonly tierNote: string | null;
-  /** Qualitative contributing factors (lifting with strength bars, then lowering cues). */
-  readonly factors: readonly UpNextReasonFactor[];
+  /** Plain-English rule explanation shown at the top of the expanded Why panel. */
+  readonly placementNote: string;
+  /** Factors pushing this thread higher within its Up Next group. */
+  readonly higher: readonly UpNextBoostFactor[];
+  /** Factors pushing this thread lower within its Up Next group. */
+  readonly lower: readonly UpNextLowerFactor[];
   /** Internal ranking machinery shown only when the debug UI is enabled. */
   readonly debug: {
     readonly score: number;
@@ -946,47 +952,16 @@ function factorStrength(points: number): UpNextFactorStrength {
   return 1;
 }
 
-function humanizeFactor(
+function humanizeHigherFactor(
   factor: UpNextPriorityFactor,
   context: {
-    readonly ageMs: number;
     readonly ageMin: number;
     readonly deferredReviewCard: boolean;
     readonly pendingKind?: PendingQuestionKind;
   },
-): UpNextReasonFactor {
-  if (factor.points < 0) {
-    if (factor.id === "staleDecay") {
-      const days = Math.max(1, Math.floor(context.ageMs / DAY_MS));
-      return {
-        id: factor.id,
-        label: `${days} ${days === 1 ? "day" : "days"} old`,
-        direction: "down",
-        cue: "Aged",
-      };
-    }
-    if (factor.id === "alreadyCompleted") {
-      return {
-        id: factor.id,
-        label: "Work looks complete",
-        direction: "down",
-        cue: "Lowered",
-      };
-    }
-    if (factor.id === "exploratoryOrIterative") {
-      return {
-        id: factor.id,
-        label: "Exploratory thread",
-        direction: "down",
-        cue: "Lowered",
-      };
-    }
-    return {
-      id: factor.id,
-      label: factor.label,
-      direction: "down",
-      cue: "Lowered",
-    };
+): UpNextBoostFactor | null {
+  if (factor.id === "recency" && context.ageMin > MAX_RECENCY_BOOST_MIN) {
+    return null;
   }
 
   let label = factor.label;
@@ -1031,10 +1006,7 @@ function humanizeFactor(
       label = "Pinned";
       break;
     case "recency":
-      label =
-        context.ageMin < 1
-          ? "Just finished"
-          : `Finished ${formatAgeMinutes(context.ageMin)} ago`;
+      label = context.ageMin < 15 ? "Just finished" : "Recent activity";
       break;
     case "waitingAge":
       label = `Waiting ${formatAgeMinutes(context.ageMin)}`;
@@ -1044,21 +1016,43 @@ function humanizeFactor(
   return {
     id: factor.id,
     label,
-    direction: "up",
     strength: factorStrength(factor.points),
   };
 }
 
+function humanizeLowerFactor(
+  factor: UpNextPriorityFactor,
+  ageMs: number,
+): UpNextLowerFactor {
+  if (factor.id === "staleDecay") {
+    const days = Math.max(1, Math.floor(ageMs / DAY_MS));
+    return {
+      id: factor.id,
+      label: `${days} ${days === 1 ? "day" : "days"} old`,
+    };
+  }
+  if (factor.id === "alreadyCompleted") {
+    return { id: factor.id, label: "Work looks complete" };
+  }
+  if (factor.id === "exploratoryOrIterative") {
+    return { id: factor.id, label: "Exploratory thread" };
+  }
+  return { id: factor.id, label: factor.label };
+}
+
 /**
- * Produces a plain-English Up Next ranking explanation and qualitative factor
- * list for hover cards — omitting raw point arithmetic, baseline constants,
- * and internal protection machinery from normal user copy.
+ * Produces a plain-English Up Next ranking explanation and grouped qualitative
+ * signals for hover cards: leads with why the thread is in Up Next at all,
+ * explains the placement rule on expand, and separates signals raising vs.
+ * lowering priority without raw point math or internal protection jargon.
  */
 export function summarizeUpNextPriority(input: {
   readonly thread: {
     readonly latestAttentionAt: number;
     readonly isUnread: boolean;
     readonly hasPendingInteraction: boolean;
+    readonly lastReadAt?: number | null;
+    readonly createdAt?: number;
   };
   readonly kind: UpNextKind;
   readonly priority: UpNextPriority;
@@ -1066,6 +1060,7 @@ export function summarizeUpNextPriority(input: {
   readonly unreadFirst: boolean;
   readonly freshWithinMs?: number;
   readonly freshWindowLabel?: string | null;
+  readonly rotatedOverlooked?: boolean;
   readonly now: number;
 }): UpNextPrioritySummary {
   const {
@@ -1076,6 +1071,7 @@ export function summarizeUpNextPriority(input: {
     unreadFirst,
     freshWithinMs = 0,
     freshWindowLabel = null,
+    rotatedOverlooked = false,
     now,
   } = input;
 
@@ -1093,30 +1089,48 @@ export function summarizeUpNextPriority(input: {
   );
 
   let headline: string;
-  let tierNote: string | null = null;
+  let placementNote: string;
 
-  if (urgentPending) {
+  if (rotatedOverlooked) {
+    const anchorAt =
+      thread.lastReadAt !== undefined
+        ? (thread.lastReadAt ?? thread.createdAt)
+        : undefined;
+    if (anchorAt !== undefined) {
+      const unseenMin = Math.max(0, (now - anchorAt) / MINUTE_MS);
+      const unseenText = formatAgeMinutes(unseenMin);
+      headline =
+        thread.lastReadAt === null
+          ? `Never opened (${unseenText} old). Rotated into the last slot.`
+          : `Not opened in ${unseenText}. Rotated into the last slot.`;
+    } else {
+      headline =
+        "Rotated into the last slot so overlooked threads don't get buried.";
+    }
+    placementNote =
+      "When more threads qualify than fit, Up Next cycles the last row every 5m through threads you haven't opened in at least an hour.";
+  } else if (urgentPending) {
     const noun = pendingCardNoun(pendingKind);
-    headline = `Top of Up Next while a ${noun} is open.`;
-    tierNote =
+    headline = `Waiting on your open ${noun}.`;
+    placementNote =
       isFresh && freshWindowLabel
-        ? `Open decision cards rank first inside your ${freshWindowLabel} recent window.`
-        : "Open decision cards always rank ahead of other threads.";
+        ? `Open decision cards stay at the top inside your ${freshWindowLabel} recent window until you respond.`
+        : "Open decision cards stay at the top of Up Next until you respond.";
   } else if (priority.escalated && priority.protection !== "normal") {
     const delayMin = Math.round(
       UP_NEXT_ESCALATION_MS[priority.protection] / MINUTE_MS,
     );
     if (priority.protection === "colleague-waiting") {
-      headline = `Colleague waiting on a quick reply for ${ageText}. Promoted above unread threads.`;
+      headline = `Colleague waiting on a reply (${ageText}). Promoted near the top.`;
     } else if (priority.protection === "staged-handoff") {
-      headline = `Ready to send, waiting ${ageText}. Promoted above unread threads.`;
+      headline = `Finished work ready to send (${ageText}). Promoted near the top.`;
     } else {
-      headline = `Waiting on your input for ${ageText}. Promoted above unread threads.`;
+      headline = `Waiting on your input (${ageText}). Promoted near the top.`;
     }
-    tierNote =
+    placementNote =
       isFresh && freshWindowLabel
-        ? `Promoted after ${delayMin}m inside your ${freshWindowLabel} recent window, below open cards.`
-        : `Promoted after ${delayMin}m without a reply. Ranks below open cards and above unread threads.`;
+        ? `Waiting handoffs move above unread threads after ${delayMin}m inside your ${freshWindowLabel} recent window, below open cards.`
+        : `Waiting handoffs move above unread threads after ${delayMin}m so new activity doesn't bury them.`;
   } else if (priority.protection !== "normal") {
     const delayMin = Math.round(
       UP_NEXT_ESCALATION_MS[priority.protection] / MINUTE_MS,
@@ -1136,126 +1150,120 @@ export function summarizeUpNextPriority(input: {
     } else if (priority.protection === "staged-handoff") {
       headline = `Ready to send. Moves higher in ${remainingText}.`;
     } else {
-      headline = `Waiting on your input to continue. Moves higher in ${remainingText}.`;
+      headline = `Paused waiting for your input. Moves higher in ${remainingText}.`;
     }
-    tierNote = !thread.isUnread
-      ? `Stays in Up Next even after reading, then moves above unread threads after ${delayMin}m.`
+    placementNote = !thread.isUnread
+      ? `Waiting handoffs stay in Up Next even after you glance at them, and move above unread threads after ${delayMin}m.`
       : `Held in Up Next and moves above other unread threads after ${delayMin}m.`;
   } else if (priority.deferredReviewCard) {
     headline = thread.hasPendingInteraction
-      ? "General PR review with an open card, ranked below direct asks."
-      : "General PR review, ranked below direct asks.";
-    tierNote =
-      "Channel PR reviews do not preempt direct colleague asks or urgent decision cards.";
+      ? "General PR review with an open card, kept below direct asks."
+      : "General PR review, kept below direct asks.";
+    placementNote =
+      "Channel PR reviews stay below direct colleague asks and open decision cards.";
   } else if (kind === "blocked") {
     if (isFresh && freshWindowLabel) {
       headline = hasActiveBreakage
         ? `Blocked on active breakage inside your ${freshWindowLabel} recent window.`
         : `Blocked on you inside your ${freshWindowLabel} recent window.`;
-      tierNote =
-        unreadFirst && thread.isUnread
-          ? "Recent unread blocked threads lead normal Up Next ordering."
-          : `Threads inside your ${freshWindowLabel} recent window rank ahead of older threads.`;
+      placementNote = `Your ${freshWindowLabel} recent window puts newer turns ahead of older ones, with blocked threads first inside each group.`;
     } else if (unreadFirst && thread.isUnread) {
       headline = hasActiveBreakage
         ? "Unread and blocked on active breakage."
         : "Unread thread blocked on you.";
-      tierNote = "Unread blocked threads lead normal Up Next ordering.";
+      placementNote =
+        "Up Next lists unread blocked threads first, ahead of needs-input and completed threads.";
     } else if (unreadFirst && !thread.isUnread) {
       headline = hasActiveBreakage
         ? "Read thread still blocked on active breakage."
         : "Read thread still blocked on you.";
-      tierNote = "Ranks behind unread threads, ahead of other read threads.";
+      placementNote =
+        "Ranks behind unread threads because Prioritize unread threads is on, ahead of other read threads.";
     } else {
       headline = hasActiveBreakage
         ? "Blocked on active breakage."
-        : "Blocked on you.";
-      tierNote = "Blocked threads rank ahead of other normal threads.";
+        : "Blocked waiting on you.";
+      placementNote =
+        "Up Next lists blocked threads first, ahead of needs-input and completed threads.";
     }
   } else if (kind === "needs-input") {
     if (isFresh && freshWindowLabel) {
       headline = `Needs your input inside your ${freshWindowLabel} recent window.`;
-      tierNote = `Threads inside your ${freshWindowLabel} recent window rank ahead of older threads.`;
+      placementNote = `Your ${freshWindowLabel} recent window puts newer turns ahead of older ones, ordered by urgency inside each group.`;
     } else if (unreadFirst && thread.isUnread) {
       headline = "Unread thread waiting for your input.";
-      tierNote =
+      placementNote =
         "Ranks below blocked threads and ahead of completed unread threads.";
     } else if (unreadFirst && !thread.isUnread) {
       headline = "Read thread still waiting for your input.";
-      tierNote =
-        "Ranks behind unread threads, ahead of completed read threads.";
+      placementNote =
+        "Ranks behind unread threads because Prioritize unread threads is on, ahead of completed read threads.";
     } else {
       headline = "Waiting for your input.";
-      tierNote = "Ranks below blocked threads and ahead of completed threads.";
+      placementNote =
+        "Ranks below blocked threads and ahead of completed threads.";
     }
-  } else if (unreadFirst && !thread.isUnread) {
-    if (ageMs > DAY_MS) {
-      const days = Math.floor(ageMs / DAY_MS);
-      headline = `Filling an open slot. Already read and ${days} ${days === 1 ? "day" : "days"} old.`;
-    } else {
-      headline = "Filling an open slot while Show read threads is on.";
-    }
-    tierNote =
-      "Normal read threads only fill leftover rows when Show read threads is enabled.";
-  } else if (isFresh && freshWindowLabel) {
-    headline = unreadFirst
-      ? `Recent unread thread inside your ${freshWindowLabel} window.`
-      : `Recent thread inside your ${freshWindowLabel} window.`;
-    tierNote = `Threads inside your ${freshWindowLabel} recent window rank ahead of older threads.`;
-  } else if (unreadFirst && thread.isUnread) {
+  } else if (thread.isUnread) {
     if (reviewStepsFactor?.detail) {
       const stepsText = reviewStepsFactor.detail.replace(
         /step(s)?$/,
         "review step$1",
       );
-      headline = `Unread thread with ${stepsText} waiting.`;
-    } else if (ageMin < 1) {
-      headline = "Unread thread that just finished.";
+      headline = `Unread turn with ${stepsText} to check.`;
+    } else if (isFresh && freshWindowLabel) {
+      headline = `Unread turn inside your ${freshWindowLabel} recent window.`;
     } else {
-      headline = `Unread thread finished ${ageText} ago.`;
+      headline = "Unread turn you haven't checked yet.";
     }
-    tierNote = "Unread threads rank ahead of normal read threads.";
+    placementNote = unreadFirst
+      ? "Unread turns stay ahead of already-read threads so finished work doesn't slip past you."
+      : "Completed turns rank below blocked and needs-input threads, ordered by priority.";
   } else {
-    headline =
-      ageMin < 1 ? "Turn just finished." : `Turn finished ${ageText} ago.`;
+    headline = "Filling an open slot because nothing more urgent needed it.";
+    placementNote =
+      "No blocked, needs-input, or higher-priority threads filled every row, so extra slots show read threads (controlled by Show read threads).";
   }
 
   const significant = priority.factors.filter(
     (factor) => Math.abs(factor.points) >= MIN_SUMMARY_FACTOR_POINTS,
   );
-  const chosen =
-    significant.length > 0 ? significant : priority.factors.slice(0, 1);
 
-  const humanized = chosen.map((factor) =>
-    humanizeFactor(factor, {
-      ageMs,
-      ageMin,
-      deferredReviewCard: priority.deferredReviewCard,
-      pendingKind,
-    }),
-  );
+  const higherAll: UpNextBoostFactor[] = [];
+  const lowerAll: UpNextLowerFactor[] = [];
+
+  for (const factor of significant) {
+    if (factor.points > 0) {
+      const item = humanizeHigherFactor(factor, {
+        ageMin,
+        deferredReviewCard: priority.deferredReviewCard,
+        pendingKind,
+      });
+      if (item) higherAll.push(item);
+    } else if (factor.points < 0) {
+      lowerAll.push(humanizeLowerFactor(factor, ageMs));
+    }
+  }
+
   if (priority.deferredReviewCard) {
-    humanized.push({
+    lowerAll.push({
       id: "generalPrReview",
       label: "Not requested directly",
-      direction: "down",
-      cue: "Deferred",
     });
   }
 
-  const positiveFactors = humanized.filter(
-    (factor) => factor.direction === "up",
-  );
-  const negativeFactors = humanized.filter(
-    (factor) => factor.direction === "down",
-  );
-  const factors = [...positiveFactors, ...negativeFactors].slice(
-    0,
-    MAX_SUMMARY_FACTORS,
-  );
+  // Keep both groups visible within the 5-item cap when both exist.
+  let higher = higherAll;
+  let lower = lowerAll;
+  if (higher.length + lower.length > MAX_SUMMARY_FACTORS) {
+    const reserveLower = Math.min(lower.length, 2);
+    const maxHigher = Math.max(0, MAX_SUMMARY_FACTORS - reserveLower);
+    higher = higher.slice(0, maxHigher);
+    lower = lower.slice(0, MAX_SUMMARY_FACTORS - higher.length);
+  }
 
-  const debugLabel =
-    priority.protection !== "normal"
+  const debugLabel = rotatedOverlooked
+    ? "Rotated slot"
+    : priority.protection !== "normal"
       ? `${priority.escalated ? "Escalated" : "Protected"} (${priority.protection})`
       : priority.deferredReviewCard
         ? "Deferred review"
@@ -1263,8 +1271,9 @@ export function summarizeUpNextPriority(input: {
 
   return {
     headline,
-    tierNote,
-    factors,
+    placementNote,
+    higher,
+    lower,
     debug: {
       score: priority.score,
       label: debugLabel,

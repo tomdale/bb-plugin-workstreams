@@ -1535,9 +1535,10 @@ button.ws-sha-chip:focus-visible {
 .ws-upnext-meter-seg[data-on="true"] {
   background: color-mix(in oklab, var(--foreground) 85%, transparent);
 }
-.ws-upnext-down-cue {
-  flex-shrink: 0;
+.ws-upnext-group-label {
+  margin: 0;
   font-size: 0.6875rem;
+  font-weight: 500;
   line-height: 1rem;
   color: var(--muted-foreground);
 }

@@ -222,8 +222,8 @@ export function rotateLastUpNextRow<T>(
   candidates: readonly T[],
   threadOf: (entry: T) => UpNextThread | undefined,
   now: number,
-): void {
-  if (shown.length < 2 || candidates.length <= shown.length) return;
+): string | null {
+  if (shown.length < 2 || candidates.length <= shown.length) return null;
   const prefix = new Set(shown.slice(0, -1));
   const slot = Math.floor(now / ROTATION_INTERVAL);
   const cycle: { entry: T; thread: UpNextThread }[] = [];
@@ -239,7 +239,11 @@ export function rotateLastUpNextRow<T>(
       a.thread.createdAt - b.thread.createdAt ||
       a.thread.id.localeCompare(b.thread.id),
   );
-  if (cycle.length) shown[shown.length - 1] = cycle[slot % cycle.length]!.entry;
+  if (!cycle.length) return null;
+  const chosen = cycle[slot % cycle.length]!;
+  const previousLast = shown[shown.length - 1];
+  shown[shown.length - 1] = chosen.entry;
+  return chosen.entry === previousLast ? null : chosen.thread.id;
 }
 
 /** The next review, decision, protection, or rotation transition in Up Next. */
@@ -310,6 +314,8 @@ type UpNextSelection<T extends WorkstreamThread> = {
   readonly trimmed: readonly Row<T>[];
   /** Up Next lists only focused workstreams' threads. */
   readonly focused: boolean;
+  /** Thread ID swapped into the last row by overlooked-thread rotation, if any. */
+  readonly rotatedThreadId: string | null;
 };
 
 /** A kind's tier when unread threads rank with their kind. */
@@ -573,7 +579,7 @@ export function selectUpNext<T extends UpNextThread>(
     }
   }
 
-  rotateLastUpNextRow(
+  const rotatedThreadId = rotateLastUpNextRow(
     shown,
     includeWaiting ? candidates.filter((entry) => !entry.waiting) : candidates,
     (entry) => entry.row.thread,
@@ -588,6 +594,7 @@ export function selectUpNext<T extends UpNextThread>(
       .map((entry) => entry.row),
     trimmed: trimmed.map((entry) => entry.row),
     focused,
+    rotatedThreadId,
   };
 }
 

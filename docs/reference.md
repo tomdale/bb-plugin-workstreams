@@ -672,12 +672,12 @@ the scroll position alone. Unread titles use medium weight.
   thread's workstream, status, full title, project or category, age, latest
   summary or open prompt, distinct goal, snooze wake details, and linked pull
   requests. Top-level rows in **Up Next** add an **Up Next** section with a
-  plain-English summary of why the thread is ranked there and a **Why**
-  disclosure that expands qualitative factor strength bars (showing internal
-  tier and score details only when the debug UI is enabled). Moving onto a row's
-  pull request badge or hover buttons closes the row card so their popovers and
-  menus appear without overlap, and clicks, drags, right-clicks, sidebar
-  scrolls, and `Escape` dismiss it.
+  plain-English summary of why the thread is listed there and a **Why**
+  disclosure that explains the placement rule and groups signals raising or
+  lowering its rank (showing internal tier and score details only when the debug
+  UI is enabled). Moving onto a row's pull request badge or hover buttons closes
+  the row card so their popovers and menus appear without overlap, and clicks,
+  drags, right-clicks, sidebar scrolls, and `Escape` dismiss it.
 - **Right-click context menu:** Thread rows open BB's unified thread actions
   menu (the same menu as the thread header's **⋯** button), listing BB's core
   actions, other plugins' thread actions, and Workstreams' registered actions

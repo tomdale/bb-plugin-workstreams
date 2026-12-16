@@ -125,6 +125,7 @@ describe("Up Next rotation", () => {
       const selection = selectUpNext(projection, options);
       const rows = ids(selection.rows);
       expect(rows.slice(0, 4)).toEqual(["qu0", "qu1", "qu2", "qu3"]);
+      expect(selection.rotatedThreadId).toBe(rows[4]);
       expect(ids(selection.more)).toContain("qu4");
       expect(ids(selection.trimmed)).not.toContain(rows[4]);
       expect(
