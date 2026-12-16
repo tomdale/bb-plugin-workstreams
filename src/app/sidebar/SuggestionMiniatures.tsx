@@ -15,6 +15,8 @@
  * compact viewport the thread list opens as an overlay on hover or focus.
  */
 import {
+  useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -38,6 +40,9 @@ const TITLES_SHOWN = 12;
 const NOTE_PX = 17;
 /** Minimum vertical hit target for thin ribbons so 1–2 thread flows stay easy to hover. */
 const MIN_RIBBON_HIT_PX = 14;
+
+/** Height of the soft vertical fade at clipped scroll edges. */
+const FADE_PX = 10;
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const total = (flow: MiniFlow) => flow.threads.length;
@@ -67,14 +72,53 @@ const ribbonPath = (
   b1: number,
   b2: number,
 ) => {
+  const dx = x2 - x1;
   const mx = (x1 + x2) / 2;
-  return `M${x0} ${a1}H${x1}C${mx} ${a1} ${mx} ${b1} ${x2} ${b1}H${x3}V${b2}H${x2}C${mx} ${b2} ${mx} ${a2} ${x1} ${a2}H${x0}Z`;
+  const am = (a1 + a2) / 2;
+  const bm = (b1 + b2) / 2;
+  const h = (a2 - a1 + (b2 - b1)) / 2;
+  // Offset the top and bottom cubic Bezier control points symmetrically along X
+  // so perpendicular thickness stays ~h through steep curves instead of pinching
+  // down by 1 / sqrt(1 + (dy/dx)^2).
+  let shift = 0;
+  if (dx > 0 && h > 0) {
+    const ty = 1.5 * (bm - am);
+    const tLen = Math.hypot(dx, ty);
+    shift = (h / 1.5) * (ty / (tLen + dx));
+    const cap = dx * 0.45;
+    shift = Math.max(-cap, Math.min(cap, shift));
+  }
+  const topX = mx + shift;
+  const botX = mx - shift;
+  return `M${x0} ${a1}H${x1}C${topX} ${a1} ${topX} ${b1} ${x2} ${b1}H${x3}V${b2}H${x2}C${botX} ${b2} ${botX} ${a2} ${x1} ${a2}H${x0}Z`;
 };
 
-const padSpan = (from: number, to: number): readonly [number, number] => {
-  const extra = Math.max(0, (MIN_RIBBON_HIT_PX - (to - from)) / 2);
-  return [from - extra, to + extra];
-};
+/**
+ * Expands each flow's vertical span to at least `MIN_RIBBON_HIT_PX` for easier
+ * pointer targeting, clamped to midpoints between neighboring flows on the same
+ * side so stacked multi-flow hit paths never overlap and steal hover.
+ */
+function padSpans(
+  spans: readonly (readonly [number, number] | null)[],
+): (readonly [number, number] | null)[] {
+  const ordered = spans
+    .map((span, index) => (span ? { index, from: span[0], to: span[1] } : null))
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+  const out: (readonly [number, number] | null)[] = spans.map(() => null);
+  ordered.forEach((item, at) => {
+    const extra = Math.max(0, (MIN_RIBBON_HIT_PX - (item.to - item.from)) / 2);
+    const prev = ordered[at - 1];
+    const next = ordered[at + 1];
+    const minTop = prev ? (prev.to + item.from) / 2 : -Infinity;
+    const maxBottom = next ? (item.to + next.from) / 2 : Infinity;
+    out[item.index] = [
+      Math.min(item.from, Math.max(minTop, item.from - extra)),
+      Math.max(item.to, Math.min(maxBottom, item.to + extra)),
+    ] as const;
+  });
+  return out;
+}
 
 /**
  * Ratio of post-transform viewport pixels (`getBoundingClientRect`) to local
@@ -142,19 +186,25 @@ function measure(
       x:
         side === "now"
           ? Math.min(x1 + 4, (textRight - g.left) / scale.x + 8)
-          : x2 - 6,
+          : (r.left - g.left) / scale.x - 6,
     };
   };
+  const nowSpans = flows.map((flow) => span("now", flow.index));
+  const afterSpans = flows.map((flow) => span("after", flow.index));
+  const nowHitSpans = padSpans(nowSpans);
+  const afterHitSpans = padSpans(afterSpans);
   const ribbons: Ribbon[] = [];
   const centers: number[] = [];
-  flows.forEach((flow) => {
-    const from = span("now", flow.index);
-    const to = span("after", flow.index);
-    if (!from || !to) return;
+  flows.forEach((flow, at) => {
+    const from = nowSpans[at];
+    const to = afterSpans[at];
+    const hitFrom = nowHitSpans[at];
+    const hitTo = afterHitSpans[at];
+    if (!from || !to || !hitFrom || !hitTo) return;
     const [a1, a2] = from;
     const [b1, b2] = to;
-    const [ha1, ha2] = padSpan(a1, a2);
-    const [hb1, hb2] = padSpan(b1, b2);
+    const [ha1, ha2] = hitFrom;
+    const [hb1, hb2] = hitTo;
     centers[flow.index] = (b1 + b2) / 2;
     ribbons.push({
       flow: flow.index,
@@ -226,15 +276,52 @@ function crop(scroller: HTMLElement, initial: boolean) {
   return notes;
 }
 
+/** The sole flow a workstream's moving ticks belong to, or null when none or mixed. */
+function singleFlowOf(node: MiniWorkstream): number | null {
+  let found: number | null = null;
+  for (const tick of node.ticks) {
+    if (tick.flow === null) continue;
+    if (found !== null && found !== tick.flow) return null;
+    found = tick.flow;
+  }
+  return found;
+}
+
 function Workstream({
   node,
   flowStyles,
+  activeFlow,
+  pinnedFlow,
+  multiFlow,
+  onHoverFlow,
+  onLeaveFlow,
+  onToggleFlow,
   sub = false,
 }: {
   node: MiniWorkstream;
   flowStyles: readonly CSSProperties[];
+  activeFlow: number | null;
+  pinnedFlow: number | null;
+  multiFlow: boolean;
+  onHoverFlow: (flow: number) => void;
+  onLeaveFlow: (flow: number) => void;
+  onToggleFlow: (flow: number) => void;
   sub?: boolean;
 }) {
+  const nodeFlow = singleFlowOf(node);
+  const dimmed =
+    multiFlow &&
+    activeFlow !== null &&
+    nodeFlow !== null &&
+    activeFlow !== nodeFlow;
+  const labelContent = (
+    <>
+      {node.prefix ? (
+        <span className="ws-mini-prefix">{node.prefix}: </span>
+      ) : null}
+      {node.name}
+    </>
+  );
   return (
     <div
       className={cn(
@@ -243,23 +330,40 @@ function Workstream({
         node.hot && node.color && "ws-mini-accent",
       )}
       data-hot={node.hot ? "" : undefined}
+      data-flow-dim={dimmed ? "" : undefined}
+      data-flow-interactive={nodeFlow !== null ? "" : undefined}
       style={
         node.hot && node.color
           ? (workstreamColorStyle(node.color) as CSSProperties)
           : undefined
       }
+      onMouseEnter={nodeFlow !== null ? () => onHoverFlow(nodeFlow) : undefined}
+      onMouseLeave={nodeFlow !== null ? () => onLeaveFlow(nodeFlow) : undefined}
     >
-      <span
-        className="ws-mini-name"
-        data-row
-        data-mini-key={node.key}
-        data-hot-row={node.hot ? "" : undefined}
-      >
-        {node.prefix ? (
-          <span className="ws-mini-prefix">{node.prefix}: </span>
-        ) : null}
-        {node.name}
-      </span>
+      {nodeFlow !== null ? (
+        <button
+          type="button"
+          className="ws-mini-name w-full cursor-pointer border-0 bg-transparent p-0 text-left font-sans focus-visible:outline-2 focus-visible:outline-ring"
+          data-row
+          data-mini-key={node.key}
+          data-hot-row={node.hot ? "" : undefined}
+          aria-pressed={pinnedFlow === nodeFlow ? true : undefined}
+          onClick={() => onToggleFlow(nodeFlow)}
+          onFocus={() => onHoverFlow(nodeFlow)}
+          onBlur={() => onLeaveFlow(nodeFlow)}
+        >
+          {labelContent}
+        </button>
+      ) : (
+        <span
+          className="ws-mini-name"
+          data-row
+          data-mini-key={node.key}
+          data-hot-row={node.hot ? "" : undefined}
+        >
+          {labelContent}
+        </span>
+      )}
       {node.ticks.map((tick, at) => (
         <i
           key={at}
@@ -276,7 +380,18 @@ function Workstream({
         />
       ))}
       {node.subs.map((child) => (
-        <Workstream key={child.key} node={child} flowStyles={flowStyles} sub />
+        <Workstream
+          key={child.key}
+          node={child}
+          flowStyles={flowStyles}
+          activeFlow={activeFlow}
+          pinnedFlow={pinnedFlow}
+          multiFlow={multiFlow}
+          onHoverFlow={onHoverFlow}
+          onLeaveFlow={onLeaveFlow}
+          onToggleFlow={onToggleFlow}
+          sub
+        />
       ))}
     </div>
   );
@@ -293,16 +408,19 @@ export function SuggestionMiniatures({
   /** The drawing in words, for a screen reader. */
   summary: string;
 }) {
+  const svgId = useId();
   const wrap = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
+  const centered = useRef(false);
   const [geometry, setGeometry] = useState<Geometry>({
     ribbons: [],
     connectors: [],
     centers: [],
     notes: NO_NOTES,
   });
-  const [active, setActive] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
   const [cardHeight, setCardHeight] = useState(0);
   const [wrapHeight, setWrapHeight] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
@@ -320,11 +438,10 @@ export function SuggestionMiniatures({
     const box = wrap.current;
     const pane = scroller.current;
     if (!box || !pane) return;
-    let first = true;
     const run = () => {
       const next = measure(pane, model.flows, model.links);
-      next.notes = crop(pane, first);
-      first = false;
+      next.notes = crop(pane, !centered.current);
+      centered.current = true;
       setGeometry(next);
       setScrollTop(pane.scrollTop);
       setWrapHeight(box.clientHeight);
@@ -347,7 +464,10 @@ export function SuggestionMiniatures({
     };
   }, [model]);
 
-  const shown = active ?? (!compact && model.flows.length > 0 ? 0 : null);
+  const multiFlow = model.flows.length > 1;
+  const shown = compact
+    ? (pinned ?? hovered)
+    : (hovered ?? pinned ?? (model.flows.length > 0 ? 0 : null));
   const flow = shown === null ? null : (model.flows[shown] ?? null);
   useLayoutEffect(() => {
     setCardHeight(card.current?.offsetHeight ?? 0);
@@ -364,7 +484,60 @@ export function SuggestionMiniatures({
         )
       : 0;
 
-  const stepBand = (event: KeyboardEvent<SVGPathElement>) => {
+  const revealFlow = (flowIndex: number) => {
+    const pane = scroller.current;
+    const center = geometry.centers[flowIndex];
+    if (!pane || center === undefined || pane.clientHeight <= 0) return;
+    const safeTop = pane.scrollTop + NOTE_PX + 12;
+    const safeBottom = pane.scrollTop + pane.clientHeight - NOTE_PX - 12;
+    if (center < safeTop || center > safeBottom) {
+      pane.scrollTop = Math.max(0, center - pane.clientHeight / 2);
+    }
+  };
+
+  const toggleFlow = (flowIndex: number) => {
+    setPinned((was) => (was === flowIndex ? null : flowIndex));
+  };
+
+  useEffect(() => {
+    if (pinned === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("[data-flow-interactive]")
+      )
+        return;
+      setPinned(null);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!compact || event.key !== "Escape") return;
+      event.stopPropagation();
+      setPinned(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [compact, pinned]);
+
+  const stepBand = (
+    event: KeyboardEvent<SVGPathElement>,
+    flowIndex: number,
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggleFlow(flowIndex);
+      return;
+    }
+    if (event.key === "Escape" && pinned !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPinned(null);
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     const bands = [
@@ -377,15 +550,33 @@ export function SuggestionMiniatures({
     ]?.focus();
   };
 
+  const hasAbove = geometry.notes.above[0] > 0 || geometry.notes.above[1] > 0;
+  const hasBelow = geometry.notes.below[0] > 0 || geometry.notes.below[1] > 0;
+  const clipTop = hasAbove ? NOTE_PX : 0;
+  const clipBottom = hasBelow ? NOTE_PX : 0;
+  const clipHeight = Math.max(0, wrapHeight - clipTop - clipBottom);
+  const clipY = scrollTop + clipTop;
+  const shouldClip = (hasAbove || hasBelow) && wrapHeight > 0 && clipHeight > 0;
+  const fadeTopRatio = hasAbove ? Math.min(0.25, FADE_PX / clipHeight) : 0;
+  const fadeBottomRatio = hasBelow
+    ? Math.max(0.75, 1 - FADE_PX / clipHeight)
+    : 1;
+  const clipId = `${svgId}-clip`;
+  const maskId = `${svgId}-mask`;
+  const gradId = `${svgId}-grad`;
+
   const titlesCard = flow ? (
     <div
       ref={card}
       role={compact ? "tooltip" : "region"}
       aria-label={compact ? undefined : "Moving threads"}
+      data-flow-interactive=""
       style={{ top: cardTop }}
       className={cn(
-        "ws-mini-titles pointer-events-none absolute animate-in fade-in-0 text-xs leading-[17px] text-foreground duration-100 motion-reduce:animate-none",
-        !compact && "inset-x-0",
+        "ws-mini-titles absolute animate-in fade-in-0 text-xs leading-[17px] text-foreground duration-100 motion-reduce:animate-none",
+        compact
+          ? "pointer-events-none"
+          : "inset-x-0 max-h-full overflow-y-auto",
       )}
     >
       <p className="m-0 mb-1 text-foreground text-pretty">
@@ -435,6 +626,14 @@ export function SuggestionMiniatures({
                       key={node.key}
                       node={node}
                       flowStyles={flowStyles}
+                      activeFlow={shown}
+                      pinnedFlow={pinned}
+                      multiFlow={multiFlow}
+                      onHoverFlow={setHovered}
+                      onLeaveFlow={(f) =>
+                        setHovered((now) => (now === f ? null : now))
+                      }
+                      onToggleFlow={toggleFlow}
                     />
                   ))}
                 </div>
@@ -444,6 +643,14 @@ export function SuggestionMiniatures({
                       key={node.key}
                       node={node}
                       flowStyles={flowStyles}
+                      activeFlow={shown}
+                      pinnedFlow={pinned}
+                      multiFlow={multiFlow}
+                      onHoverFlow={setHovered}
+                      onLeaveFlow={(f) =>
+                        setHovered((now) => (now === f ? null : now))
+                      }
+                      onToggleFlow={toggleFlow}
                     />
                   ))}
                 </div>
@@ -451,58 +658,134 @@ export function SuggestionMiniatures({
                   aria-hidden={geometry.ribbons.length ? undefined : true}
                   className="pointer-events-none absolute inset-0 size-full overflow-visible"
                 >
-                  {geometry.connectors.map((connector) => (
-                    <path
-                      key={connector.key}
-                      d={connector.d}
-                      aria-hidden
-                      className="ws-mini-link ws-mini-accent"
-                      style={
-                        workstreamColorStyle(connector.color) as CSSProperties
-                      }
-                    />
-                  ))}
-                  {geometry.ribbons.map((ribbon) => {
-                    const f = model.flows[ribbon.flow]!;
-                    const on =
-                      active === ribbon.flow ||
-                      (active === null &&
-                        !compact &&
-                        model.flows.length > 1 &&
-                        ribbon.flow === 0);
-                    return (
-                      <g key={ribbon.flow} className="ws-mini-ribbon-group">
-                        <path
-                          d={ribbon.d}
-                          aria-hidden
-                          data-thin={ribbon.thin ? "" : undefined}
-                          data-on={on ? "" : undefined}
-                          className="ws-mini-ribbon ws-mini-accent"
-                          style={flowStyles[ribbon.flow] as CSSProperties}
+                  {shouldClip ? (
+                    <defs>
+                      <clipPath id={clipId}>
+                        <rect
+                          x={-8}
+                          y={clipY}
+                          width={9999}
+                          height={clipHeight}
                         />
-                        <path
-                          d={ribbon.hitD}
-                          tabIndex={0}
-                          role="button"
-                          aria-label={`${plural(total(f), "thread")} to ${labelOf(f.to)}: ${f.threads.map((t) => t.title).join(", ")}`}
-                          className="ws-mini-ribbon-hit"
-                          onMouseEnter={() => setActive(ribbon.flow)}
-                          onMouseLeave={() =>
-                            setActive((now) =>
-                              now === ribbon.flow ? null : now,
-                            )
-                          }
-                          onFocus={() => setActive(ribbon.flow)}
-                          onBlur={() =>
-                            setActive((now) =>
-                              now === ribbon.flow ? null : now,
-                            )
-                          }
-                          onKeyDown={stepBand}
+                      </clipPath>
+                      <linearGradient
+                        id={gradId}
+                        gradientUnits="userSpaceOnUse"
+                        x1={0}
+                        y1={clipY}
+                        x2={0}
+                        y2={clipY + clipHeight}
+                      >
+                        <stop
+                          offset="0"
+                          stopColor="white"
+                          stopOpacity={hasAbove ? 0 : 1}
                         />
-                      </g>
-                    );
-                  })}
+                        {hasAbove ? (
+                          <stop
+                            offset={fadeTopRatio}
+                            stopColor="white"
+                            stopOpacity={1}
+                          />
+                        ) : null}
+                        {hasBelow ? (
+                          <stop
+                            offset={fadeBottomRatio}
+                            stopColor="white"
+                            stopOpacity={1}
+                          />
+                        ) : null}
+                        <stop
+                          offset="1"
+                          stopColor="white"
+                          stopOpacity={hasBelow ? 0 : 1}
+                        />
+                      </linearGradient>
+                      <mask
+                        id={maskId}
+                        maskUnits="userSpaceOnUse"
+                        x={-8}
+                        y={clipY}
+                        width={9999}
+                        height={clipHeight}
+                      >
+                        <rect
+                          x={-8}
+                          y={clipY}
+                          width={9999}
+                          height={clipHeight}
+                          fill={`url(#${gradId})`}
+                        />
+                      </mask>
+                    </defs>
+                  ) : null}
+                  <g
+                    clipPath={shouldClip ? `url(#${clipId})` : undefined}
+                    mask={shouldClip ? `url(#${maskId})` : undefined}
+                  >
+                    {geometry.connectors.map((connector) => (
+                      <path
+                        key={connector.key}
+                        d={connector.d}
+                        aria-hidden
+                        className="ws-mini-link ws-mini-accent"
+                        style={
+                          workstreamColorStyle(connector.color) as CSSProperties
+                        }
+                      />
+                    ))}
+                    {geometry.ribbons.map((ribbon) => {
+                      const f = model.flows[ribbon.flow]!;
+                      const on =
+                        shown === ribbon.flow &&
+                        (multiFlow ||
+                          hovered === ribbon.flow ||
+                          pinned === ribbon.flow);
+                      const dim =
+                        multiFlow && shown !== null && shown !== ribbon.flow;
+                      return (
+                        <g key={ribbon.flow} className="ws-mini-ribbon-group">
+                          <path
+                            d={ribbon.d}
+                            aria-hidden
+                            data-thin={ribbon.thin ? "" : undefined}
+                            data-on={on ? "" : undefined}
+                            data-dim={dim ? "" : undefined}
+                            className="ws-mini-ribbon ws-mini-accent"
+                            style={flowStyles[ribbon.flow] as CSSProperties}
+                          />
+                          <path
+                            d={ribbon.hitD}
+                            tabIndex={0}
+                            role="button"
+                            data-flow-interactive=""
+                            aria-pressed={
+                              pinned === ribbon.flow ? true : undefined
+                            }
+                            aria-label={`${plural(total(f), "thread")} to ${labelOf(f.to)}: ${f.threads.map((t) => t.title).join(", ")}`}
+                            className="ws-mini-ribbon-hit"
+                            onClick={() => toggleFlow(ribbon.flow)}
+                            onMouseEnter={() => setHovered(ribbon.flow)}
+                            onMouseLeave={() =>
+                              setHovered((now) =>
+                                now === ribbon.flow ? null : now,
+                              )
+                            }
+                            onFocus={() => {
+                              setHovered(ribbon.flow);
+                              revealFlow(ribbon.flow);
+                            }}
+                            onBlur={() =>
+                              setHovered((now) =>
+                                now === ribbon.flow ? null : now,
+                              )
+                            }
+                            onKeyDown={(event) => stepBand(event, ribbon.flow)}
+                          />
+                        </g>
+                      );
+                    })}
+                  </g>
                 </svg>
               </div>
             </div>

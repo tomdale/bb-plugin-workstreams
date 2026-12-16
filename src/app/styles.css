@@ -548,15 +548,18 @@ body:has([data-ws-suggestions])
 }
 .ws-mini {
   --ws-mini-mid: 64px;
-  --ws-mini-ribbon: 0.13;
-  --ws-mini-ribbon-on: 0.28;
-  --ws-mini-ribbon-thin: 0.34;
-  --ws-mini-ribbon-thin-on: 0.6;
+  --ws-mini-ribbon: 0.14;
+  --ws-mini-ribbon-dim: 0.08;
+  --ws-mini-ribbon-on: 0.42;
+  --ws-mini-ribbon-thin: 0.36;
+  --ws-mini-ribbon-thin-dim: 0.16;
+  --ws-mini-ribbon-thin-on: 0.65;
   --ws-mini-tick: 0.3;
 }
 .dark .ws-mini {
-  --ws-mini-ribbon: 0.15;
-  --ws-mini-ribbon-on: 0.3;
+  --ws-mini-ribbon: 0.16;
+  --ws-mini-ribbon-dim: 0.09;
+  --ws-mini-ribbon-on: 0.44;
   --ws-mini-tick: 0.26;
 }
 /* The two columns and the gap the ribbons cross, sharing one width. A drawing
@@ -602,6 +605,10 @@ body:has([data-ws-suggestions])
 .ws-mini-group[data-hot] > .ws-mini-name {
   color: var(--ws-mini-color, var(--foreground));
   font-weight: 600;
+  transition: opacity 120ms ease;
+}
+.ws-mini-group[data-hot][data-flow-dim] > .ws-mini-name {
+  opacity: 0.62;
 }
 .ws-mini-tick {
   display: block;
@@ -656,6 +663,12 @@ body:has([data-ws-suggestions])
 }
 .ws-mini-ribbon[data-thin] {
   fill-opacity: var(--ws-mini-ribbon-thin);
+}
+.ws-mini-ribbon[data-dim] {
+  fill-opacity: var(--ws-mini-ribbon-dim);
+}
+.ws-mini-ribbon[data-thin][data-dim] {
+  fill-opacity: var(--ws-mini-ribbon-thin-dim);
 }
 .ws-mini-ribbon[data-on] {
   fill-opacity: var(--ws-mini-ribbon-on);

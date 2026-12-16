@@ -1200,11 +1200,11 @@ it("normalizes ribbon, connector, and card coordinates when the dialog is CSS-sc
     view.container.querySelector<SVGPathElement>(".ws-mini-ribbon")!;
   const ribbonCoords = numbers(ribbon.getAttribute("d"));
   const expectedRibbon = [
-    0, 169.5, 188, 220, 169.5, 220, 67.5, 252, 67.5, 440, 70.5, 252, 220, 70.5,
-    220, 172.5, 188, 172.5, 0,
+    0, 169.5, 188, 218.6687, 169.5, 218.6687, 67.5, 252, 67.5, 440, 70.5, 252,
+    221.3313, 70.5, 221.3313, 172.5, 188, 172.5, 0,
   ];
   expect(ribbonCoords).toHaveLength(expectedRibbon.length);
-  ribbonCoords.forEach((n, i) => expect(n).toBeCloseTo(expectedRibbon[i]!, 4));
+  ribbonCoords.forEach((n, i) => expect(n).toBeCloseTo(expectedRibbon[i]!, 3));
 
   const link = view.container.querySelector<SVGPathElement>(".ws-mini-link")!;
   const linkCoords = numbers(link.getAttribute("d"));
@@ -1324,4 +1324,299 @@ it("normalizes crop scroll centering and edge-hiding thresholds when CSS-scaled"
   // Only `bottom-cut` (2 rows: name + tick) is counted below, not `near-bottom-visible`.
   expect(view.getAllByText("2 rows below")).toHaveLength(2);
   expect(view.getAllByText("2 rows above")).toHaveLength(2);
+  // Ribbons and connectors clip strictly to [scrollTop + NOTE_PX, scrollTop + wrapHeight - NOTE_PX].
+  const clipRect =
+    view.container.querySelector<SVGRectElement>("svg clipPath rect")!;
+  expect(Number(clipRect.getAttribute("y"))).toBe(150 + 17);
+  expect(Number(clipRect.getAttribute("height"))).toBe(200 - 34);
+});
+
+it("keeps steep ribbon thickness uniform and clamps stacked multi-flow hit targets without overlap", () => {
+  const color = { hue: 280, level: 0 as const };
+  const model: Miniature = {
+    archived: 0,
+    flows: [0, 1, 2].map((index) => ({
+      index,
+      color,
+      to: { prefix: "Support", name: `Area ${index}` },
+      threads: [{ id: `t${index}`, title: `Task ${index}` }],
+    })),
+    links: [],
+    now: [
+      {
+        key: "support",
+        prefix: null,
+        name: "Support",
+        hot: true,
+        color,
+        ticks: [0, 1, 2].map((flow) => ({
+          flow,
+          threads: 1,
+          hidden: false,
+          width: 90,
+        })),
+        subs: [],
+      },
+    ],
+    after: [0, 1, 2].map((index) => ({
+      key: `area-${index}`,
+      prefix: "Support",
+      name: `Area ${index}`,
+      hot: true,
+      color,
+      ticks: [{ flow: index, threads: 1, hidden: false, width: 90 }],
+      subs: [],
+    })),
+  };
+
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.classList.contains("ws-mini-grid") ? 440 : 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid")) return 360;
+      if (this.classList.contains("ws-mini-titles")) return 50;
+      return 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.classList.contains("ws-mini-wrap") ||
+        this.classList.contains("ws-mini-scroll")
+        ? 400
+        : 0;
+    },
+  );
+  const nowTops = [100, 103, 106];
+  const afterTops = [40, 100, 276];
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid"))
+        return scaledRect(1, 0, 0, 0, 0, 440, 360);
+      if (this.dataset.side === "now")
+        return scaledRect(1, 0, 0, 0, 0, 188, 360);
+      if (this.dataset.side === "after")
+        return scaledRect(1, 0, 0, 252, 0, 188, 360);
+      if (this.dataset.flow !== undefined) {
+        const idx = Number(this.dataset.flow);
+        const side = this.closest<HTMLElement>("[data-side]")?.dataset.side;
+        return side === "now"
+          ? scaledRect(1, 0, 0, 8, nowTops[idx]!, 90, 2)
+          : scaledRect(1, 0, 0, 260, afterTops[idx]!, 90, 2);
+      }
+      return scaledRect(1, 0, 0, 0, 0, 0, 0);
+    },
+  );
+
+  const view = render(<SuggestionMiniatures model={model} summary="Split." />);
+  const numbers = (d: string | null) =>
+    [...(d ?? "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+
+  // Flow 2 jumps +170px across a 64px gap with 3px vertical height; verify
+  // perpendicular thickness at t=0.5 stays 3px instead of pinching to ~0.73px.
+  const visual = [
+    ...view.container.querySelectorAll<SVGPathElement>(".ws-mini-ribbon"),
+  ];
+  const c2 = numbers(visual[2]!.getAttribute("d"));
+  const topX = c2[3]!;
+  const botX = c2[12]!;
+  const dx = 64;
+  const dy = 170;
+  const ty = 1.5 * dy;
+  const tLen = Math.hypot(dx, ty);
+  const sepX = 0.75 * (botX - topX);
+  const sepY = 3;
+  const perpThickness = (sepX * -ty + sepY * dx) / tLen;
+  expect(perpThickness).toBeCloseTo(3, 2);
+
+  // Stacked Now hit paths must never overlap each other, while spaced After hit paths reach 14px.
+  const hits = [
+    ...view.container.querySelectorAll<SVGPathElement>(".ws-mini-ribbon-hit"),
+  ].map((el) => {
+    const n = numbers(el.getAttribute("d"));
+    return { a1: n[1]!, a2: n[15]!, b1: n[6]!, b2: n[10]! };
+  });
+  expect(hits[0]!.a2).toBeLessThanOrEqual(hits[1]!.a1 + 1e-6);
+  expect(hits[1]!.a2).toBeLessThanOrEqual(hits[2]!.a1 + 1e-6);
+  // Outer edges still expand freely into open space.
+  expect(hits[0]!.a1).toBeLessThan(nowTops[0]! - 0.5);
+  expect(hits[2]!.a2).toBeGreaterThan(nowTops[2]! + 2.5);
+  for (const hit of hits) expect(hit.b2 - hit.b1).toBeCloseTo(14, 4);
+});
+
+it("supports workstream label hover, click-to-pin on desktop, and tap-to-toggle on compact", () => {
+  const color = { hue: 220, level: 0 as const };
+  const model: Miniature = {
+    archived: 0,
+    flows: [
+      {
+        index: 0,
+        color,
+        to: { prefix: null, name: "Docs" },
+        threads: [{ id: "t0", title: "Doc thread" }],
+      },
+      {
+        index: 1,
+        color,
+        to: { prefix: null, name: "Infra" },
+        threads: [{ id: "t1", title: "Infra thread" }],
+      },
+    ],
+    links: [],
+    now: [
+      {
+        key: "src",
+        prefix: null,
+        name: "Source",
+        hot: true,
+        color,
+        ticks: [
+          { flow: 0, threads: 1, hidden: false, width: 80 },
+          { flow: 1, threads: 1, hidden: false, width: 80 },
+        ],
+        subs: [],
+      },
+    ],
+    after: [
+      {
+        key: "docs",
+        prefix: null,
+        name: "Docs",
+        hot: true,
+        color,
+        ticks: [{ flow: 0, threads: 1, hidden: false, width: 80 }],
+        subs: [],
+      },
+      {
+        key: "infra",
+        prefix: null,
+        name: "Infra",
+        hot: true,
+        color,
+        ticks: [{ flow: 1, threads: 1, hidden: false, width: 80 }],
+        subs: [],
+      },
+    ],
+  };
+
+  // Desktop: hover destination label switches card and dims inactive ribbon; click pins across mouseLeave.
+  const desktop = render(
+    <SuggestionMiniatures model={model} summary="Split into Docs and Infra." />,
+  );
+  const card = () => desktop.getByRole("region", { name: "Moving threads" });
+  expect(within(card()).getByText("Doc thread")).toBeTruthy();
+
+  const infraButton = desktop.getByRole("button", { name: "Infra" });
+  fireEvent.mouseEnter(infraButton);
+  expect(within(card()).getByText("Infra thread")).toBeTruthy();
+  const ribbons = [
+    ...desktop.container.querySelectorAll<SVGPathElement>(".ws-mini-ribbon"),
+  ];
+  expect(ribbons[0]!.hasAttribute("data-dim")).toBe(true);
+  expect(ribbons[1]!.hasAttribute("data-on")).toBe(true);
+
+  fireEvent.click(infraButton);
+  fireEvent.mouseLeave(infraButton);
+  // Pinned: still showing Infra after leaving.
+  expect(within(card()).getByText("Infra thread")).toBeTruthy();
+
+  // Clicking again unpins and falls back to Flow 0.
+  fireEvent.click(infraButton);
+  expect(within(card()).getByText("Doc thread")).toBeTruthy();
+  desktop.unmount();
+
+  // Compact: tapping a ribbon toggles the tooltip without hover; Escape dismisses it.
+  const compact = render(
+    <SuggestionMiniatures
+      model={model}
+      compact
+      summary="Split into Docs and Infra."
+    />,
+  );
+  expect(compact.queryByRole("tooltip")).toBeNull();
+  const infraRibbon = compact.getByRole("button", {
+    name: "1 thread to Infra: Infra thread",
+  });
+  fireEvent.click(infraRibbon);
+  expect(
+    within(compact.getByRole("tooltip")).getByText("Infra thread"),
+  ).toBeTruthy();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(compact.queryByRole("tooltip")).toBeNull();
+});
+
+it("preserves user scroll position when model refreshes on the same suggestion", () => {
+  const color = { hue: 200, level: 0 as const };
+  const makeModel = (): Miniature => ({
+    archived: 0,
+    flows: [],
+    links: [],
+    now: [
+      {
+        key: "mid",
+        prefix: null,
+        name: "Mid",
+        hot: true,
+        color,
+        ticks: [{ flow: null, threads: 1, hidden: false, width: 80 }],
+        subs: [],
+      },
+    ],
+    after: [
+      {
+        key: "mid",
+        prefix: null,
+        name: "Mid",
+        hot: true,
+        color,
+        ticks: [{ flow: null, threads: 1, hidden: false, width: 80 }],
+        subs: [],
+      },
+    ],
+  });
+
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.classList.contains("ws-mini-grid") ? 500 : 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.classList.contains("ws-mini-wrap") ||
+        this.classList.contains("ws-mini-scroll")
+        ? 200
+        : 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      const scroller = this.closest<HTMLElement>(".ws-mini-scroll");
+      const st = scroller?.scrollTop ?? 0;
+      if (this.classList.contains("ws-mini-scroll"))
+        return scaledRect(1, 0, 0, 0, 0, 440, 200);
+      if (this.classList.contains("ws-mini-grid"))
+        return scaledRect(1, 0, 0, 0, -st, 440, 500);
+      if (this.dataset.miniKey === "mid")
+        return scaledRect(1, 0, 0, 0, 240 - st, 188, 20);
+      return scaledRect(1, 0, 0, 0, 0, 0, 0);
+    },
+  );
+
+  const view = render(
+    <SuggestionMiniatures model={makeModel()} summary="No moves." />,
+  );
+  const scroller =
+    view.container.querySelector<HTMLElement>(".ws-mini-scroll")!;
+  // Initial mount centers hot row (240..260) in 200px viewport -> scrollTop = 150.
+  expect(scroller.scrollTop).toBe(150);
+
+  // User scrolls manually to top; a refreshed model instance must not reset scrollTop.
+  scroller.scrollTop = 10;
+  fireEvent.scroll(scroller);
+  view.rerender(
+    <SuggestionMiniatures model={makeModel()} summary="No moves." />,
+  );
+  expect(scroller.scrollTop).toBe(10);
 });

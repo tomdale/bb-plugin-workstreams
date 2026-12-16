@@ -317,6 +317,9 @@ export function SuggestionsReview({
   useSlidingHighlight(list, highlight, selectedId);
 
   // The drawing of the selected change; it needs the sidebar's own data.
+  // `sidebar.now` is intentionally excluded: miniatures disable dormancy
+  // (`dormantAfterMs = Number.MAX_SAFE_INTEGER`), so timer ticks never change
+  // the drawing and should not rebuild `model` while the user is reading it.
   const base = useMemo(
     () => miniatureBase(sidebar),
     // The sidebar's pieces, not the object, which is new on every render.
@@ -327,7 +330,6 @@ export function SuggestionsReview({
       sidebar.sort,
       sidebar.manualOrder,
       sidebar.sections,
-      sidebar.now,
     ],
   );
   const delta = current?.kind === "open" ? current.suggestion.delta : null;
