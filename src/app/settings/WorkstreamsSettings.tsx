@@ -58,6 +58,11 @@ import {
   type SettingIndexEntry,
   type SettingsSectionId,
 } from "./settingsIndex.ts";
+import {
+  SettingsPreview,
+  previewSettings,
+  type PreviewTarget,
+} from "./SettingsPreview.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
 import {
   ChoiceDropdown,
@@ -108,8 +113,12 @@ export function WorkstreamsSettings() {
 
   const [query, setQuery] = useState("");
   const [modifiedOnly, setModifiedOnly] = useState(false);
-  const [activeSection, setActiveSection] =
-    useState<SettingsSectionId>("sidebar");
+  const [activeSection, setActiveSection] = useState<
+    SettingsSectionId | "preview"
+  >("preview");
+  const [target, setTarget] = useState<PreviewTarget>("rows");
+
+  const inspector = useRef<HTMLDivElement>(null);
   const [openDisclosures, setOpenDisclosures] = useState<
     Record<DisclosureKey, boolean>
   >({
@@ -126,6 +135,7 @@ export function WorkstreamsSettings() {
   const panelRef = useRef<HTMLElement>(null);
 
   const filtering = Boolean(query.trim() || modifiedOnly);
+  const previewing = !filtering && activeSection === "preview";
   const snapshot = useMemo(
     () => ({
       prefs,
@@ -169,18 +179,32 @@ export function WorkstreamsSettings() {
     }
   }, []);
 
-  const showSection = (id: SettingsSectionId) => {
+  const showSection = (id: SettingsSectionId | "preview") => {
     setActiveSection(id);
     setQuery("");
     setModifiedOnly(false);
     scrollToSettingsTop();
   };
 
-  const navigate = (id: SettingsSectionId) => {
-    if (!filtering) {
-      showSection(id);
-      return;
-    }
+  const selectTarget = (next: PreviewTarget) => {
+    setTarget(next);
+    requestAnimationFrame(() => {
+      const node = inspector.current;
+      if (!node) return;
+      node.focus({ preventScroll: true });
+      const scroller = findScrollAncestor(rootRef.current);
+      if (!scroller) return;
+      const viewport = scroller.getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      const available =
+        bounds.top - viewport.top - (stickyRef.current?.offsetHeight ?? 0) - 12;
+      const overflow = bounds.bottom - viewport.bottom;
+      if (overflow > 0 && available > 0)
+        scroller.scrollBy?.({ top: Math.min(overflow + 16, available) });
+    });
+  };
+
+  const jumpToResults = (id: SettingsSectionId) => {
     const target = sectionRefs.current[id];
     const scroller = findScrollAncestor(rootRef.current);
     if (!target || !scroller) return;
@@ -195,9 +219,10 @@ export function WorkstreamsSettings() {
     target.focus({ preventScroll: true });
   };
 
-  const destinations = SETTINGS_SECTIONS.filter(
-    ({ id }) => !filtering || matchCounts.has(id),
+  const destinations = SETTINGS_SECTIONS.filter(({ id }) =>
+    matchCounts.has(id),
   );
+  const jumping = filtering && destinations.length > 0;
 
   // `/` focuses search when not typing in an input; `Escape` clears search.
   useEffect(() => {
@@ -268,9 +293,39 @@ export function WorkstreamsSettings() {
     <div ref={rootRef} className="min-w-0">
       <div
         ref={stickyRef}
-        className="@container/nav sticky top-0 z-20 border-b border-border bg-background pt-1"
+        className="@container/nav sticky top-0 z-20 bg-background pt-1 pb-2"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <nav
+            aria-label="Settings sections"
+            className="w-40 @max-[24rem]/nav:w-full"
+          >
+            <SelectField<SettingsSectionId | "preview" | "">
+              label="Settings section"
+              className="h-8 w-full"
+              value={filtering ? "" : activeSection}
+              placeholder={jumping ? "Jump to section" : "All settings"}
+              options={
+                jumping
+                  ? destinations.map(({ id, label }) => ({
+                      value: id,
+                      label: label + " (" + matchCounts.get(id) + ")",
+                    }))
+                  : [
+                      { value: "preview", label: "Preview" },
+                      ...SETTINGS_SECTIONS.map(({ id, label }) => ({
+                        value: id,
+                        label,
+                      })),
+                    ]
+              }
+              onChange={(id) => {
+                if (!id) return;
+                if (jumping && id !== "preview") jumpToResults(id);
+                else showSection(id);
+              }}
+            />
+          </nav>
           <div className="relative min-w-0 flex-1">
             <svg
               viewBox="0 0 16 16"
@@ -336,62 +391,8 @@ export function WorkstreamsSettings() {
             Modified
           </button>
         </div>
-
-        <nav aria-label="Settings sections" className="mt-2">
-          <div className="hidden flex-wrap items-center justify-between gap-1 @min-[44rem]/nav:flex">
-            {destinations.map(({ id, label }) => {
-              const current = !filtering && activeSection === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-current={current ? "page" : undefined}
-                  onClick={() => navigate(id)}
-                  className={cn(
-                    "flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                    current
-                      ? "border-foreground text-foreground"
-                      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-                  )}
-                >
-                  {label}
-                  {id === "usage" && usageAlert ? (
-                    <span
-                      aria-label="Usage threshold reached"
-                      className="size-1.5 rounded-full bg-(--warning)"
-                    />
-                  ) : null}
-                  {filtering ? (
-                    <span className="text-xs tabular-nums">
-                      {matchCounts.get(id)}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-          {destinations.length > 0 && (
-            <div className="pb-3 @min-[44rem]/nav:hidden">
-              <SelectField<SettingsSectionId | "">
-                label="Settings section"
-                value={filtering ? "" : activeSection}
-                placeholder="Jump to section"
-                className="h-9 w-full"
-                options={destinations.map(({ id, label }) => ({
-                  value: id,
-                  label: filtering
-                    ? label + " (" + matchCounts.get(id) + ")"
-                    : label,
-                }))}
-                onChange={(id) => {
-                  if (id) navigate(id);
-                }}
-              />
-            </div>
-          )}
-        </nav>
       </div>
-      <div className="@container/settings space-y-5 pt-5">
+      <div className="@container/settings space-y-4 pt-2">
         <SpendStatusBanner
           state={spendState.state}
           onResume={() => void spendState.resume()}
@@ -402,31 +403,51 @@ export function WorkstreamsSettings() {
               : undefined
           }
         />
-        {filtering ? (
-          <FilteredSettingsView
-            matches={matches}
-            query={query}
-            onClear={() => {
-              showSection(activeSection);
-              searchRef.current?.focus({ preventScroll: true });
-            }}
-            onJumpToSection={(sectionId, disclosure) => {
-              if (disclosure) setDisclosure(disclosure, true);
-              showSection(sectionId);
-              requestAnimationFrame(() =>
-                panelRef.current?.focus({ preventScroll: true }),
-              );
-            }}
-            prefs={prefs}
-            update={update}
-            error={error}
-            server={server}
-            saveSnoozePrefs={saveSnoozePrefs}
-            spendState={spendState}
-            registerSectionRef={(id, node) => {
-              if (node) sectionRefs.current[id] = node;
-            }}
-          />
+        {previewing &&
+          (prefs && recapPrefs ? (
+            <SettingsPreview
+              prefs={prefs}
+              recap={recapPrefs}
+              selected={target}
+              onSelect={selectTarget}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Loading preview…</p>
+          ))}
+        {filtering || activeSection === "preview" ? (
+          <div
+            ref={inspector}
+            tabIndex={-1}
+            role="group"
+            aria-label={previewing ? "Selected settings" : "Search results"}
+            className="outline-none"
+          >
+            <FilteredSettingsView
+              previewing={previewing}
+              matches={previewing ? previewSettings(target, prefs) : matches}
+              query={query}
+              onClear={() => {
+                showSection(activeSection);
+                searchRef.current?.focus({ preventScroll: true });
+              }}
+              onJumpToSection={(sectionId, disclosure) => {
+                if (disclosure) setDisclosure(disclosure, true);
+                showSection(sectionId);
+                requestAnimationFrame(() =>
+                  panelRef.current?.focus({ preventScroll: true }),
+                );
+              }}
+              prefs={prefs}
+              update={update}
+              error={error}
+              server={server}
+              saveSnoozePrefs={saveSnoozePrefs}
+              spendState={spendState}
+              registerSectionRef={(id, node) => {
+                if (node) sectionRefs.current[id] = node;
+              }}
+            />
+          </div>
         ) : (
           <section
             ref={panelRef}
@@ -438,12 +459,45 @@ export function WorkstreamsSettings() {
             {sections[activeSection]}
           </section>
         )}
+        {previewing && (
+          <nav
+            aria-label="More settings"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3"
+          >
+            {(
+              [
+                "threads",
+                "github",
+                "snooze",
+                "style",
+                "usage",
+                "advanced",
+              ] as const
+            ).map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="flex min-h-8 cursor-pointer items-center gap-1 rounded-sm text-[0.8125rem] font-medium text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-ring"
+                onClick={() => showSection(id)}
+              >
+                {id === "threads" ? "Models & threads" : SECTION_LABEL[id]}
+                {id === "usage" && usageAlert && (
+                  <span
+                    aria-label="Usage threshold reached"
+                    className="size-1.5 rounded-full bg-(--warning)"
+                  />
+                )}
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
     </div>
   );
 }
 
 function FilteredSettingsView({
+  previewing,
   matches,
   query,
   onClear,
@@ -456,6 +510,7 @@ function FilteredSettingsView({
   spendState,
   registerSectionRef,
 }: {
+  previewing: boolean;
   matches: readonly SettingIndexEntry[];
   query: string;
   onClear: () => void;
@@ -520,7 +575,8 @@ function FilteredSettingsView({
   ];
 
   const renderItem = (entry: SettingIndexEntry): ReactNode => {
-    if (entry.id === "recaps.card") return <RecapCardSettings />;
+    if (entry.id === "recaps.card")
+      return <RecapCardSettings showPreview={!previewing} />;
     if (entry.id === "recaps.enhanced") return <EnhancedResponsesRow />;
     if (entry.id === "github.prWakeEvents") return <PullRequestWakeEvents />;
     if (entry.id === "snooze.presets") return <SnoozeSettings />;
@@ -1215,16 +1271,18 @@ function FilteredSettingsView({
   return (
     <div className="space-y-4">
       <SettingsSaveError error={error} />
-      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span role="status">
-          {matches.length === 1
-            ? "1 matching setting"
-            : `${matches.length} matching settings`}
-        </span>
-        <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-          Clear filters
-        </Button>
-      </div>
+      {!previewing && (
+        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span role="status">
+            {matches.length === 1
+              ? "1 matching setting"
+              : `${matches.length} matching settings`}
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+            Clear filters
+          </Button>
+        </div>
+      )}
 
       {matches.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center text-sm [overflow-wrap:anywhere] text-muted-foreground">

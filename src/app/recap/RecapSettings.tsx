@@ -115,7 +115,9 @@ export function EnhancedResponsesRow({
 
 export function RecapCardSettings({
   onError,
+  showPreview = true,
 }: {
+  showPreview?: boolean;
   onError?: (message: string | null) => void;
 }) {
   const { prefs, save } = useRecapPrefs();
@@ -196,7 +198,7 @@ export function RecapCardSettings({
               );
             })}
           </div>
-          <RecapPreview layout={prefs.layout} />
+          {showPreview && <RecapPreview layout={prefs.layout} />}
         </div>
       ) : null}
       {!onError && localError ? (
