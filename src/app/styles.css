@@ -1491,7 +1491,7 @@ button.ws-sha-chip:focus-visible {
 .ws-pr-popover {
   z-index: 50;
   width: min(20.5rem, calc(100vw - 1.5rem));
-  max-height: min(var(--radix-popover-content-available-height, 26rem), 26rem);
+  max-height: min(var(--radix-popover-content-available-height, 34rem), 34rem);
   overflow-x: hidden;
   overflow-y: auto;
   border-radius: var(--ws-radius-surface, 8px);
