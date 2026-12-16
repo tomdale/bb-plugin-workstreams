@@ -580,7 +580,7 @@ body:has([data-ws-suggestions])
   max-width: none;
 }
 .ws-mini-aside {
-  width: clamp(136px, 31%, 176px);
+  width: clamp(148px, 31%, 196px);
 }
 .ws-mini-scroll {
   scrollbar-width: none;
@@ -606,6 +606,14 @@ body:has([data-ws-suggestions])
   color: var(--ws-mini-color, var(--foreground));
   font-weight: 600;
   transition: opacity 120ms ease;
+}
+.ws-mini-group[data-hot][data-emptied] > .ws-mini-name {
+  font-weight: 500;
+  opacity: 0.65;
+}
+.ws-mini-empty {
+  color: var(--muted-foreground);
+  font-weight: 400;
 }
 .ws-mini-group[data-hot][data-flow-dim] > .ws-mini-name {
   opacity: 0.62;

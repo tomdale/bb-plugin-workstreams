@@ -1,5 +1,6 @@
 import { mount } from "./sidebar-fixture.tsx";
 // @vitest-environment jsdom
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   act,
   cleanup,
@@ -1191,8 +1192,13 @@ it("normalizes ribbon, connector, and card coordinates when the dialog is CSS-sc
     },
   );
 
-  const view = render(
-    <SuggestionMiniatures model={model} summary="Move 1 thread." />,
+  const view = renderSlot(
+    {
+      component: () => (
+        <SuggestionMiniatures model={model} summary="Move 1 thread." />
+      ),
+    },
+    {},
   );
   const numbers = (d: string | null) =>
     [...(d ?? "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
@@ -1214,6 +1220,9 @@ it("normalizes ribbon, connector, and card coordinates when the dialog is CSS-sc
 
   const card = view.getByRole("region", { name: "Moving threads" });
   expect(Number.parseFloat(card.style.top)).toBeCloseTo(44, 4);
+  const chip = card.querySelector<HTMLAnchorElement>('a[data-doc-thread="t1"]');
+  expect(chip?.getAttribute("href")).toBe("/threads/t1");
+  expect(chip?.textContent).toContain("Parent task");
 });
 
 it("normalizes crop scroll centering and edge-hiding thresholds when CSS-scaled", () => {
@@ -1410,7 +1419,12 @@ it("keeps steep ribbon thickness uniform and clamps stacked multi-flow hit targe
     },
   );
 
-  const view = render(<SuggestionMiniatures model={model} summary="Split." />);
+  const view = renderSlot(
+    {
+      component: () => <SuggestionMiniatures model={model} summary="Split." />,
+    },
+    {},
+  );
   const numbers = (d: string | null) =>
     [...(d ?? "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
 
@@ -1502,8 +1516,16 @@ it("supports workstream label hover, click-to-pin on desktop, and tap-to-toggle 
   };
 
   // Desktop: hover destination label switches card and dims inactive ribbon; click pins across mouseLeave.
-  const desktop = render(
-    <SuggestionMiniatures model={model} summary="Split into Docs and Infra." />,
+  const desktop = renderSlot(
+    {
+      component: () => (
+        <SuggestionMiniatures
+          model={model}
+          summary="Split into Docs and Infra."
+        />
+      ),
+    },
+    {},
   );
   const card = () => desktop.getByRole("region", { name: "Moving threads" });
   expect(within(card()).getByText("Doc thread")).toBeTruthy();
@@ -1528,12 +1550,17 @@ it("supports workstream label hover, click-to-pin on desktop, and tap-to-toggle 
   desktop.unmount();
 
   // Compact: tapping a ribbon toggles the tooltip without hover; Escape dismisses it.
-  const compact = render(
-    <SuggestionMiniatures
-      model={model}
-      compact
-      summary="Split into Docs and Infra."
-    />,
+  const compact = renderSlot(
+    {
+      component: () => (
+        <SuggestionMiniatures
+          model={model}
+          compact
+          summary="Split into Docs and Infra."
+        />
+      ),
+    },
+    {},
   );
   expect(compact.queryByRole("tooltip")).toBeNull();
   const infraRibbon = compact.getByRole("button", {
@@ -1671,4 +1698,89 @@ it("keeps ArrowDown and ArrowUp stepping after deciding moves focus to Accept, w
   const ribbon = dialog.querySelector<SVGPathElement>(".ws-mini-ribbon-hit")!;
   fireEvent.keyDown(ribbon, { key: "ArrowDown", bubbles: true });
   expect(selected()).toBe("Rename Beta to Beta site");
+});
+
+it("marks emptied source workstreams in After accepting without marking archived-only renames", () => {
+  const color = { hue: 190, level: 0 as const };
+  const model: Miniature = {
+    archived: 0,
+    flows: [
+      {
+        index: 0,
+        color,
+        to: { prefix: null, name: "Build Tools" },
+        threads: [{ id: "t1", title: "Caching test runs" }],
+      },
+    ],
+    links: [{ from: "legacy", to: "legacy", color }],
+    now: [
+      {
+        key: "infra",
+        prefix: null,
+        name: "Infra",
+        hot: true,
+        color,
+        ticks: [{ flow: 0, threads: 1, hidden: false, width: 80 }],
+        subs: [],
+      },
+      {
+        key: "legacy",
+        prefix: null,
+        name: "Legacy",
+        hot: true,
+        color,
+        ticks: [],
+        subs: [],
+      },
+    ],
+    after: [
+      {
+        key: "build",
+        prefix: null,
+        name: "Build Tools",
+        hot: true,
+        color,
+        ticks: [{ flow: 0, threads: 1, hidden: false, width: 80 }],
+        subs: [],
+      },
+      {
+        key: "infra",
+        prefix: null,
+        name: "Infra",
+        hot: true,
+        emptied: true,
+        color,
+        ticks: [],
+        subs: [],
+      },
+      {
+        key: "legacy",
+        prefix: null,
+        name: "Retired",
+        hot: true,
+        color,
+        ticks: [],
+        subs: [],
+      },
+    ],
+  };
+
+  const view = renderSlot(
+    {
+      component: () => (
+        <SuggestionMiniatures model={model} summary="Move 1 thread." />
+      ),
+    },
+    {},
+  );
+  const afterGroups = [
+    ...view.container.querySelectorAll<HTMLElement>(
+      '[data-side="after"] > .ws-mini-group',
+    ),
+  ];
+  expect(afterGroups[0]!.hasAttribute("data-emptied")).toBe(false);
+  expect(afterGroups[1]!.hasAttribute("data-emptied")).toBe(true);
+  expect(afterGroups[1]!.textContent).toBe("Infra empty");
+  expect(afterGroups[2]!.hasAttribute("data-emptied")).toBe(false);
+  expect(afterGroups[2]!.textContent).toBe("Retired");
 });

@@ -26,6 +26,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import type {
   MiniFlow,
   MiniLink,
@@ -320,6 +321,7 @@ function Workstream({
         <span className="ws-mini-prefix">{node.prefix}: </span>
       ) : null}
       {node.name}
+      {node.emptied ? <span className="ws-mini-empty"> empty</span> : null}
     </>
   );
   return (
@@ -330,6 +332,7 @@ function Workstream({
         node.hot && node.color && "ws-mini-accent",
       )}
       data-hot={node.hot ? "" : undefined}
+      data-emptied={node.emptied ? "" : undefined}
       data-flow-dim={dimmed ? "" : undefined}
       data-flow-interactive={nodeFlow !== null ? "" : undefined}
       style={
@@ -579,7 +582,7 @@ export function SuggestionMiniatures({
           : "inset-x-0 max-h-full overflow-y-auto",
       )}
     >
-      <p className="m-0 mb-1 text-foreground text-pretty">
+      <p className="m-0 mb-1.5 text-foreground text-pretty">
         {flow.to.prefix ? (
           <span className="text-muted-foreground">{flow.to.prefix}: </span>
         ) : null}
@@ -588,13 +591,26 @@ export function SuggestionMiniatures({
           {plural(total(flow), "thread")}
         </span>
       </p>
-      {flow.threads.slice(0, TITLES_SHOWN).map((thread) => (
-        <p key={thread.id} className="m-0 mb-0.5 text-pretty">
-          {thread.title}
-        </p>
-      ))}
+      {compact ? (
+        flow.threads.slice(0, TITLES_SHOWN).map((thread) => (
+          <p key={thread.id} className="m-0 mb-0.5 text-pretty">
+            {thread.title}
+          </p>
+        ))
+      ) : (
+        <div className="space-y-1">
+          {flow.threads.slice(0, TITLES_SHOWN).map((thread) => (
+            <div
+              key={thread.id}
+              className="min-w-0 text-[13px] leading-[18px] text-foreground"
+            >
+              <ThreadChip threadId={thread.id} fallback={thread.title} inline />
+            </div>
+          ))}
+        </div>
+      )}
       {flow.threads.length > TITLES_SHOWN ? (
-        <p className="m-0 text-muted-foreground">
+        <p className="m-0 mt-1 text-muted-foreground">
           and {flow.threads.length - TITLES_SHOWN} more
         </p>
       ) : null}

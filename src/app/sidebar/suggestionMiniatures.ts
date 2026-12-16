@@ -184,6 +184,8 @@ export type MiniWorkstream = {
   readonly name: string;
   /** The change touches it. */
   readonly hot: boolean;
+  /** Held visible threads before this change and has none left after accepting. */
+  readonly emptied?: boolean;
   /** Its identity color; none for Other. */
   readonly color: WorkstreamColor | null;
   readonly ticks: readonly MiniTick[];
@@ -606,10 +608,27 @@ function draw(shown: MiniatureInput): Miniature {
   const convert = (
     node: WorkstreamNode<Synthetic>,
     hot: ReadonlySet<string>,
+    wasPopulated?: ReadonlySet<string>,
   ): MiniWorkstream => {
+    const key = node.workstreamId ?? OTHER_ID;
     const parts = split(node.label, node.parentWorkstreamId !== null);
+    const ticks = ticksOf(
+      node.rows
+        .filter((row) => !row.thread.id.startsWith("ghost:"))
+        .map((row) => ({
+          title: title.get(row.thread.id) ?? "",
+          flow: flowOf.get(row.thread.id) ?? null,
+          hidden: hiddenIds.has(row.thread.id),
+        })),
+    );
+    const subs = node.workstreams.map((sub) => convert(sub, hot, wasPopulated));
+    const emptied =
+      wasPopulated !== undefined &&
+      wasPopulated.has(key) &&
+      ticks.length === 0 &&
+      subs.length === 0;
     return {
-      key: node.workstreamId ?? OTHER_ID,
+      key,
       prefix: parts.prefix,
       name: node.workstreamId === null ? OTHER_NAME : parts.name,
       color: node.workstreamId === null ? null : colorOf(node.workstreamId),
@@ -617,20 +636,11 @@ function draw(shown: MiniatureInput): Miniature {
         hot.has(node.workstreamId ?? "") ||
         (node.workstreamId !== null &&
           touchedWorkstreams.has(node.workstreamId)),
-      ticks: ticksOf(
-        node.rows
-          .filter((row) => !row.thread.id.startsWith("ghost:"))
-          .map((row) => ({
-            title: title.get(row.thread.id) ?? "",
-            flow: flowOf.get(row.thread.id) ?? null,
-            hidden: hiddenIds.has(row.thread.id),
-          })),
-      ),
-      subs: node.workstreams.map((sub) => convert(sub, hot)),
+      ...(emptied ? { emptied: true } : null),
+      ticks,
+      subs,
     };
   };
-  const nowMini = now.nodes.map((node) => convert(node, hotNow));
-  const afterMini = after.nodes.map((node) => convert(node, hotAfter));
   const indexNodes = (nodes: readonly MiniWorkstream[]) => {
     const map = new Map<string, MiniWorkstream>();
     const visit = (node: MiniWorkstream) => {
@@ -640,7 +650,16 @@ function draw(shown: MiniatureInput): Miniature {
     nodes.forEach(visit);
     return map;
   };
+  const nowMini = now.nodes.map((node) => convert(node, hotNow));
   const nowByKey = indexNodes(nowMini);
+  const wasPopulated = new Set(
+    [...nowByKey]
+      .filter(([, node]) => node.ticks.length > 0)
+      .map(([key]) => key),
+  );
+  const afterMini = after.nodes.map((node) =>
+    convert(node, hotAfter, wasPopulated),
+  );
   const afterByKey = indexNodes(afterMini);
   const hasFlowTick = (node: MiniWorkstream) =>
     node.ticks.some((tick) => tick.flow !== null);

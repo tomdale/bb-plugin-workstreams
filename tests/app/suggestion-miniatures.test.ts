@@ -514,6 +514,25 @@ describe("work outside the sidebar", () => {
     // Visible threads already draw a flow ribbon, so no label connector is added.
     expect(m.links).toEqual([]);
   });
+
+  it("marks a source workstream as emptied when its last visible thread moves out", () => {
+    const moved = miniature(
+      sidebarWith({
+        op: "move-thread",
+        thread: "f1",
+        workstream: "docs",
+      }),
+    )!;
+    expect(find(moved.now, "Infra").ticks).toHaveLength(1);
+    expect(find(moved.now, "Infra").emptied).toBeUndefined();
+    expect(find(moved.after, "Infra").ticks).toHaveLength(0);
+    expect(find(moved.after, "Infra").emptied).toBe(true);
+    // Archived-only workstreams that already had zero ticks are not marked emptied.
+    const archivedRename = miniature(
+      sidebarWith({ op: "rename", workstream: "gone", name: "Retired" }),
+    )!;
+    expect(find(archivedRename.after, "Retired").emptied).toBeUndefined();
+  });
 });
 
 describe("miniatureBase", () => {
