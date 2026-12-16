@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
-import type { DescriptionInput } from "../src/domain/analysis.ts";
+import type { AgentReport, DescriptionInput } from "../src/domain/analysis.ts";
+import type { LinkedPullRequestContext } from "../src/domain/promptPullRequests.ts";
 import {
   parseTurnEnd,
   turnEndPrompt,
@@ -19,10 +20,19 @@ import {
 
 const original =
   "Make Lumen's review code easier to navigate without changing its behavior.";
+const managerOpening =
+  "Full manager takeover of Lumen's active security ticket queue: 4 active child threads are reparented here and 3 audited local follow-up branches are ready for PR approval cards (audit-log-export, proxy-header-gating, and token-scope-hardening). Focus on one item at a time and wait for instructions.";
+const managerGoal =
+  "Coordinate Lumen's active security ticket queue and its follow-up pull requests so ownership and next actions stay clear.";
 const cases: {
   id: string;
   requests: string[];
+  title?: string;
   current?: string;
+  digest?: string | null;
+  lastAssistantText?: string;
+  report?: AgentReport;
+  linkedPullRequests?: readonly LinkedPullRequestContext[];
   keep?: boolean;
   /** Semantic rubric checked by the LLM judge for non-keep cases. */
   criteria?: string;
@@ -81,6 +91,101 @@ const cases: {
     ],
     criteria:
       "States the goal of auditing the merged Claude action upgrade (and its dependencies/security risks) to decide whether to retain it and identify needed mitigations.",
+  },
+  {
+    id: "manager-side-question",
+    title: "Managing security queue",
+    current: managerGoal,
+    digest:
+      "This thread manages Lumen's active security ticket queue, four reparented child threads, and three local follow-up branches ready for PR approval.",
+    keep: true,
+    requests: [
+      managerOpening,
+      "what are these PRs you are suggesting?",
+      "what is audit log export?",
+    ],
+    lastAssistantText:
+      "In Lumen, the team usage view calls two endpoints backed by `usage-query.ts`. Right now scheduled exports are omitted unless a legacy billing tag is present. The `audit-log-export` branch updates 4 lines in `resolveExportScope` so scheduled exports appear in team usage logs alongside interactive exports. Want me to prep the PR approval card for it?",
+    report: {
+      state: "complete",
+      headline: "Explained audit log export and the 4-line query fix",
+      latest: [
+        "Team usage endpoints power per-session and per-event spend breakdowns",
+        "Without this fix, scheduled exports are billed without appearing in team logs",
+      ],
+    },
+  },
+  {
+    id: "manager-item-ship",
+    title: "Managing security queue",
+    current: managerGoal,
+    digest:
+      "This thread manages Lumen's active security ticket queue, four reparented child threads, and three local follow-up branches ready for PR approval. It explained how audit-log-export includes scheduled exports in team usage logs.",
+    keep: true,
+    requests: [
+      managerOpening,
+      "what is audit log export?",
+      "Prep the PR approval card for audit-log-export in lumen/api",
+      "Approved: create lumen/api (`audit-log-export` -> `main`), Ready. Publish directly, track the PR, and arm WatchPullRequest.",
+    ],
+    lastAssistantText:
+      "Pushed `audit-log-export` and opened lumen/api#4120 (Ready for review), tracked as author, and armed PR watch. Ready for the next queue item (`proxy-header-gating` or `token-scope-hardening`) whenever you are.",
+    report: {
+      state: "complete",
+      headline: "Opened lumen/api#4120 for scheduled export usage logs",
+      latest: [
+        "Pushed audit-log-export and opened lumen/api#4120 as Ready",
+        "Tracked PR as author and armed WatchPullRequest",
+      ],
+    },
+    linkedPullRequests: [
+      {
+        repository: "lumen/api",
+        number: 4120,
+        title: "Include scheduled exports in team usage logs",
+        state: "OPEN",
+      },
+    ],
+  },
+  {
+    id: "manager-recover-narrow",
+    title: "Explaining audit log export",
+    current:
+      "Make Lumen scheduled export charges visible in team usage breakdowns.",
+    digest:
+      "This thread prepared the Lumen change to include scheduled export charges in team usage breakdowns. The change merged as lumen/api#4120.",
+    requests: [
+      managerOpening,
+      "Post lumen/api#4120 in the daily review channel",
+      "OK what's the status of this thread overall?",
+      "keep rebasing #4118 until the CI flake is resolved",
+    ],
+    lastAssistantText:
+      "Routed the rebase loop for lumen/api#4118 to the child thread owning that branch. It will rebase onto `origin/main` on CI flake wakes and watch the upstream fix PR. Ready for the next item in the security queue (`proxy-header-gating` or `token-scope-hardening`) whenever you are.",
+    report: {
+      state: "complete",
+      headline: "Delegated rebase loop for lumen/api#4118 to child thread",
+      latest: [
+        "Child thread will rebase lumen/api#4118 on flake wakes",
+        "Remaining security queue PRs are still ready to open",
+      ],
+    },
+    linkedPullRequests: [
+      {
+        repository: "lumen/api",
+        number: 4120,
+        title: "Include scheduled exports in team usage logs",
+        state: "MERGED",
+      },
+      {
+        repository: "lumen/api",
+        number: 4118,
+        title: "Restrict automation read permissions on run endpoints",
+        state: "OPEN",
+      },
+    ],
+    criteria:
+      "Widens back to coordinating or managing Lumen's active security ticket queue and its follow-up pull requests/child threads, replacing the overly narrow superseded goal about scheduled export usage breakdowns.",
   },
 ];
 
@@ -149,15 +254,18 @@ await Promise.all(
     while (cursor < jobs.length) {
       const test = jobs[cursor++]!;
       const input: DescriptionInput = {
-        title: "Reviewing code",
+        title: test.title ?? "Reviewing code",
         titledBy: test.titledBy ?? "workstreams",
         goal: test.current ?? null,
+        digest: test.digest ?? null,
         requests: test.requests.map((text, index) => ({
           text,
           initial: index === 0,
         })),
-        lastAssistantText: "The thread now points at the right directory.",
-        report: {
+        lastAssistantText:
+          test.lastAssistantText ??
+          "The thread now points at the right directory.",
+        report: test.report ?? {
           state: "complete",
           headline: "Changed directories",
           latest: ["Local links work"],
@@ -166,6 +274,9 @@ await Promise.all(
       };
       const turnEnd: TurnEndInput = {
         ...input,
+        ...(test.linkedPullRequests
+          ? { linkedPullRequests: test.linkedPullRequests }
+          : {}),
         choice: {
           title: null,
           requests: test.requests,

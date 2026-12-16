@@ -162,6 +162,8 @@ export class Analyzer {
         id: string;
         parentThreadId?: string | null;
       }) => ThreadListing;
+      /** Active child threads coordinated by this thread, for full-mode scope context. */
+      childThreads?: (threadId: string) => readonly string[];
       /** Asks where a thread belongs (see `WorkstreamChoice`). */
       workstreamChoice?: {
         question(
@@ -699,6 +701,7 @@ export class Analyzer {
           !hasPendingCard &&
           Boolean(context.lastAssistantText?.trim()) &&
           (this.deps.suggestNextEnabled?.() ?? false);
+        const children = full ? (this.deps.childThreads?.(threadId) ?? []) : [];
         const input: TurnEndInput = {
           title: displayTitle(thread),
           titledBy,
@@ -716,6 +719,7 @@ export class Analyzer {
               )
             : null,
           listing: full ? (this.deps.listing?.(thread) ?? null) : null,
+          ...(children.length > 0 ? { children } : {}),
           requests: context.requests,
           lastAssistantText: context.lastAssistantText,
           report: reported?.report ?? null,

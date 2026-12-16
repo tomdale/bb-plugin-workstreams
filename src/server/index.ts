@@ -740,6 +740,20 @@ export default async function plugin(bb: BbPluginApi) {
       parent: parent ? displayTitle(parent) : null,
     };
   };
+  const childrenOf = (threadId: string): string[] =>
+    service
+      .threads()
+      .filter(
+        (t) => t.parentThreadId === threadId && !t.isArchived && !t.isHidden,
+      )
+      .slice(0, 12)
+      .map((t) => {
+        const prs = (pullRequests?.forThread(t.id) ?? [])
+          .slice(0, 3)
+          .map((pr) => `${pr.repository}#${pr.number}`);
+        const title = displayTitle(t);
+        return prs.length > 0 ? `${title} (${prs.join(", ")})` : title;
+      });
   const toKnownPullRequest = (pr: TrackedPullRequest) => ({
     url: pr.url,
     repository: pr.repository,
@@ -799,6 +813,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     workstreamChoice,
     listing: listingOf,
+    childThreads: childrenOf,
     linkedPullRequests: (threadId) =>
       (pullRequests?.forThread(threadId) ?? []).map(toKnownPullRequest),
     knownPullRequests: () =>

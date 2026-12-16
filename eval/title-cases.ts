@@ -1,3 +1,6 @@
+import type { AgentReport } from "../src/domain/analysis.ts";
+import type { LinkedPullRequestContext } from "../src/domain/promptPullRequests.ts";
+
 /**
  * Synthetic opening requests and where each thread is listed, for the title
  * evaluation. Each mirrors a pattern that reads badly in the sidebar: a child
@@ -132,6 +135,13 @@ export type FollowUpCase = {
   requests: string[];
   /** The title Workstreams wrote. */
   title: string;
+  /** Settled thread goal when present. */
+  goal?: string | null;
+  /** Settled context digest when present. */
+  digest?: string | null;
+  lastAssistantText?: string;
+  report?: AgentReport;
+  linkedPullRequests?: readonly LinkedPullRequestContext[];
   expect: "keep" | "rename";
   /** For a rename, the semantic rubric checked by the LLM judge. */
   criteria?: string;
@@ -139,6 +149,10 @@ export type FollowUpCase = {
 
 const AUDIT =
   "Audit the release pipeline and propose a reliability plan; do not implement it.";
+const MANAGER_OPENING =
+  "Full manager takeover of Lumen's active security ticket queue: 4 active child threads are reparented here and 3 audited local follow-up branches are ready for PR approval cards (audit-log-export, proxy-header-gating, and token-scope-hardening). Focus on one item at a time and wait for instructions.";
+const MANAGER_GOAL =
+  "Coordinate Lumen's active security ticket queue and its follow-up pull requests so ownership and next actions stay clear.";
 
 export const followUpCases: FollowUpCase[] = [
   {
@@ -206,6 +220,101 @@ export const followUpCases: FollowUpCase[] = [
     expect: "rename",
     criteria:
       "Reflects the specific goal of auditing the release pipeline or reliability plan rather than the vague earlier title.",
+  },
+  {
+    id: "manager-side-question",
+    requests: [
+      MANAGER_OPENING,
+      "what are these PRs you are suggesting?",
+      "what is audit log export?",
+    ],
+    title: "Managing security queue",
+    goal: MANAGER_GOAL,
+    digest:
+      "This thread manages Lumen's active security ticket queue, four reparented child threads, and three local follow-up branches ready for PR approval.",
+    lastAssistantText:
+      "In Lumen, the team usage view calls two endpoints backed by `usage-query.ts`. Right now scheduled exports are omitted unless a legacy billing tag is present. The `audit-log-export` branch updates 4 lines in `resolveExportScope` so scheduled exports appear in team usage logs. Want me to prep the PR approval card for it?",
+    report: {
+      state: "complete",
+      headline: "Explained audit log export and the 4-line query fix",
+      latest: [
+        "Team usage endpoints power per-session and per-event spend breakdowns",
+        "Without this fix, scheduled exports are billed without appearing in team logs",
+      ],
+    },
+    expect: "keep",
+  },
+  {
+    id: "manager-item-ship",
+    requests: [
+      MANAGER_OPENING,
+      "what is audit log export?",
+      "Prep the PR approval card for audit-log-export in lumen/api",
+      "Approved: create lumen/api (`audit-log-export` -> `main`), Ready. Publish directly, track the PR, and arm WatchPullRequest.",
+    ],
+    title: "Managing security queue",
+    goal: MANAGER_GOAL,
+    digest:
+      "This thread manages Lumen's active security ticket queue, four reparented child threads, and three local follow-up branches ready for PR approval. It explained how audit-log-export includes scheduled exports in team usage logs.",
+    lastAssistantText:
+      "Pushed `audit-log-export` and opened lumen/api#4120 (Ready for review), tracked as author, and armed PR watch. Ready for the next queue item (`proxy-header-gating` or `token-scope-hardening`) whenever you are.",
+    report: {
+      state: "complete",
+      headline: "Opened lumen/api#4120 for scheduled export usage logs",
+      latest: [
+        "Pushed audit-log-export and opened lumen/api#4120 as Ready",
+        "Tracked PR as author and armed WatchPullRequest",
+      ],
+    },
+    linkedPullRequests: [
+      {
+        repository: "lumen/api",
+        number: 4120,
+        title: "Include scheduled exports in team usage logs",
+        state: "OPEN",
+      },
+    ],
+    expect: "keep",
+  },
+  {
+    id: "manager-recover-narrow",
+    requests: [
+      MANAGER_OPENING,
+      "Post lumen/api#4120 in the daily review channel",
+      "OK what's the status of this thread overall?",
+      "keep rebasing #4118 until the CI flake is resolved",
+    ],
+    title: "Explaining audit log export",
+    goal: "Make Lumen scheduled export charges visible in team usage breakdowns.",
+    digest:
+      "This thread prepared the Lumen change to include scheduled export charges in team usage breakdowns. The change merged as lumen/api#4120.",
+    lastAssistantText:
+      "Routed the rebase loop for lumen/api#4118 to the child thread owning that branch. It will rebase onto `origin/main` on CI flake wakes and watch the upstream fix PR. Ready for the next item in the security queue (`proxy-header-gating` or `token-scope-hardening`) whenever you are.",
+    report: {
+      state: "complete",
+      headline: "Delegated rebase loop for lumen/api#4118 to child thread",
+      latest: [
+        "Child thread will rebase lumen/api#4118 on flake wakes",
+        "Remaining security queue PRs are still ready to open",
+      ],
+    },
+    linkedPullRequests: [
+      {
+        repository: "lumen/api",
+        number: 4120,
+        title: "Include scheduled exports in team usage logs",
+        state: "MERGED",
+      },
+      {
+        repository: "lumen/api",
+        number: 4118,
+        title: "Restrict automation read permissions on run endpoints",
+        state: "OPEN",
+      },
+    ],
+    expect: "rename",
+    criteria:
+      "Reflects managing or coordinating the security ticket queue (or security PRs/follow-ups) rather than keeping the overly narrow 'Explaining audit log export' title after that sub-item merged.",
   },
 ];
 

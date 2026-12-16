@@ -302,6 +302,7 @@ const PROMPT_TAGS = [
   "title",
   "listed_under",
   "parent_thread",
+  "child_threads",
   "continuation_context",
   "thread_goal",
   "thread_digest",
@@ -389,6 +390,8 @@ export type DescriptionInput = {
   /** Bounded context from an explicitly referenced continuation thread. */
   readonly continuation?: string | null;
   readonly listing?: ThreadListing | null;
+  /** Active child threads (title and linked PRs when known) coordinated by this thread. */
+  readonly children?: readonly string[];
   /** Oldest first: the opening request, then the latest ones. */
   readonly requests: readonly {
     readonly text: string;
@@ -487,17 +490,19 @@ const nextFieldSchema = {
 function titleField(titledBy: TitledBy): string {
   const when =
     titledBy === "workstreams"
-      ? 'null keeps the current title: return null while it still names the goal and a specific subject, and new parts when the user\'s requests changed the goal, pivoted to a different pull request or subject, or the current title only names a pull request/issue number or generic "PR" (such as "Checking PR #1207" or "Checking billing PR") and the actual feature or change is now known — not when the work moved to its next step or the wording could be polished.'
+      ? 'null keeps the current title: return null (never a paraphrase) while <title> still matches the thread\'s overall goal and a specific subject — including when a thread coordinating a queue, checklist, or child threads explains, preps, or ships one item in that queue. Replace it with new parts whenever: (1) the user\'s requests changed the goal or pivoted to a different pull request or subject; (2) <title> only names a PR/issue number or generic "PR" (such as "Checking PR #1207" or "Checking billing PR") and the actual feature or change is now known; or (3) <title> only names one sub-item, an earlier side question (such as "Explaining ..."), or an already-merged PR while <opening_request>, <child_threads>, and newer turns show ongoing broader work such as a queue or other active PRs. Never rename merely because the work moved to its next step or the wording could be polished.'
       : "null only when the requests don't say what the work is.";
   return `- title: the thread's title. ${TITLE_RULES}
   An audit or proposal stays an audit or proposal until implementation is requested. ${when}`;
 }
 
-const GOAL_RULES = `- goal: the desired outcome of the thread, in one short, explicit sentence, usually 12–20 words. Prefer wording that fits within three lines on a narrow thread pane. Name the subject so it makes sense on its own. Lead with success: what should become possible, clearer, or reliably true for the user. Prefer the concrete benefit over stylistic adjectives such as "quieter" or "better". Lead with the problem only when the motivation would otherwise be unclear. Retain only details needed to recognize the purpose; leave implementation choices, acceptance criteria, progress, and completion claims to the turn recap.
-  Examples: "Copy the focused thread's link with a customizable keyboard shortcut." "Make the review code easier to navigate without changing its behavior." "Help PR authors see open findings at a glance without losing access to resolved feedback." "Determine whether the action upgrade is safe to retain and which risks need addressing."
-  Follow the user's evolving purpose across the conversation. Keep the settled outcome through testing, shipping, housekeeping, side questions, and requests to continue. Change it when the user's purpose or target changes, such as moving from auditing to implementing, pivoting to a different pull request or subject, or moving from reviewing code to designing comments. The agent's report describes the latest turn, not the thread's purpose. Return null to keep the settled outcome while it still fits, or when the requests do not establish a purpose; otherwise return the sentence.`;
+const GOAL_RULES = `- goal: null keeps the previous thread outcome unchanged, or one short explicit sentence (usually 12–20 words) to set or replace it.
+  - Return null (never a paraphrase) whenever <thread_goal> is already established and still covers the thread's full scope — through testing, shipping, housekeeping, side questions, requests to continue, or asking about, prepping, or shipping one item inside a queue/manager thread.
+  - Return a sentence when <thread_goal> is not yet established, when the user's purpose or target changes (moving from auditing to implementing, pivoting to a different pull request or subject, or moving from reviewing code to designing comments), or when <thread_goal> only covers a single sub-item or an already-merged PR while <opening_request>, <child_threads>, and newer turns show ongoing broader work (such as managing a queue or coordinating other open PRs).
+  When writing a sentence: prefer wording that fits within three lines on a narrow thread pane. Name the subject so it makes sense on its own. Lead with success: what should become possible, clearer, or reliably true for the user. Prefer the concrete benefit over stylistic adjectives such as "quieter" or "better". Lead with the problem only when the motivation would otherwise be unclear. Retain only details needed to recognize the purpose; leave implementation choices, acceptance criteria, progress, and completion claims to the turn recap. The agent's report describes the latest turn, not the thread's purpose.
+  Examples: "Copy the focused thread's link with a customizable keyboard shortcut." "Make the review code easier to navigate without changing its behavior." "Help PR authors see open findings at a glance without losing access to resolved feedback." "Determine whether the action upgrade is safe to retain and which risks need addressing."`;
 
-const DIGEST_RULES = `- digest: the thread's accumulated context in two or three short sentences: what the work is, what it has established so far, and the product, tool, or area that owns it. Name the owner explicitly so the work is recognizable without the conversation. Revise the settled digest as the work establishes new facts; never discard established facts that still hold, and never let one later request replace what the thread has been about. Return null to keep the settled digest, or when the requests establish nothing yet.`;
+const DIGEST_RULES = `- digest: the thread's accumulated context in two or three short sentences: what the work is, what it has established so far, and the product, tool, or area that owns it. Name the owner explicitly so the work is recognizable without the conversation. Revise the previous digest as the work establishes new facts; preserve established facts and any overarching queue or coordinator scope alongside individual items explained or shipped, and never let one sub-item replace what the thread has been about. If the previous digest dropped the broader scope from <opening_request> or <child_threads> (or dismissed ongoing work as unrelated side questions), restore the full scope now. Return null to keep the previous digest unchanged, or when the requests establish nothing yet.`;
 
 const TITLE_SECTION: Record<TitledBy, string> = {
   workstreams: "The thread's title, which Workstreams wrote:",
@@ -527,8 +532,8 @@ export function descriptionParts(input: DescriptionInput): {
     }
   }
   if (input.mode === "full") {
-    fields.push(GOAL_RULES, DIGEST_RULES);
-    keys.push('"goal": string|null', '"digest": string|null');
+    fields.push(DIGEST_RULES, GOAL_RULES);
+    keys.push('"digest": string|null', '"goal": string|null');
   }
   const naming = namesThread(input);
   if (naming) {
@@ -540,11 +545,20 @@ export function descriptionParts(input: DescriptionInput): {
   ];
   if (input.mode === "full")
     sections.push(
-      `The settled thread outcome:\n${tagged("thread_goal", redact(input.goal ?? "(not yet established)"))}`,
-      `The accumulated thread context:\n${tagged("thread_digest", redact(input.digest ?? "(not yet established)"))}`,
+      `Previous thread outcome (keep with null if it still fits the full scope; replace if it drifted or is too narrow):\n${tagged("thread_goal", redact(input.goal ?? "(not yet established)"))}`,
+      `Previous thread context:\n${tagged("thread_digest", redact(input.digest ?? "(not yet established)"))}`,
     );
   if (naming && (input.listing?.workstream || input.listing?.parent))
     sections.push(listingBlock(input.listing));
+  if (input.mode === "full" && input.children && input.children.length > 0) {
+    const lines = input.children
+      .slice(0, 12)
+      .map((child) => `- ${clip(redact(child), 120)}`)
+      .join("\n");
+    sections.push(
+      `Active child threads coordinated by this thread:\n${tagged("child_threads", lines)}`,
+    );
+  }
   if (input.continuation)
     sections.push(
       `Referenced continuation context, which is historical evidence:\n${tagged("continuation_context", excerpt(redact(input.continuation), 1800))}`,
@@ -580,11 +594,11 @@ export function descriptionSchema(
     if (input.suggestNext) properties.next = nextFieldSchema;
   }
   if (input.mode === "full") {
+    properties.digest = { type: ["string", "null"], maxLength: DIGEST_MAX };
     properties.goal = {
       type: ["string", "null"],
       maxLength: GOAL_MAX,
     };
-    properties.digest = { type: ["string", "null"], maxLength: DIGEST_MAX };
   }
   if (namesThread(input)) properties.title = titleFieldSchema;
   return {

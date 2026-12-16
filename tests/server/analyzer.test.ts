@@ -822,6 +822,108 @@ describe("fallback next actions", () => {
     });
     expect(updated?.next).toBeUndefined();
   });
+
+  it("ignores interactive card answers in the request window and skips re-settling reported approvals", async () => {
+    const w = await setup(() =>
+      JSON.stringify({
+        recap: "Managing queue.",
+        state: "complete",
+        goal: "Coordinate Lumen's security queue.",
+        digest: "This thread manages Lumen's security queue.",
+        title: { verb: "Managing", subject: "security queue" },
+      }),
+    );
+    w.addThread("t1", { latestAttentionAt: 10, status: "idle" });
+    w.converse("t1", [
+      "Full manager takeover of Lumen's security queue",
+      "Prep the PR card for audit-log-export",
+    ]);
+    await w.harness.behavior.callRpc("refresh", null);
+    await w.harness.behavior.runCli(["analyze", "t1"]);
+    const asked = analyses(w).length;
+
+    // A PR card approval and question-card answers arrive without a fresh user intent.
+    w.converse("t1", [
+      "Full manager takeover of Lumen's security queue",
+      "Prep the PR card for audit-log-export",
+      "Answered RequestPullRequestApproval (card c1)\n\nApproved: create lumen/api",
+      "Answered AskUserQuestion (card c2)\n\n- Format: Bold repo name",
+    ]);
+    await w.harness.behavior.resolveAgentConfiguration(
+      makePluginAgentConfigurationContext({
+        thread: { id: "t1", parentThreadId: null },
+      }),
+    );
+    w.threads.set("t1", { ...w.threads.get("t1")!, latestAttentionAt: 20 });
+    w.turn("t1");
+    await w.harness.behavior.callAgentTool(
+      RECAP_TOOL,
+      {
+        state: "complete",
+        headline: "Opened lumen/api#4120",
+        latest: ["Tracked PR as author"],
+      },
+      { threadId: "t1" },
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await idle(w, "t1");
+    await settle(6_000);
+    expect(analyses(w)).toHaveLength(asked);
+
+    // When a real follow-up request arrives, card answers do not appear in <conversation>.
+    w.converse("t1", [
+      "Full manager takeover of Lumen's security queue",
+      "Prep the PR card for audit-log-export",
+      "Answered RequestPullRequestApproval (card c1)\n\nApproved: create lumen/api",
+      "Answered AskUserQuestion (card c2)\n\n- Format: Bold repo name",
+      "Check status on the rest of the queue",
+    ]);
+    w.threads.set("t1", { ...w.threads.get("t1")!, latestAttentionAt: 30 });
+    await w.harness.behavior.runCli(["analyze", "t1"]);
+    const latestPrompt = analyses(w).at(-1)?.prompt ?? "";
+    expect(latestPrompt).toContain("Check status on the rest of the queue");
+    expect(latestPrompt).not.toContain("Answered RequestPullRequestApproval");
+    expect(latestPrompt).not.toContain("Answered AskUserQuestion");
+  });
+
+  it("includes active visible child threads in full-mode turn-end prompts", async () => {
+    const w = await setup(() =>
+      JSON.stringify({
+        recap: "Coordinating queue.",
+        state: "complete",
+        goal: "Coordinate Lumen's security queue.",
+        digest: "This thread coordinates Lumen's security queue.",
+        title: { verb: "Managing", subject: "security queue" },
+      }),
+    );
+    w.addThread("parent", { latestAttentionAt: 10, status: "idle" });
+    w.addThread("child-active", {
+      parentThreadId: "parent",
+      title: "Restricting automation access",
+      status: "idle",
+    });
+    w.addThread("child-archived", {
+      parentThreadId: "parent",
+      title: "Old archived child",
+      archivedAt: 100,
+      status: "idle",
+    });
+    w.addThread("child-hidden", {
+      parentThreadId: "parent",
+      title: "Hidden subagent worker",
+      visibility: "hidden",
+      status: "idle",
+    });
+    w.converse("parent", ["Manage Lumen's security queue"]);
+    await w.harness.behavior.callRpc("refresh", null);
+    await w.harness.behavior.runCli(["analyze", "parent"]);
+
+    const prompt = analyses(w).at(-1)?.prompt ?? "";
+    expect(prompt).toContain("<child_threads>");
+    expect(prompt).toContain("- Restricting automation access");
+    expect(prompt).not.toContain("Old archived child");
+    expect(prompt).not.toContain("Hidden subagent worker");
+  });
 });
 
 describe("analysis catch-up", () => {

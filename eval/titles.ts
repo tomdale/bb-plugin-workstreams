@@ -198,13 +198,23 @@ if (kind === "turn-end-follow")
     const input: DescriptionInput = {
       title: test.title,
       titledBy: "workstreams",
+      goal: test.goal ?? null,
+      digest: test.digest ?? null,
       requests: test.requests.map((text, i) => ({ text, initial: i === 0 })),
-      lastAssistantText: "Working on the requested step.",
-      report: { state: "waiting", headline: "Working", latest: [] },
+      lastAssistantText:
+        test.lastAssistantText ?? "Working on the requested step.",
+      report: test.report ?? {
+        state: "waiting",
+        headline: "Working",
+        latest: [],
+      },
       mode: "full",
     };
     const turnEnd: TurnEndInput = {
       ...input,
+      ...(test.linkedPullRequests
+        ? { linkedPullRequests: test.linkedPullRequests }
+        : {}),
       choice: { ...choiceFor(null), title: null, requests: [] },
     };
     jobs.push({

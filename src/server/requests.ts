@@ -4,12 +4,41 @@
  * opening title.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { isCompactDeliveredCardMessage } from "../domain/deliveredCard.ts";
 import { WORKSTREAMS_PROMPT_PREFIX } from "./internalDispatch.ts";
+import { DELIVERED_PR_APPROVAL_PREFIX } from "./prApproval/history.ts";
+import { DELIVERED_PR_REVIEW_PREFIX } from "./prReview/history.ts";
+import {
+  DELIVERED_QUESTION_PREFIX,
+  RECOVERED_QUESTION_PREFIX,
+} from "./questions/history.ts";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
+import { DELIVERED_REVIEW_TRIAGE_PREFIX } from "./reviewTriage/history.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
 const SYSTEM_PREFIX = "[bb system]";
+
+const TOOL_CALLBACK_PREFIX =
+  /^Your earlier \S+ tool call (?:has finished|failed)\b/;
+
+const DELIVERED_CARD_LEGACY_PREFIXES = [
+  DELIVERED_QUESTION_PREFIX,
+  RECOVERED_QUESTION_PREFIX,
+  DELIVERED_PR_APPROVAL_PREFIX,
+  DELIVERED_PR_REVIEW_PREFIX.trimEnd(),
+  DELIVERED_REVIEW_TRIAGE_PREFIX.trimEnd(),
+];
+
+/** Interactive card answers confirm a pending step without redefining thread scope. */
+export function isDeliveredCardInput(text: string): boolean {
+  const trimmed = text.trim();
+  return (
+    isCompactDeliveredCardMessage(trimmed) ||
+    TOOL_CALLBACK_PREFIX.test(trimmed) ||
+    DELIVERED_CARD_LEGACY_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
+  );
+}
 
 type InputPart = { type: string; text?: string };
 
@@ -29,9 +58,10 @@ export const isUserRequest = (text: string) =>
   !text.startsWith(SYSTEM_PREFIX) &&
   !WORKSTREAMS_PROMPT_PREFIX.test(text);
 
-/** Control-only replies and bare slash commands advance work without redefining its objective. */
+/** Control-only replies, bare slash commands, and interactive card answers advance work without redefining its objective. */
 export const isSubstantiveRequest = (text: string) =>
   isUserRequest(text) &&
+  !isDeliveredCardInput(text) &&
   !/^(?:continue|keep going|go ahead|proceed|yes|yep|ok(?:ay)?|thanks|thank you)[.!\s]*$/i.test(
     text.trim(),
   ) &&

@@ -8,7 +8,11 @@ import {
 } from "../../src/server/requestProvenance.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { openDatabase } from "../../src/server/db.ts";
-import { senderOfStart } from "../../src/server/requests.ts";
+import {
+  isDeliveredCardInput,
+  isSubstantiveRequest,
+  senderOfStart,
+} from "../../src/server/requests.ts";
 import { choosesWorkstream, fakeWorld } from "./fake-bb.ts";
 
 const run = {
@@ -392,4 +396,29 @@ it("does not place again when only a verified subagent report arrives", async ()
   w.converse("owner", ["Prove cloud BB works", delivery]);
   await w.harness.behavior.runCli(["analyze", "owner"]);
   expect(placements()).toBe(before);
+});
+
+describe("delivered card answers", () => {
+  it("excludes compact and legacy card answers from substantive requests", () => {
+    const samples = [
+      "Answered RequestPullRequestApproval (card cdc878b5)\n\nApproved: create lumen/api",
+      "Answered AskUserQuestion (card 331f80a7)\n\n- Slack tag: Post follow-up tag",
+      "Answered RequestPullRequestReviewApproval (card r-1)\n\nSubmitted review",
+      "Answered RequestReviewTriage (card t-1)\n\nConfirmed 3 items",
+      "Your earlier AskUserQuestion tool call has finished. Its result: {}",
+      "Your earlier RequestPullRequestApproval tool call has finished. Its result: {}",
+      "The user answered the pull request review in Workstreams:\n\n{}",
+      "The user completed the review triage in Workstreams:\n\n{}",
+    ];
+    for (const sample of samples) {
+      expect(isDeliveredCardInput(sample)).toBe(true);
+      expect(isSubstantiveRequest(sample)).toBe(false);
+    }
+    expect(isDeliveredCardInput("Prep the PR approval card for export")).toBe(
+      false,
+    );
+    expect(isSubstantiveRequest("Prep the PR approval card for export")).toBe(
+      true,
+    );
+  });
 });
