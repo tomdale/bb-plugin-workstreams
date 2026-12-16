@@ -174,6 +174,7 @@ describe("Up Next handoff protection UI helpers", () => {
         recaps: {},
         order: { workstreams: [], threads: {}, focused: [] },
         snoozes: {},
+        todos: [],
       });
       expect(derived.deadline).toBe(
         base + UP_NEXT_ESCALATION_MS["colleague-waiting"],

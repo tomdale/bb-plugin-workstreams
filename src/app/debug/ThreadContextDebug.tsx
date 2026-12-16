@@ -64,6 +64,7 @@ import {
   workstreamColorStyle,
 } from "../../domain/workstreamColor.ts";
 import type {
+  AssignmentProvenance,
   WorkstreamAssignment,
   WorkstreamState,
 } from "../../domain/workstreams.ts";
@@ -120,7 +121,7 @@ import { DebugThreadButton } from "./DebugThreadButton.tsx";
 import { InspectButton } from "./InspectButton.tsx";
 import { ThreadActivity } from "./ThreadActivity.tsx";
 
-const PROVENANCE_TITLE: Record<string, string> = {
+const PROVENANCE_TITLE: Record<AssignmentProvenance, string> = {
   manual: "Moved by you",
   inherited: "Inherited",
   automatic: "Chosen automatically",
@@ -1519,8 +1520,7 @@ function DebugBody({
           <span className="shrink-0">
             {assignment.provenance === "manual" && !hasWorkstream
               ? "Set by you"
-              : (PROVENANCE_TITLE[assignment.provenance] ??
-                assignment.provenance)}
+              : PROVENANCE_TITLE[assignment.provenance]}
           </span>
         ) : null}
       </span>
@@ -1620,8 +1620,7 @@ function DebugBody({
                         <span className="ws-debug-sub" data-inline="true">
                           {assignment.provenance === "manual" && !hasWorkstream
                             ? "Set by you"
-                            : (PROVENANCE_TITLE[assignment.provenance] ??
-                              assignment.provenance)}
+                            : PROVENANCE_TITLE[assignment.provenance]}
                         </span>
                       ) : null}
                     </dd>

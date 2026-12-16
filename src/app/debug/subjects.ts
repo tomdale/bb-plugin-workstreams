@@ -9,14 +9,17 @@ import type { DebugSubject } from "../../domain/debug-thread.ts";
 import { workStateLabel } from "../../domain/presentation.ts";
 import { changeLines } from "../../domain/suggestion-change.ts";
 import type { TraceSummary } from "../../domain/trace.ts";
-import type { WorkstreamAssignment } from "../../domain/workstreams.ts";
+import type {
+  AssignmentProvenance,
+  WorkstreamAssignment,
+} from "../../domain/workstreams.ts";
 import type { Preview } from "../../server/preview.ts";
 import type { SuggestionsStateWire } from "../../server/contract.ts";
 import type { ActivityEntry } from "../page/activityLoader.ts";
 
 type Suggestion = SuggestionsStateWire["suggestions"][number];
 
-const PROVENANCE: Record<string, string> = {
+const PROVENANCE: Record<AssignmentProvenance, string> = {
   manual: "set by the user",
   inherited: "inherited from where the thread started",
   automatic: "chosen automatically from its requests",
@@ -123,7 +126,7 @@ export function analysisSubject({
                   ? "No workstream"
                   : `${assignment.label ?? "no workstream yet"}${
                       assignment.provenance
-                        ? ` (${PROVENANCE[assignment.provenance] ?? assignment.provenance})`
+                        ? ` (${PROVENANCE[assignment.provenance]})`
                         : ""
                     }`,
             },

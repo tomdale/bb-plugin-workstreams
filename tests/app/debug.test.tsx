@@ -162,7 +162,7 @@ it("lists model calls in the Activity log in Debug mode", async () => {
             traces: [
               summary("tr1", {
                 at: now - 60_000,
-                summary: "review · goal “Alpha parser tabs” · Alpha",
+                summary: "complete · title “Alpha parser tabs” · Alpha",
               }),
               summary("tr2", {
                 at: now - 180_000,
@@ -178,11 +178,11 @@ it("lists model calls in the Activity log in Debug mode", async () => {
     );
   const off = page(false);
   expect(await off.findByText("Moved from Other to Beta")).toBeTruthy();
-  expect(off.queryByText("Ready for review")).toBeNull();
+  expect(off.queryByText("Complete")).toBeNull();
   off.unmount();
 
   const on = page(true);
-  const summaryLine = await on.findByText("Ready for review");
+  const summaryLine = await on.findByText("Complete");
   // Newest first: the analysis, the move, then the failed routing call.
   const rows = on.getAllByRole("listitem").map((li) => li.textContent ?? "");
   const order = ["Alpha parser tabs", "Moved from Other", "Fix the parser"].map(

@@ -73,11 +73,6 @@ const STATES: Record<string, { label: string; description: string }> = {
     description:
       "The model judged that the agent likely can't continue unless you step in, for example to grant access or fix the environment.",
   },
-  review: {
-    label: "Ready for review",
-    description:
-      "A deliverable is ready for you to review, test, merge, or ship.",
-  },
   reported: {
     label: "Reported by the agent",
     description:
@@ -119,16 +114,21 @@ function CallResult({ trace }: { trace: TraceSummary }) {
   // stay intact under Model result rather than being interpreted.
   const [state, ...parts] = trace.summary.split(" · ");
   const lifecycle = trace.kind === "turn-end" ? STATES[state!] : undefined;
-  const suggestions = parts.filter((part) => part.startsWith("goal "));
+  const titles = parts
+    .filter((part) => part.startsWith("title "))
+    .map((part) => part.slice("title ".length));
+  const goals = parts
+    .filter((part) => part.startsWith("goal "))
+    .map((part) => part.slice("goal ".length));
   const subject = parts
-    .filter((part) => !suggestions.includes(part))
+    .filter((part) => !part.startsWith("title ") && !part.startsWith("goal "))
     .join(" · ");
   if (!lifecycle)
     return (
       <p className="mt-1 break-words text-xs">
         <span className="text-muted-foreground">Model result: </span>
         <ThreadMentionText
-          text={trace.summary.replace(/(^| · )goal /g, "$1Title: ")}
+          text={trace.summary.replace(/(^| · )title /g, "$1Title: ")}
         />
       </p>
     );
@@ -144,10 +144,16 @@ function CallResult({ trace }: { trace: TraceSummary }) {
           {subject}
         </span>
       ) : null}
-      {suggestions.length ? (
+      {titles.length ? (
         <p className="w-full break-words">
           <span className="text-muted-foreground">Title: </span>
-          {suggestions.join(" · ").replace(/(^| · )goal /g, "$1")}
+          {titles.join(" · ")}
+        </p>
+      ) : null}
+      {goals.length ? (
+        <p className="w-full break-words">
+          <span className="text-muted-foreground">Goal: </span>
+          {goals.join(" · ")}
         </p>
       ) : null}
     </div>

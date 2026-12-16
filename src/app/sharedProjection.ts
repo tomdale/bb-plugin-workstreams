@@ -29,6 +29,7 @@ import {
   agedKind,
   nextUpNextDeadline,
   UP_NEXT_FRESH_WINDOWS,
+  waitsOnUser,
   type UpNextOptions,
 } from "../domain/upNext.ts";
 import { computeUpNextPriority } from "../domain/upNextPriority.ts";
@@ -41,6 +42,7 @@ import type { ManualOrder } from "../domain/order.ts";
 import { UP_NEXT_SHOWN, type Prefs } from "../domain/prefs.ts";
 import { isSnoozed, type ThreadSnooze } from "../domain/snooze.ts";
 import { nextTodoDeadline, type Todo } from "../domain/todos.ts";
+import type { UpNextThreadPriority } from "../domain/upNextTodos.ts";
 import type { StoredAnalysis } from "../server/analyzer.ts";
 
 /** What the projection derives from, each a shared store's current value. */
@@ -56,8 +58,44 @@ export type ProjectionInputs = {
   readonly pendingQuestionKinds?: Readonly<Record<string, PendingQuestionKind>>;
   readonly order: ManualOrder;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
-  readonly todos?: readonly Todo[];
+  readonly todos: readonly Todo[];
 };
+
+/**
+ * Computes a thread's mixed Up Next priority so Sidebar and Phone Home rank
+ * threads beside todos identically.
+ */
+export function buildUpNextThreadPriority(
+  kindOf: (thread: PluginSidebarThread) => ReturnType<typeof upNextKind>,
+  server: {
+    readonly upNextSignals?: Readonly<Record<string, StoredUpNextSignals>>;
+    readonly recaps: Readonly<Record<string, Recap>>;
+    readonly pendingQuestionKinds?: Readonly<
+      Record<string, PendingQuestionKind>
+    >;
+  },
+  protectWaiting: boolean,
+  now: number,
+): (thread: PluginSidebarThread) => UpNextThreadPriority {
+  return (thread) => {
+    const kind = agedKind(thread, kindOf(thread), now);
+    const p = computeUpNextPriority({
+      thread,
+      kind,
+      signals: server.upNextSignals?.[thread.id],
+      recap: server.recaps[thread.id],
+      pendingKind: server.pendingQuestionKinds?.[thread.id],
+      protectWaiting,
+      now,
+    });
+    return {
+      raw: p.raw,
+      escalated: p.escalated,
+      urgentPending: thread.hasPendingInteraction && !p.deferredReviewCard,
+      onYou: waitsOnUser(kind) || p.protection !== "normal",
+    };
+  };
+}
 
 export type SharedProjection = {
   readonly projection: Projection<PluginSidebarThread>;

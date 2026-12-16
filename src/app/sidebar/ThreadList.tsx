@@ -60,12 +60,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 import { arrangeGroups, focusedSections } from "../../domain/groups.ts";
-import {
-  agedKind,
-  selectRecentWindow,
-  waitsOnUser,
-} from "../../domain/upNext.ts";
-import { computeUpNextPriority } from "../../domain/upNextPriority.ts";
+import { selectRecentWindow } from "../../domain/upNext.ts";
 import { selectUpNextWithTodos } from "../../domain/upNextTodos.ts";
 import type { Todo, TodoUpNextPriority } from "../../domain/todos.ts";
 import { initialUpNextState, planSidebarUpNext } from "./upNextState.ts";
@@ -76,6 +71,7 @@ import { QuickAddTodo } from "../todos/QuickAddTodo.tsx";
 import { snoozeTodoWithToast } from "../todos/actions.ts";
 import { SidebarTodoRow } from "./SidebarTodoRow.tsx";
 import { useWorkstreams } from "../useWorkstreams.ts";
+import { buildUpNextThreadPriority } from "../sharedProjection.ts";
 import { shareArrangement } from "../shareNodes.ts";
 import { useStableSidebarThreads } from "../useStableSidebarThreads.ts";
 import { useLatest, useStableCallback } from "../useLatest.ts";
@@ -316,29 +312,12 @@ function ThreadList({
             shown: ws.upNextOptions.shown,
             fill: ws.upNextOptions.fill,
             focusedWorkstreamIds,
-            threadPriorityOf: (thread) => {
-              const kind = agedKind(
-                thread,
-                ws.upNextOptions.kindOf(thread),
-                ws.now,
-              );
-              const p = computeUpNextPriority({
-                thread,
-                kind,
-                signals: ws.server.upNextSignals?.[thread.id],
-                recap: ws.server.recaps[thread.id],
-                pendingKind: ws.server.pendingQuestionKinds?.[thread.id],
-                protectWaiting: prefs?.upNext.protectWaiting ?? true,
-                now: ws.now,
-              });
-              return {
-                raw: p.raw,
-                escalated: p.escalated,
-                urgentPending:
-                  thread.hasPendingInteraction && !p.deferredReviewCard,
-                onYou: waitsOnUser(kind) || p.protection !== "normal",
-              };
-            },
+            threadPriorityOf: buildUpNextThreadPriority(
+              ws.upNextOptions.kindOf,
+              ws.server,
+              prefs?.upNext.protectWaiting ?? true,
+              ws.now,
+            ),
           }),
     [
       hasTodos,
@@ -347,9 +326,7 @@ function ThreadList({
       ws.now,
       ws.upNextOptions,
       focusedWorkstreamIds,
-      ws.server.upNextSignals,
-      ws.server.recaps,
-      ws.server.pendingQuestionKinds,
+      ws.server,
       prefs?.upNext.protectWaiting,
     ],
   );

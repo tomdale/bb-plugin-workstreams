@@ -54,8 +54,10 @@ async function page(
   );
 }
 
-it("labels status and workstream, explains review on focus, and hides metrics by default", async () => {
-  const slot = await page("review · goal “Fix parser tabs” · BB");
+it("labels status, workstream, title, and goal, explains complete on focus, and hides metrics by default", async () => {
+  const slot = await page(
+    "complete · title “Fix parser tabs” · goal “Keep parser tabs working” · BB",
+  );
   const row = (await slot.findByText("Fix parser", { exact: true })).closest(
     "li",
   )!;
@@ -66,17 +68,20 @@ it("labels status and workstream, explains review on focus, and hides metrics by
   expect(within(row).getByText("Title:").parentElement!.textContent).toBe(
     "Title: “Fix parser tabs”",
   );
+  expect(within(row).getByText("Goal:").parentElement!.textContent).toBe(
+    "Goal: “Keep parser tabs working”",
+  );
   expect(
     within(row).getByText("Technical details").closest("details")!.open,
   ).toBe(false);
   const infoButton = within(row).getByRole("button", {
-    name: "About Ready for review",
+    name: "About Complete",
   });
   expect(infoButton.querySelector("svg")).toBeTruthy();
   fireEvent.focus(infoButton);
   const tooltip = await within(document.body).findByRole("tooltip");
   expect(tooltip.textContent).toBe(
-    "A deliverable is ready for you to review, test, merge, or ship.",
+    "The model judged that the latest request is complete with no outstanding tasks. This is an assessment, not independent verification.",
   );
   fireEvent.blur(infoButton);
   fireEvent.click(within(row).getByText("Technical details"));
@@ -85,13 +90,13 @@ it("labels status and workstream, explains review on focus, and hides metrics by
 });
 
 it("labels a turn the agent reported itself", async () => {
-  const slot = await page("reported · goal “Parser complete”");
+  const slot = await page("reported · title “Parser complete”");
   await slot.findByText("Reported by the agent");
   expect(slot.queryByText("Workstream:")).toBeNull();
 });
 
 it("shows what a thread's start named a new thread", async () => {
-  const slot = await page("goal “Fix stale build cache” · Lumen", {
+  const slot = await page("title “Fix stale build cache” · Lumen", {
     kind: "start",
     label: "Fix the stale build cache in the monorepo",
   });

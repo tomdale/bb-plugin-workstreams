@@ -20,6 +20,7 @@ import { colorForWorkstream } from "../../domain/workstreamColor.ts";
 import { isTodoActive } from "../../domain/todos.ts";
 import { usePrefs } from "../prefs.ts";
 import { useNow, useWorkstreams } from "../useWorkstreams.ts";
+import { buildUpNextThreadPriority } from "../sharedProjection.ts";
 import { WorkstreamGroups, type HomeEnv } from "./Groups.tsx";
 import { PinnedBlock } from "./PinnedBlock.tsx";
 import { UpNextBlock } from "./UpNextBlock.tsx";
@@ -96,6 +97,24 @@ function HomeScreen({
     [server.order, sections],
   );
   const groupSort = prefs?.sidebar.groupSort ?? "alphabetical";
+  const focusedWorkstreamIds = useMemo(() => {
+    const out = new Set<string>();
+    const bindings = ws.server.tree?.groups;
+    for (const sectionId of focused) {
+      out.add(bindings?.[sectionId] ?? sectionId);
+    }
+    return out;
+  }, [focused, ws.server.tree?.groups]);
+  const threadPriorityOf = useMemo(
+    () =>
+      buildUpNextThreadPriority(
+        ws.upNextOptions.kindOf,
+        server,
+        prefs?.upNext.protectWaiting ?? true,
+        ws.now,
+      ),
+    [ws.upNextOptions.kindOf, server, prefs?.upNext.protectWaiting, ws.now],
+  );
   const currentRows = useMemo(() => rowsById(projection), [projection]);
   const plan = useMemo(
     () =>
@@ -169,6 +188,10 @@ function HomeScreen({
               trimmed={plan.upNext?.trimmed ?? []}
               todos={ws.todos}
               shownLimit={ws.upNextOptions.shown}
+              fill={ws.upNextOptions.fill}
+              focusedWorkstreamIds={focusedWorkstreamIds}
+              threadPriorityOf={threadPriorityOf}
+              rankingNow={ws.now}
               current={currentRows}
               focused={plan.focus.active}
               work={ws.work}

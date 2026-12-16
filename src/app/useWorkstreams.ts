@@ -276,6 +276,9 @@ export function useUpNextReader(): () => UpNextReading {
   const readPullRequests = usePullRequestsReader();
   usePrefsRealtime();
   const upNextPrefs = usePrefsSelector((prefs) => prefs?.upNext);
+  const todosEnabled = usePrefsSelector(
+    (prefs) => prefs?.todos.enabled ?? false,
+  );
   return useCallback(() => {
     const { threads, sections } = readThreads();
     const {
@@ -288,7 +291,9 @@ export function useUpNextReader(): () => UpNextReading {
       order,
       snoozes,
       tree,
+      todos,
     } = readServer();
+    const effectiveTodos = todosEnabled ? (todos ?? EMPTY_TODOS) : EMPTY_TODOS;
     const { projection, now } = shared.read({
       threads,
       sections,
@@ -300,6 +305,7 @@ export function useUpNextReader(): () => UpNextReading {
       pendingQuestions,
       order,
       snoozes,
+      todos: effectiveTodos,
     });
     const endedReviewThreads = endedReviewThreadIds(
       readPullRequests().items,
@@ -325,7 +331,14 @@ export function useUpNextReader(): () => UpNextReading {
           { focused: order.focused, workstreams: workstreamsOf(tree) },
         ),
     };
-  }, [shared, readThreads, readServer, readPullRequests, upNextPrefs]);
+  }, [
+    shared,
+    readThreads,
+    readServer,
+    readPullRequests,
+    upNextPrefs,
+    todosEnabled,
+  ]);
 }
 
 /** What nests the workstreams, from the workstream tree (see `nestGroups`). */

@@ -17,6 +17,7 @@ import {
 } from "../../domain/todos.ts";
 import {
   selectUpNextWithTodos,
+  type UpNextThreadPriority,
   type UpNextTodoItem,
 } from "../../domain/upNextTodos.ts";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
@@ -59,6 +60,10 @@ export function UpNextBlock({
   trimmed,
   todos = [],
   shownLimit,
+  fill,
+  focusedWorkstreamIds,
+  threadPriorityOf,
+  rankingNow,
   current,
   focused,
   work,
@@ -78,6 +83,10 @@ export function UpNextBlock({
   /** Open todos eligible for Up Next. */
   todos?: readonly Todo[];
   shownLimit?: number;
+  fill?: boolean;
+  focusedWorkstreamIds?: ReadonlySet<string>;
+  threadPriorityOf?: (thread: PluginSidebarThread) => UpNextThreadPriority;
+  rankingNow?: number;
   /** Each visible row by thread id, for drawing a row on its way out. */
   current: ReadonlyMap<string, Row<PluginSidebarThread>>;
   /** Focus left other workstreams' threads out. */
@@ -102,10 +111,25 @@ export function UpNextBlock({
       todos.length === 0
         ? null
         : selectUpNextWithTodos({ rows: kept, more, trimmed, focused }, todos, {
-            now: now === HIDDEN_NOW ? Date.now() : now,
+            now: rankingNow ?? (now === HIDDEN_NOW ? Date.now() : now),
             shown: shownLimit ?? Math.max(kept.length, 5),
+            fill,
+            focusedWorkstreamIds,
+            threadPriorityOf,
           }),
-    [todos, kept, more, trimmed, focused, now, shownLimit],
+    [
+      todos,
+      kept,
+      more,
+      trimmed,
+      focused,
+      now,
+      rankingNow,
+      shownLimit,
+      fill,
+      focusedWorkstreamIds,
+      threadPriorityOf,
+    ],
   );
   const effectiveMoreCount = mixed ? mixed.more.length : more.length;
   // With nothing left to reveal Show more closes, so the next reveal starts

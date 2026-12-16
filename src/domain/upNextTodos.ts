@@ -77,6 +77,13 @@ type RankedEntry<T extends WorkstreamThread> = {
   readonly tiebreakAt: number;
 };
 
+export type UpNextThreadPriority = {
+  readonly raw: number;
+  readonly escalated: boolean;
+  readonly urgentPending: boolean;
+  readonly onYou: boolean;
+};
+
 export function selectUpNextWithTodos<T extends UpNextThread>(
   threads: UpNextThreadSelection<T>,
   todos: readonly Todo[],
@@ -87,12 +94,7 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     /** Focused workstream IDs (from Workstreams tree) when focus is active. */
     readonly focusedWorkstreamIds?: ReadonlySet<string>;
     /** Score getter for threads on the same 0–100 scale (`computeUpNextPriority`). */
-    readonly threadPriorityOf?: (thread: T) => {
-      readonly raw: number;
-      readonly escalated: boolean;
-      readonly urgentPending: boolean;
-      readonly onYou: boolean;
-    };
+    readonly threadPriorityOf?: (thread: T) => UpNextThreadPriority;
   },
 ): UpNextMixedSelection<T> {
   const shownCount = Math.min(
