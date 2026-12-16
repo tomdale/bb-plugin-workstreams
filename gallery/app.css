@@ -11,8 +11,12 @@
   --gallery-rail-width: 232px;
   --gallery-bar-height: 52px;
   --gallery-gutter: 32px;
-  --gallery-canvas: color-mix(in oklch, var(--ink) 2.5%, var(--canvas));
-  --gallery-line: var(--border-seam);
+  --gallery-canvas: color-mix(
+    in oklch,
+    var(--ink, var(--foreground)) 2.5%,
+    var(--canvas, var(--background))
+  );
+  --gallery-line: var(--border-seam, var(--border));
   min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
@@ -21,7 +25,11 @@
 }
 
 .dark .gallery-shell {
-  --gallery-canvas: color-mix(in oklch, black 14%, var(--canvas));
+  --gallery-canvas: color-mix(
+    in oklch,
+    black 14%,
+    var(--canvas, var(--background))
+  );
 }
 
 .gallery-shell :focus-visible:not([data-gallery-specimen] *) {
@@ -779,22 +787,28 @@
 /* Narrow viewports: the rail becomes a drawer opened from the page bar. */
 
 @media (max-width: 760px) {
-  .gallery-shell {
+  .gallery-shell:not([data-gallery-embedded="true"]) {
     --gallery-gutter: 16px;
   }
 
-  .gallery-rail {
+  .gallery-shell:not([data-gallery-embedded="true"]) .gallery-rail {
     display: none;
     width: min(300px, 85vw);
     border-right: 0;
     box-shadow: var(--shadow-lg);
   }
 
-  .gallery-shell[data-navigation-open="true"] .gallery-rail {
+  .gallery-shell:not(
+      [data-gallery-embedded="true"]
+    )[data-navigation-open="true"]
+    .gallery-rail {
     display: flex;
   }
 
-  .gallery-shell[data-navigation-open="true"] .gallery-scrim {
+  .gallery-shell:not(
+      [data-gallery-embedded="true"]
+    )[data-navigation-open="true"]
+    .gallery-scrim {
     position: fixed;
     inset: 0;
     z-index: 25;
@@ -802,31 +816,126 @@
     background: color-mix(in oklab, black 24%, transparent);
   }
 
-  .gallery-main {
+  .gallery-shell:not([data-gallery-embedded="true"]) .gallery-main {
     margin-left: 0;
   }
 
-  .gallery-bar {
+  .gallery-shell:not([data-gallery-embedded="true"]) .gallery-bar {
     position: relative;
     flex-wrap: wrap;
     padding-top: 8px;
     padding-bottom: 8px;
   }
 
-  .gallery-bar-controls {
+  .gallery-shell:not([data-gallery-embedded="true"]) .gallery-bar-controls {
     width: 100%;
     justify-content: flex-start;
   }
 
-  .gallery-menu-button {
+  .gallery-shell:not([data-gallery-embedded="true"]) .gallery-menu-button {
     display: inline-flex;
   }
 
-  .gallery-stage-canvas {
+  .gallery-shell:not([data-gallery-embedded="true"]) .gallery-stage-canvas {
     padding: 16px;
   }
 
-  .gallery-stage[data-size="lg"] .gallery-stage-canvas {
+  .gallery-shell:not([data-gallery-embedded="true"])
+    .gallery-stage[data-size="lg"]
+    .gallery-stage-canvas {
+    padding: 24px 16px;
+  }
+}
+
+/* Embedded inside BB's Workstreams page: fill the pane instead of the viewport. */
+
+[data-ws-gallery-view] {
+  container: gallery-shell / inline-size;
+}
+
+.gallery-shell[data-gallery-embedded="true"] {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.gallery-shell[data-gallery-embedded="true"] .gallery-skip {
+  position: absolute;
+}
+
+.gallery-shell[data-gallery-embedded="true"] .gallery-rail {
+  position: static;
+  inset: auto;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.gallery-shell[data-gallery-embedded="true"] .gallery-main {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  margin-left: 0;
+  overflow-y: auto;
+}
+
+.gallery-shell[data-gallery-embedded="true"] .gallery-toc {
+  max-height: calc(100dvh - var(--gallery-bar-height) - 88px);
+}
+
+@container gallery-shell (max-width: 760px) {
+  .gallery-shell[data-gallery-embedded="true"] {
+    --gallery-gutter: 16px;
+  }
+
+  .gallery-shell[data-gallery-embedded="true"] .gallery-rail {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: none;
+    width: min(300px, 85%);
+    border-right: 0;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .gallery-shell[data-gallery-embedded="true"][data-navigation-open="true"]
+    .gallery-rail {
+    display: flex;
+  }
+
+  .gallery-shell[data-gallery-embedded="true"][data-navigation-open="true"]
+    .gallery-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    display: block;
+    background: color-mix(in oklab, black 24%, transparent);
+  }
+
+  .gallery-shell[data-gallery-embedded="true"] .gallery-bar {
+    position: relative;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .gallery-shell[data-gallery-embedded="true"] .gallery-bar-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .gallery-shell[data-gallery-embedded="true"] .gallery-menu-button {
+    display: inline-flex;
+  }
+
+  .gallery-shell[data-gallery-embedded="true"] .gallery-stage-canvas {
+    padding: 16px;
+  }
+
+  .gallery-shell[data-gallery-embedded="true"]
+    .gallery-stage[data-size="lg"]
+    .gallery-stage-canvas {
     padding: 24px 16px;
   }
 }

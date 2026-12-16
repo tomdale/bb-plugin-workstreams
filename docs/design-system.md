@@ -198,10 +198,11 @@ direct switching between Queue, Activity, Organize, and Usage. With the debug UI
 on, the tab bar adds Traces and Gallery after a vertical hairline, each badged
 with BB's `Bug` icon. Overview keeps a Back affordance to return to Queue
 alongside the top tabs. Secondary views use a constrained reading width and
-compact typography; Gallery fills the pane below the tab bar in a sandboxed
-iframe. Settings use BB registry controls and group related rows in neutral
-bordered surfaces. A preview shows the result of a choice in context. Keep its
-controls in the same vocabulary as the rest of BB.
+compact typography; Gallery fills the pane below the tab bar with live
+Workstreams components inside BB's own theme and renderer. Settings use BB
+registry controls and group related rows in neutral bordered surfaces. A preview
+shows the result of a choice in context. Keep its controls in the same
+vocabulary as the rest of BB.
 
 ## Interaction and motion
 

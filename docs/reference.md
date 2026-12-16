@@ -1824,13 +1824,13 @@ A top tab bar switches directly between **Queue** and the other views:
   request polling, pull request watches, review sessions, approval cards, the
   GitHub context cache, machine availability, snooze PR wake checks, and Waiting
   recap PR coverage.
-- **Gallery** (debug UI, badged with the debug bug icon): embeds the built
-  standalone Workstreams design system gallery inside a sandboxed iframe
-  matching BB's active theme.
+- **Gallery** (debug UI, badged with the debug bug icon): mounts the Workstreams
+  design system gallery directly inside BB's page using live Workstreams and BB
+  components, theme, portals, Markdown renderer, and diff/source viewers.
 
 Deep links open any view directly: `/plugins/workstreams/home/activity`,
 `/organize`, `/usage`, `/traces` (or `/debug`), `/priority`, `/github` (or
-`/prs`), `/gallery`, and `/overview/<workstream>`.
+`/prs`), `/gallery` (or `/gallery/<page>`), and `/overview/<workstream>`.
 
 #### Overview
 

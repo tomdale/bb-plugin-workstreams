@@ -40,7 +40,7 @@ type View =
   | { kind: "usage" }
   | { kind: "priority" }
   | { kind: "github" }
-  | { kind: "gallery" }
+  | { kind: "gallery"; page: string | null }
   | { kind: "overview"; id: string }
   | { kind: "activity"; focus: string | null; modelCalls: boolean };
 
@@ -75,7 +75,11 @@ function viewOf(subPath: string): View {
   if (head === "usage") return { kind: "usage" };
   if (head === "priority") return { kind: "priority" };
   if (head === "github" || head === "prs") return { kind: "github" };
-  if (head === "gallery") return { kind: "gallery" };
+  if (head === "gallery")
+    return {
+      kind: "gallery",
+      page: rest.length ? decodeURIComponent(rest.join("/")) : null,
+    };
   if (head === "overview" && rest.length)
     return { kind: "overview", id: decodeURIComponent(rest.join("/")) };
   if (head === "debug" || head === "traces")
@@ -158,7 +162,7 @@ export function WorkstreamsPage({
             onBack={() => setView({ kind: "queue" })}
           />
         ) : effectiveView.kind === "gallery" ? (
-          <GalleryView />
+          <GalleryView initialPage={effectiveView.page ?? undefined} />
         ) : effectiveView.kind === "priority" ? (
           <PageFrame width="wide">
             <h1 className="text-[15px] font-semibold tracking-tight">
@@ -297,7 +301,7 @@ function PageTabs({
             id: "gallery" as const,
             label: "Gallery",
             debug: true,
-            view: { kind: "gallery" } as const,
+            view: { kind: "gallery", page: null } as const,
           },
         ]
       : []),

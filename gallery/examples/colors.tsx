@@ -42,6 +42,7 @@ import {
   ToolbarRow,
   Variant,
   Variants,
+  useGalleryMode,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
@@ -325,10 +326,15 @@ useLayoutEffect(() => installColorTokens(prefs), [prefs]);
 <span style={{ color: "var(--ws-needs-input-text)" }}>Needs input</span>
 <RecapCardPreview recap={recap} layout="full" />`;
 
+const COLORS_PREVIEW_ROOTS =
+  '[data-bb-plugin="workstreams"] [data-ws-colors-preview], [data-bb-plugin-root]:not([data-bb-plugin]) [data-ws-colors-preview]';
+
 export function ColorsExample({
   initialPrefs = defaults,
   initialToken = "needsInput",
 }: ColorsExampleProps) {
+  const mode = useGalleryMode();
+  const embedded = mode === "embedded";
   const [prefs, setPrefs] = useState<ColorPrefs>(() => ({ ...initialPrefs }));
   const [token, setToken] = useState<ColorToken>(initialToken);
   const [hex, setHex] = useState("#ff00ff");
@@ -336,7 +342,14 @@ export function ColorsExample({
   const [answers, setAnswers] = useState<string[]>([]);
   const choice = prefs[token];
   const parsedHex = colorChoiceSchema.safeParse({ kind: "custom", color: hex });
-  useLayoutEffect(() => installColorTokens(prefs), [prefs]);
+  useLayoutEffect(
+    () =>
+      installColorTokens(
+        prefs,
+        embedded ? { roots: COLORS_PREVIEW_ROOTS } : undefined,
+      ),
+    [embedded, prefs],
+  );
   const sampleStyle: CSSProperties = {
     background:
       surface === "page"
@@ -347,7 +360,7 @@ export function ColorsExample({
     setPrefs((current) => ({ ...current, [token]: next }));
   const record = (message: string) =>
     setAnswers((items) => [message, ...items].slice(0, 5));
-  return (
+  const content = (
     <>
       <div className="gallery-section">
         <Stage
@@ -604,6 +617,7 @@ export function ColorsExample({
       </Section>
     </>
   );
+  return embedded ? <div data-ws-colors-preview="">{content}</div> : content;
 }
 
 export const colorsExample: GalleryExample = {

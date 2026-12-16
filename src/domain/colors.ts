@@ -201,14 +201,17 @@ export const TEXT_BAND: Record<Appearance, { min: number; max: number }> = {
 };
 
 /**
- * Workstreams' roots under BB's dark appearance. BB marks dark with a `.dark`
- * class on the document element and light with no class, so one descendant
- * selector covers every root, and each one is a class more specific than its
- * `TOKEN_ROOTS` counterpart.
+ * Builds the dark-appearance root selectors from any comma-separated root list.
+ * BB marks dark with a `.dark` class on the document element and light with no
+ * class, so each descendant selector is a class more specific than its light
+ * counterpart.
  */
-const DARK_ROOTS = TOKEN_ROOTS.split(", ")
-  .map((root) => `.dark ${root}`)
-  .join(", ");
+function darkRootsOf(roots: string): string {
+  return roots
+    .split(",")
+    .map((root) => `.dark ${root.trim()}`)
+    .join(", ");
+}
 
 /** Each token's validated, resolved choice; invalid stored values are skipped. */
 function resolvedTokens(colors: ColorPrefs) {
@@ -238,6 +241,7 @@ const rule = (selector: string, declarations: Steps) => {
 export function colorTokenCss(
   colors: ColorPrefs,
   palettes?: ThemePalettes,
+  roots: string = TOKEN_ROOTS,
 ): string {
   const every: Steps = {};
   const dark: Steps = {};
@@ -259,5 +263,5 @@ export function colorTokenCss(
     else if (lightVivid)
       for (const step of Object.keys(lightVivid)) dark[step] = normal[step]!;
   }
-  return rule(TOKEN_ROOTS, every) + rule(DARK_ROOTS, dark);
+  return rule(roots, every) + rule(darkRootsOf(roots), dark);
 }

@@ -24,6 +24,27 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Icon } from "../components/ui/icon";
 import { SettingSwitch } from "../src/app/settings/ui";
 
+export type GalleryMode = "standalone" | "embedded";
+const GalleryModeContext = createContext<GalleryMode>("standalone");
+
+export function GalleryModeProvider({
+  mode,
+  children,
+}: {
+  mode: GalleryMode;
+  children: ReactNode;
+}) {
+  return (
+    <GalleryModeContext.Provider value={mode}>
+      {children}
+    </GalleryModeContext.Provider>
+  );
+}
+
+export function useGalleryMode(): GalleryMode {
+  return useContext(GalleryModeContext);
+}
+
 export type PreviewWidth = "wide" | "narrow" | "phone";
 const WidthContext = createContext<PreviewWidth>("wide");
 
@@ -171,7 +192,11 @@ function SourceLinks({ sources }: { sources: readonly string[] }) {
     <ul className="gallery-source-links" aria-label="Component source">
       {sources.map((file) => (
         <li key={file}>
-          <a href={`${REPOSITORY}${file}`} target="_blank" rel="noreferrer">
+          <a
+            href={`${REPOSITORY}${file}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {file}
           </a>
         </li>

@@ -164,7 +164,10 @@ function themePalettes(): ThemePalettes {
  * themes by rewriting a `<style>` in the head, and loads style sheets as
  * `<link>`s there.
  */
-export function installColorTokens(colors: ColorPrefs): () => void {
+export function installColorTokens(
+  colors: ColorPrefs,
+  options?: { roots?: string },
+): () => void {
   const style = document.createElement("style");
   style.dataset.wsColorTokens = "";
   document.head.append(style);
@@ -174,6 +177,7 @@ export function installColorTokens(colors: ColorPrefs): () => void {
     const css = colorTokenCss(
       colors,
       colors.vivid ? themePalettes() : undefined,
+      options?.roots,
     );
     // Rewriting the sheet restyles the whole document, so it happens only when
     // the rules change.
@@ -187,9 +191,12 @@ export function installColorTokens(colors: ColorPrefs): () => void {
   };
   // BB also adds `<link rel="preload">` and `<link rel="modulepreload">` as it
   // loads plugins, and retitles the page; none of them can change a theme.
+  // Workstreams' own token sheets (global and scoped gallery previews) never
+  // alter BB's underlying theme colors either.
   const isStyleSheet = (node: Node | null): node is Element =>
     node !== style &&
     node instanceof Element &&
+    !node.hasAttribute("data-ws-color-tokens") &&
     node.matches('style, link[rel~="stylesheet" i]');
   /** Whether a head mutation can change the theme: any style sheet but ours. */
   const changesStyles = (record: MutationRecord) => {

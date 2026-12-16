@@ -16,6 +16,7 @@ import {
   ToolbarRow,
   Variant,
   Variants,
+  useGalleryMode,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
@@ -349,6 +350,7 @@ function Card({
 }
 
 function QuestionExample() {
+  const mode = useGalleryMode();
   const [reset, setReset] = useState(0);
   const [state, setState] = useState<FormState>("ready");
   const [leadLog, recordLead] = useLog();
@@ -411,7 +413,11 @@ function QuestionExample() {
                 key={variant.label}
                 label={variant.label}
                 wide={variant.wide}
-                note={variant.note}
+                note={
+                  variant.preset === "artifacts" && mode === "embedded"
+                    ? undefined
+                    : variant.note
+                }
               >
                 <Card
                   key={`${variant.label}-${reset}`}

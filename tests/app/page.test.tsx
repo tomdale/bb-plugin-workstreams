@@ -1094,12 +1094,18 @@ it("shows debug-badged Traces and Gallery tabs only when debug UI is on", async 
   ).toBeTruthy();
 
   fireEvent.click(galleryTab);
-  const frame = withDebug.getByTitle("Workstreams design system gallery");
-  expect(frame.tagName).toBe("IFRAME");
-  expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-  expect(frame.getAttribute("src")).toContain(
-    "/api/v1/plugins/workstreams/http/gallery/index.html",
+  expect(
+    await withDebug.findByRole("heading", { name: "Introduction", level: 1 }),
+  ).toBeTruthy();
+  expect(withDebug.container.querySelector("iframe")).toBeNull();
+  fireEvent.click(
+    within(
+      withDebug.getByRole("navigation", { name: "Design system" }),
+    ).getByRole("link", { name: "Recap card" }),
   );
+  expect(
+    await withDebug.findByRole("heading", { name: "Recap card", level: 1 }),
+  ).toBeTruthy();
   withDebug.lifecycle.unmount();
 });
 
