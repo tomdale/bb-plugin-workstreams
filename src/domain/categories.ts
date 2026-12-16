@@ -2,7 +2,7 @@
  * Categories arrange a workstream's current collection of threads.
  */
 import { z } from "zod";
-import { HEADER, redact, stripFence, tagged } from "./analysis.ts";
+import { HEADER, parseModelJson, redact, tagged } from "./analysis.ts";
 
 export const CATEGORY_CREATE_AT = 6;
 export const CATEGORY_DISCARD_AT = 3;
@@ -228,7 +228,7 @@ export function parseCategories(
   text: string,
   input: CategoryInput,
 ): CategoryDecision {
-  const decision = decisionSchema.parse(JSON.parse(stripFence(text)));
+  const decision = decisionSchema.parse(parseModelJson(text));
   const expected = new Set(input.threads.map((thread) => thread.id));
   if (expected.size !== input.threads.length)
     throw new Error("The category collection repeats a thread.");
@@ -406,7 +406,7 @@ export function parseCategoryFit(
   text: string,
   input: CategoryFitInput,
 ): CategoryFit {
-  const parsed = fitSchema.parse(JSON.parse(stripFence(text)));
+  const parsed = fitSchema.parse(parseModelJson(text));
   const idOf = new Map([...shortIds(input)].map(([id, short]) => [short, id]));
   const categories = new Map(
     [...categoryIds(input)].map(([id, short]) => [short, id]),

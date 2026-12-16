@@ -361,6 +361,46 @@ export const stripFence = (text: string) =>
     .replace(/^```(?:json)?\s*/, "")
     .replace(/\s*```$/, "");
 
+/**
+ * Parses a JSON object returned by a model. Some fast models occasionally emit
+ * a complete JSON object followed by duplicate JSON or stray stop tokens
+ * (e.g. `{...}\n{...}` or `{...} SDJSON{...}`); when direct `JSON.parse` fails
+ * on trailing characters after a balanced top-level object, this recovers that
+ * first complete object while still rejecting truncated or malformed JSON.
+ */
+export function parseModelJson(text: string): unknown {
+  const cleaned = stripFence(text);
+  try {
+    return JSON.parse(cleaned);
+  } catch (error) {
+    if (!cleaned.startsWith("{")) throw error;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i]!;
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        depth++;
+      } else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          if (i === cleaned.length - 1) throw error;
+          return JSON.parse(cleaned.slice(0, i + 1));
+        }
+      }
+    }
+    throw error;
+  }
+}
+
 // Turn-end description -------------------------------------------------
 
 /** How the thread's agent reported the turn, when it did. */

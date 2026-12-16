@@ -15,7 +15,7 @@ import {
   descriptionSchema,
   HEADER,
   parseDescriptionFields,
-  stripFence,
+  parseModelJson,
   type DescriptionInput,
   type DescriptionOutput,
 } from "./analysis.ts";
@@ -138,7 +138,7 @@ export function turnEndSchema(input: TurnEndInput): Record<string, unknown> {
  * shows: the workstream this answer chose when it chose one.
  */
 export function parseTurnEnd(text: string, input: TurnEndInput): TurnEndOutput {
-  const raw: unknown = JSON.parse(stripFence(text));
+  const raw: unknown = parseModelJson(text);
   const choice = input.choice;
   let workstream: WorkstreamChoiceOutput | null = null;
   let workstreamError: string | undefined;

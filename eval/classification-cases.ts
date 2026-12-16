@@ -587,4 +587,71 @@ export const cases: Case[] = [
   lookalike({ id: "lookalike-present", ...guide }),
   lookalike({ id: "holdout-lookalike-missing", ...preview, plugin: undefined }),
   lookalike({ id: "holdout-lookalike-present", ...preview }),
+  {
+    id: "chat-wrapper-product-question",
+    warmOnly: true,
+    expected: "jobs",
+    input: {
+      prompt: "Chat DM about Beacon Automations CLI testing",
+      project: null,
+      workstreams: [
+        ...workstreams,
+        {
+          id: "chat-ops",
+          name: "Chat Integrations",
+          description: "Slack bot transport and DM routing scripts",
+          parentId: null,
+          aliases: [],
+        },
+      ],
+      requests: [
+        "A new chat 1:1 DM arrived from Alex. Question: Is the Beacon Automations CLI ready for external testing, and which trigger commands should we demo first?",
+      ],
+    },
+  },
+  {
+    id: "bare-chat-link-unassigned",
+    warmOnly: true,
+    expected: null,
+    input: {
+      prompt: "Helping Sam on a chat thread",
+      project: null,
+      workstreams: [
+        ...workstreams,
+        {
+          id: "chat-ops",
+          name: "Chat Integrations",
+          description: "Slack bot transport and DM routing scripts",
+          parentId: null,
+          aliases: [],
+        },
+      ],
+      requests: [
+        "help me help Sam on this https://chat.example.com/archives/C01234567/p1797445565091469",
+      ],
+    },
+  },
+  {
+    id: "slash-skill-prefixed-audit",
+    warmOnly: true,
+    expected: "organizer",
+    input: {
+      prompt: "Auditing Workstream Organizer codebase",
+      project: "workstream-organizer",
+      workstreams: [
+        ...organizerWorkstreams,
+        {
+          id: "skills",
+          name: "Agent Skills",
+          description:
+            "Reusable coding agent skills and slash-command templates",
+          parentId: null,
+          aliases: [],
+        },
+      ],
+      requests: [
+        "/skill:cruft use subagents to perform a deep audit of the Workstream Organizer codebase for stale compatibility shims.",
+      ],
+    },
+  },
 ];

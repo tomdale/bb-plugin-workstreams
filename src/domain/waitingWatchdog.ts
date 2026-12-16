@@ -4,7 +4,7 @@
  * thread. Pure, so the server, trace replays, and tests share one contract.
  */
 import { z } from "zod";
-import { excerpt, redact, stripFence } from "./analysis.ts";
+import { excerpt, parseModelJson, redact } from "./analysis.ts";
 import {
   isTerminalStatus,
   parsePullRequestUrl,
@@ -273,7 +273,7 @@ export function waitingWatchdogSchema(): Record<string, unknown> {
 }
 
 export function parseWaitingWatchdog(text: string): WaitingWatchdogDecision {
-  const parsed = decisionSchema.parse(JSON.parse(stripFence(text)));
+  const parsed = decisionSchema.parse(parseModelJson(text));
   return {
     verdict: parsed.verdict,
     reason: parsed.reason.replace(/\s+/g, " ").trim(),

@@ -19,8 +19,8 @@ import {
   clip,
   excerpt,
   HEADER,
+  parseModelJson,
   redact,
-  stripFence,
   tagged,
 } from "./analysis.ts";
 import type { WorkstreamAnswer } from "./classify.ts";
@@ -397,7 +397,7 @@ export function parseWorkstreamChoice(
   text: string,
   input: WorkstreamChoiceOptions,
 ): WorkstreamChoiceOutput {
-  return parseChoiceFields(JSON.parse(stripFence(text)), input);
+  return parseChoiceFields(parseModelJson(text), input);
 }
 
 /**

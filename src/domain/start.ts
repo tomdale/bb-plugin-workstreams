@@ -16,8 +16,8 @@ import {
   excerpt,
   HEADER,
   listingBlock,
+  parseModelJson,
   redact,
-  stripFence,
   tagged,
   TITLE_RULES,
   titleFieldSchema,
@@ -168,7 +168,7 @@ const outputSchema = z.object({
  * title still stands.
  */
 export function parseStart(text: string, input: StartInput): StartOutput {
-  const raw: unknown = JSON.parse(stripFence(text));
+  const raw: unknown = parseModelJson(text);
   const choice = choiceOf(input);
   let workstream: WorkstreamChoiceOutput | null = null;
   let workstreamError: string | undefined;

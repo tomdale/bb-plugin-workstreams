@@ -5,6 +5,7 @@ import {
   GOAL_MAX,
   descriptionSchema,
   isCurrent,
+  parseModelJson,
   type DescriptionInput,
 } from "../../src/domain/analysis.ts";
 import { parseTurnEnd, turnEndPrompt } from "../../src/domain/turnEnd.ts";
@@ -358,5 +359,31 @@ describe("freshness", () => {
     expect(isCurrent(stored, { status: "idle", latestAttentionAt: 101 })).toBe(
       false,
     );
+  });
+});
+
+describe("parseModelJson", () => {
+  it("parses plain and fenced JSON objects", () => {
+    expect(parseModelJson('{"ok":true}')).toEqual({ ok: true });
+    expect(parseModelJson('```json\n{"ok":true}\n```')).toEqual({ ok: true });
+  });
+
+  it("recovers the first complete JSON object when a model appends duplicate JSON or trailing stop tokens", () => {
+    expect(
+      parseModelJson(
+        '{"title":{"verb":"Fixing","subject":"header {braces}"}}\n{"title":{"verb":"Fixing","subject":"header {braces}"}}',
+      ),
+    ).toEqual({ title: { verb: "Fixing", subject: "header {braces}" } });
+    expect(
+      parseModelJson(
+        '{"workstream":"loom","scopeShift":false} SDJSON{"workstream":"loom","scopeShift":false}',
+      ),
+    ).toEqual({ workstream: "loom", scopeShift: false });
+  });
+
+  it("still throws on truncated or malformed JSON", () => {
+    expect(() => parseModelJson('{"title":{"verb":"Fixing"')).toThrow();
+    expect(() => parseModelJson('{"broken": }')).toThrow();
+    expect(() => parseModelJson("not json at all")).toThrow();
   });
 });

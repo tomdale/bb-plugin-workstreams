@@ -8,7 +8,7 @@
  * unsupported IDs never move work.
  */
 import { z } from "zod";
-import { HEADER, redact, stripFence, tagged } from "./analysis.ts";
+import { HEADER, parseModelJson, redact, tagged } from "./analysis.ts";
 import { promptIds } from "./workstreamChoice.ts";
 import {
   formatWorkstreamName,
@@ -556,7 +556,7 @@ function parseSplitEdit(
 export function parseTidy(text: string, input: TidyInput): ProposedEdit[] {
   const parsed = z
     .object({ edits: z.array(z.unknown()) })
-    .parse(JSON.parse(stripFence(text)));
+    .parse(parseModelJson(text));
   const { ids, rIds, byWorkstream } = tidyPromptLayout(input);
   const workstreamOf = new Map([...ids].map(([id, short]) => [short, id]));
   const shown = new Set(
