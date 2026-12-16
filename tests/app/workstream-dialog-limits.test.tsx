@@ -21,7 +21,6 @@ function mountEditor(call = vi.fn()) {
   renderSlot(
     { component: WorkstreamTree },
     {
-      query: "Example",
       ws: {
         server: { tree: { workstreams: [workstream], assignments: {} } },
         projection: { rowOf: new Map() },
@@ -30,6 +29,7 @@ function mountEditor(call = vi.fn()) {
       } as never,
     },
   );
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 empty" }));
   fireEvent.click(screen.getByRole("button", { name: "Example" }));
   return within(document.body);
 }

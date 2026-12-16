@@ -76,7 +76,6 @@ it.each([
     const slot = renderSlot(
       { component: WorkstreamTree },
       {
-        query: "Example",
         ws: {
           server: {
             tree: {
@@ -106,6 +105,7 @@ it.each([
         slot.inspection.rpcCalls.some((entry) => entry.method === "prefs"),
       ).toBe(true),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 empty" }));
     fireEvent.click(screen.getByRole("button", { name: "Example" }));
     chooseOption(screen.getByRole("combobox", { name: "Project" }), option);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
