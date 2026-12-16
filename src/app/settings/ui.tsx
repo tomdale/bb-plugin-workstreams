@@ -777,6 +777,7 @@ export function SegmentedControl<V extends string>({
   options,
   onChange,
   fullWidth = false,
+  compact = false,
 }: {
   label: string;
   value: V;
@@ -784,6 +785,8 @@ export function SegmentedControl<V extends string>({
   onChange(value: V): void;
   /** Stretch to fill its container with equal-width segments. */
   fullWidth?: boolean;
+  /** Use tighter minimum segment widths so short options do not crowd adjacent labels. */
+  compact?: boolean;
 }) {
   const name = useId();
   return (
@@ -802,7 +805,7 @@ export function SegmentedControl<V extends string>({
             key={option.value}
             className={cn(
               "relative flex h-full cursor-pointer items-center justify-center rounded px-2 text-xs whitespace-nowrap transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
-              fullWidth ? "min-w-0 flex-1" : "min-w-16",
+              fullWidth ? "min-w-0 flex-1" : compact ? "min-w-12" : "min-w-16",
               selected
                 ? "bg-accent font-medium text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",

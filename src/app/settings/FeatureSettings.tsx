@@ -162,7 +162,7 @@ export const COUNT_VISIBILITY_OPTIONS = [
 
 const THREAD_UNIT = ["thread", "threads"] as const;
 
-export function SidebarSettings() {
+export function SidebarSettings({ heading }: { heading?: string } = {}) {
   const { prefs, update, error } = useFeaturePrefs();
   const [editedSection, setEditedSection] = useState<PreviewSectionEdit | null>(
     null,
@@ -251,6 +251,7 @@ export function SidebarSettings() {
       <p className="min-w-0 text-sm text-foreground">{label}</p>
       <div className="shrink-0 @max-[24rem]/settings:w-full">
         <SegmentedControl
+          compact
           label={label}
           value={value}
           options={options}
@@ -263,135 +264,149 @@ export function SidebarSettings() {
   return (
     <div className="space-y-4">
       <SettingsSaveError error={error} />
-      <div className="flex flex-col gap-9 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start">
-        <div className="min-w-0 flex-1 space-y-7 @min-[44rem]/settings:max-w-md">
-          <section aria-label="Sections">
-            <div className="mb-2 flex items-baseline justify-between gap-3">
-              <h4 className="text-xs font-medium text-muted-foreground">
-                Sections
-              </h4>
-              <span className="pr-10 text-xs text-muted-foreground">
-                Before Show more
-              </span>
-            </div>
-            <div className="space-y-1.5">
-              {sectionRow({
-                id: "up-next",
-                label: "Up Next",
-                checked: prefs.sidebar.showUpNext,
-                onToggle: (showUpNext) => updateSidebar({ showUpNext }),
-                count: prefs.upNext.shown,
-                min: UP_NEXT_SHOWN.min,
-                max: UP_NEXT_SHOWN.max,
-                stepperLabel: "Up Next threads shown",
-                onCountChange: (shown) => update({ upNext: { shown } }),
-              })}
-              {sectionRow({
-                id: "recent",
-                label: "Recents",
-                checked: prefs.sidebar.showRecent,
-                onToggle: (showRecent) => updateSidebar({ showRecent }),
-                count: prefs.sidebar.recentLimit,
-                min: RECENT_LIMIT.min,
-                max: RECENT_LIMIT.max,
-                stepperLabel: "recent threads shown",
-                onCountChange: (recentLimit) => updateSidebar({ recentLimit }),
-              })}
-              <div className="flex min-h-8 items-center justify-between gap-3">
-                <p className="min-w-0 flex-1 truncate text-sm text-foreground">
-                  Workstreams
-                </p>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  Always shown
+      <div className="flex flex-col gap-10 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start @min-[44rem]/settings:justify-between">
+        <div className="min-w-0 flex-1 @min-[44rem]/settings:max-w-sm">
+          {heading ? (
+            <h3 className="mb-4 text-[15px] font-semibold leading-6 tracking-tight text-foreground">
+              {heading}
+            </h3>
+          ) : null}
+          <div className="space-y-7">
+            <section aria-label="Sections">
+              <div className="mb-2 flex items-baseline justify-between gap-3">
+                <h4 className="text-xs font-medium text-muted-foreground">
+                  Sections
+                </h4>
+                <span className="pr-10 text-xs text-muted-foreground">
+                  Before Show more
                 </span>
               </div>
-              {sectionRow({
-                id: "archived",
-                label: "Archived",
-                checked: prefs.sidebar.showArchived,
-                onToggle: (showArchived) => updateSidebar({ showArchived }),
-                count: prefs.sidebar.archivedLimit,
-                min: ARCHIVED_LIMIT.min,
-                max: ARCHIVED_LIMIT.max,
-                stepperLabel: "archived threads shown",
-                onCountChange: (archivedLimit) =>
-                  updateSidebar({ archivedLimit }),
-              })}
-              {sectionRow({
-                id: "snoozed",
-                label: "Snoozed",
-                checked: prefs.sidebar.showSnoozed,
-                onToggle: (showSnoozed) => updateSidebar({ showSnoozed }),
-                count: prefs.sidebar.snoozedLimit,
-                min: SNOOZED_LIMIT.min,
-                max: SNOOZED_LIMIT.max,
-                stepperLabel: "snoozed threads shown",
-                onCountChange: (snoozedLimit) =>
-                  updateSidebar({ snoozedLimit }),
-              })}
-            </div>
-          </section>
+              <div className="space-y-1.5">
+                {sectionRow({
+                  id: "up-next",
+                  label: "Up Next",
+                  checked: prefs.sidebar.showUpNext,
+                  onToggle: (showUpNext) => updateSidebar({ showUpNext }),
+                  count: prefs.upNext.shown,
+                  min: UP_NEXT_SHOWN.min,
+                  max: UP_NEXT_SHOWN.max,
+                  stepperLabel: "Up Next threads shown",
+                  onCountChange: (shown) => update({ upNext: { shown } }),
+                })}
+                {sectionRow({
+                  id: "recent",
+                  label: "Recents",
+                  checked: prefs.sidebar.showRecent,
+                  onToggle: (showRecent) => updateSidebar({ showRecent }),
+                  count: prefs.sidebar.recentLimit,
+                  min: RECENT_LIMIT.min,
+                  max: RECENT_LIMIT.max,
+                  stepperLabel: "recent threads shown",
+                  onCountChange: (recentLimit) =>
+                    updateSidebar({ recentLimit }),
+                })}
+                <div className="flex min-h-8 items-center justify-between gap-3">
+                  <p className="min-w-0 flex-1 truncate text-sm text-foreground">
+                    Workstreams
+                  </p>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    Always shown
+                  </span>
+                </div>
+                {sectionRow({
+                  id: "archived",
+                  label: "Archived",
+                  checked: prefs.sidebar.showArchived,
+                  onToggle: (showArchived) => updateSidebar({ showArchived }),
+                  count: prefs.sidebar.archivedLimit,
+                  min: ARCHIVED_LIMIT.min,
+                  max: ARCHIVED_LIMIT.max,
+                  stepperLabel: "archived threads shown",
+                  onCountChange: (archivedLimit) =>
+                    updateSidebar({ archivedLimit }),
+                })}
+                {sectionRow({
+                  id: "snoozed",
+                  label: "Snoozed",
+                  checked: prefs.sidebar.showSnoozed,
+                  onToggle: (showSnoozed) => updateSidebar({ showSnoozed }),
+                  count: prefs.sidebar.snoozedLimit,
+                  min: SNOOZED_LIMIT.min,
+                  max: SNOOZED_LIMIT.max,
+                  stepperLabel: "snoozed threads shown",
+                  onCountChange: (snoozedLimit) =>
+                    updateSidebar({ snoozedLimit }),
+                })}
+              </div>
+            </section>
 
-          <section aria-label="Row details">
-            <h4 className="mb-2 text-xs font-medium text-muted-foreground">
-              Row details
-            </h4>
-            <div className="space-y-2">
-              {detailRow(
-                "Rows",
-                prefs.sidebar.rows,
-                [
-                  { value: "compact", label: "Compact" },
-                  { value: "full", label: "Full" },
-                ],
-                (rows) => updateSidebar({ rows }),
-              )}
-              {detailRow(
-                "Timestamp",
-                prefs.sidebar.timestamps,
-                [
-                  { value: "show", label: "Always" },
-                  { value: "hover", label: "On hover" },
-                  { value: "hide", label: "Never" },
-                ],
-                (timestamps) => updateSidebar({ timestamps }),
-              )}
-              {detailRow(
-                "Thread count",
-                prefs.sidebar.threadCount,
-                COUNT_VISIBILITY_OPTIONS,
-                (threadCount) => updateSidebar({ threadCount }),
-              )}
-              {detailRow(
-                "Threads that need you",
-                prefs.sidebar.needsYouCount,
-                COUNT_VISIBILITY_OPTIONS,
-                (needsYouCount) => updateSidebar({ needsYouCount }),
-              )}
-            </div>
-          </section>
+            <section aria-label="Row details">
+              <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+                Row details
+              </h4>
+              <div className="space-y-2">
+                {detailRow(
+                  "Rows",
+                  prefs.sidebar.rows,
+                  [
+                    { value: "compact", label: "Compact" },
+                    { value: "full", label: "Full" },
+                  ],
+                  (rows) => updateSidebar({ rows }),
+                )}
+                {detailRow(
+                  "Timestamp",
+                  prefs.sidebar.timestamps,
+                  [
+                    { value: "show", label: "Always" },
+                    { value: "hover", label: "On hover" },
+                    { value: "hide", label: "Never" },
+                  ],
+                  (timestamps) => updateSidebar({ timestamps }),
+                )}
+                {detailRow(
+                  "Thread count",
+                  prefs.sidebar.threadCount,
+                  COUNT_VISIBILITY_OPTIONS,
+                  (threadCount) => updateSidebar({ threadCount }),
+                )}
+                {detailRow(
+                  "Threads that need you",
+                  prefs.sidebar.needsYouCount,
+                  COUNT_VISIBILITY_OPTIONS,
+                  (needsYouCount) => updateSidebar({ needsYouCount }),
+                )}
+              </div>
+            </section>
 
-          <section aria-label="Home screen">
-            <h4 className="mb-2 text-xs font-medium text-muted-foreground">
-              Home screen
-            </h4>
-            <SettingRow
-              label="Up Next and workstreams on phones"
-              description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
-              control={
-                <SettingSwitch
-                  size="sm"
-                  label="Up Next and workstreams on phones"
-                  checked={prefs.sidebar.phoneHome}
-                  onChange={(phoneHome) => updateSidebar({ phoneHome })}
-                />
-              }
-            />
-          </section>
+            <section aria-label="Home screen">
+              <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+                Home screen
+              </h4>
+              <SettingRow
+                label="Up Next and workstreams on phones"
+                description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
+                control={
+                  <SettingSwitch
+                    size="sm"
+                    label="Up Next and workstreams on phones"
+                    checked={prefs.sidebar.phoneHome}
+                    onChange={(phoneHome) => updateSidebar({ phoneHome })}
+                  />
+                }
+              />
+            </section>
+          </div>
         </div>
 
         <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:sticky @min-[44rem]/settings:top-4 @min-[44rem]/settings:w-72">
-          <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+          <h4
+            className={
+              heading
+                ? "mb-4 flex h-6 items-center text-xs font-medium text-muted-foreground"
+                : "mb-2 text-xs font-medium text-muted-foreground"
+            }
+          >
             Preview
           </h4>
           <SidebarPreview

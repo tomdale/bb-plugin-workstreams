@@ -480,11 +480,12 @@ export function WorkstreamsSettings() {
               id="sidebar"
               title="Sidebar"
               first
+              hideHeading
               setRef={(node) => {
                 sectionRefs.current.sidebar = node ?? undefined;
               }}
             >
-              <SidebarSettings />
+              <SidebarSettings heading="Sidebar" />
             </MajorSection>
 
             <MajorSection
@@ -590,12 +591,14 @@ function MajorSection({
   id,
   title,
   first = false,
+  hideHeading = false,
   setRef,
   children,
 }: {
   id: SettingsSectionId;
   title: string;
   first?: boolean;
+  hideHeading?: boolean;
   setRef: (node: HTMLElement | null) => void;
   children: ReactNode;
 }) {
@@ -606,9 +609,11 @@ function MajorSection({
       aria-label={title}
       className={cn("space-y-4", !first && "border-t border-border/60 pt-6")}
     >
-      <h3 className="text-[15px] font-semibold tracking-tight text-foreground">
-        {title}
-      </h3>
+      {hideHeading ? null : (
+        <h3 className="text-[15px] font-semibold tracking-tight text-foreground">
+          {title}
+        </h3>
+      )}
       {children}
     </section>
   );
