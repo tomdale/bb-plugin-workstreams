@@ -97,7 +97,6 @@ function ThreadContextExample() {
       <div className="gallery-section">
         <Stage
           size="lg"
-          align="center"
           label="Thread workstream controls"
           sources={["src/app/thread/ThreadWorkstream.tsx"]}
           source={threadContextSource}

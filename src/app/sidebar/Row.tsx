@@ -403,7 +403,7 @@ export function Row({
           others={pullRequest.others}
           onOpen={openPullRequest}
         />
-      ) : (
+      ) : preview ? null : (
         <ThreadRowMetadata thread={thread} />
       )}
     </span>
