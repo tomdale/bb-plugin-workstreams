@@ -377,10 +377,16 @@ it("keeps the sidebar preview pure and updates it live for every section toggle 
   expect(within(preview).queryAllByRole("switch")).toHaveLength(0);
   expect(within(preview).queryAllByRole("spinbutton")).toHaveLength(0);
 
-  // Sections mirrors sidebar order with Workstreams anchored as Always shown.
-  expect(within(sections).getByText("Before Show more")).toBeTruthy();
-  expect(within(sections).getByText("Workstreams")).toBeTruthy();
-  expect(within(sections).getByText("Always shown")).toBeTruthy();
+  // Sections lists only the four toggleable sections, in sidebar order, under a
+  // plain header with no column label.
+  expect(
+    within(sections)
+      .getAllByRole("switch")
+      .map((el) => el.getAttribute("aria-label")),
+  ).toEqual(["Up Next", "Recents", "Archived", "Snoozed"]);
+  expect(within(sections).queryByText("Before Show more")).toBeNull();
+  expect(within(sections).queryByText("Workstreams")).toBeNull();
+  expect(within(sections).queryByText("Always shown")).toBeNull();
 
   // Default counts render in Up Next and Recents, with Show more footers.
   expect(

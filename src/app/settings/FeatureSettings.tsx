@@ -209,8 +209,8 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
         <p
           className={
             checked
-              ? "w-24 shrink-0 truncate text-sm text-foreground transition-colors duration-150"
-              : "w-24 shrink-0 truncate text-sm text-muted-foreground transition-colors duration-150"
+              ? "w-20 shrink-0 truncate text-sm text-foreground transition-colors duration-150"
+              : "w-20 shrink-0 truncate text-sm text-muted-foreground transition-colors duration-150"
           }
         >
           {label}
@@ -280,14 +280,9 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
           ) : null}
           <div className="space-y-7">
             <section aria-label="Sections">
-              <div className="mb-2 flex items-baseline justify-between gap-3">
-                <h4 className="text-xs font-medium text-muted-foreground">
-                  Sections
-                </h4>
-                <span className="text-xs text-muted-foreground">
-                  Before Show more
-                </span>
-              </div>
+              <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+                Sections
+              </h4>
               <div className="space-y-1.5">
                 {sectionRow({
                   id: "up-next",
@@ -312,14 +307,6 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
                   onCountChange: (recentLimit) =>
                     updateSidebar({ recentLimit }),
                 })}
-                <div className="flex min-h-8 items-center justify-between gap-3">
-                  <p className="min-w-0 flex-1 truncate text-sm text-foreground">
-                    Workstreams
-                  </p>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    Always shown
-                  </span>
-                </div>
                 {sectionRow({
                   id: "archived",
                   label: "Archived",
