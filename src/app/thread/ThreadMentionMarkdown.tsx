@@ -16,14 +16,7 @@ import { ThreadChip } from "./ThreadChip.tsx";
 const DEFAULT_INLINE_CLASS =
   "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_p]:!m-0 [&_strong]:!text-inherit [&_strong]:!font-semibold [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
 
-const HEADING_CLASS: Record<1 | 2 | 3 | 4 | 5 | 6, string> = {
-  1: "mt-2 mb-1 font-semibold first:mt-0 last:mb-0",
-  2: "mt-2 mb-1 font-semibold first:mt-0 last:mb-0",
-  3: "mt-2 mb-1 font-semibold first:mt-0 last:mb-0",
-  4: "mt-2 mb-1 font-semibold first:mt-0 last:mb-0",
-  5: "mt-2 mb-1 font-semibold first:mt-0 last:mb-0",
-  6: "mt-2 mb-1 font-semibold first:mt-0 last:mb-0",
-};
+const HEADING_CLASS = "mt-2 mb-1 font-semibold first:mt-0 last:mb-0";
 
 /**
  * Renders plain text with `@thread:<id>` mentions and bare `thr_<id>` thread
@@ -150,7 +143,7 @@ export const ThreadMentionMarkdown = memo(function ThreadMentionMarkdown({
         if (block.kind === "heading") {
           const Tag = `h${block.level}` as const;
           return (
-            <Tag key={index} className={HEADING_CLASS[block.level]}>
+            <Tag key={index} className={HEADING_CLASS}>
               <ThreadMentionInlineMarkdown
                 content={block.text}
                 className={inlineClassName}

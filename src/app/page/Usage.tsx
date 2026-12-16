@@ -25,7 +25,7 @@ import { Flags } from "../usage/Flags.tsx";
 import { Limits } from "../usage/Limits.tsx";
 import { SpendChart } from "../usage/SpendChart.tsx";
 import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
-import { UsageThreadLink } from "../usage/ThreadLink.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { RANGE_LABEL, retainedText, totalsText } from "../usage/text.ts";
 import { useUsageReport } from "../usage/useUsage.ts";
 
@@ -50,9 +50,10 @@ const workstreamName = (group: UsageGroup) =>
   );
 
 const threadName = (group: UsageGroup) => (
-  <UsageThreadLink
+  <ThreadChip
     threadId={group.key}
     fallback={group.label === group.key ? undefined : group.label}
+    inline
   />
 );
 

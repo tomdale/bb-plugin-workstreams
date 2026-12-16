@@ -11,12 +11,12 @@ import {
   deliveredQuestionResult,
   DELIVERED_QUESTION_PREFIX,
   RECOVERED_QUESTION_PREFIX,
-  questionResultRecord,
+  questionResultRecordFromParsed,
 } from "../../server/questions/history.ts";
 import {
   DELIVERED_PR_APPROVAL_PREFIX,
   deliveredPrApprovalResult,
-  prApprovalResultRecord,
+  prApprovalResultRecordFromParsed,
 } from "../../server/prApproval/history.ts";
 import {
   DELIVERED_PR_REVIEW_PREFIX,
@@ -175,17 +175,12 @@ export function deliveredCardRecord(
   if (triage) return reviewTriageResultRecord(triage, null);
   const review = deliveredPrReviewResult(trimmed);
   if (review) return prReviewResultRecord(review, null);
-  const pr = prApprovalResultRecord(
-    deliveredPrApprovalResult(trimmed),
-    "delivered",
-    null,
-  );
-  if (pr) return pr;
-  return questionResultRecord(
-    deliveredQuestionResult(trimmed),
-    "delivered",
-    null,
-  );
+  const pr = deliveredPrApprovalResult(trimmed);
+  if (pr) return prApprovalResultRecordFromParsed(pr, "delivered", null);
+  const question = deliveredQuestionResult(trimmed);
+  return question
+    ? questionResultRecordFromParsed(question, "delivered", null)
+    : null;
 }
 
 /** What a mounted card writes to `data-ws-question-result`, for duplicate checks. */

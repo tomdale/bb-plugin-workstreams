@@ -2,12 +2,12 @@
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ServerStateRealtime } from "../../src/app/serverState.ts";
-import { useDockedTurn } from "../../src/app/postTurn/useDockedTurn.ts";
 import {
-  useServerState,
-  type ServerState,
-} from "../../src/app/useWorkstreams.ts";
+  ServerStateRealtime,
+  useSharedServerState,
+} from "../../src/app/serverState.ts";
+import { useDockedTurn } from "../../src/app/postTurn/useDockedTurn.ts";
+import type { ServerState } from "../../src/app/useWorkstreams.ts";
 import {
   STATE_SLICES,
   type ChangeStamp,
@@ -124,7 +124,7 @@ describe("slice-scoped state reads", () => {
   function mount(rpc: Record<string, (input: unknown) => unknown>) {
     const seen: ServerState[] = [];
     function Consumer() {
-      const { server } = useServerState();
+      const { server } = useSharedServerState();
       seen.push(server);
       return (
         <output data-testid="suggestions">
@@ -237,9 +237,9 @@ describe("slice-scoped state reads", () => {
             });
         }),
     );
-    let actions!: ReturnType<typeof useServerState>;
+    let actions!: ReturnType<typeof useSharedServerState>;
     function Suite() {
-      actions = useServerState();
+      actions = useSharedServerState();
       return (
         <>
           <ServerStateRealtime />

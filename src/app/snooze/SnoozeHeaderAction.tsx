@@ -19,7 +19,8 @@ import {
   shortWake,
   type SnoozeWhen,
 } from "../../domain/snooze.ts";
-import { useNow, useServerState } from "../useWorkstreams.ts";
+import { useSharedServerState } from "../serverState.ts";
+import { useNow } from "../useWorkstreams.ts";
 import { usePrefs } from "../prefs.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { snoozeThreads, wakeThreads } from "./actions.ts";
@@ -46,7 +47,7 @@ export function SnoozeHeaderAction({
   isCompactViewport,
 }: PluginThreadHeaderActionProps) {
   const { prefs: appPrefs } = usePrefs();
-  const { server, setSnoozes } = useServerState();
+  const { server, setSnoozes } = useSharedServerState();
   const thread = useSidebarThread(threadId);
   const portalScope = usePortalScopeProps();
   const [custom, setCustom] = useState(false);

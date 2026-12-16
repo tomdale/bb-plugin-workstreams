@@ -86,23 +86,15 @@ export function Sha({
   url,
   repository,
   label,
-  environmentId: environmentIdProp,
-  side = "top",
-  align = "start",
 }: {
   sha: string;
   url?: string;
   repository?: string;
   label?: string;
-  environmentId?: string | null;
-  side?: "top" | "bottom" | "left" | "right";
-  align?: "start" | "center" | "end";
 }) {
   const openCommit = useContext(CommitOpenerContext);
   const openUrl = useContext(CommitUrlOpenerContext);
-  const contextEnvironmentId = useContext(CommitEnvironmentContext);
-  const environmentId =
-    environmentIdProp !== undefined ? environmentIdProp : contextEnvironmentId;
+  const environmentId = useContext(CommitEnvironmentContext);
   const [copied, setCopied] = useState(false);
   const knownFoundRef = useRef<boolean | null>(null);
 
@@ -150,8 +142,6 @@ export function Sha({
       canOpen={Boolean(openCommit)}
       copied={copied}
       onAvailability={url ? onAvailability : undefined}
-      side={side}
-      align={align}
     >
       {(trigger) => (
         <span className="inline-flex max-w-full min-w-0 align-baseline">

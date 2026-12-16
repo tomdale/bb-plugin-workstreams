@@ -2,8 +2,8 @@ import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import type { UsageFlag } from "../../domain/usage.ts";
 import { splitInlineThreadMentions } from "../../domain/threadMentions.ts";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
-import { UsageThreadLink } from "./ThreadLink.tsx";
 import { formatAt } from "./text.ts";
 
 const SEVERITY: Record<UsageFlag["severity"], { label: string; tone: string }> =
@@ -60,7 +60,7 @@ export const Flags = memo(function Flags({
               </p>
               {flag.threadId && !detailLinksThread ? (
                 <p className="m-0 mt-0.5 text-xs">
-                  <UsageThreadLink threadId={flag.threadId} />
+                  <ThreadChip threadId={flag.threadId} inline />
                 </p>
               ) : null}
             </div>

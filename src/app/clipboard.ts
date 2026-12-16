@@ -5,12 +5,10 @@ import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-
  * host has none. True when the text was copied.
  */
 export async function writeClipboard(text: string): Promise<boolean> {
-  if (typeof copyToClipboard === "function") {
-    try {
-      return await copyToClipboard({ text });
-    } catch {
-      // Fall through to the browser clipboard API.
-    }
+  try {
+    return await copyToClipboard({ text });
+  } catch {
+    // Fall through to the browser clipboard API.
   }
   try {
     await navigator.clipboard?.writeText(text);

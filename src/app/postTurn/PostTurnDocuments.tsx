@@ -708,8 +708,7 @@ function DocumentPanel({
         : undefined,
     [effectiveScopedPrs, globalPrs],
   );
-  const workspace = useThreadWorkspace(threadId);
-  const files = workspace?.files ?? null;
+  const files = useThreadWorkspace(threadId) ?? null;
   const environmentId = files?.environmentId ?? null;
   const prDisplay = useMemo<PullRequestDisplayOptions>(() => {
     const primaryRepository = resolvePrimaryPullRequestRepository(scopedPrs, [

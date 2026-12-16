@@ -7,28 +7,12 @@ import {
 import type { RecapFiles } from "../../domain/recap.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 
-export type WorkspaceDocument = {
-  threadId: string;
-  rootPath: string;
-  target: {
-    kind: "workspace";
-    environmentId: string;
-    path: string;
-  };
-};
-
-/** Where a thread's links resolve: its environment's checkout. */
-export type ThreadWorkspace = {
-  document: WorkspaceDocument;
-  files: RecapFiles;
-};
-
 /**
- * A thread's workspace as the store knows it: `undefined` until its first
- * lookup settles, `null` when the thread has no usable environment (or the
- * lookup failed), otherwise the workspace.
+ * A thread's workspace files target as the store knows it: `undefined` until
+ * its first lookup settles, `null` when the thread has no usable environment
+ * (or the lookup failed), otherwise its `RecapFiles`.
  */
-export type WorkspaceSnapshot = ThreadWorkspace | null | undefined;
+export type WorkspaceSnapshot = RecapFiles | null | undefined;
 
 type Entry = {
   value: WorkspaceSnapshot;
@@ -50,34 +34,23 @@ const ROUTINE_ENVIRONMENT_CHANGES = new Set([
   "thread-storage-changed",
 ]);
 
-function workspaceOf(
-  threadId: string,
-  environment: { id: string; path: string; hostId: string | null },
-): ThreadWorkspace {
+function workspaceOf(environment: {
+  id: string;
+  path: string;
+  hostId: string | null;
+}): RecapFiles {
   return {
-    files: {
-      environmentId: environment.id,
-      root: environment.path,
-      hostId: environment.hostId,
-    },
-    document: {
-      threadId,
-      rootPath: environment.path,
-      target: {
-        kind: "workspace",
-        environmentId: environment.id,
-        path: "__document__.md",
-      },
-    },
+    environmentId: environment.id,
+    root: environment.path,
+    hostId: environment.hostId,
   };
 }
 
-function sameWorkspace(a: ThreadWorkspace, b: ThreadWorkspace): boolean {
+function sameWorkspace(a: RecapFiles, b: RecapFiles): boolean {
   return (
-    a.document.threadId === b.document.threadId &&
-    a.files.environmentId === b.files.environmentId &&
-    a.files.root === b.files.root &&
-    a.files.hostId === b.files.hostId
+    a.environmentId === b.environmentId &&
+    a.root === b.root &&
+    a.hostId === b.hostId
   );
 }
 
@@ -102,11 +75,11 @@ class WorkspaceStore {
     return () => entry.listeners.delete(listener);
   }
 
-  seed(threadId: string, workspace: ThreadWorkspace): void {
+  seed(threadId: string, workspace: RecapFiles): void {
     const entry = this.entry(threadId);
     if (entry.value !== undefined || entry.reading) return;
     entry.value = workspace;
-    entry.environmentId = workspace.files.environmentId;
+    entry.environmentId = workspace.environmentId;
   }
 
   private entry(threadId: string): Entry {
@@ -155,7 +128,7 @@ class WorkspaceStore {
   private async fetch(entry: Entry, threadId: string): Promise<void> {
     while (entry.dirty) {
       entry.dirty = false;
-      let next: ThreadWorkspace | null;
+      let next: RecapFiles | null;
       try {
         const thread = await this.sdk.threads.get({
           threadId,
@@ -165,7 +138,7 @@ class WorkspaceStore {
         entry.environmentId = environment?.id ?? null;
         next =
           environment && typeof environment.path === "string"
-            ? workspaceOf(threadId, {
+            ? workspaceOf({
                 id: environment.id,
                 path: environment.path,
                 hostId: environment.hostId ?? null,
@@ -243,12 +216,11 @@ function workspaceStore(sdk: PluginBrowserBbSdk): WorkspaceStore {
 }
 
 function listedWorkspace(
-  threadId: string,
   thread: PluginSidebarThread | undefined,
-): ThreadWorkspace | null {
+): RecapFiles | null {
   const environment = thread?.environment;
   if (!thread?.host || !environment?.id || !environment.path) return null;
-  return workspaceOf(threadId, {
+  return workspaceOf({
     id: environment.id,
     path: environment.path,
     hostId: thread.host.id,
@@ -266,7 +238,7 @@ export function useThreadWorkspace(threadId: string | null): WorkspaceSnapshot {
   const store = workspaceStore(useSdk());
   const listed = useSidebarThread(threadId);
   if (threadId && store.snapshot(threadId) === undefined) {
-    const seed = listedWorkspace(threadId, listed);
+    const seed = listedWorkspace(listed);
     if (seed) store.seed(threadId, seed);
   }
   const subscribe = useCallback(

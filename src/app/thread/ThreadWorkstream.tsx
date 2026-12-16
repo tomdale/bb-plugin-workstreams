@@ -32,11 +32,6 @@ import { TAG_ICON } from "../workstream-icon.ts";
 const UNCLASSIFIED = "No workstream";
 const CLASSIFYING = "Organizing…";
 
-const displayWorkstreamPath = (
-  id: string,
-  workstreams: readonly Workstream[],
-) => workstreamPath(id, workstreams);
-
 /** Whether the classifier, not the user, owns this thread's workstream. */
 export const isAutomaticWorkstream = (
   assignment: WorkstreamAssignment | null,
@@ -131,7 +126,7 @@ function WorkstreamPicker({
     pending === "automatic"
       ? CLASSIFYING
       : automatic && currentWorkstream
-        ? displayWorkstreamPath(currentWorkstream.id, workstreams)
+        ? workstreamPath(currentWorkstream.id, workstreams)
         : automatic
           ? UNCLASSIFIED
           : "Workstreams chooses from your requests";
@@ -143,7 +138,7 @@ function WorkstreamPicker({
         if (!takesThreads(workstream.id, workstreams)) return false;
         if (!needle) return true;
         return (
-          displayWorkstreamPath(workstream.id, workstreams)
+          workstreamPath(workstream.id, workstreams)
             .toLowerCase()
             .includes(needle) ||
           workstream.description.toLowerCase().includes(needle) ||
@@ -152,8 +147,8 @@ function WorkstreamPicker({
       })
       .sort((a, b) =>
         compareGroupNames(
-          displayWorkstreamPath(a.id, workstreams),
-          displayWorkstreamPath(b.id, workstreams),
+          workstreamPath(a.id, workstreams),
+          workstreamPath(b.id, workstreams),
         ),
       );
   }, [workstreams, search]);
@@ -244,7 +239,7 @@ function WorkstreamPicker({
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">
-                    {displayWorkstreamPath(workstream.id, workstreams)}
+                    {workstreamPath(workstream.id, workstreams)}
                   </div>
                   {workstream.aliases.length ? (
                     <div className="truncate text-[10px] text-muted-foreground">
@@ -298,7 +293,7 @@ export function ThreadWorkstream({
     ? (workstreams.find((e) => e.id === assignment.workstreamId) ?? null)
     : null;
   const label = currentWorkstream
-    ? displayWorkstreamPath(currentWorkstream.id, workstreams)
+    ? workstreamPath(currentWorkstream.id, workstreams)
     : null;
   const isFork = Boolean(assignment?.inheritedFrom);
   const automatic = isAutomaticWorkstream(assignment);

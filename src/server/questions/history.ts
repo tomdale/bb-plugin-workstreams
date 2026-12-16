@@ -72,6 +72,23 @@ export const questionHistorySchema = z.object({
 });
 export type QuestionHistory = z.infer<typeof questionHistorySchema>;
 
+export function questionResultRecordFromParsed(
+  parsed: z.infer<typeof questionResultSchema>,
+  id: string,
+  at: number | null,
+): QuestionHistory | null {
+  const input = toolInputSchema.safeParse({ questions: parsed.questions });
+  return input.success
+    ? {
+        id,
+        at,
+        status: "answered",
+        payload: buildInteractionPayload(input.data),
+        result: parsed,
+      }
+    : null;
+}
+
 export function questionResultRecord(
   value: unknown,
   id: string,
@@ -79,16 +96,7 @@ export function questionResultRecord(
 ): QuestionHistory | null {
   const parsed = questionResultSchema.safeParse(value);
   if (!parsed.success) return null;
-  const input = toolInputSchema.safeParse({ questions: parsed.data.questions });
-  return input.success
-    ? {
-        id,
-        at,
-        status: "answered",
-        payload: buildInteractionPayload(input.data),
-        result: parsed.data,
-      }
-    : null;
+  return questionResultRecordFromParsed(parsed.data, id, at);
 }
 
 export const DELIVERED_QUESTION_PREFIX =

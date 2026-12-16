@@ -76,21 +76,27 @@ function subscribeReadAloud(onStoreChange: () => void): () => void {
   };
 }
 
+type ReadAloudSnapshot = "absent" | "idle" | "loading" | "playing" | "paused";
+
+function readSnapshot(messageId: string): ReadAloudSnapshot {
+  const bridge = readBridge();
+  if (!bridge) return "absent";
+  return statusForMessage(bridge.getState(), messageId) ?? "idle";
+}
+
 export function useReadAloud(messageId: string): {
   available: boolean;
   status: ReadAloudPlaybackState;
   toggle: (threadId: string, text: string) => void;
 } {
-  const available = useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     subscribeReadAloud,
-    () => readBridge() !== null,
-    () => false,
+    () => readSnapshot(messageId),
+    () => "absent" as const,
   );
-  const status = useSyncExternalStore(
-    subscribeReadAloud,
-    () => statusForMessage(readBridge()?.getState(), messageId),
-    () => null,
-  );
+  const available = snapshot !== "absent";
+  const status: ReadAloudPlaybackState =
+    snapshot === "absent" || snapshot === "idle" ? null : snapshot;
 
   const toggle = useCallback(
     (threadId: string, text: string) => {

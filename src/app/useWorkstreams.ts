@@ -109,11 +109,6 @@ export type ReorderChange =
   | { kind: "focused"; ids: string[] }
   | { kind: "threads"; groupId: string; ids: string[] };
 
-/** Shared plugin state and optimistic actions for every UI consumer. */
-export function useServerState() {
-  return useSharedServerState();
-}
-
 export type { WorkView } from "../domain/status.ts";
 
 /** Refreshes ages on an interval, or only at a visibility deadline. */
@@ -142,7 +137,7 @@ export function useNow(
 export function useWorkstreams() {
   const { status, threads, sections, projects } = useStableSidebarThreads();
   const { prefs } = usePrefs();
-  const { rpc, server, refresh, reorder, setSnoozes } = useServerState();
+  const { rpc, server, refresh, reorder, setSnoozes } = useSharedServerState();
   const shared = projectionStoreFor(useSdk());
   // Renders when a deadline passes; the read below then takes a new reading.
   useSyncExternalStore(shared.subscribe, shared.clock, shared.clock);

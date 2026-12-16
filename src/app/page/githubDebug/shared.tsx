@@ -28,11 +28,9 @@ export function ThreadLinkButton({
 export function ExternalPrLink({
   url,
   label,
-  className,
 }: {
   url: string | null | undefined;
   label: string;
-  className?: string;
 }) {
   const safe = safeExternalUrl(url);
   if (!safe) return null;
@@ -42,10 +40,7 @@ export function ExternalPrLink({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={label}
-      className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        className,
-      )}
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <Icon name="ExternalLink" aria-hidden className="size-3.5" />
     </a>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRealtime, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
-import type { RpcContract } from "../server/contract.ts";
+import { useRealtime } from "@get-bb/plugin-sdk/app";
+import { useSharedRpc } from "./serverState.ts";
 import { shareJson } from "./structuralSharing.ts";
 import {
   mergePrefs,
@@ -9,7 +9,7 @@ import {
   type PrefsPatch,
 } from "../domain/prefs.ts";
 
-type Rpc = ReturnType<typeof useRpc<RpcContract>>;
+type Rpc = ReturnType<typeof useSharedRpc>;
 
 /**
  * One copy of the preferences per plugin client, shared by every component
@@ -93,19 +93,10 @@ class PrefsStore {
   };
 }
 
-const clients = new WeakMap<object, Rpc>();
 const stores = new WeakMap<Rpc, PrefsStore>();
 
 function useStore(): PrefsStore {
-  const candidate = useRpc<RpcContract>();
-  const sdk = useSdk();
-  // useRpc memoizes per hook, while useSdk is shared across this plugin's
-  // slots in one client; key the store on one RPC client within that scope.
-  let rpc = clients.get(sdk);
-  if (!rpc) {
-    rpc = candidate;
-    clients.set(sdk, rpc);
-  }
+  const rpc = useSharedRpc();
   let store = stores.get(rpc);
   if (!store) {
     store = new PrefsStore(rpc);

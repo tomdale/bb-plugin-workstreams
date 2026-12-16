@@ -6,16 +6,16 @@
  * through a color picker sends one write rather than dozens.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useRealtime, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import { useRealtime, useSdk } from "@get-bb/plugin-sdk/app";
+import { useSharedRpc } from "./serverState.ts";
 import {
   DEFAULT_SPINNER,
   parseSpinner,
   sameSpinner,
   type SpinnerStyle,
 } from "../domain/spinner.ts";
-import type { RpcContract } from "../server/contract.ts";
 
-type Rpc = ReturnType<typeof useRpc<RpcContract>>;
+type Rpc = ReturnType<typeof useSharedRpc>;
 
 const SAVE_DELAY_MS = 250;
 
@@ -38,17 +38,11 @@ type Store = {
   realtimeReaders: Set<object>;
 };
 
-const clients = new WeakMap<object, Rpc>();
 const stores = new WeakMap<object, Store>();
 
 function useStore(): Store {
-  const candidate = useRpc<RpcContract>();
+  const rpc = useSharedRpc();
   const sdk = useSdk();
-  let rpc = clients.get(sdk);
-  if (!rpc) {
-    rpc = candidate;
-    clients.set(sdk, rpc);
-  }
   let store = stores.get(sdk);
   if (!store) {
     store = {

@@ -61,8 +61,6 @@ export function ShaPopover({
   canOpen,
   copied,
   onAvailability,
-  side = "top",
-  align = "start",
   children,
 }: {
   sha: string;
@@ -73,8 +71,6 @@ export function ShaPopover({
   copied: boolean;
   /** Reports whether the commit is available in the local workspace (`true` / `false` / `null`). */
   onAvailability?: (localAvailable: boolean | null) => void;
-  side?: "top" | "bottom" | "left" | "right";
-  align?: "start" | "center" | "end";
   children: (trigger: ShaPopoverTrigger) => ReactNode;
 }) {
   const portalScope = usePortalScopeProps();
@@ -133,8 +129,8 @@ export function ShaPopover({
             {...portalScope}
             id={popoverId}
             role="tooltip"
-            side={side}
-            align={align}
+            side="top"
+            align="start"
             sideOffset={6}
             collisionPadding={10}
             className="ws-pr-popover"

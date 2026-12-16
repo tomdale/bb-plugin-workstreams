@@ -3,13 +3,15 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, waitFor, within } from "@testing-library/react";
 import { memo, Profiler } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ServerStateRealtime } from "../../src/app/serverState.ts";
+import {
+  ServerStateRealtime,
+  useSharedServerState,
+} from "../../src/app/serverState.ts";
 import { usePrefs } from "../../src/app/prefs.ts";
 import { useSetSpinner, useSpinner } from "../../src/app/spinner.ts";
 import { shareJson } from "../../src/app/structuralSharing.ts";
 import { useDockedTurn } from "../../src/app/postTurn/useDockedTurn.ts";
 import {
-  useServerState,
   useWorkstreams,
   type ServerState,
 } from "../../src/app/useWorkstreams.ts";
@@ -163,7 +165,7 @@ it("measures notifications for a cloned equal server snapshot", async () => {
   const renders = [0, 0, 0];
   let latest!: ServerState;
   function Consumer({ id }: { id: number }) {
-    const { server } = useServerState();
+    const { server } = useSharedServerState();
     if (id === 0) latest = server;
     renders[id]! += 1;
     return (
@@ -218,7 +220,7 @@ it("measures transcript renders when an unrelated server field changes", async (
     return <output data-testid="docked">{String(docked)}</output>;
   });
   function Suite() {
-    const { server } = useServerState();
+    const { server } = useSharedServerState();
     return (
       <>
         <ServerStateRealtime />

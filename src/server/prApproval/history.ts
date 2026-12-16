@@ -46,6 +46,21 @@ export function payloadFromPrApprovalResult(
   };
 }
 
+export function prApprovalResultRecordFromParsed(
+  parsed: PrApprovalToolResult,
+  id: string,
+  at: number | null,
+): PrApprovalHistory {
+  return {
+    kind: "pull-request-approval",
+    id,
+    at,
+    status: "answered",
+    payload: payloadFromPrApprovalResult(parsed),
+    result: parsed,
+  };
+}
+
 export function prApprovalResultRecord(
   value: unknown,
   id: string,
@@ -53,14 +68,7 @@ export function prApprovalResultRecord(
 ): PrApprovalHistory | null {
   const parsed = prApprovalToolResultSchema.safeParse(value);
   if (!parsed.success) return null;
-  return {
-    kind: "pull-request-approval",
-    id,
-    at,
-    status: "answered",
-    payload: payloadFromPrApprovalResult(parsed.data),
-    result: parsed.data,
-  };
+  return prApprovalResultRecordFromParsed(parsed.data, id, at);
 }
 
 export function deliveredPrApprovalResult(

@@ -8,12 +8,12 @@ export const SETTLE_MS = 3000;
  * that never answers (the server is down) must not hold a surface back for
  * good; this lets it fall back to what it has.
  */
-export function useSettled(ready: boolean, timeoutMs = SETTLE_MS): boolean {
+export function useSettled(ready: boolean): boolean {
   const [late, setLate] = useState(false);
   useEffect(() => {
     if (ready) return;
-    const timer = setTimeout(() => setLate(true), timeoutMs);
+    const timer = setTimeout(() => setLate(true), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [ready, timeoutMs]);
+  }, [ready]);
   return ready || late;
 }

@@ -45,12 +45,8 @@ const DUE_OPTIONS: readonly { value: DuePreset; label: string }[] = [
 
 export function QuickAddTodo({
   workstreams,
-  defaultWorkstreamId,
-  className,
 }: {
   workstreams: readonly Workstream[];
-  defaultWorkstreamId?: string | null;
-  className?: string;
 }) {
   const rpc = useRpc<RpcContract>();
   const navigate = useBbNavigate();
@@ -59,9 +55,7 @@ export function QuickAddTodo({
   const [url, setUrl] = useState("");
   const [priority, setPriority] = useState<TodoPriority>("normal");
   const [duePreset, setDuePreset] = useState<DuePreset>("none");
-  const [workstreamId, setWorkstreamId] = useState<string>(
-    defaultWorkstreamId ?? "",
-  );
+  const [workstreamId, setWorkstreamId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +72,7 @@ export function QuickAddTodo({
     setUrl("");
     setPriority("normal");
     setDuePreset("none");
-    setWorkstreamId(defaultWorkstreamId ?? "");
+    setWorkstreamId("");
     setError(null);
   };
 
@@ -126,7 +120,7 @@ export function QuickAddTodo({
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) {
-      setWorkstreamId(defaultWorkstreamId ?? "");
+      setWorkstreamId("");
       setError(null);
     }
   };
@@ -141,7 +135,6 @@ export function QuickAddTodo({
             className={cn(
               rowActionClass,
               "size-5 opacity-60 hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
-              className,
             )}
           >
             <Icon name="Plus" className="size-3.5" />

@@ -52,7 +52,7 @@ import {
   NeutralRadioGroupItem,
   Switch,
 } from "../primitives/index.ts";
-import { useServerState } from "../useWorkstreams.ts";
+import { useSharedServerState } from "../serverState.ts";
 import { GripIcon, TrashIcon } from "./icons.tsx";
 import { PresetDialog } from "./PresetDialog.tsx";
 
@@ -68,7 +68,7 @@ export function SnoozeSettings({
   defaultWakeOpen?: boolean;
   onWakeOpenChange?: (open: boolean) => void;
 } = {}) {
-  const { server, saveSnoozePrefs, refresh } = useServerState();
+  const { server, saveSnoozePrefs, refresh } = useSharedServerState();
   const [error, setError] = useState<string | null>(null);
   // `preset` outlives `open`, so a closing edit dialog keeps its title.
   const [dialog, setDialog] = useState<{
@@ -400,7 +400,7 @@ export function WakeEventsCard({
  * shown inside the GitHub settings section alongside PR tracking & badges.
  */
 export function PullRequestWakeEvents() {
-  const { server, saveSnoozePrefs } = useServerState();
+  const { server, saveSnoozePrefs } = useSharedServerState();
   const [error, setError] = useState<string | null>(null);
   if (!server.loaded) {
     return (

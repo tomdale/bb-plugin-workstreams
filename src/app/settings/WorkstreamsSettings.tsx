@@ -42,7 +42,7 @@ import {
   WakeEventsCard,
 } from "../snooze/SnoozeSettings.tsx";
 import { useSpinner } from "../spinner.ts";
-import { useServerState } from "../useWorkstreams.ts";
+import { useSharedServerState } from "../serverState.ts";
 import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 import { pausedText, warningText } from "../usage/text.ts";
 import { StatusColorRows } from "./ColorSettings.tsx";
@@ -107,7 +107,7 @@ export function WorkstreamsSettings() {
   const { prefs: recapPrefs } = useRecapPrefs();
   const { prefs: presentationPrefs } = usePresentationPrefs();
   const spinner = useSpinner();
-  const { server, saveSnoozePrefs } = useServerState();
+  const { server, saveSnoozePrefs } = useSharedServerState();
   const spendState = useSpendState();
 
   const [query, setQuery] = useState("");
@@ -485,8 +485,8 @@ function FilteredSettingsView({
   prefs: ReturnType<typeof useFeaturePrefs>["prefs"];
   update: ReturnType<typeof useFeaturePrefs>["update"];
   error: string | null;
-  server: ReturnType<typeof useServerState>["server"];
-  saveSnoozePrefs: ReturnType<typeof useServerState>["saveSnoozePrefs"];
+  server: ReturnType<typeof useSharedServerState>["server"];
+  saveSnoozePrefs: ReturnType<typeof useSharedServerState>["saveSnoozePrefs"];
   spendState: ReturnType<typeof useSpendState>;
   registerSectionRef: (id: SettingsSectionId, node: HTMLElement | null) => void;
 }) {

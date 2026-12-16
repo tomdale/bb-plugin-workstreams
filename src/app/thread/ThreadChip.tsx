@@ -143,8 +143,6 @@ export const ThreadChip = memo(function ThreadChip({
   href: fallbackHref,
   hash,
   inline = false,
-  side = "top",
-  align = "start",
 }: {
   threadId: string;
   fallback?: string;
@@ -153,8 +151,6 @@ export const ThreadChip = memo(function ThreadChip({
   hash?: string;
   /** Cap width for inline prose (enhanced responses, RecapCard) so long titles stay scannable. */
   inline?: boolean;
-  side?: "top" | "bottom" | "left" | "right";
-  align?: "start" | "center" | "end";
 }) {
   const thread = useSidebarThread(threadId);
   const unlisted = useUnlistedThread(thread ? null : threadId);
@@ -184,8 +180,8 @@ export const ThreadChip = memo(function ThreadChip({
       title={info.title}
       tone={info.tone}
       statusLabel={info.statusLabel}
-      side={side}
-      align={align}
+      side="top"
+      align="start"
     >
       {(trigger) => (
         <span className="inline-flex max-w-full min-w-0 align-baseline">

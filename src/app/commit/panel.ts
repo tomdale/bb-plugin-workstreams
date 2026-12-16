@@ -113,19 +113,14 @@ export function openThreadCommitTab(
 }
 
 /**
- * Opens a live file preview in the thread's surface, trying `directNavigate`
- * first when provided and falling back to any registered navigator for
- * `threadId` (for `experimental_appOverlay` callers outside
+ * Opens a live file preview in the thread's surface via any registered
+ * navigator for `threadId` (for `experimental_appOverlay` callers outside
  * `AppNavigationSurfaceProvider`).
  */
 export function openThreadFilePreview(
   threadId: string | null,
   options: ExperimentalFilePreviewOptions,
-  directNavigate?: BbNavigate,
 ): boolean {
-  if (directNavigate?.experimental_openFilePreview(options)) {
-    return true;
-  }
   if (!threadId) return false;
   const registered = threadNavigates.get(threadId);
   if (!registered) return false;
@@ -239,15 +234,8 @@ export function draftThreadComposerReply(
  * Opens an HTTP(S) URL through the thread's registered surface navigator so
  * BB's in-app browser routing applies even from `experimental_appOverlay`.
  */
-export function openThreadUrl(
-  threadId: string | null,
-  url: string,
-  directNavigate?: BbNavigate,
-): boolean {
+export function openThreadUrl(threadId: string | null, url: string): boolean {
   if (!/^https?:/i.test(url)) return false;
-  if (directNavigate?.openUrl(url)) {
-    return true;
-  }
   if (!threadId) return false;
   const registered = threadNavigates.get(threadId);
   if (!registered) return false;

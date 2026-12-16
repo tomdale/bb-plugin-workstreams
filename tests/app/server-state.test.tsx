@@ -3,11 +3,11 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import {
-  useServerState,
-  type ServerState,
-} from "../../src/app/useWorkstreams.ts";
+  ServerStateRealtime,
+  useSharedServerState,
+} from "../../src/app/serverState.ts";
+import type { ServerState } from "../../src/app/useWorkstreams.ts";
 import { DEFAULT_SNOOZE_PREFS } from "../../src/domain/snooze.ts";
 
 /** The default presets without the first, so "1h" is gone. */
@@ -78,9 +78,9 @@ function mount({
   }),
   strict = false,
 } = {}) {
-  const consumers = new Map<number, ReturnType<typeof useServerState>>();
+  const consumers = new Map<number, ReturnType<typeof useSharedServerState>>();
   function Consumer({ id }: { id: number }) {
-    const value = useServerState();
+    const value = useSharedServerState();
     consumers.set(id, value);
     return (
       <output data-testid={`consumer-${id}`}>
