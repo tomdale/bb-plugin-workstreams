@@ -661,8 +661,8 @@ export function SettingsGroup({
 }) {
   return (
     <section aria-label={title}>
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+      <div className="mb-3 flex items-center justify-between gap-3 border-b border-border pb-2">
+        <h4 className="text-sm font-semibold text-foreground">{title}</h4>
         {action}
       </div>
       {children}
@@ -671,7 +671,7 @@ export function SettingsGroup({
 }
 
 /**
- * Collapsible disclosure inside a `SectionRows` card (separated by a hairline),
+ * Collapsible disclosure inside `SectionRows` (separated by a hairline),
  * or as a standalone group header (`variant="header"`).
  */
 export function SettingsDisclosure({
@@ -701,10 +701,10 @@ export function SettingsDisclosure({
     return (
       <section aria-label={title}>
         <Disclosure open={isOpen} onOpenChange={handleChange}>
-          <DisclosureTrigger className="flex w-full items-center justify-between gap-3 rounded py-1 text-sm font-medium text-foreground">
+          <DisclosureTrigger className="flex w-full items-center justify-between gap-x-3 gap-y-1 rounded py-1 text-sm font-medium text-foreground @max-[24rem]/settings:flex-wrap">
             <span className="min-w-0 flex-1 truncate">{title}</span>
             {summary ? (
-              <span className="shrink-0 text-xs font-normal text-muted-foreground">
+              <span className="text-xs font-normal text-muted-foreground @max-[24rem]/settings:w-full @max-[24rem]/settings:pl-6">
                 {summary}
               </span>
             ) : null}
@@ -717,10 +717,10 @@ export function SettingsDisclosure({
   return (
     <div className="border-t border-border/60 pt-3">
       <Disclosure open={isOpen} onOpenChange={handleChange}>
-        <DisclosureTrigger className="flex w-full items-center justify-between gap-3 rounded py-0.5 text-sm font-medium text-foreground">
+        <DisclosureTrigger className="flex w-full items-center justify-between gap-x-3 gap-y-1 rounded py-0.5 text-sm font-medium text-foreground @max-[24rem]/settings:flex-wrap">
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {summary ? (
-            <span className="flex shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+            <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground @max-[24rem]/settings:w-full @max-[24rem]/settings:pl-6">
               {summary}
             </span>
           ) : null}
@@ -775,10 +775,7 @@ export function SectionRows({
 }) {
   return (
     <div
-      className={cn(
-        "rounded-lg border border-border bg-card px-4",
-        compact ? "py-2 [&>*+*]:mt-1" : "py-3.5 [&>*+*]:mt-5",
-      )}
+      className={cn("min-w-0 pb-2", compact ? "[&>*+*]:mt-2" : "[&>*+*]:mt-5")}
     >
       {children}
     </div>

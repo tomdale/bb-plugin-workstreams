@@ -212,7 +212,7 @@ export function SnoozeSettings({
               aria-label="Default snooze preset"
               value={defaultId}
               onValueChange={(nextDefault) => change({ default: nextDefault })}
-              className="gap-0"
+              className="grid-cols-1 gap-0"
             >
               <DndContext
                 sensors={sensors}
@@ -227,7 +227,7 @@ export function SnoozeSettings({
                   <ul
                     ref={list}
                     aria-label="Snooze presets"
-                    className="space-y-0.5"
+                    className="min-w-0 space-y-0.5"
                   >
                     {presets.map((preset, index) => (
                       <PresetRow

@@ -302,7 +302,7 @@ export function ModelField({
                   onChange={handlePickerChange}
                   align="end"
                   disabled={controlDisabled}
-                  className="max-w-[22rem]"
+                  className="max-w-[22rem] @max-[24rem]/settings:max-w-full [&_button]:max-w-full"
                   allowProviderChange
                 />
               </div>

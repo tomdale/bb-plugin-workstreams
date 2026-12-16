@@ -865,7 +865,7 @@ it("collapses status color rows under Customize status colors and supports picki
   await waitFor(() => expect(slot.getByText("Default")).toBeTruthy());
 });
 
-it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at top, and searches across sections + Mobile", async () => {
+it("shows one section at a time and searches across all sections", async () => {
   const paused = spendStateFor({
     day: { cost: 31, calls: 900, unmetered: 0 },
   });
@@ -874,8 +874,9 @@ it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at t
     spendState: paused,
   });
 
-  // All 9 section jump buttons are present in order.
-  const nav = await slot.findByRole("navigation", { name: "Jump to section" });
+  const nav = await slot.findByRole("navigation", {
+    name: "Settings sections",
+  });
   expect(
     within(nav)
       .getAllByRole("button")
@@ -892,12 +893,25 @@ it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at t
     "Advanced",
   ]);
 
-  // Paused spend banner renders at the top with Resume and Adjust limits.
+  const active = () =>
+    slot.container
+      .querySelector("[data-ws-settings-section]")
+      ?.getAttribute("data-ws-settings-section");
+  expect(active()).toBe("sidebar");
+  fireEvent.click(within(nav).getByRole("button", { name: "Threads" }));
+  expect(active()).toBe("threads");
+  expect(slot.queryByRole("region", { name: "Sections" })).toBeNull();
+  expect(
+    within(nav).getByRole("button", { name: "Threads", current: "page" }),
+  ).toBeTruthy();
+
   const pausedHeading = await slot.findByText("Model calls are paused");
   expect(pausedHeading.closest('[role="status"]')?.textContent).toContain(
     "Today's spend reached the $30.00 limit.",
   );
-  expect(slot.getByRole("button", { name: "Adjust limits" })).toBeTruthy();
+  fireEvent.click(slot.getByRole("button", { name: "Adjust limits" }));
+  expect(active()).toBe("usage");
+  expect(slot.queryByRole("button", { name: "Adjust limits" })).toBeNull();
 
   // Search "phone" surfaces Sidebar -> Home screen directly.
   const search = slot.getByRole("searchbox", {
@@ -917,9 +931,15 @@ it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at t
 
   // Clear search and test Modified filter (stored sidebar.rows = "full").
   fireEvent.click(slot.getByRole("button", { name: "Clear search" }));
+  expect(active()).toBe("usage");
   fireEvent.click(slot.getByRole("button", { name: "Modified" }));
   expect(await slot.findByText("1 matching setting")).toBeTruthy();
   expect(slot.getByRole("radiogroup", { name: "Rows" })).toBeTruthy();
+  fireEvent.click(slot.getByRole("button", { name: "Show in Sidebar" }));
+  expect(active()).toBe("sidebar");
+  expect(
+    slot.getByRole("button", { name: "Modified" }).getAttribute("aria-pressed"),
+  ).toBe("false");
 });
 
 it("installs scoped theme colors and removes them on unmount", async () => {

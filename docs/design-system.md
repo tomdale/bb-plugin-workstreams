@@ -200,9 +200,8 @@ with BB's `Bug` icon. Overview keeps a Back affordance to return to Queue
 alongside the top tabs. Secondary views use a constrained reading width and
 compact typography; Gallery fills the pane below the tab bar with live
 Workstreams components inside BB's own theme and renderer. Settings use BB
-registry controls and group related rows in neutral bordered surfaces. A preview
-shows the result of a choice in context. Keep its controls in the same
-vocabulary as the rest of BB.
+registry controls. Section headings and hairlines group related controls,
+placing the preview beside **Sidebar** controls when space allows.
 
 ## Interaction and motion
 

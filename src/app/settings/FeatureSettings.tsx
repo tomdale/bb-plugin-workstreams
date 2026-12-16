@@ -214,7 +214,7 @@ export function SidebarSettings() {
       >
         {label}
       </p>
-      <div className="flex w-56 shrink-0 items-center justify-between gap-3">
+      <div className="flex w-56 max-w-[70%] shrink-0 items-center justify-between gap-2">
         <SettingSwitch
           size="sm"
           label={label}
@@ -277,9 +277,9 @@ export function SidebarSettings() {
       <SettingsSaveError error={error} />
       <div className="flex flex-col gap-10 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start @min-[44rem]/settings:justify-between">
         <div className="min-w-0 flex-1 @min-[44rem]/settings:max-w-sm">
-          <div className="space-y-7">
+          <div className="space-y-6">
             <section aria-label="Sections">
-              <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+              <h4 className="mb-2.5 text-sm font-semibold text-foreground">
                 Sections
               </h4>
               <div className="space-y-1.5">
@@ -333,8 +333,11 @@ export function SidebarSettings() {
               </div>
             </section>
 
-            <section aria-label="Row details">
-              <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+            <section
+              aria-label="Row details"
+              className="border-t border-border pt-5"
+            >
+              <h4 className="mb-2.5 text-sm font-semibold text-foreground">
                 Row details
               </h4>
               <div className="space-y-2">
@@ -372,8 +375,11 @@ export function SidebarSettings() {
               </div>
             </section>
 
-            <section aria-label="Home screen">
-              <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+            <section
+              aria-label="Home screen"
+              className="border-t border-border pt-5"
+            >
+              <h4 className="mb-2.5 text-sm font-semibold text-foreground">
                 Home screen
               </h4>
               <div className="flex min-w-0 items-start justify-between gap-4">
@@ -399,8 +405,8 @@ export function SidebarSettings() {
           </div>
         </div>
 
-        <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:sticky @min-[44rem]/settings:top-4 @min-[44rem]/settings:w-72">
-          <h4 className="mb-2 text-xs font-medium text-muted-foreground">
+        <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:sticky @min-[44rem]/settings:top-24 @min-[44rem]/settings:w-72">
+          <h4 className="mb-2.5 text-sm font-semibold text-foreground">
             Preview
           </h4>
           <SidebarPreview

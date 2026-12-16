@@ -1,9 +1,3 @@
-/**
- * Unified Workstreams settings view: one continuous scroll of 9 feature
- * sections with a sticky top search bar, Modified filter, and scroll-spied
- * section jump strip. Phone Home settings live on BB's Settings → Mobile page
- * (`MobileSettings`) and remain discoverable via search here.
- */
 import {
   useCallback,
   useEffect,
@@ -123,17 +117,13 @@ export function WorkstreamsSettings() {
     wakeEvents: false,
     statusColors: false,
   });
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
   const rootRef = useRef<HTMLDivElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
-  const stripRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const sectionRefs = useRef<Partial<Record<SettingsSectionId, HTMLElement>>>(
     {},
   );
-  const scrollLockUntil = useRef(0);
+  const panelRef = useRef<HTMLElement>(null);
 
   const filtering = Boolean(query.trim() || modifiedOnly);
   const snapshot = useMemo(
@@ -163,21 +153,6 @@ export function WorkstreamsSettings() {
     (pausedText(spendState.state) || warningText(spendState.state)),
   );
 
-  const syncStripArrows = useCallback(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    setCanScrollLeft(strip.scrollLeft > 4);
-    setCanScrollRight(
-      strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 4,
-    );
-  }, []);
-
-  useEffect(() => {
-    syncStripArrows();
-    window.addEventListener("resize", syncStripArrows);
-    return () => window.removeEventListener("resize", syncStripArrows);
-  }, [syncStripArrows]);
-
   const scrollToSettingsTop = useCallback(() => {
     const scroller = findScrollAncestor(rootRef.current);
     const root = rootRef.current;
@@ -194,67 +169,35 @@ export function WorkstreamsSettings() {
     }
   }, []);
 
-  const handleQueryChange = (next: string) => {
-    setQuery(next);
-    if (next.trim()) scrollToSettingsTop();
+  const showSection = (id: SettingsSectionId) => {
+    setActiveSection(id);
+    setQuery("");
+    setModifiedOnly(false);
+    scrollToSettingsTop();
   };
 
-  const handleToggleModified = () => {
-    setModifiedOnly((was) => {
-      if (!was) scrollToSettingsTop();
-      return !was;
-    });
-  };
-
-  const scrollToSection = useCallback((sectionId: SettingsSectionId) => {
-    setActiveSection(sectionId);
-    scrollLockUntil.current = Date.now() + 750;
-    const target = sectionRefs.current[sectionId];
-    if (!target) return;
-    const scroller = findScrollAncestor(rootRef.current);
-    const stickyHeight = stickyRef.current?.getBoundingClientRect().height ?? 0;
-    if (scroller) {
-      const vpRect = scroller.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const nextTop =
-        scroller.scrollTop + (targetRect.top - vpRect.top) - stickyHeight - 16;
-      scroller.scrollTo?.({
-        top: Math.max(0, nextTop),
-        behavior: "smooth",
-      });
+  const navigate = (id: SettingsSectionId) => {
+    if (!filtering) {
+      showSection(id);
+      return;
     }
-  }, []);
-
-  // Scroll-spy attached to BB's scroll container (recomputing positions on
-  // each scroll event so expanding disclosures never breaks offsets).
-  useEffect(() => {
-    if (filtering) return;
+    const target = sectionRefs.current[id];
     const scroller = findScrollAncestor(rootRef.current);
-    if (!scroller) return;
-    const onScroll = () => {
-      if (Date.now() < scrollLockUntil.current) return;
-      const atBottom =
-        scroller.scrollTop + scroller.clientHeight >=
-        scroller.scrollHeight - 32;
-      if (atBottom) {
-        setActiveSection(SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1]!.id);
-        return;
-      }
-      const vpTop = scroller.getBoundingClientRect().top;
-      const stickyH = stickyRef.current?.getBoundingClientRect().height ?? 0;
-      const threshold = vpTop + stickyH + 48;
-      let current: SettingsSectionId = SETTINGS_SECTIONS[0].id;
-      for (const section of SETTINGS_SECTIONS) {
-        const node = sectionRefs.current[section.id];
-        if (node && node.getBoundingClientRect().top <= threshold) {
-          current = section.id;
-        }
-      }
-      setActiveSection(current);
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
-  }, [filtering]);
+    if (!target || !scroller) return;
+    scroller.scrollTo?.({
+      top:
+        scroller.scrollTop +
+        target.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        (stickyRef.current?.offsetHeight ?? 0) -
+        16,
+    });
+    target.focus({ preventScroll: true });
+  };
+
+  const destinations = SETTINGS_SECTIONS.filter(
+    ({ id }) => !filtering || matchCounts.has(id),
+  );
 
   // `/` focuses search when not typing in an input; `Escape` clears search.
   useEffect(() => {
@@ -292,18 +235,40 @@ export function WorkstreamsSettings() {
     setOpenDisclosures((prev) => ({ ...prev, [key]: open }));
   };
 
-  const clearFilters = () => {
-    setQuery("");
-    setModifiedOnly(false);
-  };
+  const sections = {
+    sidebar: <SidebarSettings />,
+    "up-next": <UpNextSettings />,
+    threads: (
+      <ThreadsSettings
+        headingMotionOpen={openDisclosures.headingMotion}
+        onHeadingMotionOpenChange={(open) =>
+          setDisclosure("headingMotion", open)
+        }
+      />
+    ),
+    recaps: <RecapSettings />,
+    github: <GitHubSettings />,
+    snooze: (
+      <SnoozeSettings
+        wakeOpen={openDisclosures.wakeEvents}
+        onWakeOpenChange={(open) => setDisclosure("wakeEvents", open)}
+      />
+    ),
+    style: (
+      <StyleSettings
+        colorsOpen={openDisclosures.statusColors}
+        onColorsOpenChange={(open) => setDisclosure("statusColors", open)}
+      />
+    ),
+    usage: <UsageSettings spendState={spendState} showStatus={false} />,
+    advanced: <AdvancedSettings />,
+  } satisfies Record<SettingsSectionId, ReactNode>;
 
   return (
     <div ref={rootRef} className="min-w-0">
-      {/* Sticky top bar: direct child of the uncontained root so CSS
-          container-type on the body never blocks position: sticky. */}
       <div
         ref={stickyRef}
-        className="sticky top-0 z-20 border-b border-border/70 bg-background pt-1 pb-2"
+        className="@container/nav sticky top-0 z-20 border-b border-border bg-background pt-1"
       >
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -327,7 +292,10 @@ export function WorkstreamsSettings() {
               aria-label="Search Workstreams settings"
               placeholder="Search settings…"
               value={query}
-              onChange={(event) => handleQueryChange(event.currentTarget.value)}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                scrollToSettingsTop();
+              }}
               className="h-8 w-full rounded-md border border-border bg-background pr-8 pl-8 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
             />
             {query ? (
@@ -354,11 +322,14 @@ export function WorkstreamsSettings() {
           <button
             type="button"
             aria-pressed={modifiedOnly}
-            onClick={handleToggleModified}
+            onClick={() => {
+              setModifiedOnly(!modifiedOnly);
+              scrollToSettingsTop();
+            }}
             className={cn(
               "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               modifiedOnly
-                ? "border-foreground bg-accent text-foreground"
+                ? "border-foreground bg-foreground text-background"
                 : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
@@ -366,103 +337,85 @@ export function WorkstreamsSettings() {
           </button>
         </div>
 
-        <div className="relative mt-2 flex min-w-0 items-center">
-          {canScrollLeft ? (
-            <button
-              type="button"
-              aria-label="Scroll sections left"
-              onClick={() =>
-                stripRef.current?.scrollBy?.({
-                  left: -160,
-                  behavior: "smooth",
-                })
-              }
-              className="absolute left-0 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <Icon name="ChevronLeft" aria-hidden className="size-3.5" />
-            </button>
-          ) : null}
-          <nav
-            ref={stripRef}
-            aria-label="Jump to section"
-            onScroll={syncStripArrows}
-            className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {SETTINGS_SECTIONS.map((section) => {
-              const count = matchCounts.get(section.id) ?? 0;
-              const disabled = filtering && count === 0;
-              const current = !filtering && activeSection === section.id;
+        <nav aria-label="Settings sections" className="mt-2">
+          <div className="hidden flex-wrap items-center justify-between gap-1 @min-[44rem]/nav:flex">
+            {destinations.map(({ id, label }) => {
+              const current = !filtering && activeSection === id;
               return (
                 <button
-                  key={section.id}
+                  key={id}
                   type="button"
-                  disabled={disabled}
-                  aria-current={current ? "true" : undefined}
-                  onClick={() => scrollToSection(section.id)}
+                  aria-current={current ? "page" : undefined}
+                  onClick={() => navigate(id)}
                   className={cn(
-                    "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:text-muted-foreground/60",
+                    "flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-1.5 text-[0.8125rem] font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                     current
-                      ? "bg-accent font-medium text-foreground"
-                      : filtering && count > 0
-                        ? "font-medium text-foreground hover:bg-accent"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      ? "border-foreground text-foreground"
+                      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
                   )}
                 >
-                  <span>{section.label}</span>
-                  {section.id === "usage" && usageAlert ? (
+                  {label}
+                  {id === "usage" && usageAlert ? (
                     <span
                       aria-label="Usage threshold reached"
-                      className="size-1.5 shrink-0 rounded-full bg-(--warning)"
+                      className="size-1.5 rounded-full bg-(--warning)"
                     />
                   ) : null}
-                  {filtering && count > 0 ? (
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
-                      {count}
+                  {filtering ? (
+                    <span className="text-xs tabular-nums">
+                      {matchCounts.get(id)}
                     </span>
                   ) : null}
                 </button>
               );
             })}
-          </nav>
-          {canScrollRight ? (
-            <button
-              type="button"
-              aria-label="Scroll sections right"
-              onClick={() =>
-                stripRef.current?.scrollBy?.({
-                  left: 160,
-                  behavior: "smooth",
-                })
-              }
-              className="absolute right-0 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <Icon name="ChevronRight" aria-hidden className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
+          </div>
+          {destinations.length > 0 && (
+            <div className="pb-3 @min-[44rem]/nav:hidden">
+              <SelectField<SettingsSectionId | "">
+                label="Settings section"
+                value={filtering ? "" : activeSection}
+                placeholder="Jump to section"
+                className="h-9 w-full"
+                options={destinations.map(({ id, label }) => ({
+                  value: id,
+                  label: filtering
+                    ? label + " (" + matchCounts.get(id) + ")"
+                    : label,
+                }))}
+                onChange={(id) => {
+                  if (id) navigate(id);
+                }}
+              />
+            </div>
+          )}
+        </nav>
       </div>
-
-      {/* Scrollable body below the sticky bar carries @container/settings so
-          narrow panes wrap controls cleanly without breaking sticky. */}
-      <div className="@container/settings space-y-5 pt-3">
+      <div className="@container/settings space-y-5 pt-5">
         <SpendStatusBanner
           state={spendState.state}
           onResume={() => void spendState.resume()}
           resuming={spendState.resuming}
           onAdjustLimits={
-            filtering ? undefined : () => scrollToSection("usage")
+            filtering || activeSection !== "usage"
+              ? () => showSection("usage")
+              : undefined
           }
         />
-
         {filtering ? (
           <FilteredSettingsView
             matches={matches}
             query={query}
-            onClear={clearFilters}
+            onClear={() => {
+              showSection(activeSection);
+              searchRef.current?.focus({ preventScroll: true });
+            }}
             onJumpToSection={(sectionId, disclosure) => {
-              clearFilters();
               if (disclosure) setDisclosure(disclosure, true);
-              requestAnimationFrame(() => scrollToSection(sectionId));
+              showSection(sectionId);
+              requestAnimationFrame(() =>
+                panelRef.current?.focus({ preventScroll: true }),
+              );
             }}
             prefs={prefs}
             update={update}
@@ -475,147 +428,18 @@ export function WorkstreamsSettings() {
             }}
           />
         ) : (
-          <div className="space-y-8">
-            <MajorSection
-              id="sidebar"
-              title="Sidebar"
-              first
-              hideHeading
-              setRef={(node) => {
-                sectionRefs.current.sidebar = node ?? undefined;
-              }}
-            >
-              <SidebarSettings />
-            </MajorSection>
-
-            <MajorSection
-              id="up-next"
-              title="Up Next"
-              setRef={(node) => {
-                sectionRefs.current["up-next"] = node ?? undefined;
-              }}
-            >
-              <UpNextSettings />
-            </MajorSection>
-
-            <MajorSection
-              id="threads"
-              title="Threads"
-              setRef={(node) => {
-                sectionRefs.current.threads = node ?? undefined;
-              }}
-            >
-              <ThreadsSettings
-                headingMotionOpen={openDisclosures.headingMotion}
-                onHeadingMotionOpenChange={(open) =>
-                  setDisclosure("headingMotion", open)
-                }
-              />
-            </MajorSection>
-
-            <MajorSection
-              id="recaps"
-              title="Recaps"
-              setRef={(node) => {
-                sectionRefs.current.recaps = node ?? undefined;
-              }}
-            >
-              <RecapSettings />
-            </MajorSection>
-
-            <MajorSection
-              id="github"
-              title="GitHub"
-              setRef={(node) => {
-                sectionRefs.current.github = node ?? undefined;
-              }}
-            >
-              <GitHubSettings />
-            </MajorSection>
-
-            <MajorSection
-              id="snooze"
-              title="Snooze"
-              setRef={(node) => {
-                sectionRefs.current.snooze = node ?? undefined;
-              }}
-            >
-              <SnoozeSettings
-                wakeOpen={openDisclosures.wakeEvents}
-                onWakeOpenChange={(open) => setDisclosure("wakeEvents", open)}
-              />
-            </MajorSection>
-
-            <MajorSection
-              id="style"
-              title="Style"
-              setRef={(node) => {
-                sectionRefs.current.style = node ?? undefined;
-              }}
-            >
-              <StyleSettings
-                colorsOpen={openDisclosures.statusColors}
-                onColorsOpenChange={(open) =>
-                  setDisclosure("statusColors", open)
-                }
-              />
-            </MajorSection>
-
-            <MajorSection
-              id="usage"
-              title="Usage"
-              setRef={(node) => {
-                sectionRefs.current.usage = node ?? undefined;
-              }}
-            >
-              <UsageSettings spendState={spendState} showStatus={false} />
-            </MajorSection>
-
-            <MajorSection
-              id="advanced"
-              title="Advanced"
-              setRef={(node) => {
-                sectionRefs.current.advanced = node ?? undefined;
-              }}
-            >
-              <AdvancedSettings />
-            </MajorSection>
-          </div>
+          <section
+            ref={panelRef}
+            tabIndex={-1}
+            data-ws-settings-section={activeSection}
+            aria-label={SECTION_LABEL[activeSection]}
+            className="outline-none"
+          >
+            {sections[activeSection]}
+          </section>
         )}
       </div>
     </div>
-  );
-}
-
-function MajorSection({
-  id,
-  title,
-  first = false,
-  hideHeading = false,
-  setRef,
-  children,
-}: {
-  id: SettingsSectionId;
-  title: string;
-  first?: boolean;
-  hideHeading?: boolean;
-  setRef: (node: HTMLElement | null) => void;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      ref={setRef}
-      data-ws-settings-section={id}
-      aria-label={title}
-      className={cn("space-y-4", !first && "border-t border-border/60 pt-6")}
-    >
-      {hideHeading ? null : (
-        <h3 className="text-[15px] font-semibold tracking-tight text-foreground">
-          {title}
-        </h3>
-      )}
-      {children}
-    </section>
   );
 }
 
@@ -1392,7 +1216,7 @@ function FilteredSettingsView({
     <div className="space-y-4">
       <SettingsSaveError error={error} />
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>
+        <span role="status">
           {matches.length === 1
             ? "1 matching setting"
             : `${matches.length} matching settings`}
@@ -1403,7 +1227,7 @@ function FilteredSettingsView({
       </div>
 
       {matches.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
+        <div className="flex flex-col items-center gap-3 py-10 text-center text-sm [overflow-wrap:anywhere] text-muted-foreground">
           <p>
             {query.trim()
               ? `No settings match "${query.trim()}".`
@@ -1439,11 +1263,12 @@ function FilteredSettingsView({
                   ? (node) => registerSectionRef(bucket.section, node)
                   : undefined
               }
+              tabIndex={-1}
               aria-label={`${sectionTitle}: ${bucket.group}`}
               className="space-y-1.5"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-1">
+                <div className="flex items-center gap-1 text-sm font-semibold text-foreground">
                   <span>{sectionTitle}</span>
                   <DisclosureChevron className="size-3" />
                   <span>{bucket.group}</span>
