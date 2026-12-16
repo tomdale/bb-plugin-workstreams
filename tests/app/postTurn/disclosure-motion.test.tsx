@@ -30,6 +30,7 @@ type RecordedEffect = {
   el: HTMLElement;
   frames: Keyframe[];
   timing: KeyframeAnimationOptions;
+  playState: AnimationPlayState;
   onfinish: (() => void) | null;
   cancel: ReturnType<typeof vi.fn>;
 };
@@ -47,8 +48,11 @@ function installWaapiRecorder() {
         el: this,
         frames,
         timing,
+        playState: "running",
         onfinish: null,
-        cancel: vi.fn(),
+        cancel: vi.fn(() => {
+          effect.playState = "idle";
+        }),
       };
       effects.push(effect);
       return effect;
@@ -171,10 +175,18 @@ describe("disclosureMotion", () => {
     expect(details.open).toBe(true);
     expect(details.hasAttribute("data-ws-closing")).toBe(true);
     const closeAnim = effects.find((e) => e.el === details)!;
+    // Close animations must stay active until React removes `open` so the
+    // element never flashes full height between `onfinish` and commit.
+    let openWhenCancelled: boolean | undefined;
+    closeAnim.cancel.mockImplementation(() => {
+      openWhenCancelled = details.open;
+    });
     act(() => {
       closeAnim.onfinish?.();
     });
+    expect(openWhenCancelled).toBe(false);
     expect(details.open).toBe(false);
+    expect(details.hasAttribute("data-ws-closing")).toBe(false);
   });
 
   it("animates AnimatedCollapse open and keeps content mounted during close", () => {
@@ -216,10 +228,65 @@ describe("disclosureMotion", () => {
     // Still mounted while closing animation runs
     expect(view.getByTestId("panel")).not.toBeNull();
     expect(effects[0]?.frames.map((f) => f.height)).toEqual(["180px", "0px"]);
+    // Animations must not be cancelled while the collapsing wrapper is still
+    // connected to the DOM, or the full-height panel flashes for one frame
+    // before React commits the unmount.
+    const closeEffects = [...effects];
+    const connectedAtCancel: boolean[] = [];
+    for (const effect of closeEffects) {
+      effect.cancel.mockImplementation(() => {
+        connectedAtCancel.push(effect.el.isConnected);
+      });
+    }
     act(() => {
-      effects[0]?.onfinish?.();
+      closeEffects[0]!.playState = "finished";
+      closeEffects[0]!.onfinish?.();
     });
     expect(view.queryByTestId("panel")).toBeNull();
+    expect(connectedAtCancel).toEqual([false, false]);
+  });
+
+  it("retargets AnimatedCollapse mid-close without snapping to zero", () => {
+    const effects = installWaapiRecorder();
+    let currentHeight = 180;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.querySelector?.("[data-testid='panel']")) {
+          return new DOMRect(0, 0, 400, currentHeight);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      },
+    );
+
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle
+          </button>
+          <AnimatedCollapse open={open}>
+            <div data-testid="panel">Panel body</div>
+          </AnimatedCollapse>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    const closeHeight = effects[0]!;
+    expect(closeHeight.frames.map((f) => f.height)).toEqual(["180px", "0px"]);
+
+    // Mid-close at 90px, user reopens: cancels close and opens from 90px to 180px.
+    currentHeight = 90;
+    closeHeight.cancel.mockImplementation(() => {
+      closeHeight.playState = "idle";
+      currentHeight = 180;
+    });
+    effects.length = 0;
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(closeHeight.cancel).toHaveBeenCalledOnce();
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["90px", "180px"]);
   });
 
   it("uses opacity-only linear fades under prefers-reduced-motion", () => {

@@ -152,6 +152,7 @@ export const AnimatedDetails = forwardRef<
   const runningRef = useRef<{
     kind: "open" | "close";
     animations: Animation[];
+    calm?: boolean;
   } | null>(null);
 
   const cancelRunning = useCallback(() => {
@@ -163,6 +164,26 @@ export const AnimatedDetails = forwardRef<
       animation.cancel();
     }
   }, []);
+
+  const finishClose = useCallback(
+    (details: HTMLDetailsElement, calm: boolean) => {
+      details.removeAttribute("data-ws-closing");
+      cancelRunning();
+      const summary = details.querySelector<HTMLElement>(":scope > summary");
+      if (!summary) return;
+      // Fade summary previews restored on close so they settle gently into
+      // the exact space reserved for them.
+      for (const preview of summary.querySelectorAll<HTMLElement>(
+        ".ws-finding-glance, .ws-finding-flag",
+      )) {
+        preview.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: calm ? REDUCED_MS : 140,
+          easing: calm ? "linear" : EASE_OUT,
+        });
+      }
+    },
+    [cancelRunning],
+  );
 
   useEffect(() => cancelRunning, [cancelRunning]);
 
@@ -226,7 +247,11 @@ export const AnimatedDetails = forwardRef<
   );
 
   const animateClose = useCallback(
-    (details: HTMLDetailsElement, onComplete: () => void) => {
+    (
+      details: HTMLDetailsElement,
+      onComplete: () => void,
+      { deferCleanup = false }: { deferCleanup?: boolean } = {},
+    ) => {
       const summary = details.querySelector<HTMLElement>(":scope > summary");
       if (!summary) {
         onComplete();
@@ -287,30 +312,21 @@ export const AnimatedDetails = forwardRef<
         return;
       }
 
-      const token = { kind: "close" as const, animations };
+      const token = { kind: "close" as const, animations, calm };
       runningRef.current = token;
       animations[0]!.onfinish = () => {
         if (runningRef.current !== token) return;
-        runningRef.current = null;
-        details.removeAttribute("data-ws-closing");
         onComplete();
-        for (const animation of animations) {
-          animation.onfinish = null;
-          animation.cancel();
-        }
-        // Fade summary previews restored on close so they settle gently into
-        // the exact space reserved for them.
-        for (const preview of summary.querySelectorAll<HTMLElement>(
-          ".ws-finding-glance, .ws-finding-flag",
-        )) {
-          preview.animate([{ opacity: 0 }, { opacity: 1 }], {
-            duration: calm ? REDUCED_MS : 140,
-            easing: calm ? "linear" : EASE_OUT,
-          });
+        // When `onComplete` updates React state (controlled mode), defer
+        // cancelling the `fill: "forwards"` animations until React commits
+        // `open={false}` to the DOM so the full open height never flashes for
+        // a paint frame before the attribute is removed.
+        if (!deferCleanup) {
+          finishClose(details, calm);
         }
       };
     },
-    [cancelRunning],
+    [cancelRunning, finishClose],
   );
 
   // Animate controlled `open` changes (both summary clicks and Expand/Collapse all).
@@ -319,7 +335,19 @@ export const AnimatedDetails = forwardRef<
     const details = innerRef.current;
     const prev = committedOpenRef.current;
     committedOpenRef.current = open;
-    if (!isControlled || prev === open || !details || !canAnimate()) return;
+    if (!isControlled || !details) return;
+
+    if (!open && !closingProp) {
+      if (runningRef.current?.kind === "close") {
+        finishClose(details, runningRef.current.calm ?? prefersReducedMotion());
+      } else {
+        details.removeAttribute("data-ws-closing");
+        cancelRunning();
+      }
+      return;
+    }
+
+    if (prev === open || !canAnimate()) return;
 
     const summary = details.querySelector<HTMLElement>(":scope > summary");
     if (!summary) return;
@@ -344,15 +372,20 @@ export const AnimatedDetails = forwardRef<
       cancelRunning();
       animateOpen(details, fromHeight, bodyStartOpacities);
     } else if (closingProp) {
-      animateClose(details, () => {
-        setClosingProp(false);
-      });
+      animateClose(
+        details,
+        () => {
+          setClosingProp(false);
+        },
+        { deferCleanup: true },
+      );
     }
   }, [
     animateClose,
     animateOpen,
     cancelRunning,
     closingProp,
+    finishClose,
     isControlled,
     open,
   ]);
@@ -481,6 +514,10 @@ export function AnimatedCollapse({
     const el = containerRef.current;
     const prev = committedOpenRef.current;
     committedOpenRef.current = open;
+    if (!present) {
+      cancelRunning();
+      return;
+    }
     if (!el || prev === open || !canAnimate()) return;
 
     const calm = prefersReducedMotion();
@@ -577,11 +614,10 @@ export function AnimatedCollapse({
       runningRef.current = token;
       animations[0]!.onfinish = () => {
         if (runningRef.current !== token) return;
-        runningRef.current = null;
-        for (const animation of animations) {
-          animation.onfinish = null;
-          animation.cancel();
-        }
+        // Keep the `fill: "forwards"` animations holding `height: 0px` and
+        // `opacity: 0` until React commits `present = false` and unmounts the
+        // container (or reopens it); cancelling them beforehand restores full
+        // height for a paint frame before the unmount lands.
         setPresent(false);
       };
     }

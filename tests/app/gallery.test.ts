@@ -1818,4 +1818,100 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "collapses PR cards and controlled findings without a full-height flash at animation end",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`${server.url}#enhanced-response`);
+
+      const card = page
+        .locator(
+          "[data-doc-pull-request]:not([data-doc-pull-request-collapsed])",
+        )
+        .first();
+      await card.waitFor();
+      await card.scrollIntoViewIfNeeded();
+
+      const prHeights = await page.evaluate(async () => {
+        const section = document.querySelector<HTMLElement>(
+          "[data-doc-pull-request]:not([data-doc-pull-request-collapsed])",
+        )!;
+        const toggle = section.querySelector<HTMLButtonElement>(
+          "[data-ghpr-collapse-toggle]",
+        )!;
+        const heights: number[] = [];
+        let running = true;
+        const tick = () => {
+          heights.push(section.getBoundingClientRect().height);
+          if (running) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        toggle.click();
+        await new Promise((r) => setTimeout(r, 450));
+        running = false;
+        return {
+          heights,
+          collapsed: section.hasAttribute("data-doc-pull-request-collapsed"),
+          contentMounted: section.querySelector("[data-ghpr-content]") !== null,
+        };
+      });
+
+      expect(prHeights.collapsed).toBe(true);
+      expect(prHeights.contentMounted).toBe(false);
+      expect(prHeights.heights[0]!).toBeGreaterThan(
+        prHeights.heights.at(-1)! + 50,
+      );
+      for (let i = 1; i < prHeights.heights.length; i += 1) {
+        expect(prHeights.heights[i]!).toBeLessThanOrEqual(
+          prHeights.heights[i - 1]! + 0.5,
+        );
+      }
+
+      const expandAll = page
+        .getByRole("button", { name: "Expand all" })
+        .first();
+      await expandAll.scrollIntoViewIfNeeded();
+      await expandAll.click();
+      await page.waitForTimeout(400);
+
+      const detailsHeights = await page.evaluate(async () => {
+        const collapseAll = Array.from(
+          document.querySelectorAll("button"),
+        ).find((b) => b.textContent?.trim() === "Collapse all")!;
+        const scope =
+          collapseAll.closest("section") ??
+          collapseAll.parentElement!.parentElement!;
+        const details =
+          scope.querySelector<HTMLDetailsElement>("details[open]")!;
+        const heights: number[] = [];
+        let running = true;
+        const tick = () => {
+          heights.push(details.getBoundingClientRect().height);
+          if (running) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        collapseAll.click();
+        await new Promise((r) => setTimeout(r, 450));
+        running = false;
+        return {
+          heights,
+          open: details.open,
+          closing: details.hasAttribute("data-ws-closing"),
+        };
+      });
+
+      expect(detailsHeights.open).toBe(false);
+      expect(detailsHeights.closing).toBe(false);
+      expect(detailsHeights.heights[0]!).toBeGreaterThan(
+        detailsHeights.heights.at(-1)! + 50,
+      );
+      for (let i = 1; i < detailsHeights.heights.length; i += 1) {
+        expect(detailsHeights.heights[i]!).toBeLessThanOrEqual(
+          detailsHeights.heights[i - 1]! + 0.5,
+        );
+      }
+    },
+    60_000,
+  );
 });
