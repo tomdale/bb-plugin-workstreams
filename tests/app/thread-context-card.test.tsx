@@ -65,6 +65,7 @@ function mountCard({
   threads = [],
   fetchedThreads,
   assignments = { t1: assignment("t1", "ws1") },
+  analysis = {},
   similarItems = [],
   onSimilarCall,
   snoozes = {},
@@ -74,6 +75,7 @@ function mountCard({
   threads?: PluginSidebarThread[];
   fetchedThreads?: Record<string, ExperimentalThreadState>;
   assignments?: Record<string, WorkstreamAssignment>;
+  analysis?: Record<string, { goal?: string | null }>;
   similarItems?:
     | SimilarThreadItem[]
     | ((input: { threadId: string }) => SimilarThreadItem[]);
@@ -116,7 +118,7 @@ function mountCard({
           return { items };
         },
         state: () => ({
-          analysis: {},
+          analysis,
           recaps: {},
           snoozes,
           tree: {
@@ -362,6 +364,44 @@ describe("Workstreams thread context card", () => {
       new Date(latestAttentionAt).toISOString(),
     );
     expect(times?.[1]?.getAttribute("aria-label")).toBe("5 minutes ago");
+  });
+
+  it("shows the thread goal clamped to 3 lines beneath the workstream and above timestamps", async () => {
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", {
+          title: "Current task",
+          sectionId: "sec_ws1",
+          createdAt: NOW - 86_400_000,
+          latestAttentionAt: NOW - 60_000,
+        }),
+      ],
+      analysis: {
+        t1: {
+          goal: "Help users see a thread's assigned workstream and find related threads.",
+        },
+      },
+    });
+
+    const row = await slot.findByTestId("bb-thread-context-card-row");
+    const goal = slot.container.querySelector("[data-ws-thread-goal]");
+    const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
+    expect(goal).not.toBeNull();
+    expect(goal?.textContent).toBe(
+      "Help users see a thread's assigned workstream and find related threads.",
+    );
+    expect(goal?.className).toContain("line-clamp-3");
+    expect(goal?.className).toContain("px-2");
+    expect(
+      Boolean(
+        row.compareDocumentPosition(goal!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(
+      Boolean(
+        goal!.compareDocumentPosition(meta!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
   });
 
   it("uses just now for sub-minute ages and picks up newer status transitions", async () => {

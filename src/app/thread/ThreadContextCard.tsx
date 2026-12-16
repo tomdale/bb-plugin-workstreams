@@ -4,7 +4,8 @@
  * - `ThreadWorkstreamCardRow`: shows the thread's assigned or classified
  *   workstream in the card's top row block (clicking opens the workstream's
  *   Overview; hovering reveals the Move to picker on non-fork threads), with
- *   compact Created and Updated relative timestamps directly below it.
+ *   its goal (up to 3 lines) and compact Created and Updated relative
+ *   timestamps directly below it.
  * - `ThreadSimilarThreadsCardSection`: foldable "Similar threads" section
  *   listing top-level threads linked by summary-embedding similarity, shared
  *   pull requests, or bidirectional `@thread:` references, capped with BB's
@@ -68,6 +69,7 @@ import {
 import { WORKSTREAM_ICON } from "../workstream-icon.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { deriveThreadChipInfo } from "./ThreadChip.tsx";
+import { ThreadMentionText } from "./ThreadMentionMarkdown.tsx";
 import { ThreadPopover } from "./ThreadPopover.tsx";
 import { ThreadWorkstream } from "./ThreadWorkstream.tsx";
 import type { UnlistedThread } from "./unlistedThreads.ts";
@@ -200,6 +202,9 @@ function ThreadTimestampsMetadata({
 function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
   const navigate = useBbNavigate();
   const tree = useSharedServerStateSelector((server) => server.tree);
+  const rawGoal = useSharedServerStateSelector(
+    (server) => server.analysis[threadId]?.goal,
+  );
   const { assignment, parentId } = useResolvedAssignment(threadId);
   const timestamps = useThreadTimestamps(threadId);
   const workstreamId =
@@ -212,9 +217,10 @@ function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
     (workstreamId && tree
       ? workstreamPath(workstreamId, tree.workstreams)
       : null);
+  const goal = rawGoal?.trim() || null;
 
   const hasWorkstream = Boolean(workstreamId && label);
-  if (!hasWorkstream && !timestamps) return null;
+  if (!hasWorkstream && !goal && !timestamps) return null;
 
   const workstreamStyle =
     hasWorkstream && workstreamId
@@ -263,6 +269,14 @@ function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
             })
           }
         />
+      ) : null}
+      {goal ? (
+        <p
+          data-ws-thread-goal=""
+          className="m-0 line-clamp-3 break-words px-2 pt-0.5 pb-1 text-xs leading-4 text-foreground/85 [text-wrap:pretty]"
+        >
+          <ThreadMentionText text={goal} />
+        </p>
       ) : null}
       {timestamps ? (
         <ThreadTimestampsMetadata
