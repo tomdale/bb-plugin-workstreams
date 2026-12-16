@@ -648,7 +648,7 @@ describe("sidebar thread row hover detail popover", () => {
     slot.lifecycle.unmount();
   });
 
-  it("renders numbered unblock steps on Blocked rows, one-PR-per-row titles with Draft cues and overflow count, and workstream in the footer", async () => {
+  it("renders numbered unblock steps on Blocked rows, one-PR-per-row titles with Draft cues and overflow count, workstream in the header, and status in the footer", async () => {
     const slot = await mount(
       [
         sidebarThread("b1", {
@@ -764,13 +764,19 @@ describe("sidebar thread row hover detail popover", () => {
     expect(prs.textContent).not.toContain("#104");
     expect(prs.textContent).toContain("+1 more pull request");
 
+    const header = blockedCard.querySelector(
+      "[data-ws-thread-popover-header]",
+    )!;
+    expect(header).not.toBeNull();
+    expect(header.textContent).toContain("bb Plugins");
+
     const footer = blockedCard.querySelector(
       "[data-ws-thread-popover-footer]",
     )!;
     expect(footer).not.toBeNull();
-    expect(footer.textContent).toContain("bb Plugins");
+    expect(footer.textContent).toContain("Blocked");
 
-    // Sparse thread with no status or detail moves workstream to line 1 and omits the footer.
+    // Sparse thread with no status or project keeps workstream on line 1 and omits the footer.
     fireEvent.pointerEnter(sparseRow, {
       pointerType: "mouse",
       clientX: 40,

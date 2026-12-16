@@ -3,12 +3,13 @@
  * rows across enhanced responses, Recap cards, Activity, model call details,
  * and the Workstreams sidebar.
  *
- * Leads with the thread's status, age, full title, and current state prose
- * (summary, open prompt, blocker + numbered unblock steps, or snooze schedule)
- * without a header divider, lists linked pull requests one per row with titles
- * and status cues, appends the Up Next ranking explanation on top-level Up
- * Next rows, and anchors organizational context (workstream in its sidebar
- * identity color + project) in a quiet footer rail.
+ * Leads with the thread's workstream (in its sidebar identity color with the
+ * Workstreams wave icon) and relative age on line one, followed by the full
+ * title and current state prose (summary, open prompt, blocker + numbered
+ * unblock steps, or snooze schedule) without a header divider, lists linked
+ * pull requests one per row with titles and status cues, appends the Up Next
+ * ranking explanation on top-level Up Next rows, and anchors the thread's
+ * status and project in a quiet footer rail.
  *
  * Uses `Popover.Anchor` (never `Popover.Trigger`) so clicking the anchored
  * element navigates directly to the thread without toggling the popover. The
@@ -179,7 +180,7 @@ function threadPopoverPrCue(pr: TrackedPullRequest): string | null {
   return null;
 }
 
-function WorkstreamFooterLabel({
+function WorkstreamHeaderLabel({
   name,
   color,
   prefixColor,
@@ -369,58 +370,33 @@ export function ThreadPopoverBody({
   const distinctGoal = cleanDistinct(analysis?.goal, title, summary);
   const reviewCount = !isArchived && recap ? recap.review.length : 0;
 
-  const hasBodyDetail =
-    Boolean(summary) ||
-    Boolean(distinctGoal) ||
-    unblockSteps.length > 0 ||
-    Boolean(snoozeWake) ||
-    hasDraft ||
-    Boolean(categoryName) ||
-    reviewCount > 0;
-  const hasLowerBands =
-    linkedPrs.length > 0 || Boolean(showUpNextReason && thread);
-
-  // On a sparse thread with no status label or secondary detail, place the
-  // workstream context on line 1 beside the age instead of adding a footer.
-  const inlineSparseContext =
-    !effectiveStatusLabel && !hasBodyDetail && !hasLowerBands;
-
   const visiblePrs = linkedPrs.slice(0, MAX_LINKED_PRS);
   const extraPrs = linkedPrs.length - visiblePrs.length;
 
-  const footerFallbackId =
-    !thread && !workstreamName && !projectName ? threadId : null;
-  const showFooter =
-    !inlineSparseContext &&
-    Boolean(workstreamName || projectName || footerFallbackId);
-
-  const hasTopLine = inlineSparseContext
-    ? Boolean(workstreamName || projectName || age)
-    : Boolean(effectiveStatusLabel || age);
+  const topFallbackLabel =
+    projectName ?? (!thread && threadId ? threadId : null);
+  const hasTopLine = Boolean(workstreamName || topFallbackLabel || age);
+  const footerProject = workstreamName ? projectName : null;
+  const showFooter = Boolean(effectiveStatusLabel || footerProject);
 
   return (
     <div className="ws-thread-toned" data-tone={effectiveTone}>
       <div className="px-3.5 py-3">
         {hasTopLine ? (
-          <div className="flex items-center justify-between gap-3">
-            {inlineSparseContext ? (
-              workstreamName ? (
-                <WorkstreamFooterLabel
-                  name={workstreamName}
-                  color={workstreamColor}
-                  prefixColor={prefixColor}
-                />
-              ) : (
-                <span className="min-w-0 truncate text-muted-foreground">
-                  {projectName ?? "Thread"}
-                </span>
-              )
-            ) : effectiveStatusLabel ? (
-              <span className="ws-thread-pop-status shrink-0 font-medium">
-                {effectiveStatusLabel}
-              </span>
+          <div
+            className="flex items-center justify-between gap-3"
+            data-ws-thread-popover-header=""
+          >
+            {workstreamName ? (
+              <WorkstreamHeaderLabel
+                name={workstreamName}
+                color={workstreamColor}
+                prefixColor={prefixColor}
+              />
             ) : (
-              <span />
+              <span className="min-w-0 truncate text-muted-foreground">
+                {topFallbackLabel ?? "Thread"}
+              </span>
             )}
             {age ? (
               <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -558,20 +534,18 @@ export function ThreadPopoverBody({
           className="ws-pr-popover-section flex items-center justify-between gap-3 px-3.5 py-2"
           data-ws-thread-popover-footer=""
         >
-          {workstreamName ? (
-            <WorkstreamFooterLabel
-              name={workstreamName}
-              color={workstreamColor}
-              prefixColor={prefixColor}
-            />
+          {effectiveStatusLabel ? (
+            <span className="ws-thread-pop-status shrink-0 font-medium">
+              {effectiveStatusLabel}
+            </span>
           ) : (
             <span className="min-w-0 truncate text-muted-foreground">
-              {projectName ?? footerFallbackId}
+              {footerProject}
             </span>
           )}
-          {workstreamName && projectName ? (
-            <span className="max-w-[45%] shrink-0 truncate text-muted-foreground">
-              {projectName}
+          {effectiveStatusLabel && footerProject ? (
+            <span className="max-w-[55%] shrink-0 truncate text-muted-foreground">
+              {footerProject}
             </span>
           ) : null}
         </div>
