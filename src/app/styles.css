@@ -1571,9 +1571,9 @@ button.ws-sha-chip[data-copied]:hover {
   position: absolute;
   top: 0;
   left: 0;
+  /* The width stops at BB's inline context card. The plate and fades span
+     exactly that width, so nothing here needs clipping. */
   height: 0;
-  /* The width stops at BB's inline context card; the fades extend vertically. */
-  overflow-x: clip;
 }
 .ws-goal-background::before,
 .ws-goal-background::after {
@@ -1925,6 +1925,13 @@ button.ws-sha-chip[data-copied]:hover {
   right: 0;
   left: 0;
   pointer-events: none;
+}
+/* Per-line shadows can reach past the paint width, so only this variant clips
+   sideways. The anchored heading a phone draws stays unclipped: its plate and
+   fade hang below this zero-height box, and iOS Safari has not painted them
+   while the box clips. */
+[data-ws-choreographed].ws-goal-background {
+  overflow-x: clip;
 }
 [data-ws-choreographed].ws-goal-background::before,
 [data-ws-choreographed].ws-goal-background::after {
