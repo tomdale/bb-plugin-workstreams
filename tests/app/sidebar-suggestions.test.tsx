@@ -1620,3 +1620,55 @@ it("preserves user scroll position when model refreshes on the same suggestion",
   );
   expect(scroller.scrollTop).toBe(10);
 });
+
+it("keeps ArrowDown and ArrowUp stepping after deciding moves focus to Accept, while ribbons keep their own arrows", async () => {
+  const decide = vi.fn((_input: unknown) =>
+    decideResult([{ ...merge, status: "accepted" }, rename, third], ["merge"], {
+      merge: "entry",
+    }),
+  );
+  const { dialog, review } = await open([merge, rename, third], {
+    suggestionsDecide: decide,
+  });
+  // Responsive list rail width avoids squeezing miniature columns on medium windows.
+  const listPane = dialog.querySelector<HTMLElement>("[data-list-pane]")!;
+  expect(listPane.className).toContain("w-[clamp(240px,34%,380px)]");
+
+  const selected = () =>
+    review
+      .getAllByRole("button")
+      .find((b) => b.getAttribute("aria-current") === "true")?.textContent;
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toBe("Merge Alpha into Beta"),
+  );
+
+  // Accepting moves focus to the Accept button for the next suggestion.
+  await userEvent.keyboard("a");
+  await waitFor(() => expect(selected()).toBe("Rename Beta to Beta site"));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      review.getByRole("button", { name: "Accept: Rename Beta to Beta site" }),
+    ),
+  );
+
+  // ArrowDown / ArrowUp still step suggestions from the Accept button.
+  await userEvent.keyboard("{ArrowDown}");
+  expect(selected()).toBe("Move “Loose task” to Beta");
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toBe(
+      "Move “Loose task” to Beta",
+    ),
+  );
+  await userEvent.keyboard("{ArrowUp}");
+  expect(selected()).toBe("Rename Beta to Beta site");
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toBe(
+      "Rename Beta to Beta site",
+    ),
+  );
+
+  // Focusing a ribbon keeps ArrowDown inside the miniature instead of changing suggestions.
+  const ribbon = dialog.querySelector<SVGPathElement>(".ws-mini-ribbon-hit")!;
+  fireEvent.keyDown(ribbon, { key: "ArrowDown", bubbles: true });
+  expect(selected()).toBe("Rename Beta to Beta site");
+});

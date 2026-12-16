@@ -499,12 +499,15 @@ export function SuggestionsReview({
         root.current?.closest('[role="dialog"]'));
     if (
       !mine ||
+      event.defaultPrevented ||
       target.closest('textarea, input, [contenteditable="true"], [role="menu"]')
     )
       return;
     if (
       (event.key === "ArrowDown" || event.key === "ArrowUp") &&
-      target.closest("[data-list]")
+      !target.closest(
+        'path[tabindex], [aria-haspopup="menu"], select, [role="listbox"], [role="combobox"]',
+      )
     ) {
       event.preventDefault();
       step(event.key === "ArrowDown" ? 1 : -1);
@@ -914,7 +917,10 @@ export function SuggestionsReview({
             ) : null}
           </div>
         ) : (
-          <div className="flex w-[424px] shrink-0 flex-col border-r border-border">
+          <div
+            data-list-pane=""
+            className="flex w-[clamp(240px,34%,380px)] shrink-0 flex-col border-r border-border"
+          >
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
               {listBody}
             </div>
