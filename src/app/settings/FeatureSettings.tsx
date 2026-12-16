@@ -403,8 +403,8 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
           <h4
             className={
               heading
-                ? "mb-4 flex h-6 items-center text-xs font-medium text-muted-foreground"
-                : "mb-2 text-xs font-medium text-muted-foreground"
+                ? "mb-1.5 pt-1 text-xs leading-4 font-medium text-muted-foreground"
+                : "mb-1.5 text-xs leading-4 font-medium text-muted-foreground"
             }
           >
             Preview
