@@ -735,55 +735,6 @@ function PreviewRow({
   );
 }
 
-export function SidebarRowPreview({
-  sidebar,
-  upNext = false,
-}: {
-  sidebar: Prefs["sidebar"];
-  upNext?: boolean;
-}) {
-  const group = WORKSTREAMS[0]!;
-  const counts = headerCounts(
-    { total: group.threads.length, needsYou: group.needsYou },
-    false,
-    sidebar,
-  );
-  return (
-    <div
-      className="ws-sidebar-preview text-sidebar-foreground"
-      style={workstreamColorStyle(group.color) as CSSProperties}
-    >
-      {!upNext && (
-        <div className="flex items-center gap-1.5 px-2 py-1">
-          <WorkstreamName
-            name={group.name}
-            accent
-            className="ws-text-workstream"
-          />
-          <FoldChevron open />
-          <span className="flex-1" />
-          {counts.needsYou && <CountPill>{group.needsYou}</CountPill>}
-          {counts.total && (
-            <span className="text-xs text-muted-foreground">
-              {group.threads.length}
-            </span>
-          )}
-        </div>
-      )}
-      {(upNext ? UP_NEXT_THREADS.slice(1, 2) : group.threads).map((item) => (
-        <PreviewRow
-          key={item.id}
-          item={item}
-          placement={upNext ? "up-next" : "group"}
-          rows={sidebar.rows}
-          timestamps={sidebar.timestamps}
-          slotWidth={FULL_SLOT_PX}
-        />
-      ))}
-    </div>
-  );
-}
-
 /**
  * Pure preview of the Workstreams sidebar. Shows only real sidebar bands,
  * rows, folding headers, and Show more / Show less controls.

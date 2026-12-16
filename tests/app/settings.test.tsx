@@ -870,47 +870,37 @@ it("shows one section at a time and searches across all sections", async () => {
     spendState: paused,
   });
 
-  const preview = await slot.findByRole("group", {
-    name: "Interactive preview",
+  const nav = await slot.findByRole("navigation", {
+    name: "Settings sections",
   });
-  const edit = (part: string) =>
-    fireEvent.click(
-      within(preview).getByRole("button", { name: "Edit " + part }),
-    );
-  expect(slot.getByRole("radiogroup", { name: "Rows" })).toBeTruthy();
-  edit("sidebar sections");
-  expect(slot.getByRole("switch", { name: "Recents" })).toBeTruthy();
-  edit("Up Next");
-  expect(slot.getByText("Threads shown")).toBeTruthy();
-  edit("action buttons");
-  expect(slot.getByRole("switch", { name: "Pin in title bar" })).toBeTruthy();
-  edit("recap card");
   expect(
-    slot.getByRole("switch", { name: "End turns with a recap" }),
-  ).toBeTruthy();
-  edit("thread heading");
-  expect(
-    slot.getByRole("radiogroup", { name: "Title alignment" }),
-  ).toBeTruthy();
-  fireEvent.click(slot.getByRole("radio", { name: "Float" }));
-  await waitFor(() =>
-    expect(
-      slot.queryByRole("radiogroup", { name: "Title alignment" }),
-    ).toBeNull(),
-  );
-  fireEvent.click(slot.getByRole("radio", { name: "Minimize" }));
-  await waitFor(() =>
-    expect(
-      slot.getByRole("radiogroup", { name: "Title alignment" }),
-    ).toBeTruthy(),
-  );
+    within(nav)
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim()),
+  ).toEqual([
+    "Sidebar",
+    "Up Next",
+    "Threads",
+    "Recaps",
+    "GitHub",
+    "Snooze",
+    "Style",
+    "Usage",
+    "Advanced",
+  ]);
+
   const active = () =>
     slot.container
       .querySelector("[data-ws-settings-section]")
       ?.getAttribute("data-ws-settings-section");
-  fireEvent.click(slot.getByRole("button", { name: "Show in Threads" }));
+  expect(active()).toBe("sidebar");
+  fireEvent.click(within(nav).getByRole("button", { name: "Threads" }));
   expect(active()).toBe("threads");
-  expect(slot.queryByRole("group", { name: "Interactive preview" })).toBeNull();
+  expect(slot.queryByRole("region", { name: "Sections" })).toBeNull();
+  expect(
+    within(nav).getByRole("button", { name: "Threads", current: "page" }),
+  ).toBeTruthy();
+
   const pausedHeading = await slot.findByText("Model calls are paused");
   expect(pausedHeading.closest('[role="status"]')?.textContent).toContain(
     "Today's spend reached the $30.00 limit.",

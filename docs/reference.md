@@ -2036,11 +2036,10 @@ subsequent turn outcome wakes it normally.
 
 ## Settings reference
 
-**Settings → Workstreams** opens on a clickable preview of the sidebar, thread
-heading, action buttons, and recap. Select a part to edit its settings below, or
-use the section picker to switch between **Preview** and all nine full settings
-sections. Press `/` to search across all sections, and select **Modified** to
-see settings you’ve changed from their defaults.
+In **Settings → Workstreams**, choose one of nine sections from the top row or
+the section picker in narrow panes. Press `/` to search across all sections,
+including collapsed options. **Modified** filters to settings changed from
+defaults, and **Show in** opens the matching section.
 
 | Section     | Setting                                                                 | Default                                   | Details                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ----------- | ----------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
