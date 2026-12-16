@@ -3054,8 +3054,17 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-ghpr-header-toggle:hover [data-ghpr-chevron] {
     color: var(--ws-gh-header-fg);
   }
-  .ws-ghpr-card[data-doc-pull-request-collapsed] .ws-ghpr-header {
+  .ws-ghpr-card[data-doc-pull-request-collapsed]:not([data-ghpr-closing])
+    .ws-ghpr-header,
+  .ws-ghpr-card[data-ghpr-measure-closed] .ws-ghpr-header {
     border-bottom: 0;
+  }
+  .ws-ghpr-collapsed-summary {
+    display: flex;
+  }
+  .ws-ghpr-card[data-ghpr-closing]:not([data-ghpr-measure-closed])
+    .ws-ghpr-collapsed-summary {
+    display: none;
   }
   .ws-ghpr-state {
     background: var(--ws-gh-state-open-bg);

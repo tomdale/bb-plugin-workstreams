@@ -43,13 +43,26 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function canAnimate(): boolean {
+export function canAnimateDisclosures(): boolean {
   return (
     typeof document !== "undefined" &&
     document.visibilityState === "visible" &&
     typeof Element !== "undefined" &&
     typeof Element.prototype.animate === "function"
   );
+}
+
+/**
+ * Fades in a collapsed summary preview restored once a disclosure finishes
+ * closing, using the same timing curve as `AnimatedDetails`.
+ */
+export function fadeInDisclosurePreview(element: HTMLElement | null): void {
+  if (!element || !canAnimateDisclosures()) return;
+  const calm = prefersReducedMotion();
+  element.animate([{ opacity: 0 }, { opacity: 1 }], {
+    duration: calm ? REDUCED_MS : 140,
+    easing: calm ? "linear" : EASE_OUT,
+  });
 }
 
 function px(value: number): string {
@@ -142,7 +155,7 @@ export const AnimatedDetails = forwardRef<
     setPrevControlledOpen(open);
     if (open) {
       setClosingProp(false);
-    } else if (prevControlledOpen === true && canAnimate()) {
+    } else if (prevControlledOpen === true && canAnimateDisclosures()) {
       setClosingProp(true);
     } else {
       setClosingProp(false);
@@ -347,7 +360,7 @@ export const AnimatedDetails = forwardRef<
       return;
     }
 
-    if (prev === open || !canAnimate()) return;
+    if (prev === open || !canAnimateDisclosures()) return;
 
     const summary = details.querySelector<HTMLElement>(":scope > summary");
     if (!summary) return;
@@ -406,7 +419,7 @@ export const AnimatedDetails = forwardRef<
       return;
     }
 
-    if (!canAnimate()) return;
+    if (!canAnimateDisclosures()) return;
 
     event.preventDefault();
 
@@ -475,10 +488,19 @@ export function AnimatedCollapse({
   open,
   className,
   children,
+  getCloseHeight,
+  getOpenFromHeight,
+  onCloseComplete,
 }: {
   open: boolean;
   className?: string;
   children: ReactNode;
+  /** Optional target height (px) when closing so sibling UI can settle without a layout jump. */
+  getCloseHeight?: () => number;
+  /** Optional starting height (px) when opening after sibling UI shrinks. */
+  getOpenFromHeight?: () => number;
+  /** Called in the same batch as unmounting when a close animation finishes. */
+  onCloseComplete?: () => void;
 }) {
   const [present, setPresent] = useState(open);
   const [prevOpen, setPrevOpen] = useState(open);
@@ -486,7 +508,7 @@ export function AnimatedCollapse({
     setPrevOpen(open);
     if (open) {
       setPresent(true);
-    } else if (!canAnimate()) {
+    } else if (!canAnimateDisclosures()) {
       setPresent(false);
     }
   }
@@ -497,6 +519,18 @@ export function AnimatedCollapse({
     animations: Animation[];
   } | null>(null);
   const committedOpenRef = useRef(open);
+  const callbacksRef = useRef({
+    getCloseHeight,
+    getOpenFromHeight,
+    onCloseComplete,
+  });
+  useLayoutEffect(() => {
+    callbacksRef.current = {
+      getCloseHeight,
+      getOpenFromHeight,
+      onCloseComplete,
+    };
+  });
 
   const cancelRunning = useCallback(() => {
     const running = runningRef.current;
@@ -518,7 +552,7 @@ export function AnimatedCollapse({
       cancelRunning();
       return;
     }
-    if (!el || prev === open || !canAnimate()) return;
+    if (!el || prev === open || !canAnimateDisclosures()) return;
 
     const calm = prefersReducedMotion();
 
@@ -526,7 +560,9 @@ export function AnimatedCollapse({
       const wasClosing =
         runningRef.current?.kind === "close" &&
         runningRef.current.animations[0]?.playState === "running";
-      const fromHeight = wasClosing ? el.getBoundingClientRect().height : 0;
+      const fromHeight = wasClosing
+        ? el.getBoundingClientRect().height
+        : (callbacksRef.current.getOpenFromHeight?.() ?? 0);
       const fromOpacity = wasClosing
         ? Number(getComputedStyle(el).opacity || "0")
         : 0;
@@ -579,10 +615,12 @@ export function AnimatedCollapse({
     } else if (present) {
       const fromHeight = el.getBoundingClientRect().height;
       const fromOpacity = Number(getComputedStyle(el).opacity || "1");
+      const toHeight = callbacksRef.current.getCloseHeight?.() ?? 0;
+      const delta = Math.abs(fromHeight - toHeight);
       cancelRunning();
       const animations: Animation[] = [];
 
-      if (calm || fromHeight < 1) {
+      if (calm || delta < 1) {
         animations.push(
           el.animate([{ opacity: fromOpacity }, { opacity: 0 }], {
             duration: REDUCED_MS,
@@ -591,12 +629,12 @@ export function AnimatedCollapse({
           }),
         );
       } else {
-        const duration = disclosureCloseMs(fromHeight);
+        const duration = disclosureCloseMs(delta);
         animations.push(
           el.animate(
             [
               { height: px(fromHeight), overflow: "clip" },
-              { height: "0px", overflow: "clip" },
+              { height: px(toHeight), overflow: "clip" },
             ],
             { duration, easing: EASE_IN_OUT, fill: "forwards" },
           ),
@@ -614,10 +652,11 @@ export function AnimatedCollapse({
       runningRef.current = token;
       animations[0]!.onfinish = () => {
         if (runningRef.current !== token) return;
-        // Keep the `fill: "forwards"` animations holding `height: 0px` and
+        // Keep the `fill: "forwards"` animations holding `height: toHeight` and
         // `opacity: 0` until React commits `present = false` and unmounts the
         // container (or reopens it); cancelling them beforehand restores full
         // height for a paint frame before the unmount lands.
+        callbacksRef.current.onCloseComplete?.();
         setPresent(false);
       };
     }
@@ -687,7 +726,7 @@ export function AnimatedHeight({
     if (prevKeyRef.current === watchKey) return;
     prevKeyRef.current = watchKey;
 
-    if (!canAnimate()) {
+    if (!canAnimateDisclosures()) {
       lastHeightRef.current = el.getBoundingClientRect().height;
       return;
     }

@@ -2157,24 +2157,43 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "[data-ghpr-collapse-toggle]",
         )!;
         const heights: number[] = [];
+        const closingSummaryDisplays: string[] = [];
         let running = true;
         const tick = () => {
           heights.push(section.getBoundingClientRect().height);
+          const summary = section.querySelector<HTMLElement>(
+            "[data-ghpr-collapsed-summary]",
+          );
+          if (section.hasAttribute("data-ghpr-closing") && summary) {
+            closingSummaryDisplays.push(getComputedStyle(summary).display);
+          }
           if (running) requestAnimationFrame(tick);
         };
+        heights.push(section.getBoundingClientRect().height);
         requestAnimationFrame(tick);
         toggle.click();
         await new Promise((r) => setTimeout(r, 450));
         running = false;
+        const settledSummary = section.querySelector<HTMLElement>(
+          "[data-ghpr-collapsed-summary]",
+        );
         return {
           heights,
           collapsed: section.hasAttribute("data-doc-pull-request-collapsed"),
+          closing: section.hasAttribute("data-ghpr-closing"),
           contentMounted: section.querySelector("[data-ghpr-content]") !== null,
+          closingSummaryDisplays: [...new Set(closingSummaryDisplays)],
+          settledSummaryDisplay: settledSummary
+            ? getComputedStyle(settledSummary).display
+            : null,
         };
       });
 
       expect(prHeights.collapsed).toBe(true);
+      expect(prHeights.closing).toBe(false);
       expect(prHeights.contentMounted).toBe(false);
+      expect(prHeights.closingSummaryDisplays).toEqual(["none"]);
+      expect(prHeights.settledSummaryDisplay).toBe("flex");
       expect(prHeights.heights[0]!).toBeGreaterThan(
         prHeights.heights.at(-1)! + 50,
       );
@@ -2183,6 +2202,75 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           prHeights.heights[i - 1]! + 0.5,
         );
       }
+
+      // Narrow width where the collapsed header wraps onto two lines must also
+      // collapse and expand monotonically without a +20px jump or -20px snap.
+      await page.setViewportSize({ width: 900, height: 750 });
+      await card.scrollIntoViewIfNeeded();
+      const narrowCycle = await page.evaluate(async () => {
+        const section = document.querySelector<HTMLElement>(
+          "[data-doc-pull-request][data-doc-pull-request-collapsed]",
+        )!;
+        const toggle = section.querySelector<HTMLButtonElement>(
+          "[data-ghpr-collapse-toggle]",
+        )!;
+        const expandHeights: number[] = [];
+        let running = true;
+        let tick = () => {
+          expandHeights.push(section.getBoundingClientRect().height);
+          if (running) requestAnimationFrame(tick);
+        };
+        expandHeights.push(section.getBoundingClientRect().height);
+        requestAnimationFrame(tick);
+        toggle.click();
+        await new Promise((r) => setTimeout(r, 450));
+        running = false;
+
+        const collapseHeights: number[] = [];
+        const closingSummaryDisplays: string[] = [];
+        running = true;
+        tick = () => {
+          collapseHeights.push(section.getBoundingClientRect().height);
+          const summary = section.querySelector<HTMLElement>(
+            "[data-ghpr-collapsed-summary]",
+          );
+          if (section.hasAttribute("data-ghpr-closing") && summary) {
+            closingSummaryDisplays.push(getComputedStyle(summary).display);
+          }
+          if (running) requestAnimationFrame(tick);
+        };
+        collapseHeights.push(section.getBoundingClientRect().height);
+        requestAnimationFrame(tick);
+        toggle.click();
+        await new Promise((r) => setTimeout(r, 480));
+        running = false;
+
+        return {
+          expandHeights,
+          collapseHeights,
+          closingSummaryDisplays: [...new Set(closingSummaryDisplays)],
+        };
+      });
+
+      expect(narrowCycle.closingSummaryDisplays).toEqual(["none"]);
+      expect(narrowCycle.expandHeights.at(-1)!).toBeGreaterThan(
+        narrowCycle.expandHeights[0]! + 50,
+      );
+      for (let i = 1; i < narrowCycle.expandHeights.length; i += 1) {
+        expect(narrowCycle.expandHeights[i]!).toBeGreaterThanOrEqual(
+          narrowCycle.expandHeights[i - 1]! - 0.5,
+        );
+      }
+      expect(narrowCycle.collapseHeights[0]!).toBeGreaterThan(
+        narrowCycle.collapseHeights.at(-1)! + 50,
+      );
+      for (let i = 1; i < narrowCycle.collapseHeights.length; i += 1) {
+        expect(narrowCycle.collapseHeights[i]!).toBeLessThanOrEqual(
+          narrowCycle.collapseHeights[i - 1]! + 0.5,
+        );
+      }
+
+      await page.setViewportSize({ width: 1280, height: 900 });
 
       const expandAll = page
         .getByRole("button", { name: "Expand all" })

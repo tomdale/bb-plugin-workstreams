@@ -14,8 +14,10 @@
 import {
   Fragment,
   createContext,
+  useCallback,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,6 +35,8 @@ import {
   AnimatedCollapse,
   AnimatedDetails,
   AnimatedHeight,
+  canAnimateDisclosures,
+  fadeInDisclosurePreview,
 } from "./disclosureMotion.tsx";
 import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
 import {
@@ -4844,8 +4848,14 @@ function PullRequestModule({
 }) {
   const defaultCollapsed = mod.collapsed === true;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [closing, setClosing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
+  const cardRef = useRef<HTMLElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const collapsedSummaryRef = useRef<HTMLSpanElement | null>(null);
+  const closedHeaderHeightRef = useRef<number | null>(null);
+  const prevClosingRef = useRef(false);
 
   const [prevPrKey, setPrevPrKey] = useState({
     url: mod.url,
@@ -4857,8 +4867,56 @@ function PullRequestModule({
   ) {
     setPrevPrKey({ url: mod.url, defaultCollapsed });
     setCollapsed(defaultCollapsed);
+    setClosing(false);
     setExpanded(false);
   }
+
+  useLayoutEffect(() => {
+    const wasClosing = prevClosingRef.current;
+    prevClosingRef.current = closing;
+    if (wasClosing && !closing && collapsed) {
+      fadeInDisclosurePreview(collapsedSummaryRef.current);
+    }
+  }, [closing, collapsed]);
+
+  const getCloseHeight = useCallback(() => {
+    const card = cardRef.current;
+    const header = headerRef.current;
+    if (!card || !header) return 0;
+    const openHeaderHeight = header.getBoundingClientRect().height;
+    card.setAttribute("data-ghpr-measure-closed", "");
+    const closedHeaderHeight = header.getBoundingClientRect().height;
+    card.removeAttribute("data-ghpr-measure-closed");
+    return Math.max(0, closedHeaderHeight - openHeaderHeight);
+  }, []);
+
+  const getOpenFromHeight = useCallback(() => {
+    const prevHeaderHeight = closedHeaderHeightRef.current;
+    closedHeaderHeightRef.current = null;
+    const header = headerRef.current;
+    if (prevHeaderHeight === null || !header) return 0;
+    return Math.max(
+      0,
+      prevHeaderHeight - header.getBoundingClientRect().height,
+    );
+  }, []);
+
+  const handleCloseComplete = useCallback(() => {
+    setClosing(false);
+  }, []);
+
+  const toggleCollapsed = () => {
+    if (collapsed) {
+      closedHeaderHeightRef.current =
+        headerRef.current?.getBoundingClientRect().height ?? null;
+      setClosing(false);
+      setCollapsed(false);
+    } else {
+      closedHeaderHeightRef.current = null;
+      setClosing(canAnimateDisclosures());
+      setCollapsed(true);
+    }
+  };
 
   const parsedBody = mod.body ? parseGitHubMarkdown(mod.body) : [];
   const preview = previewGitHubBlocks(parsedBody);
@@ -4889,20 +4947,25 @@ function PullRequestModule({
 
   return (
     <section
+      ref={cardRef}
       {...{ [PATH]: path }}
       data-doc-pull-request=""
       data-doc-pull-request-collapsed={collapsed ? "" : undefined}
+      data-ghpr-closing={closing ? "" : undefined}
       data-enhanced-boxed=""
       aria-label={`${mod.repository}#${mod.number}: ${mod.title}`}
       className="ws-ghpr-card min-w-0 overflow-hidden rounded-lg"
     >
-      <div className="ws-ghpr-header flex min-w-0 items-start justify-between gap-2">
+      <div
+        ref={headerRef}
+        className="ws-ghpr-header flex min-w-0 items-start justify-between gap-2"
+      >
         <button
           type="button"
           data-ghpr-collapse-toggle=""
           aria-expanded={!collapsed}
           aria-controls={collapsed ? undefined : contentId}
-          onClick={() => setCollapsed((prev) => !prev)}
+          onClick={toggleCollapsed}
           className="ws-ghpr-header-toggle flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent py-2 pl-3.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span
@@ -4920,7 +4983,11 @@ function PullRequestModule({
               </span>
             </span>
             {collapsed ? (
-              <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+              <span
+                ref={collapsedSummaryRef}
+                data-ghpr-collapsed-summary=""
+                className="ws-ghpr-collapsed-summary min-w-0 flex-1 basis-48 items-center gap-2"
+              >
                 {mod.state ? (
                   <span
                     data-ghpr-state=""
@@ -4953,7 +5020,12 @@ function PullRequestModule({
         </span>
       </div>
 
-      <AnimatedCollapse open={!collapsed}>
+      <AnimatedCollapse
+        open={!collapsed}
+        getCloseHeight={getCloseHeight}
+        getOpenFromHeight={getOpenFromHeight}
+        onCloseComplete={handleCloseComplete}
+      >
         <div id={contentId} data-ghpr-content="">
           <div className="px-3.5 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">

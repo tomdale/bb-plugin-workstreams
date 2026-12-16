@@ -317,6 +317,54 @@ describe("disclosureMotion", () => {
     expect(effects[0]?.frames.map((f) => f.height)).toEqual(["90px", "180px"]);
   });
 
+  it("supports custom close target, open start height, and onCloseComplete on AnimatedCollapse", () => {
+    const effects = installWaapiRecorder();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.querySelector?.("[data-testid='panel']")) {
+          return new DOMRect(0, 0, 400, 180);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      },
+    );
+
+    const onCloseComplete = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle
+          </button>
+          <AnimatedCollapse
+            open={open}
+            getCloseHeight={() => 20}
+            getOpenFromHeight={() => 20}
+            onCloseComplete={onCloseComplete}
+          >
+            <div data-testid="panel">Panel body</div>
+          </AnimatedCollapse>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["180px", "20px"]);
+    expect(onCloseComplete).not.toHaveBeenCalled();
+
+    act(() => {
+      effects[0]!.playState = "finished";
+      effects[0]!.onfinish?.();
+    });
+    expect(onCloseComplete).toHaveBeenCalledOnce();
+    expect(view.queryByTestId("panel")).toBeNull();
+
+    effects.length = 0;
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["20px", "180px"]);
+  });
+
   it("uses opacity-only linear fades under prefers-reduced-motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const effects = installWaapiRecorder();
