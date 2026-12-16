@@ -637,13 +637,14 @@ export class Analyzer {
         result = carried;
       } else if (!describe && previous && reported) {
         // Nothing new to settle, and the agent said how the turn ended.
+        // Keep `carried.at` tied to `carried.model`'s last real run so debug
+        // state does not report a skipped turn as a fresh model analysis.
         const { next: _oldNext, nextDismissed: _, ...carried } = previous;
         result = {
           ...carried,
           ...reported.status,
           reported: true,
           revision,
-          at: this.now(),
           traceId: null,
         };
       } else {

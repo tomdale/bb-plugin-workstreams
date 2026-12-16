@@ -15,6 +15,7 @@ type World = Awaited<ReturnType<typeof fakeWorld>>;
 let world: World | null = null;
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   await world?.harness.lifecycle.dispose();
   world = null;
 });
@@ -39,6 +40,8 @@ type Analysis = {
   goal: string | null;
   state: string;
   revision: number;
+  at: number;
+  traceId?: string | null;
   reported?: boolean;
   next?: { title: string; message: string; description?: string }[];
   nextDismissed?: boolean;
@@ -235,6 +238,8 @@ describe("idle analysis", () => {
   });
 
   it("asks nothing when the agent reported a turn with no new request", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
     const w = await setup(() =>
       JSON.stringify({
         recap: "Working.",
@@ -247,8 +252,11 @@ describe("idle analysis", () => {
     await w.harness.behavior.callRpc("refresh", null);
     await w.harness.behavior.runCli(["analyze", "t1"]);
     const asked = analyses(w).length;
+    const initialAt = (await state(w)).analysis.t1?.at;
+    expect(initialAt).toBe(1_000_000);
 
     // The agent reports a later turn that you sent nothing new for.
+    now += 15 * 60_000;
     await w.harness.behavior.resolveAgentConfiguration(
       makePluginAgentConfigurationContext({
         thread: { id: "t1", parentThreadId: null },
@@ -275,6 +283,8 @@ describe("idle analysis", () => {
       state: "complete",
       reported: true,
       title: "Markdown viewer themes",
+      at: initialAt,
+      traceId: null,
     });
   });
 

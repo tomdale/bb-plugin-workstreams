@@ -72,6 +72,7 @@ type ThreadAnalysis = {
   readonly workstreamError?: string;
   /** The thread's `latestAttentionAt` when it was analyzed. */
   readonly revision: number;
+  /** When `model` last ran analysis; carried-forward reported turns preserve it. */
   readonly at: number;
   readonly model: string;
   /** The thread's agent reported this turn, so its status came from the report. */
