@@ -46,8 +46,12 @@ import {
   type FeedbackScope,
   type FindingDraft,
 } from "./pr-review-state.ts";
-import { KeyChip, SectionHeading } from "../primitives/index.ts";
-import { Segmented, hostProvides } from "./ui.tsx";
+import {
+  KeyChip,
+  SectionHeading,
+  SegmentedControl,
+} from "../primitives/index.ts";
+import { hostProvides } from "../hostRuntime.ts";
 
 const PROSE_CLASS =
   "text-[13px] leading-[1.5] text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
@@ -133,8 +137,9 @@ function NoteDrawer({
           Note to the agent
         </span>
         {undecidedCount > 1 ? (
-          <Segmented<FeedbackScope>
+          <SegmentedControl<FeedbackScope>
             label="Note applies to"
+            variant="subtle"
             value={scope}
             disabled={disabled}
             onChange={onScope}

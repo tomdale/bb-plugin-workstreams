@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { experimental_useSidebarThreads, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import type { RpcContract } from "../../server/contract.ts";
@@ -14,7 +15,18 @@ import type { UpNextFreshWindow } from "../../domain/upNext.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { takesThreads, type Workstream } from "../../domain/workstreams.ts";
 import { usePrefs } from "../prefs.ts";
-import { InlineError, LoadingState } from "../primitives/index.ts";
+import {
+  ComboboxPicker,
+  FieldDisclosure,
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  InlineError,
+  LoadingState,
+  SegmentedControl,
+  Stepper,
+  Switch,
+} from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { SnoozeIcon } from "../snooze/icons.tsx";
 import { PullRequestWakeEvents } from "../snooze/SnoozeSettings.tsx";
@@ -26,18 +38,6 @@ import {
   type PreviewSectionId,
 } from "./SidebarPreview.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
-import {
-  ChoiceDropdown,
-  CompactSettingRow,
-  SectionRows,
-  SegmentedControl,
-  SettingRow,
-  SettingSwitch,
-  SettingsDisclosure,
-  SettingsGroup,
-  SettingsPicker,
-  Stepper,
-} from "./ui.tsx";
 
 export function useFeaturePrefs() {
   const { prefs, save } = usePrefs();
@@ -205,50 +205,51 @@ export function SidebarSettings() {
     stepperLabel: string;
     onCountChange: (next: number) => void;
   }) => (
-    <div className="group/section flex min-h-8 items-center justify-between gap-3">
-      <p
-        className={
-          checked
-            ? "min-w-0 flex-1 truncate text-sm text-foreground transition-colors duration-150"
-            : "min-w-0 flex-1 truncate text-sm text-muted-foreground transition-colors duration-150"
-        }
-      >
-        {label}
-      </p>
-      <div className="flex w-56 max-w-[70%] shrink-0 items-center justify-between gap-2">
-        <SettingSwitch
-          size="sm"
-          label={label}
-          checked={checked}
-          onChange={(next) => {
-            onToggle(next);
-            if (next) markEdited(id);
-          }}
-        />
-        <div
-          data-section-stepper-slot={id}
-          data-visible={checked ? "true" : "false"}
-          aria-hidden={!checked || undefined}
-          inert={!checked}
-          className="ws-section-stepper-slot flex shrink-0 items-center"
-        >
-          <Stepper
+    <FieldRow
+      density="compact"
+      className="group/section"
+      labelClassName={cn(
+        "transition-colors duration-150",
+        !checked && "text-muted-foreground",
+      )}
+      label={label}
+      controlClassName="w-56 max-w-[70%] [&>*]:w-full"
+      control={
+        <div className="flex items-center justify-between gap-2">
+          <Switch
             size="sm"
-            variant="ghost"
-            prefix="Show"
-            label={stepperLabel}
-            unit={THREAD_UNIT}
-            value={count}
-            min={min}
-            max={max}
+            label={label}
+            checked={checked}
             onChange={(next) => {
-              onCountChange(next);
-              markEdited(id);
+              onToggle(next);
+              if (next) markEdited(id);
             }}
           />
+          <div
+            data-section-stepper-slot={id}
+            data-visible={checked ? "true" : "false"}
+            aria-hidden={!checked || undefined}
+            inert={!checked}
+            className="ws-section-stepper-slot flex shrink-0 items-center"
+          >
+            <Stepper
+              size="sm"
+              variant="ghost"
+              prefix="Show"
+              label={stepperLabel}
+              unit={THREAD_UNIT}
+              value={count}
+              min={min}
+              max={max}
+              onChange={(next) => {
+                onCountChange(next);
+                markEdited(id);
+              }}
+            />
+          </div>
         </div>
-      </div>
-    </div>
+      }
+    />
   );
 
   const detailRow = <V extends string>(
@@ -257,9 +258,13 @@ export function SidebarSettings() {
     options: readonly { value: V; label: string }[],
     onChange: (value: V) => void,
   ) => (
-    <div className="flex min-h-8 items-center justify-between gap-3 @max-[24rem]/settings:flex-col @max-[24rem]/settings:items-start @max-[24rem]/settings:gap-1.5">
-      <p className="min-w-0 flex-1 text-sm text-foreground">{label}</p>
-      <div className="w-56 shrink-0 @max-[24rem]/settings:w-full">
+    <FieldRow
+      density="compact"
+      stackNarrow
+      label={label}
+      labelClassName="whitespace-normal!"
+      controlClassName="w-56 [&>*]:w-full"
+      control={
         <SegmentedControl
           compact
           fullWidth
@@ -269,8 +274,8 @@ export function SidebarSettings() {
           options={options}
           onChange={onChange}
         />
-      </div>
-    </div>
+      }
+    />
   );
 
   return (
@@ -394,7 +399,7 @@ export function SidebarSettings() {
                   </p>
                 </div>
                 <div className="mt-0.5 shrink-0">
-                  <SettingSwitch
+                  <Switch
                     size="sm"
                     label="Up Next and workstreams on phones"
                     checked={prefs.sidebar.phoneHome}
@@ -457,9 +462,9 @@ export function UpNextSettings() {
   return (
     <div className="space-y-4">
       {error ? <InlineError size="sm">{error}</InlineError> : null}
-      <SettingsGroup title="Rows & controls">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="Rows & controls">
+        <FieldList>
+          <FieldRow
             label="Threads shown"
             description="How many rows Up Next shows before Show more, across the sidebar, phone Home, and Queue."
             control={
@@ -474,11 +479,11 @@ export function UpNextSettings() {
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Show read threads"
             description={fillDescription}
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Show read threads"
                 checked={prefs.upNext.fill}
@@ -486,11 +491,11 @@ export function UpNextSettings() {
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Show Auto toggle"
             description={advanceToggleDescription}
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Show Auto toggle"
                 checked={prefs.upNext.showAdvanceToggle}
@@ -500,15 +505,15 @@ export function UpNextSettings() {
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
-      <SettingsGroup title="Ranking">
-        <SectionRows>
-          <SettingRow
+        </FieldList>
+      </FieldGroup>
+      <FieldGroup title="Ranking">
+        <FieldList>
+          <FieldRow
             label="Prioritize unread threads"
             description={unreadDescription}
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Prioritize unread threads"
                 checked={prefs.upNext.unreadFirst}
@@ -516,7 +521,7 @@ export function UpNextSettings() {
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Prioritize recent threads"
             description={freshDescription}
             stackNarrow
@@ -530,11 +535,11 @@ export function UpNextSettings() {
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Keep waiting handoffs in Up Next"
             description={protectWaitingDescription}
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Keep waiting handoffs in Up Next"
                 checked={prefs.upNext.protectWaiting}
@@ -544,15 +549,15 @@ export function UpNextSettings() {
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
     </div>
   );
 }
 
 export function WorkingIndicatorSettings() {
   return (
-    <SectionRows>
+    <FieldList>
       <div className="min-w-0">
         <p className="text-xs leading-relaxed text-muted-foreground">
           How a working thread is marked in the sidebar.
@@ -561,7 +566,7 @@ export function WorkingIndicatorSettings() {
           <SpinnerSettings />
         </div>
       </div>
-    </SectionRows>
+    </FieldList>
   );
 }
 
@@ -574,15 +579,15 @@ export function StyleSettings({
 } = {}) {
   return (
     <div className="space-y-4">
-      <SettingsGroup title="Working indicator">
+      <FieldGroup title="Working indicator">
         <WorkingIndicatorSettings />
-      </SettingsGroup>
-      <SettingsGroup title="Colors">
+      </FieldGroup>
+      <FieldGroup title="Colors">
         <ColorSettings
           tokensOpen={colorsOpen}
           onTokensOpenChange={onColorsOpenChange}
         />
-      </SettingsGroup>
+      </FieldGroup>
     </div>
   );
 }
@@ -606,7 +611,7 @@ export function ActionButtonsMatrix({
         <span className="truncate">{label}</span>
       </div>
       <div className="flex justify-center">
-        <SettingSwitch
+        <Switch
           size="sm"
           label={`${label} in title bar`}
           checked={titleBar.checked}
@@ -614,7 +619,7 @@ export function ActionButtonsMatrix({
         />
       </div>
       <div className="flex justify-center">
-        <SettingSwitch
+        <Switch
           size="sm"
           label={`${label} on row hover`}
           checked={rowHover.checked}
@@ -726,13 +731,13 @@ export function ThreadsSettings({
   return (
     <div className="space-y-4">
       {error ? <InlineError size="sm">{error}</InlineError> : null}
-      <SettingsGroup title="New threads">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="New threads">
+        <FieldList>
+          <FieldRow
             label="Name and organize as you write"
             description="Preview a new thread's workstream in the composer after you pause typing, using the thread model. Sending the previewed draft reuses that result without a second call."
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Name and organize as you write"
                 checked={prefs.newWork.organizeAsYouWrite}
@@ -742,12 +747,12 @@ export function ThreadsSettings({
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Default project"
             description="Project used when starting a thread from a workstream's ＋ button if no project is set on the workstream and its open threads don't share one."
             stackNarrow
             control={
-              <SettingsPicker
+              <ComboboxPicker
                 label="Default project"
                 value={prefs.newWork.defaultProjectId}
                 options={defaultProjectOptions}
@@ -764,16 +769,16 @@ export function ThreadsSettings({
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
 
-      <SettingsGroup title="Titles & organizing">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="Titles & organizing">
+        <FieldList>
+          <FieldRow
             label="Keep titles current"
             description="Title new threads promptly and update titles to follow their current substantive focus. Titles you edit outside Workstreams stay fixed until you clear them."
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Keep titles current"
                 checked={prefs.threads.autoTitle}
@@ -800,18 +805,18 @@ export function ThreadsSettings({
               }}
             />
           </div>
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
 
-      <SettingsGroup title="Action buttons">
-        <SectionRows compact>
+      <FieldGroup title="Action buttons">
+        <FieldList compact>
           <ActionButtonsMatrix prefs={prefs} update={update} />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
 
-      <SettingsGroup title="Heading">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="Heading">
+        <FieldList>
+          <FieldRow
             label="Title on scroll"
             description="Minimize the heading into the title bar as you scroll, or float it over the thread."
             stackNarrow
@@ -830,7 +835,7 @@ export function ThreadsSettings({
             }
           />
           {minimizing ? (
-            <SettingRow
+            <FieldRow
               label="Title alignment"
               description="Place the minimized title's slot at the left or middle of the title bar. The workstream name and title stay left aligned."
               stackNarrow
@@ -850,19 +855,20 @@ export function ThreadsSettings({
             />
           ) : null}
           {minimizing ? (
-            <SettingsDisclosure
+            <FieldDisclosure
               title="Transition and motion"
               summary={motionSummary}
               open={headingMotionOpen}
               defaultOpen={defaultHeadingMotionOpen}
               onOpenChange={onHeadingMotionOpenChange}
             >
-              <SettingRow
+              <FieldRow
                 label="Title transition"
                 description={transitionOption?.description}
                 stackNarrow
                 control={
-                  <ChoiceDropdown
+                  <ComboboxPicker
+                    searchable={false}
                     label="Title transition"
                     value={prefs.threads.headingTransition}
                     options={TITLE_TRANSITIONS}
@@ -873,7 +879,7 @@ export function ThreadsSettings({
                 }
               />
               {prefs.threads.headingTransition !== "fade" ? (
-                <SettingRow
+                <FieldRow
                   label="Scroll style"
                   description={
                     prefs.threads.headingHandoff === "direct"
@@ -896,18 +902,18 @@ export function ThreadsSettings({
                   }
                 />
               ) : null}
-            </SettingsDisclosure>
+            </FieldDisclosure>
           ) : null}
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
 
-      <SettingsGroup title="Context card">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="Context card">
+        <FieldList>
+          <FieldRow
             label="Show workstream and similar threads in context card"
             description="Adds the thread's assigned workstream and a foldable Similar threads list to BB's thread context card."
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Show workstream and similar threads in context card"
                 checked={prefs.threads.showContextCard}
@@ -917,8 +923,8 @@ export function ThreadsSettings({
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
     </div>
   );
 }
@@ -933,9 +939,9 @@ export function GitHubSettings() {
   return (
     <div className="space-y-4">
       {error ? <InlineError size="sm">{error}</InlineError> : null}
-      <SettingsGroup title="Tracking & display">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="Tracking & display">
+        <FieldList>
+          <FieldRow
             label="Watch opened and reviewed pull requests"
             description={
               prefs.pullRequests.watchByDefault
@@ -943,7 +949,7 @@ export function GitHubSettings() {
                 : "Off: agents watch pull requests only when you ask. New sessions pick up changes."
             }
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Watch opened and reviewed pull requests"
                 checked={prefs.pullRequests.watchByDefault}
@@ -953,11 +959,11 @@ export function GitHubSettings() {
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Show pull request badges in sidebar"
             description="Displays each thread's most urgent tracked pull request status and number on sidebar rows."
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Show pull request badges in sidebar"
                 checked={prefs.sidebar.showPullRequests}
@@ -967,11 +973,11 @@ export function GitHubSettings() {
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
-      <SettingsGroup title="Wake snoozed threads on pull request updates">
+        </FieldList>
+      </FieldGroup>
+      <FieldGroup title="Wake snoozed threads on pull request updates">
         <PullRequestWakeEvents />
-      </SettingsGroup>
+      </FieldGroup>
     </div>
   );
 }
@@ -1035,15 +1041,15 @@ export function AdvancedSettings() {
   return (
     <div className="space-y-4">
       {error ? <InlineError size="sm">{error}</InlineError> : null}
-      <SettingsGroup title="Where models run">
-        <SectionRows>
+      <FieldGroup title="Where models run">
+        <FieldList>
           {machines && machines.length > 1 ? (
-            <SettingRow
+            <FieldRow
               label="Analysis machine"
               description="Machine whose Pi key is used for AI Gateway calls."
               stackNarrow
               control={
-                <SettingsPicker
+                <ComboboxPicker
                   label="Analysis machine"
                   value={prefs.advanced.hostId}
                   options={machineOptions}
@@ -1054,12 +1060,12 @@ export function AdvancedSettings() {
               }
             />
           ) : null}
-          <SettingRow
+          <FieldRow
             label="Worker project"
             description="Where Workstreams' own background threads run when a model call runs as a BB thread. First project uses the first project BB lists."
             stackNarrow
             control={
-              <SettingsPicker
+              <ComboboxPicker
                 label="Worker project"
                 value={prefs.advanced.workerProjectId}
                 options={workerProjectOptions}
@@ -1076,12 +1082,12 @@ export function AdvancedSettings() {
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
 
-      <SettingsGroup title="Experimental">
-        <SectionRows>
-          <SettingRow
+      <FieldGroup title="Experimental">
+        <FieldList>
+          <FieldRow
             label="Todos"
             description={
               prefs.todos.enabled
@@ -1089,7 +1095,7 @@ export function AdvancedSettings() {
                 : "Experimental. Off: hides todo UI, leaves todos out of Up Next, and disables the WorkstreamsTodo tool and CLI."
             }
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Todos"
                 checked={prefs.todos.enabled}
@@ -1097,18 +1103,18 @@ export function AdvancedSettings() {
               />
             }
           />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
 
-      <SettingsGroup title="Diagnostics">
+      <FieldGroup title="Diagnostics">
         {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
             frames its own settings the same way */}
-        <SectionRows>
-          <SettingRow
+        <FieldList>
+          <FieldRow
             label="Record model traces"
             description="Saves each model call's prompt, reasoning, and response, redacting common secrets, for 7 days."
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Record model traces"
                 checked={prefs.advanced.debugRecord}
@@ -1118,11 +1124,11 @@ export function AdvancedSettings() {
               />
             }
           />
-          <SettingRow
+          <FieldRow
             label="Debug UI"
             description="Shows inspection buttons, trace filters, and debug tabs across Workstreams."
             control={
-              <SettingSwitch
+              <Switch
                 size="sm"
                 label="Debug UI"
                 checked={prefs.advanced.debugUi}
@@ -1137,11 +1143,12 @@ export function AdvancedSettings() {
                   Debug surfaces
                 </p>
                 {DEBUG_SURFACES.map((surface) => (
-                  <CompactSettingRow
+                  <FieldRow
+                    density="compact"
                     key={surface.key}
                     label={surface.label}
                     control={
-                      <SettingSwitch
+                      <Switch
                         size="sm"
                         label={surface.label}
                         checked={prefs.advanced[surface.key]}
@@ -1155,12 +1162,12 @@ export function AdvancedSettings() {
                   />
                 ))}
               </div>
-              <SettingRow
+              <FieldRow
                 label="Debug threads project"
                 description="Where a debug or feedback thread starts, so its agent can read Workstreams' code. Automatic picks bb-plugin-workstreams when present, else the worker project."
                 stackNarrow
                 control={
-                  <SettingsPicker
+                  <ComboboxPicker
                     label="Debug threads project"
                     value={prefs.advanced.debugProjectId}
                     options={debugProjectOptions}
@@ -1177,12 +1184,12 @@ export function AdvancedSettings() {
                   />
                 }
               />
-              <SettingRow
+              <FieldRow
                 label="Debug threads workstream"
                 description="Which workstream a feedback thread is placed in. Automatic picks the workstream linked to the debug project."
                 stackNarrow
                 control={
-                  <SettingsPicker
+                  <ComboboxPicker
                     label="Debug threads workstream"
                     value={prefs.advanced.debugWorkstreamId}
                     options={debugWorkstreamOptions}
@@ -1201,8 +1208,8 @@ export function AdvancedSettings() {
               />
             </div>
           ) : null}
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
     </div>
   );
 }

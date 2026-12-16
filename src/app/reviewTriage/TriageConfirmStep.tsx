@@ -6,8 +6,7 @@
  */
 import { cn } from "@/lib/utils";
 import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
-import { SectionHeading } from "../primitives/index.ts";
-import { TextButton } from "../prReview/ui.tsx";
+import { SectionHeading, TextButton } from "../primitives/index.ts";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import type {
   ReviewTriageSession,

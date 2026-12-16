@@ -14,20 +14,9 @@ import { memo, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
+import { hostProvides } from "../hostRuntime.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { splitFilePatches } from "./artifact-patch.ts";
-
-type HostViewer = "experimental_Diff" | "experimental_SourceCode";
-
-/** Whether the running BB supplies a host component; the SDK's wrapper throws when it does not. */
-function hostProvides(name: HostViewer): boolean {
-  const runtime = (
-    globalThis as {
-      __bbPluginRuntime?: { pluginSdkApp?: Record<string, unknown> };
-    }
-  ).__bbPluginRuntime;
-  return runtime?.pluginSdkApp?.[name] !== undefined;
-}
 
 const PLAIN_CLASS =
   "m-0 whitespace-pre-wrap break-words px-3 py-2 font-mono text-[12.5px] leading-relaxed text-foreground max-md:pointer-coarse:text-xs";

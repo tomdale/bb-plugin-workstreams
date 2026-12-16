@@ -1,4 +1,10 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useId,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Button } from "../../components/ui/button";
 import { Icon } from "../../components/ui/icon";
 import { Diffstat } from "../../src/app/kits/code/Diffstat";
@@ -29,9 +35,38 @@ import {
   menuSurfaceClass,
   type MenuWidth,
 } from "../../src/app/primitives/menu";
+import {
+  ActionButton,
+  IconButton,
+  TextButton,
+} from "../../src/app/primitives/ActionButton";
+import { ComboboxPicker } from "../../src/app/primitives/ComboboxPicker";
+import {
+  FieldDisclosure,
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  FormField,
+} from "../../src/app/primitives/FieldLayout";
+import { NeutralRadioGroupItem } from "../../src/app/primitives/NeutralRadioGroupItem";
+import { PaginationControls } from "../../src/app/primitives/PaginationControls";
+import {
+  RadioCardGroup,
+  RadioCardOption,
+} from "../../src/app/primitives/RadioCardGroup";
+import {
+  SearchInput,
+  type SearchInputProps,
+} from "../../src/app/primitives/SearchInput";
+import { SegmentedControl } from "../../src/app/primitives/SegmentedControl";
+import { Stepper } from "../../src/app/primitives/Stepper";
+import { Switch, type SwitchProps } from "../../src/app/primitives/Switch";
+import { UnderlineTabs } from "../../src/app/primitives/UnderlineTabs";
+import { RadioGroup } from "../../components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import {
   allocateFamilyColor,
+  workstreamColorHex,
   workstreamColorStyle,
 } from "../../src/domain/workstreamColor";
 import { Section, Stage, Variant } from "../ExampleFrame";
@@ -1484,6 +1519,1151 @@ import { FileChangeBadge } from "../src/app/kits/code/FileChangeBadge";
   );
 }
 
+/** A switch that keeps its own state, so each specimen toggles on its own. */
+function LiveSwitch({
+  initial = false,
+  ...props
+}: Omit<SwitchProps, "checked" | "onChange"> & { initial?: boolean }) {
+  const [checked, setChecked] = useState(initial);
+  return <Switch {...props} checked={checked} onChange={setChecked} />;
+}
+
+function SwitchExample() {
+  return (
+    <PrimitivePage
+      file="Switch.tsx"
+      source={`import { Switch } from "../src/app/primitives/Switch";
+
+const [on, setOn] = useState(true);
+
+<Switch label="Auto-archive finished threads" checked={on} onChange={setOn} />
+<Switch label="Compact" size="xs" checked={on} onChange={setOn} />
+<Switch label="Needs you" tone="needs-input" checked={on} onChange={setOn} />
+<Switch
+  label="Auto"
+  visibleLabel="Auto"
+  checked={on}
+  onChange={setOn}
+/>
+<Switch label="Locked" disabled checked={on} onChange={setOn} />`}
+      lead={{
+        label: "Default",
+        content: <LiveSwitch label="Auto-archive finished threads" initial />,
+      }}
+      sections={[
+        {
+          label: "Sizes",
+          description: "Track heights of 14, 16, and 18 pixels.",
+          content: (
+            <Row spaced>
+              {(["xs", "sm", "md"] as const).map((size) => (
+                <span key={size} className="flex items-center gap-2">
+                  <LiveSwitch label={`Size ${size}`} size={size} initial />
+                  {size}
+                </span>
+              ))}
+            </Row>
+          ),
+        },
+        {
+          label: "Tones",
+          description:
+            "`needs-input` marks a switch that controls something waiting on you.",
+          content: (
+            <Row spaced>
+              {(["primary", "needs-input"] as const).map((tone) => (
+                <span key={tone} className="flex items-center gap-2">
+                  <LiveSwitch label={`Tone ${tone}`} tone={tone} initial />
+                  {tone}
+                </span>
+              ))}
+            </Row>
+          ),
+        },
+        {
+          label: "Inline labeled",
+          description:
+            "A `visibleLabel` puts the text inside the button, so the whole label toggles it.",
+          content: (
+            <Row spaced>
+              <LiveSwitch label="Auto" visibleLabel="Auto" size="xs" initial />
+              <LiveSwitch
+                label="Needs you only"
+                visibleLabel="Needs you only"
+                size="xs"
+                tone="needs-input"
+              />
+            </Row>
+          ),
+        },
+        {
+          label: "Disabled",
+          content: (
+            <Row spaced>
+              <LiveSwitch label="Locked on" disabled initial />
+              <LiveSwitch label="Locked off" disabled />
+            </Row>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** A segmented control that keeps its own selection. */
+function LiveSegmented<T extends string>({
+  initial,
+  ...props
+}: Omit<ComponentProps<typeof SegmentedControl<T>>, "value" | "onChange"> & {
+  initial: T;
+}) {
+  const [value, setValue] = useState<T>(initial);
+  return <SegmentedControl {...props} value={value} onChange={setValue} />;
+}
+
+const sortOptions = [
+  { value: "recent", label: "Recent" },
+  { value: "name", label: "Name" },
+  { value: "status", label: "Status" },
+] as const;
+
+const filterOptions = [
+  { value: "all", label: "All", count: 24 },
+  { value: "needs-you", label: "Needs you", count: 3 },
+  { value: "waiting", label: "Waiting", count: 5 },
+  { value: "done", label: "Done", count: null },
+] as const;
+
+function SegmentedControlExample() {
+  return (
+    <PrimitivePage
+      file="SegmentedControl.tsx"
+      source={`import { SegmentedControl } from "../src/app/primitives/SegmentedControl";
+
+const [sort, setSort] = useState("recent");
+
+<SegmentedControl
+  label="Sort threads"
+  value={sort}
+  onChange={setSort}
+  options={[
+    { value: "recent", label: "Recent" },
+    { value: "name", label: "Name" },
+    { value: "status", label: "Status" },
+  ]}
+/>
+<SegmentedControl variant="subtle" … />
+<SegmentedControl variant="bordered" … />
+<SegmentedControl
+  fullWidth
+  options={[{ value: "needs-you", label: "Needs you", count: 3 }, …]}
+  …
+/>`}
+      lead={{
+        label: "Pill radiogroup",
+        content: (
+          <LiveSegmented
+            label="Sort threads"
+            initial="recent"
+            options={sortOptions}
+          />
+        ),
+      }}
+      sections={[
+        {
+          label: "Variants",
+          description:
+            "`pill` is the default. `subtle` suits a card toolbar and `bordered` a diagnostic filter.",
+          content: (
+            <div className="flex flex-col items-start gap-3">
+              {(["pill", "subtle", "bordered"] as const).map((variant) => (
+                <LiveSegmented
+                  key={variant}
+                  label={`Sort threads, ${variant}`}
+                  variant={variant}
+                  initial="recent"
+                  options={sortOptions}
+                />
+              ))}
+            </div>
+          ),
+        },
+        {
+          label: "With counts",
+          description: "A null count shows no number.",
+          content: (
+            <LiveSegmented
+              label="Filter threads"
+              variant="subtle"
+              initial="all"
+              options={filterOptions}
+            />
+          ),
+        },
+        {
+          label: "Full width",
+          description: "Options share the width equally.",
+          content: (
+            <Block>
+              <LiveSegmented
+                label="Sort threads, full width"
+                fullWidth
+                initial="name"
+                options={sortOptions}
+              />
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+const densityCards = [
+  { value: "compact", label: "Compact", lines: 4 },
+  { value: "comfortable", label: "Comfortable", lines: 3 },
+  { value: "roomy", label: "Roomy", lines: 2 },
+] as const;
+
+const swatchColors = [
+  { value: "blue", label: "Blue", hue: 250 },
+  { value: "green", label: "Green", hue: 150 },
+  { value: "amber", label: "Amber", hue: 80 },
+  { value: "rose", label: "Rose", hue: 10 },
+] as const;
+
+const autonomyRows = [
+  {
+    value: "suggest",
+    label: "Suggest",
+    description: "Offer a move and wait for your answer.",
+  },
+  {
+    value: "apply",
+    label: "Apply automatically",
+    description: "Move the thread and record it in Activity.",
+  },
+  {
+    value: "off",
+    label: "Off",
+    description: "Never move threads on your behalf.",
+  },
+] as const;
+
+function RadioCardGroupExample() {
+  const [density, setDensity] = useState<string>("comfortable");
+  const [color, setColor] = useState<string>("green");
+  const [mode, setMode] = useState<string>("suggest");
+  const [reading, setReading] = useState<string>("summary");
+  return (
+    <PrimitivePage
+      file="RadioCardGroup.tsx"
+      source={`import {
+  RadioCardGroup,
+  RadioCardOption,
+} from "../src/app/primitives/RadioCardGroup";
+import { NeutralRadioGroupItem } from "../src/app/primitives/NeutralRadioGroupItem";
+
+<RadioCardGroup label="Density" value={density} onChange={setDensity}
+  className="flex gap-2">
+  <RadioCardOption value="compact" label="Compact" className="w-28 gap-2 p-3">
+    …preview and name
+  </RadioCardOption>
+</RadioCardGroup>
+
+<RadioCardGroup variant="swatch" label="Color" … className="flex">
+  <RadioCardOption value="green" label="Green">
+    <span className="size-5 rounded-full" style={{ background }} />
+  </RadioCardOption>
+</RadioCardGroup>
+
+<RadioCardGroup variant="row" label="Moves" … className="space-y-1">
+  <RadioCardOption value="apply" label="Apply automatically"
+    description="Move the thread and record it in Activity." />
+</RadioCardGroup>
+
+<RadioGroup value={reading} onValueChange={setReading}>
+  <NeutralRadioGroupItem value="summary" id="reading-summary" />
+</RadioGroup>`}
+      lead={{
+        label: "Visual cards",
+        content: (
+          <RadioCardGroup
+            label="Thread density"
+            value={density}
+            onChange={setDensity}
+            className="flex gap-2"
+          >
+            {densityCards.map(({ value, label, lines }) => (
+              <RadioCardOption
+                key={value}
+                value={value}
+                label={label}
+                className="w-28 gap-2 px-3 py-3 text-xs"
+              >
+                <span aria-hidden="true" className="flex w-full flex-col gap-1">
+                  {Array.from({ length: lines }, (_, line) => (
+                    <span
+                      key={line}
+                      className="h-1.5 rounded-full bg-current opacity-30"
+                    />
+                  ))}
+                </span>
+                <span className={cn(density === value && "font-medium")}>
+                  {label}
+                </span>
+              </RadioCardOption>
+            ))}
+          </RadioCardGroup>
+        ),
+      }}
+      sections={[
+        {
+          label: "Color swatches",
+          description:
+            "Round choices named for assistive technology; the chosen one gets a ring.",
+          content: (
+            <RadioCardGroup
+              variant="swatch"
+              label="Workstream color"
+              value={color}
+              onChange={setColor}
+              className="flex items-center"
+            >
+              {swatchColors.map(({ value, label, hue }) => (
+                <RadioCardOption key={value} value={value} label={label}>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "block size-5 rounded-full border border-border",
+                      color === value &&
+                        "ring-2 ring-foreground/70 ring-offset-1 ring-offset-background",
+                    )}
+                    style={{
+                      background: workstreamColorHex({ hue, level: 0 }),
+                    }}
+                  />
+                </RadioCardOption>
+              ))}
+            </RadioCardGroup>
+          ),
+        },
+        {
+          label: "Titled rows",
+          description:
+            "Full-width rows with a description. Arrow keys move the choice.",
+          content: (
+            <Block>
+              <RadioCardGroup
+                variant="row"
+                label="Suggested moves"
+                value={mode}
+                onChange={setMode}
+                className="flex flex-col gap-0.5 px-2"
+              >
+                {autonomyRows.map((row) => (
+                  <RadioCardOption key={row.value} {...row} />
+                ))}
+              </RadioCardGroup>
+            </Block>
+          ),
+        },
+        {
+          label: "Neutral radio group",
+          description:
+            "A Radix radio drawn in the foreground color rather than the accent.",
+          content: (
+            <RadioGroup
+              aria-label="Recap length"
+              value={reading}
+              onValueChange={setReading}
+            >
+              {[
+                { value: "summary", label: "Summary" },
+                { value: "detailed", label: "Detailed" },
+              ].map(({ value, label }) => (
+                <div key={value} className="flex items-center gap-2 text-sm">
+                  <NeutralRadioGroupItem
+                    value={value}
+                    id={`reading-${value}`}
+                  />
+                  <label htmlFor={`reading-${value}`}>{label}</label>
+                </div>
+              ))}
+            </RadioGroup>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+const actionVariants = [
+  "primary",
+  "default",
+  "secondary",
+  "outline",
+  "ghost",
+  "subtle",
+  "destructive",
+  "link",
+] as const;
+
+function ActionButtonExample() {
+  const [pressed, setPressed] = useState("Nothing yet");
+  return (
+    <PrimitivePage
+      file="ActionButton.tsx"
+      source={`import {
+  ActionButton,
+  IconButton,
+  TextButton,
+} from "../src/app/primitives/ActionButton";
+
+<ActionButton variant="primary" onClick={save}>Save</ActionButton>
+<ActionButton variant="outline" size="md">Review</ActionButton>
+<IconButton label="Archive thread" variant="outline" size="sm">
+  <Icon name="Archive" className="size-4" />
+</IconButton>
+<TextButton onClick={toggle}>Show details</TextButton>`}
+      lead={{
+        label: "Action button variants",
+        content: (
+          <div className="flex flex-col items-center gap-3">
+            <Row>
+              {actionVariants.map((variant) => (
+                <ActionButton
+                  key={variant}
+                  variant={variant}
+                  onClick={() => setPressed(variant)}
+                >
+                  {variant}
+                </ActionButton>
+              ))}
+            </Row>
+            <p className="m-0 text-xs text-muted-foreground">
+              Pressed: {pressed}
+            </p>
+          </div>
+        ),
+      }}
+      sections={[
+        {
+          label: "Sizes",
+          description: "Heights of 24, 28, 32, and 36 pixels.",
+          content: (
+            <Row>
+              {(["xs", "sm", "md", "lg"] as const).map((size) => (
+                <ActionButton
+                  key={size}
+                  size={size}
+                  onClick={() => setPressed(`size ${size}`)}
+                >
+                  {size}
+                </ActionButton>
+              ))}
+            </Row>
+          ),
+        },
+        {
+          label: "Icon buttons",
+          description:
+            "The label names the button and is the hint; `corner` suits a card's corner.",
+          content: (
+            <Row>
+              {(["ghost", "outline", "subtle", "corner"] as const).map(
+                (variant) => (
+                  <IconButton
+                    key={variant}
+                    label={`Archive, ${variant}`}
+                    variant={variant}
+                    size="sm"
+                    onClick={() => setPressed(`icon ${variant}`)}
+                  >
+                    <Icon name="Archive" className="size-4" />
+                  </IconButton>
+                ),
+              )}
+              {(["xs", "sm", "md"] as const).map((size) => (
+                <IconButton
+                  key={size}
+                  label={`Pin, size ${size}`}
+                  variant="outline"
+                  size={size}
+                  onClick={() => setPressed(`icon size ${size}`)}
+                >
+                  <Icon name="Pin" className="size-4" />
+                </IconButton>
+              ))}
+            </Row>
+          ),
+        },
+        {
+          label: "Text button",
+          description: "A quiet underlined action inside a line of text.",
+          content: (
+            <Row>
+              <TextButton onClick={() => setPressed("text button")}>
+                Show details
+              </TextButton>
+              <TextButton disabled>Unavailable</TextButton>
+            </Row>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+const workstreamOptions = [
+  { value: "release-tools", label: "Release tools" },
+  { value: "design-system", label: "Design system" },
+  { value: "billing", label: "Billing" },
+  { value: "onboarding", label: "Onboarding" },
+  { value: "search", label: "Search" },
+];
+
+const approvalOptions = [
+  {
+    value: "ask",
+    label: "Ask first",
+    description: "Wait for your answer before moving a thread.",
+  },
+  {
+    value: "auto",
+    label: "Automatic",
+    description: "Move it and record the change in Activity.",
+  },
+  {
+    value: "off",
+    label: "Off",
+    description: "Never move threads.",
+  },
+];
+
+function ComboboxPickerExample() {
+  const [workstream, setWorkstream] = useState("design-system");
+  const [approval, setApproval] = useState("ask");
+  return (
+    <PrimitivePage
+      file="ComboboxPicker.tsx"
+      source={`import { ComboboxPicker } from "../src/app/primitives/ComboboxPicker";
+
+<ComboboxPicker
+  label="Workstream"
+  value={workstream}
+  onChange={setWorkstream}
+  options={[
+    { value: "release-tools", label: "Release tools" },
+    { value: "design-system", label: "Design system" },
+  ]}
+/>
+<ComboboxPicker
+  label="Moves"
+  searchable={false}
+  value={approval}
+  onChange={setApproval}
+  options={[
+    { value: "ask", label: "Ask first", description: "Wait for your answer." },
+  ]}
+/>`}
+      lead={{
+        label: "Searchable picker",
+        content: (
+          <ComboboxPicker
+            label="Workstream"
+            value={workstream}
+            onChange={setWorkstream}
+            options={workstreamOptions}
+            className="w-56"
+          />
+        ),
+      }}
+      sections={[
+        {
+          label: "Choice dropdown without search",
+          description:
+            "For a short list whose options carry a description. Without a search field the trigger is a fixed width.",
+          content: (
+            <ComboboxPicker
+              label="Suggested moves"
+              searchable={false}
+              value={approval}
+              onChange={setApproval}
+              options={approvalOptions}
+            />
+          ),
+        },
+        {
+          label: "Disabled",
+          content: (
+            <ComboboxPicker
+              label="Locked workstream"
+              value="billing"
+              onChange={() => {}}
+              options={workstreamOptions}
+              disabled
+              className="w-56"
+            />
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** A search input with its own query, for a specimen that needs no results. */
+function LiveSearch({
+  initial = "",
+  ...props
+}: Omit<SearchInputProps, "value" | "onChange"> & { initial?: string }) {
+  const [query, setQuery] = useState(initial);
+  return <SearchInput {...props} value={query} onChange={setQuery} />;
+}
+
+function SearchInputExample() {
+  const [loadingQuery, setLoadingQuery] = useState("release");
+  return (
+    <PrimitivePage
+      file="SearchInput.tsx"
+      source={`import { SearchInput } from "../src/app/primitives/SearchInput";
+
+const [query, setQuery] = useState("");
+
+<SearchInput
+  label="Search threads"
+  placeholder="Search threads"
+  shortcutHint="/"
+  value={query}
+  onChange={setQuery}
+/>
+<SearchInput label="Search" size="sm" loading … />
+<SearchInput label="Search" variant="bare" … />`}
+      lead={{
+        label: "Default with shortcut hint",
+        content: (
+          <Block>
+            <LiveSearch
+              label="Search threads"
+              placeholder="Search threads"
+              shortcutHint="/"
+            />
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "With query and clear",
+          description: "The × button clears the field and returns focus to it.",
+          content: (
+            <Block>
+              <LiveSearch
+                label="Search with a query"
+                placeholder="Search threads"
+                initial="release"
+              />
+            </Block>
+          ),
+        },
+        {
+          label: "Loading",
+          description:
+            "A spinner replaces the clear button and shortcut hint while results load.",
+          content: (
+            <Block>
+              <SearchInput
+                label="Search while loading"
+                placeholder="Search threads"
+                value={loadingQuery}
+                onChange={setLoadingQuery}
+                loading
+              />
+            </Block>
+          ),
+        },
+        {
+          label: "Small size",
+          content: (
+            <Block>
+              <LiveSearch
+                label="Search, small"
+                placeholder="Search threads"
+                size="sm"
+                shortcutHint="/"
+              />
+            </Block>
+          ),
+        },
+        {
+          label: "Bare variant",
+          description: "No frame, for a field inside a menu or popover.",
+          content: (
+            <Block>
+              <LiveSearch
+                label="Search, bare"
+                placeholder="Search threads"
+                variant="bare"
+                shortcutHint="/"
+              />
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+const pageTabs = [
+  { id: "overview", label: "Overview" },
+  { id: "threads", label: "Threads" },
+  {
+    id: "activity",
+    label: "Activity",
+    badge: <CountPill>4</CountPill>,
+  },
+  { id: "debug", label: "Debug", dividerBefore: true },
+];
+
+const cardTabs = [
+  { id: "question", label: "Question 1" },
+  { id: "plan", label: "Plan" },
+  { id: "confirm", label: "Confirm" },
+];
+
+function UnderlineTabsExample() {
+  const [page, setPage] = useState("threads");
+  const [step, setStep] = useState("question");
+  return (
+    <PrimitivePage
+      file="UnderlineTabs.tsx"
+      source={`import { UnderlineTabs } from "../src/app/primitives/UnderlineTabs";
+
+const [tab, setTab] = useState("threads");
+
+<UnderlineTabs
+  label="Workstream pages"
+  value={tab}
+  onChange={setTab}
+  items={[
+    { id: "overview", label: "Overview" },
+    { id: "threads", label: "Threads" },
+    { id: "activity", label: "Activity", badge: <CountPill>4</CountPill> },
+    { id: "debug", label: "Debug", dividerBefore: true },
+  ]}
+/>
+<UnderlineTabs surface="recessed" indicatorTone="needs-input" … />`}
+      lead={{
+        label: "Default page tabs with divider and badge",
+        content: (
+          <Block>
+            <UnderlineTabs
+              label="Workstream pages"
+              value={page}
+              onChange={setPage}
+              items={pageTabs}
+            />
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "Recessed card tabs",
+          description:
+            "Steps in a card header, with the indicator in the Needs you color.",
+          content: (
+            <Block>
+              <UnderlineTabs
+                label="Question steps"
+                surface="recessed"
+                indicatorTone="needs-input"
+                value={step}
+                onChange={setStep}
+                items={cardTabs}
+              />
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+const THREAD_TITLES = [
+  "Fix sidebar flicker",
+  "Draft release notes",
+  "Review the billing PR",
+  "Trim the recap card",
+  "Check the stale watch",
+  "Rename the settings page",
+  "Audit usage ledger",
+  "Update the guide",
+  "Retry the failed eval",
+  "Tidy the gallery",
+  "Move the stepper",
+  "Plan the migration",
+];
+const PAGE_SIZE = 4;
+
+/** A pagination control that reports which button was pressed. */
+function PaginationSpecimen({
+  nextCount,
+  expanded,
+}: {
+  nextCount: number;
+  expanded: boolean;
+}) {
+  const [last, setLast] = useState("Nothing yet");
+  return (
+    <div className="flex w-56 flex-col gap-2">
+      <PaginationControls
+        nextCount={nextCount}
+        expanded={expanded}
+        onMore={() => setLast("Show more")}
+        onLess={() => setLast("Show less")}
+      />
+      <p className="m-0 text-xs text-muted-foreground">Pressed: {last}</p>
+    </div>
+  );
+}
+
+function PaginationControlsExample() {
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [homeExpanded, setHomeExpanded] = useState(false);
+  const remaining = THREAD_TITLES.length - visible;
+  return (
+    <PrimitivePage
+      file="PaginationControls.tsx"
+      source={`import { PaginationControls } from "../src/app/primitives/PaginationControls";
+
+const [visible, setVisible] = useState(4);
+
+<PaginationControls
+  nextCount={Math.min(4, threads.length - visible)}
+  expanded={visible > 4}
+  onMore={() => setVisible(visible + 4)}
+  onLess={() => setVisible(4)}
+/>
+<PaginationControls variant="home" nextCount={4} expanded={open}
+  onMore={() => setOpen(true)} onLess={() => setOpen(false)} />`}
+      lead={{
+        label: "Paired show more and show less",
+        content: (
+          <div className="flex w-64 flex-col gap-2">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+              {THREAD_TITLES.slice(0, visible).map((title) => (
+                <li key={title} className="truncate">
+                  {title}
+                </li>
+              ))}
+            </ul>
+            <PaginationControls
+              nextCount={Math.min(PAGE_SIZE, remaining)}
+              expanded={visible > PAGE_SIZE}
+              onMore={() => setVisible(visible + PAGE_SIZE)}
+              onLess={() => setVisible(PAGE_SIZE)}
+            />
+          </div>
+        ),
+      }}
+      sections={[
+        {
+          label: "Collapsed",
+          description: "Only the count of what is hidden.",
+          content: <PaginationSpecimen nextCount={8} expanded={false} />,
+        },
+        {
+          label: "Expanded only",
+          description: "Once everything shows, only Show less remains.",
+          content: <PaginationSpecimen nextCount={0} expanded />,
+        },
+        {
+          label: "Home toggle",
+          description: "On phone Home one button swaps its own label.",
+          content: (
+            <PaginationControls
+              variant="home"
+              nextCount={4}
+              expanded={homeExpanded}
+              onMore={() => setHomeExpanded(true)}
+              onLess={() => setHomeExpanded(false)}
+            />
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** A stepper that keeps its own value. */
+function LiveStepper({
+  initial,
+  ...props
+}: Omit<ComponentProps<typeof Stepper>, "value" | "onChange"> & {
+  initial: number;
+}) {
+  const [value, setValue] = useState(initial);
+  return <Stepper {...props} value={value} onChange={setValue} />;
+}
+
+function StepperExample() {
+  return (
+    <PrimitivePage
+      file="Stepper.tsx"
+      source={`import { Stepper } from "../src/app/primitives/Stepper";
+
+const [count, setCount] = useState(5);
+
+<Stepper label="Visible threads" value={count} min={1} max={20}
+  onChange={setCount} />
+<Stepper label="Visible threads" size="md" … />
+<Stepper label="Visible threads" prefix="Show" unit={["thread", "threads"]} … />
+<Stepper label="Visible threads" variant="ghost" … />`}
+      lead={{
+        label: "Boxed stepper",
+        content: (
+          <LiveStepper label="Visible threads" initial={5} min={1} max={20} />
+        ),
+      }}
+      sections={[
+        {
+          label: "Sizes",
+          description: "Heights of 20, 28, and 32 pixels.",
+          content: (
+            <Row spaced>
+              {(["xs", "sm", "md"] as const).map((size) => (
+                <span key={size} className="flex items-center gap-2">
+                  <LiveStepper
+                    label={`Count size ${size}`}
+                    size={size}
+                    initial={5}
+                    min={1}
+                    max={20}
+                  />
+                  {size}
+                </span>
+              ))}
+            </Row>
+          ),
+        },
+        {
+          label: "With prefix and unit",
+          description:
+            "The unit follows the count, singular at 1. Click the count to type a number.",
+          content: (
+            <LiveStepper
+              label="Threads shown"
+              prefix="Show"
+              unit={["thread", "threads"]}
+              initial={3}
+              min={1}
+              max={20}
+            />
+          ),
+        },
+        {
+          label: "Ghost variant",
+          description: "The frame and buttons appear on hover or focus.",
+          content: (
+            <LiveStepper
+              label="Threads shown, ghost"
+              variant="ghost"
+              unit={["thread", "threads"]}
+              initial={5}
+              min={1}
+              max={20}
+            />
+          ),
+        },
+        {
+          label: "Disabled",
+          content: (
+            <LiveStepper
+              label="Threads shown, disabled"
+              disabled
+              initial={5}
+              min={1}
+              max={20}
+            />
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function FieldLayoutExample() {
+  const [archive, setArchive] = useState(true);
+  const [sort, setSort] = useState("recent");
+  const [recap, setRecap] = useState(true);
+  const [count, setCount] = useState(5);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [touched, setTouched] = useState(false);
+  const nameId = useId();
+  const missing = touched && name.trim() === "";
+  return (
+    <PrimitivePage
+      file="FieldLayout.tsx"
+      source={`import {
+  FieldDisclosure,
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  FormField,
+} from "../src/app/primitives/FieldLayout";
+
+<FieldGroup title="Threads">
+  <FieldList>
+    <FieldRow
+      label="Auto-archive"
+      description="Archive a thread a day after it finishes."
+      control={<Switch label="Auto-archive" checked={on} onChange={setOn} />}
+    />
+    <FieldRow label="Show" density="compact" accessory={…} control={…} />
+    <FieldDisclosure title="Advanced" summary="3 options">…</FieldDisclosure>
+  </FieldList>
+</FieldGroup>
+
+<FormField label="Workstream name" htmlFor={id} required
+  description="Shown in the sidebar." error={error}>
+  <input id={id} … />
+</FormField>`}
+      lead={{
+        label: "Field group and rows",
+        content: (
+          <Block>
+            <FieldGroup title="Threads">
+              <FieldList>
+                <FieldRow
+                  label="Auto-archive"
+                  description="Archive a thread a day after it finishes."
+                  control={
+                    <Switch
+                      label="Auto-archive"
+                      checked={archive}
+                      onChange={setArchive}
+                    />
+                  }
+                />
+                <FieldRow
+                  label="Sort"
+                  description="How the sidebar orders threads in a workstream."
+                  control={
+                    <SegmentedControl
+                      label="Sort threads in a workstream"
+                      value={sort}
+                      onChange={setSort}
+                      options={sortOptions}
+                    />
+                  }
+                  stacked
+                />
+              </FieldList>
+            </FieldGroup>
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "Compact rows with accessory",
+          description:
+            "A switch beside a count: the accessory sits just before the control.",
+          content: (
+            <Block>
+              <FieldList compact>
+                <FieldRow
+                  density="compact"
+                  label="Recap"
+                  accessory={
+                    <Switch
+                      label="Show recap"
+                      checked={recap}
+                      onChange={setRecap}
+                    />
+                  }
+                  control={
+                    <Stepper
+                      label="Recap threads"
+                      value={count}
+                      min={1}
+                      max={20}
+                      onChange={setCount}
+                      disabled={!recap}
+                    />
+                  }
+                />
+                <FieldRow
+                  density="compact"
+                  label="Needs you"
+                  accessory={
+                    <LiveSwitch
+                      label="Show Needs you"
+                      tone="needs-input"
+                      initial
+                    />
+                  }
+                />
+              </FieldList>
+            </Block>
+          ),
+        },
+        {
+          label: "Field disclosure",
+          description: "Hides rare options under a hairline.",
+          content: (
+            <Block>
+              <FieldList>
+                <FieldDisclosure
+                  title="Advanced"
+                  summary={open ? "Showing options" : "2 options"}
+                  open={open}
+                  onOpenChange={setOpen}
+                >
+                  <FieldRow
+                    density="compact"
+                    label="Keep history"
+                    control={<LiveSwitch label="Keep history" initial />}
+                  />
+                  <FieldRow
+                    density="compact"
+                    label="Debug panel"
+                    control={<LiveSwitch label="Debug panel" />}
+                  />
+                </FieldDisclosure>
+              </FieldList>
+            </Block>
+          ),
+        },
+        {
+          label: "Form field",
+          description:
+            "Leave the name empty and move on to see the validation message.",
+          content: (
+            <Block>
+              <FormField
+                label="Workstream name"
+                htmlFor={nameId}
+                required
+                description="Shown in the sidebar."
+                error={missing ? "Enter a name." : null}
+              >
+                <input
+                  id={nameId}
+                  value={name}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                  onBlur={() => setTouched(true)}
+                  aria-invalid={missing || undefined}
+                  className="h-8 w-full rounded-md border border-border bg-background px-2.5 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                />
+              </FormField>
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 export const primitiveExamples: GalleryExample[] = [
   {
     id: "status-dot",
@@ -1605,5 +2785,83 @@ export const primitiveExamples: GalleryExample[] = [
     description:
       "The letter for how a file changed: added, modified, deleted, renamed, copied, or type changed.",
     render: () => <FileChangeBadgeExample />,
+  },
+  {
+    id: "switch",
+    title: "Switch",
+    group: "Primitives",
+    description: "A toggle for a setting that is either on or off.",
+    render: () => <SwitchExample />,
+  },
+  {
+    id: "segmented-control",
+    title: "Segmented control",
+    group: "Primitives",
+    description: "A single choice among a few options, shown side by side.",
+    render: () => <SegmentedControlExample />,
+  },
+  {
+    id: "radio-card-group",
+    title: "Radio card group",
+    group: "Primitives",
+    description:
+      "One choice shown as visual cards, color swatches, or titled rows, plus a neutral radio.",
+    render: () => <RadioCardGroupExample />,
+  },
+  {
+    id: "action-button",
+    title: "Action button",
+    group: "Primitives",
+    description:
+      "Text, icon, and inline buttons for actions in cards, headers, and toolbars.",
+    render: () => <ActionButtonExample />,
+  },
+  {
+    id: "combobox-picker",
+    title: "Combobox picker",
+    group: "Primitives",
+    description:
+      "A button that opens a list to choose from, with or without search.",
+    render: () => <ComboboxPickerExample />,
+  },
+  {
+    id: "search-input",
+    title: "Search input",
+    group: "Primitives",
+    description:
+      "A search field with a leading icon, a clear button, and an optional shortcut hint.",
+    render: () => <SearchInputExample />,
+  },
+  {
+    id: "underline-tabs",
+    title: "Underline tabs",
+    group: "Primitives",
+    description:
+      "A row of tabs with a line under the current one, for pages and card steps.",
+    render: () => <UnderlineTabsExample />,
+  },
+  {
+    id: "pagination-controls",
+    title: "Pagination controls",
+    group: "Primitives",
+    description:
+      "Show more and show less buttons for a truncated list of threads.",
+    render: () => <PaginationControlsExample />,
+  },
+  {
+    id: "stepper",
+    title: "Stepper",
+    group: "Primitives",
+    description:
+      "A number with buttons to raise and lower it, or to type a value.",
+    render: () => <StepperExample />,
+  },
+  {
+    id: "field-layout",
+    title: "Field layout",
+    group: "Primitives",
+    description:
+      "Rows, groups, disclosures, and stacked fields for forms and panels.",
+    render: () => <FieldLayoutExample />,
   },
 ];

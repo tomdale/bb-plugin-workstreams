@@ -9,34 +9,17 @@
  * Shift+Return inserts a newline, and Cmd/Ctrl+Return submits and switches to
  * the new thread.
  */
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useBbNavigate, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import type { FeedbackScreenshot } from "../../domain/debug-feedback.ts";
 import type { RpcContract } from "../../server/contract.ts";
-import { DraftTextarea } from "../DraftTextarea.tsx";
-import { InlineError } from "../primitives/index.ts";
+import { ActionButton } from "../primitives/index.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { CROP_ICON } from "../workstream-icon.ts";
 import { useDebugMode } from "./debug.ts";
+import { DebugPromptDialog, isMac } from "./DebugPromptDialog.tsx";
 import {
   registerFeedbackBridge,
   type FeedbackOpenRequest,
@@ -83,10 +66,6 @@ const nextFrame = () =>
 const errorText = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
-const isMac = () =>
-  typeof navigator !== "undefined" &&
-  /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
-
 function readImageDimensions(
   previewUrl: string,
 ): Promise<{ width: number; height: number } | null> {
@@ -119,9 +98,6 @@ export function FeedbackDialog({
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const thread = useSidebarThread(request?.threadId ?? "");
-  const isCompactViewport = useIsCompactViewport();
-  const pointerCoarse = usePointerCoarse();
-  const softKeyboard = isCompactViewport && pointerCoarse;
 
   const [message, setMessage] = useState("");
   const [screenshots, setScreenshots] = useState<LocalScreenshot[]>([]);
@@ -378,42 +354,6 @@ export function FeedbackDialog({
     ],
   );
 
-  const onTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key !== "Enter" ||
-      event.defaultPrevented ||
-      event.nativeEvent.isComposing
-    ) {
-      return;
-    }
-    if (event.metaKey || event.ctrlKey) {
-      if (event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (canSubmit) void handleSubmit({ openThread: true });
-      return;
-    }
-    if (softKeyboard || event.shiftKey || event.altKey) {
-      return;
-    }
-    event.preventDefault();
-    if (canSubmit) void handleSubmit();
-  };
-
-  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (
-      event.key !== "Enter" ||
-      event.defaultPrevented ||
-      event.nativeEvent.isComposing ||
-      event.shiftKey ||
-      event.altKey ||
-      !(event.metaKey || event.ctrlKey)
-    ) {
-      return;
-    }
-    event.preventDefault();
-    if (canSubmit) void handleSubmit({ openThread: true });
-  };
-
   const previewItem = previewId
     ? (screenshots.find((item) => item.id === previewId) ?? null)
     : null;
@@ -439,246 +379,142 @@ export function FeedbackDialog({
         />
       ) : null}
 
-      <Dialog open={dialogVisible} onOpenChange={handleClose}>
-        <DialogContent
-          data-ws-feedback-capture-ignore="true"
-          data-ws-feedback-dialog=""
-          className="max-h-[90vh] max-w-lg gap-3 overflow-y-auto"
-          onOpenAutoFocus={(event) => {
+      <DebugPromptDialog
+        open={dialogVisible}
+        onOpenChange={handleClose}
+        dialogData={{
+          "data-ws-feedback-capture-ignore": "true",
+          "data-ws-feedback-dialog": "",
+        }}
+        dialogClassName="max-h-[90vh] overflow-y-auto"
+        icon="Bug"
+        title="Workstreams feedback"
+        subtitle={threadLabel ? `About ${threadLabel}` : null}
+        textareaRef={textareaRef}
+        textareaLabel="Feedback or question"
+        textareaClassName="min-h-24"
+        placeholder="Describe what went wrong or ask why Workstreams did this…"
+        rows={4}
+        value={message}
+        onValueChange={setMessage}
+        onPaste={(event) => {
+          const files = Array.from(event.clipboardData?.files ?? []);
+          if (files.length > 0) {
             event.preventDefault();
-            textareaRef.current?.focus();
-          }}
-        >
-          <DialogHeader className="gap-1">
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <Icon
-                name="Bug"
-                className="size-4 text-muted-foreground"
-                aria-hidden
-              />
-              <span>Workstreams feedback</span>
-            </DialogTitle>
-            {threadLabel ? (
-              <p className="truncate text-xs text-muted-foreground">
-                About {threadLabel}
-              </p>
-            ) : null}
-          </DialogHeader>
-
-          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-          <form
-            className="flex flex-col gap-3"
-            onKeyDown={onFormKeyDown}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (canSubmit) void handleSubmit();
-            }}
-          >
-            <div className="overflow-hidden rounded-lg border border-border bg-background/50 focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                aria-label="Attach screenshot images"
-                className="hidden"
-                onChange={(event) => {
-                  const files = Array.from(event.currentTarget.files ?? []);
-                  event.currentTarget.value = "";
-                  void addFiles(files);
-                }}
-              />
-              <DraftTextarea
-                ref={textareaRef}
-                aria-label="Feedback or question"
-                rows={4}
-                value={message}
-                disabled={submitting}
-                placeholder="Describe what went wrong or ask why Workstreams did this…"
-                onChange={(event) => setMessage(event.target.value)}
-                onKeyDown={onTextareaKeyDown}
-                onPaste={(event) => {
-                  const files = Array.from(event.clipboardData?.files ?? []);
-                  if (files.length > 0) {
-                    event.preventDefault();
-                    void addFiles(files);
-                  }
-                }}
-                className="block max-h-60 min-h-24 w-full resize-y bg-transparent px-3 py-2.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
-              />
-
-              {screenshots.length > 0 ? (
-                <div className="border-t border-border/60 px-2.5 py-2">
-                  <ul
-                    aria-label="Attached screenshots"
-                    className="flex flex-wrap gap-2"
-                  >
-                    {screenshots.map((shot, index) => (
-                      <li
-                        key={shot.id}
-                        className="group relative overflow-hidden rounded-md border border-border bg-muted/40"
+            void addFiles(files);
+          }
+        }}
+        composerAttachments={
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              aria-label="Attach screenshot images"
+              className="hidden"
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                void addFiles(files);
+              }}
+            />
+            {screenshots.length > 0 ? (
+              <div className="border-t border-border/60 px-2.5 py-2">
+                <ul
+                  aria-label="Attached screenshots"
+                  className="flex flex-wrap gap-2"
+                >
+                  {screenshots.map((shot, index) => (
+                    <li
+                      key={shot.id}
+                      className="group relative overflow-hidden rounded-md border border-border bg-muted/40"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Preview screenshot ${index + 1}`}
+                        onClick={() =>
+                          setPreviewId((current) =>
+                            current === shot.id ? null : shot.id,
+                          )
+                        }
+                        className="block cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       >
-                        <button
-                          type="button"
-                          aria-label={`Preview screenshot ${index + 1}`}
-                          onClick={() =>
-                            setPreviewId((current) =>
-                              current === shot.id ? null : shot.id,
-                            )
-                          }
-                          className="block cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        >
-                          <img
-                            src={shot.previewUrl}
-                            alt={shot.file.name}
-                            className="h-16 w-24 object-cover"
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Remove screenshot ${index + 1}`}
-                          onClick={() => removeScreenshot(shot.id)}
-                          className="absolute top-1 right-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border hover:bg-background"
-                        >
-                          <Icon name="X" className="size-3" aria-hidden />
-                        </button>
-                        {shot.width && shot.height ? (
-                          <span className="pointer-events-none absolute bottom-0.5 left-1 rounded bg-background/85 px-1 text-[10px] tabular-nums text-muted-foreground">
-                            {shot.width}×{shot.height}
-                          </span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                  {previewItem ? (
-                    <div className="mt-2 overflow-hidden rounded-md border border-border bg-muted/30 p-1.5">
-                      <img
-                        src={previewItem.previewUrl}
-                        alt={previewItem.file.name}
-                        className="max-h-44 w-full rounded object-contain"
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <div className="flex items-center justify-between gap-2 border-t border-border/70 px-2 py-1.5">
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={
-                      submitting || screenshots.length >= MAX_SCREENSHOTS
-                    }
-                    className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => setClipping(true)}
-                  >
-                    <Icon name={CROP_ICON} className="size-3.5" aria-hidden />
-                    <span>Clip window</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={
-                      submitting || screenshots.length >= MAX_SCREENSHOTS
-                    }
-                    className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Icon name="Plus" className="size-3.5" aria-hidden />
-                    <span>Attach image</span>
-                  </Button>
-                </div>
-                <span className="text-[11px] text-muted-foreground">
-                  Paste images with {isMac() ? "⌘V" : "Ctrl+V"}
-                </span>
+                        <img
+                          src={shot.previewUrl}
+                          alt={shot.file.name}
+                          className="h-16 w-24 object-cover"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove screenshot ${index + 1}`}
+                        onClick={() => removeScreenshot(shot.id)}
+                        className="absolute top-1 right-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border hover:bg-background"
+                      >
+                        <Icon name="X" className="size-3" aria-hidden />
+                      </button>
+                      {shot.width && shot.height ? (
+                        <span className="pointer-events-none absolute bottom-0.5 left-1 rounded bg-background/85 px-1 text-[10px] tabular-nums text-muted-foreground">
+                          {shot.width}×{shot.height}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {previewItem ? (
+                  <div className="mt-2 overflow-hidden rounded-md border border-border bg-muted/30 p-1.5">
+                    <img
+                      src={previewItem.previewUrl}
+                      alt={previewItem.file.name}
+                      className="max-h-44 w-full rounded object-contain"
+                    />
+                  </div>
+                ) : null}
               </div>
-            </div>
-
-            {target?.error ? (
-              <InlineError>{target.error}</InlineError>
-            ) : error ? (
-              <InlineError>{error}</InlineError>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Includes thread state, recent traces, and workstream info.
-                {destinationLabel
-                  ? ` Starts a background thread in ${destinationLabel}.`
-                  : " Starts a background thread."}
-              </p>
-            )}
-
-            <DialogFooter className="gap-2 sm:justify-end">
-              <Button
-                type="button"
+            ) : null}
+          </>
+        }
+        composerFooter={
+          <div className="flex items-center justify-between gap-2 border-t border-border/70 px-2 py-1.5">
+            <div className="flex items-center gap-1">
+              <ActionButton
                 variant="ghost"
-                disabled={submitting}
-                onClick={() => handleClose(false)}
+                size="sm"
+                disabled={submitting || screenshots.length >= MAX_SCREENSHOTS}
+                onClick={() => setClipping(true)}
               >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!canSubmit}
-                aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
-                onClick={() => void handleSubmit({ openThread: true })}
-                className={cn("gap-1.5")}
+                <Icon name={CROP_ICON} className="size-3.5" aria-hidden />
+                <span>Clip window</span>
+              </ActionButton>
+              <ActionButton
+                variant="ghost"
+                size="sm"
+                disabled={submitting || screenshots.length >= MAX_SCREENSHOTS}
+                onClick={() => fileInputRef.current?.click()}
               >
-                {submittingMode === "open" ? (
-                  <>
-                    <Icon
-                      name="Spinner"
-                      className="size-3.5 animate-spin motion-reduce:animate-none"
-                      aria-hidden
-                    />
-                    <span>Starting…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Start &amp; open</span>
-                    <span
-                      aria-hidden="true"
-                      className="text-[11px] opacity-70 max-md:pointer-coarse:hidden"
-                    >
-                      {isMac() ? "⌘↵" : "Ctrl↵"}
-                    </span>
-                  </>
-                )}
-              </Button>
-              <Button
-                type="submit"
-                disabled={!canSubmit}
-                aria-keyshortcuts="Enter"
-                className={cn("gap-1.5")}
-              >
-                {submittingMode === "background" ? (
-                  <>
-                    <Icon
-                      name="Spinner"
-                      className="size-3.5 animate-spin motion-reduce:animate-none"
-                      aria-hidden
-                    />
-                    <span>Starting…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Start thread</span>
-                    <span
-                      aria-hidden="true"
-                      className="text-[11px] opacity-70 max-md:pointer-coarse:hidden"
-                    >
-                      ↵
-                    </span>
-                  </>
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                <Icon name="Plus" className="size-3.5" aria-hidden />
+                <span>Attach image</span>
+              </ActionButton>
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              Paste images with {isMac() ? "⌘V" : "Ctrl+V"}
+            </span>
+          </div>
+        }
+        error={target?.error ?? error}
+        footerNote={
+          <>
+            Includes thread state, recent traces, and workstream info.
+            {destinationLabel
+              ? ` Starts a background thread in ${destinationLabel}.`
+              : " Starts a background thread."}
+          </>
+        }
+        submittingMode={submittingMode}
+        canSubmit={canSubmit}
+        onSubmit={(mode) => void handleSubmit({ openThread: mode === "open" })}
+      />
     </>
   );
 }

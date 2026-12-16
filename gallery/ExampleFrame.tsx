@@ -22,7 +22,7 @@ import {
 } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Icon } from "../components/ui/icon";
-import { SettingSwitch } from "../src/app/settings/ui";
+import { Switch } from "../src/app/primitives";
 
 export type GalleryMode = "standalone" | "embedded";
 const GalleryModeContext = createContext<GalleryMode>("standalone");
@@ -314,12 +314,7 @@ export function Toggle({
   return (
     <label className="gallery-knob gallery-toggle">
       <span className="gallery-knob-label">{label}</span>
-      <SettingSwitch
-        size="sm"
-        label={label}
-        checked={checked}
-        onChange={onChange}
-      />
+      <Switch size="sm" label={label} checked={checked} onChange={onChange} />
     </label>
   );
 }

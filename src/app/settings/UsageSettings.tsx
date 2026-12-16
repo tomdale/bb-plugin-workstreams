@@ -22,14 +22,15 @@ import {
 import type { RpcContract } from "../../server/contract.ts";
 import { usePrefs } from "../prefs.ts";
 import { formatCount } from "../usage/format.ts";
-import { InlineError, LoadingState } from "../primitives/index.ts";
-import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 import {
-  SectionRows,
-  SettingRow,
-  SettingSwitch,
-  SettingsGroup,
-} from "./ui.tsx";
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  InlineError,
+  LoadingState,
+  Switch,
+} from "../primitives/index.ts";
+import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 
 type Usage = Prefs["usage"];
 type Metric = (typeof LIMIT_METRIC)[LimitKey];
@@ -348,7 +349,7 @@ export function UsageSettings({
       {(error ?? status.error) ? (
         <InlineError size="sm">{error ?? status.error}</InlineError>
       ) : null}
-      <SettingsGroup
+      <FieldGroup
         title="Spend limits"
         action={
           <Button
@@ -364,18 +365,18 @@ export function UsageSettings({
       >
         {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
             frames its own settings the same way */}
-        <SectionRows compact>
+        <FieldList compact>
           <p className="pb-1 text-xs leading-relaxed text-muted-foreground">
             When a pause threshold is reached, Workstreams stops calling models
             until it ends or you resume.
           </p>
           <UsageLimitsTable usage={prefs.usage} onSave={update} />
           <div className="border-t border-border/60 pt-2">
-            <SettingRow
+            <FieldRow
               label="Flag unusual usage"
               description="Flags spikes, repeated loops, and unmetered bursts on the Usage page."
               control={
-                <SettingSwitch
+                <Switch
                   size="sm"
                   label="Flag unusual usage"
                   checked={prefs.usage.detectors}
@@ -384,8 +385,8 @@ export function UsageSettings({
               }
             />
           </div>
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
     </div>
   );
 }

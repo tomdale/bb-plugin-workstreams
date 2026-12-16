@@ -29,7 +29,13 @@ import {
 } from "../../domain/workstreamColor.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
 import { Hint } from "../Hint.tsx";
-import { Badge, EmptyState, InlineError } from "../primitives/index.ts";
+import {
+  Badge,
+  EmptyState,
+  InlineError,
+  SearchInput,
+  SegmentedControl,
+} from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
@@ -349,41 +355,18 @@ export function TodosView({
       </form>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div
+        <SegmentedControl
+          variant="pill"
           role="tablist"
-          aria-label="Todo status"
-          className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 p-0.5"
-        >
-          {(
-            [
-              ["open", "Open", counts.open],
-              ["snoozed", "Snoozed", counts.snoozed],
-              ["done", "Done", counts.done],
-            ] as const
-          ).map(([id, label, count]) => {
-            const active = statusFilter === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setStatusFilter(id)}
-                className={cn(
-                  "cursor-pointer rounded-sm px-2.5 py-1 text-xs font-medium transition-colors",
-                  active
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {label}
-                <span className="ml-1.5 tabular-nums text-muted-foreground">
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+          label="Todo status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { value: "open", label: "Open", count: counts.open },
+            { value: "snoozed", label: "Snoozed", count: counts.snoozed },
+            { value: "done", label: "Done", count: counts.done },
+          ]}
+        />
         <SelectField
           label="Filter by priority"
           value={priorityFilter}
@@ -400,12 +383,14 @@ export function TodosView({
             className="h-8 w-44 text-xs"
           />
         ) : null}
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+        <SearchInput
+          size="md"
+          label="Search todos"
           placeholder="Search todos…"
-          aria-label="Search todos"
-          className="ml-auto h-8 w-48 text-xs"
+          value={query}
+          onChange={setQuery}
+          className="ml-auto w-48"
+          inputClassName="text-xs"
         />
       </div>
 

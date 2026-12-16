@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract, RepairPreview } from "../../server/contract.ts";
-import { secondaryButton, primaryButton } from "./controls.ts";
+import { ActionButton } from "./../primitives/index.ts";
 import { counted } from "../../domain/plural.ts";
 import { InlineError } from "../primitives/index.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
@@ -58,14 +58,15 @@ export function Repair({
         the threads it placed itself. Previewing makes model calls but moves no
         threads and changes no titles.
       </p>
-      <button
-        type="button"
-        className={`${secondaryButton} mt-3`}
+      <ActionButton
+        variant="outline"
+        size="sm"
+        className="mt-3"
         disabled={busy || !threadIds.length || threadIds.length > 100}
         onClick={() => void run(false)}
       >
         {busy ? "Previewing…" : "Preview moves"}
-      </button>
+      </ActionButton>
       {threadIds.length > 100 ? (
         <p className="mt-2 text-xs">
           This view previews up to 100 threads. For a larger set, preview
@@ -93,14 +94,15 @@ export function Repair({
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            className={`${primaryButton} mt-3`}
+          <ActionButton
+            variant="primary"
+            size="sm"
+            className="mt-3"
             disabled={busy || plan.rows.every((row) => row.error)}
             onClick={() => void run(true)}
           >
             Apply the preview
-          </button>
+          </ActionButton>
         </div>
       ) : null}
       <p role="status" aria-live="polite" className="mt-2 text-xs">

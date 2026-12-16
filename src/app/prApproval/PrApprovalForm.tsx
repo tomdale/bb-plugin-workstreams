@@ -29,6 +29,11 @@ import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Hint } from "../Hint.tsx";
+import {
+  FOOTER_BUTTON_CLASS,
+  SegmentedControl,
+  type SegmentedOption,
+} from "../primitives/index.ts";
 import { PrCodeEvidenceView } from "./PrCodeEvidenceView.tsx";
 import { PrDiffView } from "./PrDiffView.tsx";
 import {
@@ -50,11 +55,10 @@ import {
   viewedPrCount,
   type PrApprovalFormState,
   type PrBodyMode,
+  type PrFeedbackScope,
   type PrDraftEditState,
 } from "./pr-approval-state.ts";
 
-const FOOTER_BUTTON_CLASS =
-  "text-[13px] max-sm:px-2.5 max-md:pointer-coarse:h-11";
 const TITLE_COUNT_THRESHOLD = Math.floor(MAX_PR_TITLE_LENGTH * 0.85);
 const FEEDBACK_COUNT_THRESHOLD = Math.floor(MAX_PR_FEEDBACK_LENGTH * 0.8);
 
@@ -723,28 +727,6 @@ export function PrApprovalForm({
     handleSendChanges();
   };
 
-  const moveDraftRadio = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.key !== "ArrowLeft" &&
-      event.key !== "ArrowRight" &&
-      event.key !== "ArrowUp" &&
-      event.key !== "ArrowDown"
-    ) {
-      return;
-    }
-    event.preventDefault();
-    const radios = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
-    );
-    const current = radios.indexOf(event.target as HTMLButtonElement);
-    if (current < 0) return;
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
-    const next = radios[(current + step + radios.length) % radios.length]!;
-    next.focus();
-    next.click();
-  };
-
   const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
       (event.metaKey || event.ctrlKey) &&
@@ -785,6 +767,19 @@ export function PrApprovalForm({
       : currentDraft.mode === "evidence" && !showEvidenceTab
         ? "preview"
         : currentDraft.mode;
+  const descriptionViewOptions: SegmentedOption<PrBodyMode>[] = [
+    ...(hasExistingBaseline
+      ? [{ value: "diff" as const, label: "Changes" }]
+      : []),
+    { value: "preview", label: "Preview" },
+    { value: "edit", label: "Edit" },
+    ...(!hasExistingBaseline && currentEdited
+      ? [{ value: "diff" as const, label: "Your edits" }]
+      : []),
+    ...(showEvidenceTab
+      ? [{ value: "evidence" as const, label: evidenceLabel }]
+      : []),
+  ];
   const commitCount =
     currentPr.stats?.totalCommits ?? currentPr.commits?.length ?? 0;
   const fileCount =
@@ -984,50 +979,22 @@ export function PrApprovalForm({
             ) : null}
             {currentPr.draft !== undefined ? (
               /* slop-ok: 1 user requested interactive Ready/Draft toggle */
-              <div
-                role="radiogroup"
-                aria-label="Pull request state"
-                tabIndex={-1}
-                onKeyDown={moveDraftRadio}
-                className="inline-flex items-center rounded-md border border-border bg-background/60 p-0.5 text-xs"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={!isDraftState}
-                  tabIndex={!isDraftState ? 0 : -1}
-                  disabled={disabled}
-                  onClick={() =>
-                    updateCurrentDraft((draft) => ({ ...draft, draft: false }))
-                  }
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1.5",
-                    !isDraftState
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Ready
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={isDraftState}
-                  tabIndex={isDraftState ? 0 : -1}
-                  disabled={disabled}
-                  onClick={() =>
-                    updateCurrentDraft((draft) => ({ ...draft, draft: true }))
-                  }
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1.5",
-                    isDraftState
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Draft
-                </button>
-              </div>
+              <SegmentedControl<"ready" | "draft">
+                label="Pull request state"
+                variant="subtle"
+                value={isDraftState ? "draft" : "ready"}
+                disabled={disabled}
+                onChange={(next) =>
+                  updateCurrentDraft((draft) => ({
+                    ...draft,
+                    draft: next === "draft",
+                  }))
+                }
+                options={[
+                  { value: "ready", label: "Ready" },
+                  { value: "draft", label: "Draft" },
+                ]}
+              />
             ) : null}
           </div>
         </div>
@@ -1129,99 +1096,18 @@ export function PrApprovalForm({
                 <span className="text-muted-foreground">Edited</span>
               ) : null}
             </div>
-            <div
+            <SegmentedControl<PrBodyMode>
+              label="Description view"
+              variant="subtle"
               role="group"
-              aria-label="Description view"
-              className="inline-flex shrink-0 items-center rounded-md border border-border/80 bg-background/60 p-0.5"
-            >
-              {hasExistingBaseline ? (
-                <button
-                  type="button"
-                  aria-pressed={activeMode === "diff"}
-                  disabled={disabled}
-                  onClick={() =>
-                    updateCurrentDraft((draft) => ({ ...draft, mode: "diff" }))
-                  }
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
-                    activeMode === "diff"
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Changes
-                </button>
-              ) : null}
-              <button
-                type="button"
-                aria-pressed={activeMode === "preview"}
-                disabled={disabled}
-                onClick={() =>
-                  updateCurrentDraft((draft) => ({ ...draft, mode: "preview" }))
-                }
-                className={cn(
-                  "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
-                  activeMode === "preview"
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Preview
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeMode === "edit"}
-                disabled={disabled}
-                onClick={openBodyEdit}
-                className={cn(
-                  "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
-                  activeMode === "edit"
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Edit
-              </button>
-              {!hasExistingBaseline && currentEdited ? (
-                <button
-                  type="button"
-                  aria-pressed={activeMode === "diff"}
-                  disabled={disabled}
-                  onClick={() =>
-                    updateCurrentDraft((draft) => ({ ...draft, mode: "diff" }))
-                  }
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
-                    activeMode === "diff"
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Your edits
-                </button>
-              ) : null}
-              {showEvidenceTab ? (
-                <button
-                  type="button"
-                  aria-pressed={activeMode === "evidence"}
-                  disabled={disabled}
-                  onClick={() =>
-                    updateCurrentDraft((draft) => ({
-                      ...draft,
-                      mode: "evidence",
-                    }))
-                  }
-                  className={cn(
-                    "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
-                    activeMode === "evidence"
-                      ? "bg-accent text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {evidenceLabel}
-                </button>
-              ) : null}
-            </div>
+              value={activeMode}
+              disabled={disabled}
+              onChange={(mode) => {
+                if (mode === "edit") openBodyEdit();
+                else updateCurrentDraft((draft) => ({ ...draft, mode }));
+              }}
+              options={descriptionViewOptions}
+            />
           </div>
 
           <div
@@ -1279,56 +1165,21 @@ export function PrApprovalForm({
                 <span className="font-medium text-muted-foreground">
                   Feedback for
                 </span>
-                <div
-                  role="radiogroup"
-                  aria-label="Feedback scope"
-                  className="inline-flex items-center rounded-md border border-border bg-background/60 p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={formState.feedbackScope === "current"}
-                    onClick={() => {
-                      const base = syncPendingText();
-                      const next = {
-                        ...base,
-                        feedbackScope: "current" as const,
-                      };
-                      latestState.current = next;
-                      setFormState(next);
-                    }}
-                    className={cn(
-                      "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors",
-                      formState.feedbackScope === "current"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    PR {safeIndex + 1}
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={formState.feedbackScope === "stack"}
-                    onClick={() => {
-                      const base = syncPendingText();
-                      const next = {
-                        ...base,
-                        feedbackScope: "stack" as const,
-                      };
-                      latestState.current = next;
-                      setFormState(next);
-                    }}
-                    className={cn(
-                      "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors",
-                      formState.feedbackScope === "stack"
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    Whole stack
-                  </button>
-                </div>
+                <SegmentedControl<PrFeedbackScope>
+                  label="Feedback scope"
+                  variant="subtle"
+                  value={formState.feedbackScope}
+                  onChange={(feedbackScope) => {
+                    const base = syncPendingText();
+                    const next = { ...base, feedbackScope };
+                    latestState.current = next;
+                    setFormState(next);
+                  }}
+                  options={[
+                    { value: "current", label: `PR ${safeIndex + 1}` },
+                    { value: "stack", label: "Whole stack" },
+                  ]}
+                />
               </div>
             ) : null}
             <input

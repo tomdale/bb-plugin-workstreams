@@ -8,7 +8,6 @@ import {
 } from "react";
 import { experimental_useSidebarThreads } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
   ARCHIVED_LIMIT,
@@ -25,7 +24,17 @@ import {
   RecapCardSettings,
   RecapSettings,
 } from "../recap/RecapSettings.tsx";
-import { InlineError, LoadingState } from "../primitives/index.ts";
+import {
+  ComboboxPicker,
+  FieldList,
+  FieldRow,
+  InlineError,
+  LoadingState,
+  SearchInput,
+  SegmentedControl,
+  Stepper,
+  Switch,
+} from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import {
   PullRequestWakeEvents,
@@ -65,16 +74,6 @@ import {
   type PreviewTarget,
 } from "./SettingsPreview.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
-import {
-  ChoiceDropdown,
-  CompactSettingRow,
-  SectionRows,
-  SegmentedControl,
-  SettingRow,
-  SettingSwitch,
-  SettingsPicker,
-  Stepper,
-} from "./ui.tsx";
 import {
   UsageLimitsTable,
   UsageSettings,
@@ -326,54 +325,19 @@ export function WorkstreamsSettings() {
               }}
             />
           </nav>
-          <div className="relative min-w-0 flex-1">
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            >
-              <circle cx="7" cy="7" r="4.5" />
-              <path d="m10.5 10.5 3 3" />
-            </svg>
-            <input
-              ref={searchRef}
-              type="text"
-              role="searchbox"
-              autoComplete="off"
-              aria-label="Search Workstreams settings"
-              placeholder="Search settings…"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.currentTarget.value);
-                scrollToSettingsTop();
-              }}
-              className="h-8 w-full rounded-md border border-border bg-background pr-8 pl-8 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
-            />
-            {query ? (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  setQuery("");
-                  searchRef.current?.focus();
-                }}
-                className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <Icon name="X" aria-hidden className="size-3.5" />
-              </button>
-            ) : (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-border px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground"
-              >
-                /
-              </span>
-            )}
-          </div>
+          <SearchInput
+            ref={searchRef}
+            className="flex-1"
+            label="Search Workstreams settings"
+            placeholder="Search settings…"
+            value={query}
+            onChange={(next) => {
+              setQuery(next);
+              scrollToSettingsTop();
+            }}
+            onClear={() => setQuery("")}
+            shortcutHint="/"
+          />
           <button
             type="button"
             aria-pressed={modifiedOnly}
@@ -574,6 +538,51 @@ function FilteredSettingsView({
     })) ?? []),
   ];
 
+  const sectionRow = (
+    label: string,
+    stepperLabel: string,
+    checked: boolean,
+    onToggle: (next: boolean) => void,
+    count: number,
+    limit: { min: number; max: number },
+    onCountChange: (next: number) => void,
+  ) => (
+    <FieldRow
+      density="compact"
+      label={label}
+      accessory={
+        <Stepper
+          size="sm"
+          label={stepperLabel}
+          unit={["thread", "threads"]}
+          value={count}
+          min={limit.min}
+          max={limit.max}
+          disabled={!checked}
+          onChange={onCountChange}
+        />
+      }
+      control={
+        <Switch size="sm" label={label} checked={checked} onChange={onToggle} />
+      }
+    />
+  );
+
+  const switchRow = (
+    label: string,
+    description: ReactNode,
+    checked: boolean,
+    onChange: (next: boolean) => void,
+  ) => (
+    <FieldRow
+      label={label}
+      description={description}
+      control={
+        <Switch size="sm" label={label} checked={checked} onChange={onChange} />
+      }
+    />
+  );
+
   const renderItem = (entry: SettingIndexEntry): ReactNode => {
     if (entry.id === "recaps.card")
       return <RecapCardSettings showPreview={!previewing} />;
@@ -603,118 +612,49 @@ function FilteredSettingsView({
 
     switch (entry.id) {
       case "sidebar.showUpNext":
-        return (
-          <CompactSettingRow
-            label="Up Next"
-            accessory={
-              <Stepper
-                size="sm"
-                label="Up Next threads shown"
-                unit={["thread", "threads"]}
-                value={prefs.upNext.shown}
-                min={UP_NEXT_SHOWN.min}
-                max={UP_NEXT_SHOWN.max}
-                disabled={!prefs.sidebar.showUpNext}
-                onChange={(shown) => update({ upNext: { shown } })}
-              />
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Up Next"
-                checked={prefs.sidebar.showUpNext}
-                onChange={(showUpNext) => update({ sidebar: { showUpNext } })}
-              />
-            }
-          />
+        return sectionRow(
+          "Up Next",
+          "Up Next threads shown",
+          prefs.sidebar.showUpNext,
+          (showUpNext) => update({ sidebar: { showUpNext } }),
+          prefs.upNext.shown,
+          UP_NEXT_SHOWN,
+          (shown) => update({ upNext: { shown } }),
         );
       case "sidebar.showRecent":
-        return (
-          <CompactSettingRow
-            label="Recents"
-            accessory={
-              <Stepper
-                size="sm"
-                label="recent threads shown"
-                unit={["thread", "threads"]}
-                value={prefs.sidebar.recentLimit}
-                min={RECENT_LIMIT.min}
-                max={RECENT_LIMIT.max}
-                disabled={!prefs.sidebar.showRecent}
-                onChange={(recentLimit) => update({ sidebar: { recentLimit } })}
-              />
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Recents"
-                checked={prefs.sidebar.showRecent}
-                onChange={(showRecent) => update({ sidebar: { showRecent } })}
-              />
-            }
-          />
+        return sectionRow(
+          "Recents",
+          "recent threads shown",
+          prefs.sidebar.showRecent,
+          (next) => update({ sidebar: { showRecent: next } }),
+          prefs.sidebar.recentLimit,
+          RECENT_LIMIT,
+          (next) => update({ sidebar: { recentLimit: next } }),
         );
       case "sidebar.showSnoozed":
-        return (
-          <CompactSettingRow
-            label="Snoozed"
-            accessory={
-              <Stepper
-                size="sm"
-                label="snoozed threads shown"
-                unit={["thread", "threads"]}
-                value={prefs.sidebar.snoozedLimit}
-                min={SNOOZED_LIMIT.min}
-                max={SNOOZED_LIMIT.max}
-                disabled={!prefs.sidebar.showSnoozed}
-                onChange={(snoozedLimit) =>
-                  update({ sidebar: { snoozedLimit } })
-                }
-              />
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Snoozed"
-                checked={prefs.sidebar.showSnoozed}
-                onChange={(showSnoozed) => update({ sidebar: { showSnoozed } })}
-              />
-            }
-          />
+        return sectionRow(
+          "Snoozed",
+          "snoozed threads shown",
+          prefs.sidebar.showSnoozed,
+          (next) => update({ sidebar: { showSnoozed: next } }),
+          prefs.sidebar.snoozedLimit,
+          SNOOZED_LIMIT,
+          (next) => update({ sidebar: { snoozedLimit: next } }),
         );
       case "sidebar.showArchived":
-        return (
-          <CompactSettingRow
-            label="Archived"
-            accessory={
-              <Stepper
-                size="sm"
-                label="archived threads shown"
-                unit={["thread", "threads"]}
-                value={prefs.sidebar.archivedLimit}
-                min={ARCHIVED_LIMIT.min}
-                max={ARCHIVED_LIMIT.max}
-                disabled={!prefs.sidebar.showArchived}
-                onChange={(archivedLimit) =>
-                  update({ sidebar: { archivedLimit } })
-                }
-              />
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Archived"
-                checked={prefs.sidebar.showArchived}
-                onChange={(showArchived) =>
-                  update({ sidebar: { showArchived } })
-                }
-              />
-            }
-          />
+        return sectionRow(
+          "Archived",
+          "archived threads shown",
+          prefs.sidebar.showArchived,
+          (next) => update({ sidebar: { showArchived: next } }),
+          prefs.sidebar.archivedLimit,
+          ARCHIVED_LIMIT,
+          (next) => update({ sidebar: { archivedLimit: next } }),
         );
       case "sidebar.rows":
         return (
-          <CompactSettingRow
+          <FieldRow
+            density="compact"
             label="Rows"
             stackNarrow
             control={
@@ -732,7 +672,8 @@ function FilteredSettingsView({
         );
       case "sidebar.timestamps":
         return (
-          <CompactSettingRow
+          <FieldRow
+            density="compact"
             label="Timestamp"
             stackNarrow
             control={
@@ -751,7 +692,8 @@ function FilteredSettingsView({
         );
       case "sidebar.threadCount":
         return (
-          <CompactSettingRow
+          <FieldRow
+            density="compact"
             label="Thread count"
             stackNarrow
             control={
@@ -766,7 +708,8 @@ function FilteredSettingsView({
         );
       case "sidebar.needsYouCount":
         return (
-          <CompactSettingRow
+          <FieldRow
+            density="compact"
             label="Threads that need you"
             stackNarrow
             control={
@@ -782,23 +725,15 @@ function FilteredSettingsView({
           />
         );
       case "sidebar.phoneHome":
-        return (
-          <SettingRow
-            label="Up Next and workstreams on phones"
-            description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Up Next and workstreams on phones"
-                checked={prefs.sidebar.phoneHome}
-                onChange={(phoneHome) => update({ sidebar: { phoneHome } })}
-              />
-            }
-          />
+        return switchRow(
+          "Up Next and workstreams on phones",
+          "Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream.",
+          prefs.sidebar.phoneHome,
+          (phoneHome) => update({ sidebar: { phoneHome } }),
         );
       case "upNext.shown":
         return (
-          <SettingRow
+          <FieldRow
             label="Threads shown"
             description="How many rows Up Next shows before Show more."
             control={
@@ -815,63 +750,35 @@ function FilteredSettingsView({
           />
         );
       case "upNext.fill":
-        return (
-          <SettingRow
-            label="Show read threads"
-            description={
-              prefs.upNext.fill
-                ? "Threads you have already read fill remaining rows."
-                : "Skips read threads that don't need your answer or review."
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Show read threads"
-                checked={prefs.upNext.fill}
-                onChange={(fill) => update({ upNext: { fill } })}
-              />
-            }
-          />
+        return switchRow(
+          "Show read threads",
+
+          prefs.upNext.fill
+            ? "Threads you have already read fill remaining rows."
+            : "Skips read threads that don't need your answer or review.",
+          prefs.upNext.fill,
+          (fill) => update({ upNext: { fill } }),
         );
       case "upNext.showAdvanceToggle":
-        return (
-          <SettingRow
-            label="Show Auto toggle"
-            description="Shows or hides the Auto switch in the Up Next header."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Show Auto toggle"
-                checked={prefs.upNext.showAdvanceToggle}
-                onChange={(showAdvanceToggle) =>
-                  update({ upNext: { showAdvanceToggle } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Show Auto toggle",
+          "Shows or hides the Auto switch in the Up Next header.",
+          prefs.upNext.showAdvanceToggle,
+          (showAdvanceToggle) => update({ upNext: { showAdvanceToggle } }),
         );
       case "upNext.unreadFirst":
-        return (
-          <SettingRow
-            label="Prioritize unread threads"
-            description={
-              prefs.upNext.unreadFirst
-                ? "Unread threads come before read ones."
-                : "Every thread ranks by what it needs from you."
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Prioritize unread threads"
-                checked={prefs.upNext.unreadFirst}
-                onChange={(unreadFirst) => update({ upNext: { unreadFirst } })}
-              />
-            }
-          />
+        return switchRow(
+          "Prioritize unread threads",
+
+          prefs.upNext.unreadFirst
+            ? "Unread threads come before read ones."
+            : "Every thread ranks by what it needs from you.",
+          prefs.upNext.unreadFirst,
+          (unreadFirst) => update({ upNext: { unreadFirst } }),
         );
       case "upNext.freshWindow":
         return (
-          <SettingRow
+          <FieldRow
             label="Prioritize recent threads"
             description="Rank threads whose turn ended within this window before older ones."
             stackNarrow
@@ -887,47 +794,27 @@ function FilteredSettingsView({
           />
         );
       case "upNext.protectWaiting":
-        return (
-          <SettingRow
-            label="Keep waiting handoffs in Up Next"
-            description="Keeps unposted reviews, staged handoffs, and stalled unblocks in Up Next even after a glance."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Keep waiting handoffs in Up Next"
-                checked={prefs.upNext.protectWaiting}
-                onChange={(protectWaiting) =>
-                  update({ upNext: { protectWaiting } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Keep waiting handoffs in Up Next",
+          "Keeps unposted reviews, staged handoffs, and stalled unblocks in Up Next even after a glance.",
+          prefs.upNext.protectWaiting,
+          (protectWaiting) => update({ upNext: { protectWaiting } }),
         );
       case "threads.organizeAsYouWrite":
-        return (
-          <SettingRow
-            label="Name and organize as you write"
-            description="Preview a new thread's workstream in the composer after you pause typing."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Name and organize as you write"
-                checked={prefs.newWork.organizeAsYouWrite}
-                onChange={(organizeAsYouWrite) =>
-                  update({ newWork: { organizeAsYouWrite } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Name and organize as you write",
+          "Preview a new thread's workstream in the composer after you pause typing.",
+          prefs.newWork.organizeAsYouWrite,
+          (organizeAsYouWrite) => update({ newWork: { organizeAsYouWrite } }),
         );
       case "threads.defaultProjectId":
         return (
-          <SettingRow
+          <FieldRow
             label="Default project"
             description="Fallback project when starting a thread from a workstream's ＋ button."
             stackNarrow
             control={
-              <SettingsPicker
+              <ComboboxPicker
                 label="Default project"
                 value={prefs.newWork.defaultProjectId}
                 options={projectOptions}
@@ -941,19 +828,11 @@ function FilteredSettingsView({
           />
         );
       case "threads.autoTitle":
-        return (
-          <SettingRow
-            label="Keep titles current"
-            description="Title new threads promptly and update titles to follow their current focus."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Keep titles current"
-                checked={prefs.threads.autoTitle}
-                onChange={(autoTitle) => update({ threads: { autoTitle } })}
-              />
-            }
-          />
+        return switchRow(
+          "Keep titles current",
+          "Title new threads promptly and update titles to follow their current focus.",
+          prefs.threads.autoTitle,
+          (autoTitle) => update({ threads: { autoTitle } }),
         );
       case "models.threadModel":
         return (
@@ -981,7 +860,7 @@ function FilteredSettingsView({
         return <ActionButtonsMatrix prefs={prefs} update={update} />;
       case "threads.headingScroll":
         return (
-          <SettingRow
+          <FieldRow
             label="Title on scroll"
             description="Minimize the heading into the title bar as you scroll, or float it over the thread."
             stackNarrow
@@ -1002,7 +881,7 @@ function FilteredSettingsView({
         );
       case "threads.headingAlign":
         return (
-          <SettingRow
+          <FieldRow
             label="Title alignment"
             description="Place the minimized title's slot at the left or middle of the title bar."
             stackNarrow
@@ -1024,7 +903,7 @@ function FilteredSettingsView({
       case "threads.headingTransition":
         return (
           <div className="space-y-4">
-            <SettingRow
+            <FieldRow
               label="Title transition"
               description={
                 TITLE_TRANSITIONS.find(
@@ -1033,7 +912,8 @@ function FilteredSettingsView({
               }
               stackNarrow
               control={
-                <ChoiceDropdown
+                <ComboboxPicker
+                  searchable={false}
                   label="Title transition"
                   value={prefs.threads.headingTransition}
                   options={TITLE_TRANSITIONS}
@@ -1044,7 +924,7 @@ function FilteredSettingsView({
               }
             />
             {prefs.threads.headingTransition !== "fade" ? (
-              <SettingRow
+              <FieldRow
                 label="Scroll style"
                 description={
                   prefs.threads.headingHandoff === "direct"
@@ -1070,74 +950,35 @@ function FilteredSettingsView({
           </div>
         );
       case "threads.showContextCard":
-        return (
-          <SettingRow
-            label="Show workstream and similar threads in context card"
-            description="Adds the thread's workstream and Similar threads to BB's thread context card."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Show workstream and similar threads in context card"
-                checked={prefs.threads.showContextCard}
-                onChange={(showContextCard) =>
-                  update({ threads: { showContextCard } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Show workstream and similar threads in context card",
+          "Adds the thread's workstream and Similar threads to BB's thread context card.",
+          prefs.threads.showContextCard,
+          (showContextCard) => update({ threads: { showContextCard } }),
         );
       case "github.watchByDefault":
-        return (
-          <SettingRow
-            label="Watch opened and reviewed pull requests"
-            description={
-              prefs.pullRequests.watchByDefault
-                ? "Tells agents to watch open pull requests they create, contribute to, or review. New sessions pick up changes."
-                : "Off: agents watch pull requests only when you ask. New sessions pick up changes."
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Watch opened and reviewed pull requests"
-                checked={prefs.pullRequests.watchByDefault}
-                onChange={(watchByDefault) =>
-                  update({ pullRequests: { watchByDefault } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Watch opened and reviewed pull requests",
+
+          prefs.pullRequests.watchByDefault
+            ? "Tells agents to watch open pull requests they create, contribute to, or review. New sessions pick up changes."
+            : "Off: agents watch pull requests only when you ask. New sessions pick up changes.",
+          prefs.pullRequests.watchByDefault,
+          (watchByDefault) => update({ pullRequests: { watchByDefault } }),
         );
       case "github.showPullRequests":
-        return (
-          <SettingRow
-            label="Show pull request badges in sidebar"
-            description="Displays each thread's most urgent tracked pull request status and number on sidebar rows."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Show pull request badges in sidebar"
-                checked={prefs.sidebar.showPullRequests}
-                onChange={(showPullRequests) =>
-                  update({ sidebar: { showPullRequests } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Show pull request badges in sidebar",
+          "Displays each thread's most urgent tracked pull request status and number on sidebar rows.",
+          prefs.sidebar.showPullRequests,
+          (showPullRequests) => update({ sidebar: { showPullRequests } }),
         );
       case "style.vivid":
-        return (
-          <SettingRow
-            label="Use vivid colors"
-            description="Enhances Workstreams status accents within BB's active theme."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Use vivid colors"
-                checked={prefs.colors.vivid}
-                onChange={(vivid) => update({ colors: { vivid } })}
-              />
-            }
-          />
+        return switchRow(
+          "Use vivid colors",
+          "Enhances Workstreams status accents within BB's active theme.",
+          prefs.colors.vivid,
+          (vivid) => update({ colors: { vivid } }),
         );
       case "style.colors":
         return (
@@ -1157,30 +998,22 @@ function FilteredSettingsView({
           />
         );
       case "usage.detectors":
-        return (
-          <SettingRow
-            label="Flag unusual usage"
-            description="Flags spikes, repeated loops, and unmetered bursts on the Usage page."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Flag unusual usage"
-                checked={prefs.usage.detectors}
-                onChange={(detectors) => update({ usage: { detectors } })}
-              />
-            }
-          />
+        return switchRow(
+          "Flag unusual usage",
+          "Flags spikes, repeated loops, and unmetered bursts on the Usage page.",
+          prefs.usage.detectors,
+          (detectors) => update({ usage: { detectors } }),
         );
       case "advanced.whereModelsRun":
         return (
           <div className="space-y-4">
             {machines && machines.length > 1 ? (
-              <SettingRow
+              <FieldRow
                 label="Analysis machine"
                 description="Machine whose Pi key is used for AI Gateway calls."
                 stackNarrow
                 control={
-                  <SettingsPicker
+                  <ComboboxPicker
                     label="Analysis machine"
                     value={prefs.advanced.hostId}
                     options={machineOptions}
@@ -1190,12 +1023,12 @@ function FilteredSettingsView({
                 }
               />
             ) : null}
-            <SettingRow
+            <FieldRow
               label="Worker project"
               description="Where Workstreams' own background threads run when a model call runs as a BB thread."
               stackNarrow
               control={
-                <SettingsPicker
+                <ComboboxPicker
                   label="Worker project"
                   value={prefs.advanced.workerProjectId}
                   options={workerProjectOptions}
@@ -1210,55 +1043,28 @@ function FilteredSettingsView({
           </div>
         );
       case "advanced.todos":
-        return (
-          <SettingRow
-            label="Todos"
-            description={
-              prefs.todos.enabled
-                ? "Experimental. Shows the Todos tab and Up Next quick-add, ranks todos in Up Next, and enables the WorkstreamsTodo tool and CLI. New sessions pick up changes."
-                : "Experimental. Off: hides todo UI, leaves todos out of Up Next, and disables the WorkstreamsTodo tool and CLI."
-            }
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Todos"
-                checked={prefs.todos.enabled}
-                onChange={(enabled) => update({ todos: { enabled } })}
-              />
-            }
-          />
+        return switchRow(
+          "Todos",
+
+          prefs.todos.enabled
+            ? "Experimental. Shows the Todos tab and Up Next quick-add, ranks todos in Up Next, and enables the WorkstreamsTodo tool and CLI. New sessions pick up changes."
+            : "Experimental. Off: hides todo UI, leaves todos out of Up Next, and disables the WorkstreamsTodo tool and CLI.",
+          prefs.todos.enabled,
+          (enabled) => update({ todos: { enabled } }),
         );
       case "advanced.debugRecord":
-        return (
-          <SettingRow
-            label="Record model traces"
-            description="Saves each model call's prompt, reasoning, and response, redacting common secrets, for 7 days."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Record model traces"
-                checked={prefs.advanced.debugRecord}
-                onChange={(debugRecord) =>
-                  update({ advanced: { debugRecord } })
-                }
-              />
-            }
-          />
+        return switchRow(
+          "Record model traces",
+          "Saves each model call's prompt, reasoning, and response, redacting common secrets, for 7 days.",
+          prefs.advanced.debugRecord,
+          (debugRecord) => update({ advanced: { debugRecord } }),
         );
       case "advanced.debugUi":
-        return (
-          <SettingRow
-            label="Debug UI"
-            description="Shows inspection buttons, trace filters, and debug tabs across Workstreams."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Debug UI"
-                checked={prefs.advanced.debugUi}
-                onChange={(debugUi) => update({ advanced: { debugUi } })}
-              />
-            }
-          />
+        return switchRow(
+          "Debug UI",
+          "Shows inspection buttons, trace filters, and debug tabs across Workstreams.",
+          prefs.advanced.debugUi,
+          (debugUi) => update({ advanced: { debugUi } }),
         );
       default:
         return null;
@@ -1344,11 +1150,11 @@ function FilteredSettingsView({
               {rendersOwnCard ? (
                 renderItem(bucket.items[0]!)
               ) : (
-                <SectionRows compact={compactCard}>
+                <FieldList compact={compactCard}>
                   {bucket.items.map((item) => (
                     <div key={item.id}>{renderItem(item)}</div>
                   ))}
-                </SectionRows>
+                </FieldList>
               )}
             </section>
           );

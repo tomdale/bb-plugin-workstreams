@@ -6,7 +6,6 @@
  * until every approved blocking comment is independently verified (confirmed
  * or partly confirmed, never refuted).
  */
-import type { KeyboardEvent } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -40,60 +39,15 @@ import {
   type FindingDraft,
   type ReviewCounts,
 } from "./pr-review-state.ts";
-import { SectionHeading } from "../primitives/index.ts";
-import { Segmented, TextButton } from "./ui.tsx";
+import {
+  RadioCardGroup,
+  RadioCardOption,
+  SectionHeading,
+  SegmentedControl,
+  TextButton,
+} from "../primitives/index.ts";
 
 export type SummaryView = "preview" | "markdown";
-
-function EventOption({
-  event,
-  checked,
-  disabled,
-  onSelect,
-}: {
-  event: PrReviewEvent;
-  checked: boolean;
-  disabled: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      aria-disabled={disabled || undefined}
-      tabIndex={checked ? 0 : -1}
-      onClick={disabled ? undefined : onSelect}
-      className={cn(
-        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 max-md:pointer-coarse:py-3",
-        disabled
-          ? "cursor-default opacity-55"
-          : "cursor-pointer hover:bg-state-hover hover:duration-0",
-      )}
-    >
-      <span
-        className={cn(
-          "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none",
-          checked
-            ? "border-(--ws-needs-input-strong) bg-(--ws-needs-input-strong) text-(--ws-needs-input-on-strong)"
-            : "border-foreground/55",
-        )}
-      >
-        {checked ? (
-          <span className="size-1.5 rounded-full bg-current" aria-hidden />
-        ) : null}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13.5px] font-medium leading-[1.4] text-foreground">
-          {EVENT_LABEL[event]}
-        </span>
-        <span className="mt-px block text-[12px] leading-[1.45] text-muted-foreground">
-          {EVENT_DESCRIPTION[event]}
-        </span>
-      </span>
-    </button>
-  );
-}
 
 export interface SubmitStepProps {
   session: PrReviewSession;
@@ -166,28 +120,6 @@ export function SubmitStep({
     session.findings.length,
   );
 
-  const moveEvent = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (
-      !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
-    )
-      return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (disabled) return;
-    const step =
-      event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
-    const index = EVENT_ORDER.indexOf(envelope.event);
-    const next =
-      EVENT_ORDER[(index + step + EVENT_ORDER.length) % EVENT_ORDER.length]!;
-    onEnvelope({ event: next });
-    const group = event.currentTarget;
-    requestAnimationFrame(() => {
-      const radios =
-        group.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-      radios[EVENT_ORDER.indexOf(next)]?.focus();
-    });
-  };
-
   return (
     <article
       aria-labelledby="ws-pr-review-submit"
@@ -256,23 +188,24 @@ export function SubmitStep({
           >
             Review
           </SectionHeading>
-          <div
-            role="radiogroup"
+          <RadioCardGroup<PrReviewEvent>
+            variant="row"
+            tone="needs-input"
             aria-labelledby="ws-pr-review-event"
-            tabIndex={-1}
-            onKeyDown={moveEvent}
+            value={envelope.event}
+            disabled={disabled}
+            onChange={(event) => onEnvelope({ event })}
             className="space-y-0.5"
           >
             {EVENT_ORDER.map((event) => (
-              <EventOption
+              <RadioCardOption
                 key={event}
-                event={event}
-                checked={envelope.event === event}
-                disabled={disabled}
-                onSelect={() => onEnvelope({ event })}
+                value={event}
+                label={EVENT_LABEL[event]}
+                description={EVENT_DESCRIPTION[event]}
               />
             ))}
-          </div>
+          </RadioCardGroup>
           {showUnverified ? (
             <div
               role="status"
@@ -461,8 +394,9 @@ export function SubmitStep({
           <section aria-label="Review summary">
             <div className="flex min-w-0 items-center justify-between gap-2">
               <SectionHeading variant="title">Summary</SectionHeading>
-              <Segmented<SummaryView>
+              <SegmentedControl<SummaryView>
                 label="Summary view"
+                variant="subtle"
                 value={summaryView}
                 disabled={disabled}
                 onChange={onSummaryView}

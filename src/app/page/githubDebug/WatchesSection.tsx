@@ -6,7 +6,6 @@
  */
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import {
   formatRelativeSchedule,
   watchLifecycleLabel,
@@ -20,6 +19,7 @@ import {
   DisclosureChevron,
   EmptyState,
   InlineError,
+  SegmentedControl,
   TimeHint,
 } from "../../primitives/index.ts";
 import {
@@ -92,35 +92,20 @@ export function WatchesSection({
   return (
     <div className="flex min-w-0 flex-col gap-3" data-ws-github-watches="">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
+        <SegmentedControl
+          variant="bordered"
           role="group"
-          aria-label="Filter pull request watches"
-          className="inline-flex flex-wrap rounded-md border border-border/70 p-0.5 text-xs"
-        >
-          {(
-            [
-              ["all", "All"],
-              ["active", "Active"],
-              ["triggered", "Triggered"],
-              ["ended", "Ended"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              className={cn(
-                "cursor-pointer rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                filter === value
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          wrap
+          label="Filter pull request watches"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "active", label: "Active" },
+            { value: "triggered", label: "Triggered" },
+            { value: "ended", label: "Ended" },
+          ]}
+        />
       </div>
 
       {visible.length === 0 ? (

@@ -25,6 +25,9 @@ type FakePickerController = {
 let controller: FakePickerController = {};
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({
+  experimental_Icon: function FakeIcon({ name }: { name: string }) {
+    return <span data-icon={name} />;
+  },
   experimental_ProviderModelPicker: function FakeProviderModelPicker({
     value,
     onChange,

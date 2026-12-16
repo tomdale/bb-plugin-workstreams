@@ -20,7 +20,7 @@ import {
   type UpNextTodoItem,
 } from "../../domain/upNextTodos.ts";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
-import { CountPill } from "../primitives/index.ts";
+import { CountPill, PaginationControls } from "../primitives/index.ts";
 import { hasStatusMark } from "../sidebar/presentation.ts";
 import { FocusIcon } from "../sidebar/FocusIcon.tsx";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
@@ -194,14 +194,13 @@ export function UpNextBlock({
                 className="ws-home-more-slot"
                 {...presenceProps(slot.leaving ? "leave" : "idle")}
               >
-                <button
-                  type="button"
-                  className="ws-home-more ws-needs-input-text"
-                  aria-expanded={showMore}
-                  onClick={() => setShowMore(!showMore)}
-                >
-                  {showMore ? "Show less" : `Show ${slot.item.count} more`}
-                </button>
+                <PaginationControls
+                  variant="home"
+                  nextCount={slot.item.count}
+                  expanded={showMore}
+                  onMore={() => setShowMore(true)}
+                  onLess={() => setShowMore(false)}
+                />
               </li>
             );
           if (slot.item.kind === "todo") {

@@ -14,15 +14,7 @@ import {
   computeWordDiff,
   type DiffLine,
 } from "../../domain/prDiff.ts";
-
-function hostProvidesDiff(): boolean {
-  const runtime = (
-    globalThis as {
-      __bbPluginRuntime?: { pluginSdkApp?: Record<string, unknown> };
-    }
-  ).__bbPluginRuntime;
-  return runtime?.pluginSdkApp?.experimental_Diff !== undefined;
-}
+import { hostProvides } from "../hostRuntime.ts";
 
 /** Keeps changed lines with up to `context` surrounding lines per hunk. */
 function trimContextLines(
@@ -104,7 +96,7 @@ export const PrDiffView = memo(function PrDiffView({
     ? buildUnifiedDiff(beforeBody, afterBody, fileLabel)
     : null;
   const fallbackLines =
-    bodyChanged && !hostProvidesDiff()
+    bodyChanged && !hostProvides("experimental_Diff")
       ? trimContextLines(computeLineDiff(beforeBody, afterBody))
       : null;
 
@@ -163,7 +155,7 @@ export const PrDiffView = memo(function PrDiffView({
       ) : null}
 
       {bodyChanged ? (
-        hostProvidesDiff() && patch ? (
+        hostProvides("experimental_Diff") && patch ? (
           <div className="min-w-0">
             <Diff patch={patch} path={fileLabel} overflow="wrap" />
           </div>

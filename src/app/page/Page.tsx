@@ -5,17 +5,12 @@
  * workstream and group), Usage (what the plugin's model calls cost), and,
  * with the debug UI on, debug-badged Traces and Gallery tabs.
  */
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { PluginNavPanelProps, useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../../server/contract.ts";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { UnderlineTabs, type UnderlineTabItem } from "../primitives/index.ts";
 import { useWorkstreams } from "../useWorkstreams.ts";
 import { useDebugMode, useDebugUi } from "../debug/debug.ts";
 import { Activity } from "./Activity.tsx";
@@ -252,7 +247,6 @@ function PageTabs({
   onSelect: (view: View) => void;
 }) {
   const usage = useUsageIndicator(rpc);
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const primaryTabs: TabSpec[] = [
     { id: "queue", label: "Queue", view: { kind: "queue" } },
     ...(todosEnabled
@@ -308,87 +302,40 @@ function PageTabs({
   ];
   const tabs = [...primaryTabs, ...debugTabs];
 
-  const onKeyDown = (
-    index: number,
-    event: KeyboardEvent<HTMLButtonElement>,
-  ) => {
-    let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (event.key === "ArrowLeft")
-      next = (index - 1 + tabs.length) % tabs.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = tabs.length - 1;
-    if (next < 0) return;
-    event.preventDefault();
-    const target = tabs[next]!;
-    onSelect(target.view);
-    tabRefs.current[next]?.focus();
-  };
+  const items: UnderlineTabItem<TabId>[] = tabs.map((tab, index) => ({
+    id: tab.id,
+    label: tab.label,
+    dividerBefore: tab.debug && index === primaryTabs.length,
+    icon: tab.debug ? (
+      <Icon
+        name="Bug"
+        aria-hidden
+        data-ws-debug-badge=""
+        className={cn(
+          "size-3.5 shrink-0",
+          active === tab.id ? "text-foreground/80" : "text-muted-foreground/80",
+        )}
+      />
+    ) : undefined,
+    badge:
+      tab.id === "todos" && openTodoCount > 0 ? (
+        <span className="text-[11px] font-normal tabular-nums text-muted-foreground">
+          {openTodoCount}
+        </span>
+      ) : tab.id === "usage" ? (
+        <UsageMark indicator={usage} />
+      ) : undefined,
+  }));
 
   return (
-    <div
-      role="tablist"
-      aria-label="Workstreams views"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-background px-5 pt-2"
-    >
-      {tabs.map((tab, index) => {
-        const selected = active === tab.id;
-        const firstDebug = tab.debug && index === primaryTabs.length;
-        return (
-          <div key={tab.id} className="flex shrink-0 items-center">
-            {firstDebug ? (
-              <span
-                aria-hidden="true"
-                className="mx-1 mb-2 h-3.5 w-px shrink-0 bg-border/80"
-              />
-            ) : null}
-            <button
-              ref={(node) => {
-                tabRefs.current[index] = node;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              tabIndex={selected || (active === null && index === 0) ? 0 : -1}
-              onClick={() => onSelect(tab.view)}
-              onKeyDown={(event) => onKeyDown(index, event)}
-              className={cn(
-                "relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 pt-1 pb-2.5 text-[13px] font-medium leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                selected
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.debug ? (
-                <Icon
-                  name="Bug"
-                  aria-hidden
-                  data-ws-debug-badge=""
-                  className={cn(
-                    "size-3.5 shrink-0",
-                    selected
-                      ? "text-foreground/80"
-                      : "text-muted-foreground/80",
-                  )}
-                />
-              ) : null}
-              <span>{tab.label}</span>
-              {tab.id === "todos" && openTodoCount > 0 ? (
-                <span className="text-[11px] font-normal tabular-nums text-muted-foreground">
-                  {openTodoCount}
-                </span>
-              ) : null}
-              {tab.id === "usage" ? <UsageMark indicator={usage} /> : null}
-              {selected ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-foreground"
-                />
-              ) : null}
-            </button>
-          </div>
-        );
-      })}
-    </div>
+    <UnderlineTabs
+      label="Workstreams views"
+      value={active}
+      items={items}
+      onChange={(id) => {
+        const tab = tabs.find((candidate) => candidate.id === id);
+        if (tab) onSelect(tab.view);
+      }}
+    />
   );
 }

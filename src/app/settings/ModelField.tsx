@@ -12,7 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "../../../components/ui/button.tsx";
 import { gatewayModel, type ModelChoice } from "../../domain/prefs.ts";
-import { SettingRow, SettingSwitch } from "./ui.tsx";
+import { FieldRow, Switch } from "../primitives/index.ts";
 
 const pickerValue = (
   choice: ModelChoice,
@@ -250,14 +250,14 @@ export function ModelField({
   }
 
   return (
-    <SettingRow
+    <FieldRow
       label={label}
       description={notes.join(" ")}
       stackNarrow
       control={
         <div className="flex min-w-0 max-w-full items-center gap-3">
           {enabled ? (
-            <SettingSwitch
+            <Switch
               size="sm"
               label={label}
               checked={enabled.checked}

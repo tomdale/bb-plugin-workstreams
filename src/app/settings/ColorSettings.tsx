@@ -14,19 +14,20 @@ import {
   type ThemeColor,
 } from "../../domain/colors.ts";
 import { usePrefs } from "../prefs.ts";
-import { InlineError, LoadingState, StatusDot } from "../primitives/index.ts";
+import {
+  FieldDisclosure,
+  FieldList,
+  FieldRow,
+  InlineError,
+  LoadingState,
+  StatusDot,
+  Switch,
+} from "../primitives/index.ts";
 import {
   ColorPickerField,
   currentCssVarHex,
   type ColorSwatch,
 } from "./ColorPickerField.tsx";
-import {
-  CompactSettingRow,
-  SectionRows,
-  SettingRow,
-  SettingSwitch,
-  SettingsDisclosure,
-} from "./ui.tsx";
 
 /** Settings → Workstreams → Style → Colors. Token overrides apply in both normal and vivid modes. */
 export function ColorSettings({
@@ -75,19 +76,19 @@ export function ColorSettings({
   return (
     <div className="space-y-3">
       {/* slop-ok: 2 The existing Colors settings use this outlined group */}
-      <SectionRows>
-        <SettingRow
+      <FieldList>
+        <FieldRow
           label="Use vivid colors"
           description="Enhances Workstreams status accents within BB's active theme. Custom hex colors stay exact."
           control={
-            <SettingSwitch
+            <Switch
               label="Use vivid colors"
               checked={colors.vivid}
               onChange={(vivid) => update({ vivid })}
             />
           }
         />
-        <SettingsDisclosure
+        <FieldDisclosure
           title="Customize status colors"
           summary={summary}
           open={tokensOpen}
@@ -95,8 +96,8 @@ export function ColorSettings({
           onOpenChange={onTokensOpenChange}
         >
           <StatusColorRows colors={colors} onUpdate={update} />
-        </SettingsDisclosure>
-      </SectionRows>
+        </FieldDisclosure>
+      </FieldList>
       {error ? <InlineError size="sm">{error}</InlineError> : null}
     </div>
   );
@@ -191,7 +192,8 @@ function ColorRow({
   );
 
   return (
-    <CompactSettingRow
+    <FieldRow
+      density="compact"
       label={name}
       stackNarrow
       control={

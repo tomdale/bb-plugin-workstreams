@@ -21,8 +21,8 @@ import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import { FindingCode, type CodeView } from "../prReview/FindingCode.tsx";
-import { SectionHeading } from "../primitives/index.ts";
-import { TextButton, hostProvides } from "../prReview/ui.tsx";
+import { SectionHeading, TextButton } from "../primitives/index.ts";
+import { hostProvides } from "../hostRuntime.ts";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import {

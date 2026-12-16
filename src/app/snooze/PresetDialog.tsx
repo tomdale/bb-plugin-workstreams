@@ -1,12 +1,4 @@
-import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useId, useState, type FormEvent } from "react";
 import { Input } from "@/components/ui/input";
 import {
   MAX_PRESET_LABEL,
@@ -15,14 +7,10 @@ import {
   ruleLabel,
   type SnoozePreset,
   type SnoozeRule,
-  wakeSentence,
 } from "../../domain/snooze.ts";
-import {
-  SnoozeRuleFields,
-  draftOf,
-  resolveDraft,
-  type SnoozeDraft,
-} from "./RuleFields.tsx";
+import { FormField } from "../primitives/index.ts";
+import { draftOf, resolveDraft, type SnoozeDraft } from "./RuleFields.tsx";
+import { SnoozeRuleDialog } from "./SnoozeRuleDialog.tsx";
 
 /** What a preset can do: every rule kind, but no one-off date. */
 const PRESET_KINDS = ["duration", "time", "activity"] as const;
@@ -59,6 +47,7 @@ export function PresetDialog({
         ? presetWakesOnEvents(target)
         : null,
     );
+  const labelId = useId();
   const [label, setLabel] = useState(() => (open ? (preset?.label ?? "") : ""));
   const [draft, setDraft] = useState<SnoozeDraft>(() =>
     open ? initDraft(preset) : draftOf(preset?.rule, Date.now()),
@@ -89,50 +78,30 @@ export function PresetDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-sm">
-        <form onSubmit={submit} className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{preset ? "Edit preset" : "Add preset"}</DialogTitle>
-          </DialogHeader>
-          <SnoozeRuleFields
-            draft={draft}
-            onChange={setDraft}
-            kinds={PRESET_KINDS}
-            autoFocus={opensOnField}
-          />
-          <div>
-            <label className="text-xs font-medium text-foreground">
-              Label
-              <Input
-                autoFocus={!opensOnField}
-                value={label}
-                maxLength={MAX_PRESET_LABEL}
-                onChange={(event) => setLabel(event.target.value)}
-                placeholder={
-                  result.ok && result.rule ? ruleLabel(result.rule) : ""
-                }
-                className="mt-1 h-8 text-sm font-normal"
-              />
-            </label>
-          </div>
-          {!result.ok || result.until !== null ? (
-            <p className="text-xs text-muted-foreground" aria-live="polite">
-              {result.ok
-                ? wakeSentence(result.until, now, result.events)
-                : result.message}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={!result.ok}>
-              {preset ? "Save" : "Add"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <SnoozeRuleDialog
+      open={open}
+      onClose={onClose}
+      title={preset ? "Edit preset" : "Add preset"}
+      submitLabel={preset ? "Save" : "Add"}
+      draft={draft}
+      onDraftChange={setDraft}
+      kinds={PRESET_KINDS}
+      autoFocus={opensOnField}
+      now={now}
+      hideEventsOnlyStatus
+      onSubmit={submit}
+    >
+      <FormField label="Label" htmlFor={labelId}>
+        <Input
+          id={labelId}
+          autoFocus={!opensOnField}
+          value={label}
+          maxLength={MAX_PRESET_LABEL}
+          onChange={(event) => setLabel(event.target.value)}
+          placeholder={result.ok && result.rule ? ruleLabel(result.rule) : ""}
+          className="h-8 text-sm font-normal"
+        />
+      </FormField>
+    </SnoozeRuleDialog>
   );
 }

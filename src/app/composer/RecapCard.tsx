@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   FloatingRestorePill,
+  IconButton,
   InlineError,
   KeyChip,
 } from "../primitives/index.ts";
@@ -1136,12 +1137,6 @@ function useRecap(threadId: string | null) {
   return { ...state, dismiss, restore, sendNext };
 }
 
-// On a phone the corner buttons take BB's coarse-pointer icon-button size
-// (36px). The glyph stays where it was; only the hit area grows, and the
-// card's top line clears the larger buttons.
-const CORNER_BUTTON =
-  "absolute top-2.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:top-1 max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9";
-
 type CardProps = {
   recap: Recap;
   layout: RecapLayout;
@@ -1511,24 +1506,21 @@ export const CardBody = memo(function CardBody({
       {compactArchive ? (
         // Compact cards keep Archive beside dismiss, icon only, so it adds
         // no footer height.
-        <Hint label="Archive" side="top">
-          <button
-            type="button"
-            className={cn(
-              CORNER_BUTTON,
-              "right-9 max-md:pointer-coarse:right-10",
-            )}
-            aria-label="Archive"
-            disabled={archiveBusy}
-            onClick={onArchive}
-          >
-            <Icon
-              name="Archive"
-              aria-hidden
-              className="size-3.5 max-md:pointer-coarse:size-4"
-            />
-          </button>
-        </Hint>
+        <IconButton
+          variant="corner"
+          size="xs"
+          coarseTouch
+          label="Archive"
+          className="absolute top-2.5 right-9 max-md:pointer-coarse:top-1 max-md:pointer-coarse:right-10"
+          disabled={archiveBusy}
+          onClick={onArchive}
+        >
+          <Icon
+            name="Archive"
+            aria-hidden
+            className="size-3.5 max-md:pointer-coarse:size-4"
+          />
+        </IconButton>
       ) : null}
       {/* The footer strip runs edge to edge under the rows, so the card
           without next actions, Archive, or an error stays short. Next
@@ -1583,29 +1575,20 @@ export const CardBody = memo(function CardBody({
           ) : null}
         </div>
       ) : null}
-      <Hint label="Dismiss recap" side="top">
-        <button
-          type="button"
-          className={cn(
-            CORNER_BUTTON,
-            "right-2.5 max-md:pointer-coarse:right-1",
-          )}
-          aria-label="Dismiss recap"
-          onClick={onDismiss}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            className="h-3.5 w-3.5 max-md:pointer-coarse:h-4 max-md:pointer-coarse:w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          >
-            <path d="M4 4l8 8M12 4l-8 8" />
-          </svg>
-        </button>
-      </Hint>
+      <IconButton
+        variant="corner"
+        size="xs"
+        coarseTouch
+        label="Dismiss recap"
+        className="absolute top-2.5 right-2.5 max-md:pointer-coarse:top-1 max-md:pointer-coarse:right-1"
+        onClick={onDismiss}
+      >
+        <Icon
+          name="X"
+          aria-hidden
+          className="size-3.5 max-md:pointer-coarse:size-4"
+        />
+      </IconButton>
     </>
   );
 });
@@ -1744,45 +1727,35 @@ const CrownBody = memo(function CrownBody({
           </InlineError>
         ) : null}
         {showArchive ? (
-          <Hint label="Archive" side="top">
-            <button
-              type="button"
-              aria-label="Archive"
-              disabled={archiveBusy}
-              onClick={onArchive}
-              className={cn(
-                "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:size-9",
-                PHONE_SECONDARY,
-              )}
-            >
-              <Icon
-                name="Archive"
-                aria-hidden
-                className="size-3.5 max-md:pointer-coarse:size-4"
-              />
-            </button>
-          </Hint>
-        ) : null}
-        <Hint label={dismissLabel} side="top">
-          <button
-            type="button"
-            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
-            aria-label={dismissLabel}
-            onClick={onDismiss}
+          <IconButton
+            variant="ghost"
+            size="xs"
+            coarseTouch
+            label="Archive"
+            className={PHONE_SECONDARY}
+            disabled={archiveBusy}
+            onClick={onArchive}
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 12 12"
-              className="size-3 max-md:pointer-coarse:size-3.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            >
-              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
-            </svg>
-          </button>
-        </Hint>
+            <Icon
+              name="Archive"
+              aria-hidden
+              className="size-3.5 max-md:pointer-coarse:size-4"
+            />
+          </IconButton>
+        ) : null}
+        <IconButton
+          variant="ghost"
+          size="xs"
+          coarseTouch
+          label={dismissLabel}
+          onClick={onDismiss}
+        >
+          <Icon
+            name="X"
+            aria-hidden
+            className="size-3 max-md:pointer-coarse:size-3.5"
+          />
+        </IconButton>
       </div>
     </div>
   );

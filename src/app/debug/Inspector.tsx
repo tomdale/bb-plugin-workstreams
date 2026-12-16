@@ -11,7 +11,13 @@ import { ThreadTitle, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
-import { Badge, CopyButton, StatusDot, TimeHint } from "../primitives/index.ts";
+import {
+  ActionButton,
+  Badge,
+  CopyButton,
+  StatusDot,
+  TimeHint,
+} from "../primitives/index.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import { TRACE_ICON } from "../workstream-icon.ts";
@@ -365,11 +371,11 @@ function TraceDetail({
         />
         {trace.kind !== "presentation" && trace.kind !== "up-next-signals" ? (
           <Hint label="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes.">
-            <button
-              type="button"
+            <ActionButton
+              variant="outline"
+              size="sm"
               onClick={() => void replay()}
               disabled={replaying}
-              className={smallButton}
             >
               <Icon
                 name={replaying ? "Loading" : "ArrowReloadHorizontal"}
@@ -380,7 +386,7 @@ function TraceDetail({
                 )}
               />
               {replaying ? "Replaying…" : "Replay"}
-            </button>
+            </ActionButton>
           </Hint>
         ) : null}
       </div>
@@ -509,9 +515,6 @@ function TraceDetail({
     </article>
   );
 }
-
-export const smallButton =
-  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 text-xs hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60";
 
 function Replay({
   rpc,

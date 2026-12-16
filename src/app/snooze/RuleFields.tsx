@@ -7,7 +7,7 @@
  */
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup } from "@/components/ui/radio-group";
 import {
   MAX_SNOOZE_AMOUNT,
   MAX_SNOOZE_MS,
@@ -22,7 +22,11 @@ import {
   type SnoozeRuleKind,
   type SnoozeUnit,
 } from "../../domain/snooze.ts";
-import { SegmentedControl, SettingSwitch } from "../settings/ui.tsx";
+import {
+  NeutralRadioGroupItem,
+  SegmentedControl,
+  Switch,
+} from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 
 /** A rule kind, or a one-off date and time (Custom… only). */
@@ -156,13 +160,6 @@ const KIND_LABELS: Readonly<Record<SnoozeDraftKind, string>> = {
 /** Weekdays from Monday, the order a week reads in. */
 const WEEK_ORDER = [...WEEKDAYS.slice(1), WEEKDAYS[0]];
 
-/**
- * Neutral radios, like BB's other controls: the registry item draws in
- * `primary`, BB's blue accent.
- */
-const radioClass =
-  "border-muted-foreground/60 data-[state=checked]:border-foreground [&_svg]:fill-foreground [&_svg]:text-foreground";
-
 /** Day choices before the weekdays, nearest first. */
 const RELATIVE_DAYS = ["today", "tomorrow", "workday"] as const;
 
@@ -210,9 +207,13 @@ export function SnoozeRuleFields({
   );
   const wakeEarly =
     draft.kind === "activity" ? null : (
-      <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+      <label
+        htmlFor={`${name}-wake-early`}
+        className="flex cursor-pointer items-center justify-between gap-3 text-sm"
+      >
         Wake early on events
-        <SettingSwitch
+        <Switch
+          id={`${name}-wake-early`}
           size="sm"
           label="Wake early on events"
           checked={draftWakesOnEvents(draft)}
@@ -232,11 +233,7 @@ export function SnoozeRuleFields({
           {kinds.map((kind) => (
             <div key={kind} className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <RadioGroupItem
-                  id={`${name}-${kind}`}
-                  value={kind}
-                  className={radioClass}
-                />
+                <NeutralRadioGroupItem id={`${name}-${kind}`} value={kind} />
                 <label
                   htmlFor={`${name}-${kind}`}
                   className="cursor-pointer text-sm"

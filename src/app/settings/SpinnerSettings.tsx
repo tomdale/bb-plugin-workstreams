@@ -4,7 +4,7 @@
  * radio button inside a positioned label so focusing it never scrolls an outer
  * BB layout container, and color choices reuse the shared `ColorPickerField`.
  */
-import { useCallback, useId, useState } from "react";
+import { useCallback, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   COLOR_LABEL,
@@ -19,8 +19,12 @@ import {
   type SpinnerStyle,
   type SpinnerTrack,
 } from "../../domain/spinner.ts";
-import { Hint } from "../Hint.tsx";
-import { InlineError } from "../primitives/index.ts";
+import {
+  FieldRow,
+  InlineError,
+  RadioCardGroup,
+  RadioCardOption,
+} from "../primitives/index.ts";
 import { WorkingMark } from "../sidebar/StatusMark.tsx";
 import { useSetSpinner, useSpinner } from "../spinner.ts";
 import {
@@ -28,7 +32,6 @@ import {
   FALLBACK_CUSTOM,
   type ColorSwatch,
 } from "./ColorPickerField.tsx";
-import { CompactSettingRow, VISUAL_RADIO_CARD_CLASS } from "./ui.tsx";
 
 function describeSpinnerColor(value: SpinnerColor): string {
   if (HEX_COLOR.test(value)) return value;
@@ -96,7 +99,8 @@ export function SpinnerSettings() {
     <div className="flex min-w-0 flex-col gap-3">
       <ShapeGrid style={style} onPick={(shape) => change({ shape })} />
       <div className="space-y-1 pt-1">
-        <CompactSettingRow
+        <FieldRow
+          density="compact"
           label="Indicator color"
           stackNarrow
           control={
@@ -119,7 +123,8 @@ export function SpinnerSettings() {
           }
         />
         {showTrack ? (
-          <CompactSettingRow
+          <FieldRow
+            density="compact"
             label="Track color"
             stackNarrow
             control={
@@ -155,50 +160,37 @@ function ShapeGrid({
   style: SpinnerStyle;
   onPick: (shape: SpinnerStyle["shape"]) => void;
 }) {
-  const name = useId();
   return (
-    <div
-      role="radiogroup"
-      aria-label="Working indicator style"
+    <RadioCardGroup
+      label="Working indicator style"
+      value={style.shape}
+      onChange={onPick}
       className="grid grid-cols-2 gap-2 min-[520px]:grid-cols-4 xl:grid-cols-7"
     >
       {SPINNER_SHAPES.map((shape) => {
         const { name: label, note } = SHAPE_LABEL[shape];
         const checked = style.shape === shape;
         return (
-          <Hint key={shape} label={note}>
-            <label
-              className={cn(
-                VISUAL_RADIO_CARD_CLASS.base,
-                "min-w-0 gap-1 px-2 py-1.5 text-xs",
-                checked
-                  ? VISUAL_RADIO_CARD_CLASS.checked
-                  : VISUAL_RADIO_CARD_CLASS.unchecked,
-              )}
+          <RadioCardOption
+            key={shape}
+            value={shape}
+            hint={note}
+            className="min-w-0 gap-1 px-2 py-1.5 text-xs"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-4 shrink-0 items-center justify-center"
             >
-              <input
-                type="radio"
-                name={name}
-                value={shape}
-                checked={checked}
-                onChange={() => onPick(shape)}
-                className="sr-only"
-              />
-              <span
-                aria-hidden="true"
-                className="flex size-4 shrink-0 items-center justify-center"
-              >
-                <span className="inline-flex scale-[1.1]">
-                  <WorkingMark spinner={{ ...style, shape }} />
-                </span>
+              <span className="inline-flex scale-[1.1]">
+                <WorkingMark spinner={{ ...style, shape }} />
               </span>
-              <span className={cn("truncate", checked && "font-medium")}>
-                {label}
-              </span>
-            </label>
-          </Hint>
+            </span>
+            <span className={cn("truncate", checked && "font-medium")}>
+              {label}
+            </span>
+          </RadioCardOption>
         );
       })}
-    </div>
+    </RadioCardGroup>
   );
 }

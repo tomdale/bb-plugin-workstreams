@@ -24,14 +24,18 @@ import {
 } from "./activityLabels.ts";
 import { activityEntrySubject } from "../debug/subjects.ts";
 import { useDebugMode } from "../debug/debug.ts";
-import { ghostButton, secondaryButton } from "./controls.ts";
 import { CallRow } from "./CallRow.tsx";
 import { ActivityTerm } from "./ActivityTerm.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
-import { EmptyState, InlineError, TimeHint } from "../primitives/index.ts";
+import {
+  ActionButton,
+  EmptyState,
+  InlineError,
+  TimeHint,
+} from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import {
   createActivityLoader,
@@ -518,31 +522,31 @@ export function Activity({
             {confirmClear ? (
               <span className="flex items-center gap-1.5">
                 Delete all model traces? Activity changes are kept.
-                <button
-                  type="button"
-                  className={secondaryButton}
+                <ActionButton
+                  variant="outline"
+                  size="sm"
                   disabled={clearing}
                   onClick={() => void clearTraces()}
                 >
                   Delete model traces
-                </button>
-                <button
-                  type="button"
-                  className={ghostButton}
+                </ActionButton>
+                <ActionButton
+                  variant="ghost"
+                  size="sm"
                   disabled={clearing}
                   onClick={() => setConfirmClear(false)}
                 >
                   Cancel
-                </button>
+                </ActionButton>
               </span>
             ) : (
-              <button
-                type="button"
-                className={ghostButton}
+              <ActionButton
+                variant="ghost"
+                size="sm"
                 onClick={() => setConfirmClear(true)}
               >
                 Delete model traces…
-              </button>
+              </ActionButton>
             )}
           </div>
         </div>
@@ -578,13 +582,14 @@ export function Activity({
       showCalls &&
       (!action || action === MODEL_CALLS) &&
       moreCalls ? (
-        <button
-          type="button"
-          className={cn(secondaryButton, "mt-3")}
+        <ActionButton
+          variant="outline"
+          size="sm"
+          className="mt-3"
           onClick={() => setTraceLimit((limit) => limit + TRACE_PAGE)}
         >
           Load older model traces
-        </button>
+        </ActionButton>
       ) : null}
     </div>
   );

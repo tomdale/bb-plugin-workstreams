@@ -10,7 +10,12 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { DisclosureChevron, EmptyState } from "../primitives/index.ts";
+import {
+  DisclosureChevron,
+  EmptyState,
+  SearchInput,
+  SegmentedControl,
+} from "../primitives/index.ts";
 import { relativeAge } from "../../domain/presentation.ts";
 import { UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
 import { upNextFocus } from "../../domain/upNextNavigation.ts";
@@ -262,72 +267,40 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div
+          <SegmentedControl
+            variant="bordered"
             role="group"
-            aria-label="Sort threads"
-            className="inline-flex rounded-md border border-border/70 p-0.5 text-xs"
-          >
-            {(
-              [
-                ["up-next", "Up Next order"],
-                ["score", "Score"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={sort === value}
-                onClick={() => setSort(value)}
-                className={cn(
-                  "cursor-pointer rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                  sort === value
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            label="Sort threads"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: "up-next", label: "Up Next order" },
+              { value: "score", label: "Score" },
+            ]}
+          />
 
-          <div
+          <SegmentedControl
+            variant="bordered"
             role="group"
-            aria-label="Filter threads"
-            className="inline-flex rounded-md border border-border/70 p-0.5 text-xs"
-          >
-            {(
-              [
-                ["all", "All"],
-                ["up-next", "In Up Next"],
-                ["protected", "Protected"],
-                ["escalated", "Escalated"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-                className={cn(
-                  "cursor-pointer rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                  filter === value
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            label="Filter threads"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All" },
+              { value: "up-next", label: "In Up Next" },
+              { value: "protected", label: "Protected" },
+              { value: "escalated", label: "Escalated" },
+            ]}
+          />
         </div>
 
-        <input
-          type="search"
-          aria-label="Filter active threads"
+        <SearchInput
+          size="sm"
+          label="Filter active threads"
           placeholder="Filter by title, workstream, or category…"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="h-7 w-60 max-w-full rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onChange={setQuery}
+          className="w-60 max-w-full"
         />
       </div>
 

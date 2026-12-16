@@ -1,20 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
+import type { SnoozeWhen } from "../../domain/snooze.ts";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { wakeSentence, type SnoozeWhen } from "../../domain/snooze.ts";
-import {
-  SnoozeRuleFields,
   draftOf,
   resolveDraft,
   type SnoozeDraft,
   type SnoozeDraftKind,
 } from "./RuleFields.tsx";
+import { SnoozeRuleDialog } from "./SnoozeRuleDialog.tsx";
 
 /** What Custom… offers: every preset kind, and a one-off date and time. */
 const CUSTOM_SNOOZE_KINDS: readonly SnoozeDraftKind[] = [
@@ -47,7 +39,6 @@ export function CustomSnoozeDialog({
     setPrevOpen(open);
     if (open) setDraft(draftOf(undefined, Date.now(), "date"));
   }
-  const result = resolveDraft(draft, Date.now());
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -58,34 +49,18 @@ export function CustomSnoozeDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-sm">
-        <form onSubmit={submit} className="space-y-3">
-          <DialogHeader>
-            <DialogTitle>Snooze</DialogTitle>
-          </DialogHeader>
-          <SnoozeRuleFields
-            draft={draft}
-            onChange={setDraft}
-            kinds={CUSTOM_SNOOZE_KINDS}
-            picker="radios"
-            autoFocus
-          />
-          <p className="text-xs text-muted-foreground" aria-live="polite">
-            {result.ok
-              ? wakeSentence(result.until, Date.now(), result.events)
-              : result.message}
-          </p>
-          <DialogFooter>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={!result.ok}>
-              Snooze
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <SnoozeRuleDialog
+      open={open}
+      onClose={onClose}
+      title="Snooze"
+      submitLabel="Snooze"
+      draft={draft}
+      onDraftChange={setDraft}
+      kinds={CUSTOM_SNOOZE_KINDS}
+      picker="radios"
+      autoFocus
+      now={Date.now()}
+      onSubmit={submit}
+    />
   );
 }

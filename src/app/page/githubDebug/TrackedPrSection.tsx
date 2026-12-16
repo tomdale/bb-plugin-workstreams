@@ -26,6 +26,7 @@ import {
   DisclosureChevron,
   EmptyState,
   InlineError,
+  SegmentedControl,
   TimeHint,
 } from "../../primitives/index.ts";
 import {
@@ -137,36 +138,21 @@ export function TrackedPrSection({
   return (
     <div className="flex min-w-0 flex-col gap-3" data-ws-github-tracked="">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
+        <SegmentedControl
+          variant="bordered"
           role="group"
-          aria-label="Filter tracked pull requests"
-          className="inline-flex flex-wrap rounded-md border border-border/70 p-0.5 text-xs"
-        >
-          {(
-            [
-              ["all", "All"],
-              ["open", "Open"],
-              ["errors", "Errors"],
-              ["paused", "Paused"],
-              ["ended", "Ended"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              className={cn(
-                "cursor-pointer rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                filter === value
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          wrap
+          label="Filter tracked pull requests"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "open", label: "Open" },
+            { value: "errors", label: "Errors" },
+            { value: "paused", label: "Paused" },
+            { value: "ended", label: "Ended" },
+          ]}
+        />
       </div>
 
       {visible.length === 0 ? (

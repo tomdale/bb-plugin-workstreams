@@ -45,8 +45,12 @@ import {
   startSubmitHold,
   useSubmitHold,
 } from "../prReview/submitHold.ts";
-import { KeyChip, SectionHeading } from "../primitives/index.ts";
-import { FOOTER_BUTTON_CLASS, Segmented } from "../prReview/ui.tsx";
+import {
+  FOOTER_BUTTON_CLASS,
+  KeyChip,
+  SectionHeading,
+  SegmentedControl,
+} from "../primitives/index.ts";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { ReplyEditor, type ReplyView } from "./ReplyEditor.tsx";
 import { TriageConfirmStep } from "./TriageConfirmStep.tsx";
@@ -252,8 +256,9 @@ function DockedNoteComposer({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <SectionHeading variant="title">Note to the agent</SectionHeading>
         {undecidedCount > 1 ? (
-          <Segmented<TriageFeedbackScope>
+          <SegmentedControl<TriageFeedbackScope>
             label="Note applies to"
+            variant="subtle"
             value={scope}
             disabled={disabled}
             onChange={onScope}

@@ -57,7 +57,12 @@ import {
 } from "../../domain/workstreamColor.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
-import { EmptyState, KeyChip } from "../primitives/index.ts";
+import {
+  EmptyState,
+  KeyChip,
+  SearchInput,
+  SegmentedControl,
+} from "../primitives/index.ts";
 import { CheckSlot } from "../primitives/RadioMenuGroup.tsx";
 import {
   MENU_ITEM_CLASS,
@@ -785,88 +790,46 @@ export function ThreadSearchDialog({
         <DialogTitle className="sr-only">Search threads</DialogTitle>
 
         {/* Search input band */}
-        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
-          <Icon
-            name="Search"
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-label="Search threads"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-activedescendant={activeOptionId}
-            aria-autocomplete="list"
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            placeholder="Search threads by title, topic, or PR…"
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSelectedIndex(0);
-            }}
-            onKeyDown={handleKeyDown}
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
-          />
-          {searching ? (
-            <Icon
-              name="Spinner"
-              aria-label="Searching"
-              className="size-3.5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-            />
-          ) : null}
-          {query.length > 0 ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => {
-                setQuery("");
-                setSelectedIndex(0);
-                inputRef.current?.focus();
-              }}
-              className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-[background-color,color] duration-100 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <Icon name="X" aria-hidden className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
+        <SearchInput
+          ref={inputRef}
+          variant="bare"
+          role="combobox"
+          label="Search threads"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={activeOptionId}
+          aria-autocomplete="list"
+          spellCheck={false}
+          value={query}
+          placeholder="Search threads by title, topic, or PR…"
+          loading={searching}
+          onChange={(next) => {
+            setQuery(next);
+            setSelectedIndex(0);
+          }}
+          onClear={() => {
+            setQuery("");
+            setSelectedIndex(0);
+          }}
+          onKeyDown={handleKeyDown}
+          className="border-b border-border px-3.5 py-2.5"
+        />
 
         {/* Filter toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5">
           <div className="flex items-center gap-2">
-            <div
+            <SegmentedControl
+              variant="subtle"
               role="radiogroup"
-              aria-label="Thread scope"
-              className="inline-flex items-center rounded-md bg-muted/60 p-0.5"
-            >
-              {SCOPE_OPTIONS.map((opt) => {
-                const active = scope === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => {
-                      setScope(opt.value);
-                      setSelectedIndex(0);
-                      inputRef.current?.focus();
-                    }}
-                    className={cn(
-                      "cursor-pointer rounded-sm px-2 py-0.5 text-xs transition-[background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                      active
-                        ? "bg-background font-medium text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+              label="Thread scope"
+              value={scope}
+              options={SCOPE_OPTIONS}
+              onChange={(next) => {
+                setScope(next);
+                setSelectedIndex(0);
+                inputRef.current?.focus();
+              }}
+            />
 
             {workstreamList.length > 0 ? (
               <DropdownMenu.Root>

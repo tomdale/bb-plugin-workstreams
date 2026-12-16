@@ -116,6 +116,60 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "Wide counts",
         ],
         "file-change-badge": ["Change kinds", "In a file list"],
+        switch: ["Default", "Sizes", "Tones", "Inline labeled", "Disabled"],
+        "segmented-control": [
+          "Pill radiogroup",
+          "Variants",
+          "With counts",
+          "Full width",
+        ],
+        "radio-card-group": [
+          "Visual cards",
+          "Color swatches",
+          "Titled rows",
+          "Neutral radio group",
+        ],
+        "action-button": [
+          "Action button variants",
+          "Sizes",
+          "Icon buttons",
+          "Text button",
+        ],
+        "combobox-picker": [
+          "Searchable picker",
+          "Choice dropdown without search",
+          "Disabled",
+        ],
+        "search-input": [
+          "Default with shortcut hint",
+          "With query and clear",
+          "Loading",
+          "Small size",
+          "Bare variant",
+        ],
+        "underline-tabs": [
+          "Default page tabs with divider and badge",
+          "Recessed card tabs",
+        ],
+        "pagination-controls": [
+          "Paired show more and show less",
+          "Collapsed",
+          "Expanded only",
+          "Home toggle",
+        ],
+        stepper: [
+          "Boxed stepper",
+          "Sizes",
+          "With prefix and unit",
+          "Ghost variant",
+          "Disabled",
+        ],
+        "field-layout": [
+          "Field group and rows",
+          "Compact rows with accessory",
+          "Field disclosure",
+          "Form field",
+        ],
       };
       for (const [id, variants] of Object.entries(pages)) {
         await page.goto(`${server.url}#${id}`);
@@ -153,6 +207,130 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           .getByRole("menuitem")
           .count(),
       ).toBe(4);
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
+    "Wave 2 primitives respond to clicks, typing, and keys",
+    async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+
+      await page.goto(`${server.url}#switch`);
+      const toggle = page.getByRole("switch", {
+        name: "Auto-archive finished threads",
+      });
+      await toggle.waitFor();
+      expect(await toggle.getAttribute("aria-checked")).toBe("true");
+      await toggle.click();
+      expect(await toggle.getAttribute("aria-checked")).toBe("false");
+      expect(
+        await page.getByRole("switch", { name: "Locked on" }).isDisabled(),
+      ).toBe(true);
+
+      await page.goto(`${server.url}#segmented-control`);
+      const sort = page.getByRole("radiogroup", {
+        name: "Sort threads",
+        exact: true,
+      });
+      await sort.getByRole("radio", { name: "Recent" }).waitFor();
+      await sort.getByRole("radio", { name: "Name" }).click();
+      expect(
+        await sort
+          .getByRole("radio", { name: "Name" })
+          .getAttribute("aria-checked"),
+      ).toBe("true");
+      expect(
+        await sort
+          .getByRole("radio", { name: "Recent" })
+          .getAttribute("aria-checked"),
+      ).toBe("false");
+      await sort.getByRole("radio", { name: "Name" }).press("ArrowRight");
+      expect(
+        await sort
+          .getByRole("radio", { name: "Status" })
+          .getAttribute("aria-checked"),
+      ).toBe("true");
+
+      await page.goto(`${server.url}#underline-tabs`);
+      const pages = page.getByRole("tablist", { name: "Workstream pages" });
+      await pages.getByRole("tab", { name: "Threads" }).waitFor();
+      expect(
+        await pages
+          .getByRole("tab", { name: "Threads" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+      await pages.getByRole("tab", { name: /^Activity/ }).click();
+      expect(
+        await pages
+          .getByRole("tab", { name: /^Activity/ })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+      await pages.getByRole("tab", { name: /^Activity/ }).press("End");
+      expect(
+        await pages
+          .getByRole("tab", { name: "Debug" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+
+      await page.goto(`${server.url}#combobox-picker`);
+      const picker = page.getByRole("button", {
+        name: "Workstream",
+        exact: true,
+      });
+      await picker.waitFor();
+      expect(await picker.textContent()).toBe("Design system");
+      await picker.click();
+      await page
+        .getByRole("textbox", { name: "Search Workstream" })
+        .fill("bil");
+      const options = page.getByRole("listbox", { name: "Workstream" });
+      expect(await options.getByRole("option").allTextContents()).toEqual([
+        "Billing",
+      ]);
+      await options.getByRole("option", { name: "Billing" }).click();
+      await options.waitFor({ state: "detached" });
+      expect(await picker.textContent()).toBe("Billing");
+
+      await page.goto(`${server.url}#search-input`);
+      const search = page.getByRole("searchbox", {
+        name: "Search threads",
+        exact: true,
+      });
+      await search.waitFor();
+      await search.fill("release");
+      expect(await search.inputValue()).toBe("release");
+      await page.getByRole("button", { name: "Clear search" }).first().click();
+      expect(await search.inputValue()).toBe("");
+      expect(
+        await search.evaluate((node) => node === document.activeElement),
+      ).toBe(true);
+
+      await page.goto(`${server.url}#stepper`);
+      const count = page.getByRole("spinbutton", {
+        name: "Visible threads",
+        exact: true,
+      });
+      await count.waitFor();
+      expect(await count.getAttribute("aria-valuenow")).toBe("5");
+      await page
+        .getByRole("button", { name: "Increase Visible threads" })
+        .click();
+      expect(await count.getAttribute("aria-valuenow")).toBe("6");
+      await count.press("Shift+ArrowDown");
+      expect(await count.getAttribute("aria-valuenow")).toBe("1");
+
+      await page.goto(`${server.url}#pagination-controls`);
+      const list = page.getByRole("group", {
+        name: "Paired show more and show less",
+        exact: true,
+      });
+      await list.getByRole("button", { name: "Show 4 more" }).click();
+      expect(await list.getByRole("listitem").count()).toBe(8);
+      await list.getByRole("button", { name: "Show less" }).click();
+      expect(await list.getByRole("listitem").count()).toBe(4);
       expect(errors).toEqual([]);
     },
     60_000,

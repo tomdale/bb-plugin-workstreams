@@ -23,7 +23,11 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { InlineError } from "../primitives/index.ts";
+import {
+  FOOTER_BUTTON_CLASS,
+  InlineError,
+  UnderlineTabs,
+} from "../primitives/index.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { MentionText } from "../sidebar/MentionText.tsx";
@@ -32,7 +36,6 @@ import { plainText } from "../../domain/recap.ts";
 import { QuestionArtifacts } from "./QuestionArtifacts.tsx";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { cn } from "@/lib/utils";
@@ -52,9 +55,6 @@ import {
 
 const OTHER_OPTION_LABEL = "Other…";
 const MAX_FREE_TEXT_LENGTH = 4096;
-
-const FOOTER_BUTTON_CLASS =
-  "h-7 text-[12px] max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
 
 /**
  * Whether the browser sizes a textarea to its text from CSS alone. Older
@@ -312,43 +312,28 @@ function QuestionTabs({
       </div>
     );
   return (
-    <Tabs
+    <UnderlineTabs
+      label="Questions"
+      surface="recessed"
+      indicatorTone="needs-input"
       value={String(currentIndex)}
-      onValueChange={(value) => onSelect(Number(value))}
-      className="-mx-4 -mt-3 mb-3 shrink-0"
-    >
-      <TabsList className="flex h-auto w-full items-stretch justify-start gap-1 overflow-x-auto rounded-none rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed p-0 px-3 text-muted-foreground">
-        {steps.map(({ question, index, active, answered }) => (
-          <Hint
-            key={question.id}
-            label={<MentionText text={plainText(question.prompt)} />}
-          >
-            <TabsTrigger
-              value={String(index)}
-              onClick={() => onSelect(index)}
-              aria-current={active ? "step" : undefined}
-              className="relative h-auto max-w-[180px] shrink-0 cursor-pointer gap-1.5 rounded-none bg-transparent px-2.5 py-2 text-[12.5px] font-medium leading-[1.3] text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
-            >
-              {answered ? (
-                <Icon
-                  name="Check"
-                  aria-hidden
-                  className="size-3 shrink-0 text-(--ws-needs-input-text)"
-                />
-              ) : null}
-              <span className="truncate">{question.shortLabel}</span>
-              {answered ? <span className="sr-only">, answered</span> : null}
-              {active ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-t-sm bg-(--ws-needs-input-strong)"
-                />
-              ) : null}
-            </TabsTrigger>
-          </Hint>
-        ))}
-      </TabsList>
-    </Tabs>
+      onChange={(value) => onSelect(Number(value))}
+      className="-mx-4 -mt-3 mb-3 rounded-t-[calc(var(--radius-lg,0.5rem)-1px)]"
+      items={steps.map(({ question, index, active, answered }) => ({
+        id: String(index),
+        label: question.shortLabel,
+        hint: <MentionText text={plainText(question.prompt)} />,
+        ariaCurrent: active ? ("step" as const) : undefined,
+        srSuffix: answered ? ", answered" : undefined,
+        icon: answered ? (
+          <Icon
+            name="Check"
+            aria-hidden
+            className="size-3 shrink-0 text-(--ws-needs-input-text)"
+          />
+        ) : undefined,
+      }))}
+    />
   );
 }
 
@@ -1196,6 +1181,8 @@ export function QuestionForm({
           className={cn(
             "-ml-2 px-2 text-muted-foreground hover:text-foreground",
             FOOTER_BUTTON_CLASS,
+            // Keeps the label flush with the card heading on narrow cards.
+            "max-sm:px-2",
           )}
           disabled={cancelDisabled}
           onClick={onCancel}

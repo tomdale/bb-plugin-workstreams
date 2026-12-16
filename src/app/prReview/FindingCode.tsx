@@ -32,8 +32,8 @@ import type {
 } from "../../server/prReview/contracts.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { fileLines, lineRangeLabel } from "./pr-review-state.ts";
-import { KeyChip } from "../primitives/index.ts";
-import { Segmented, TextButton, hostProvides } from "./ui.tsx";
+import { KeyChip, SegmentedControl, TextButton } from "../primitives/index.ts";
+import { hostProvides } from "../hostRuntime.ts";
 
 export type CodeView = "diff" | "file";
 
@@ -813,8 +813,9 @@ export const FindingCode = memo(function FindingCode({
         </span>
         <span className="flex shrink-0 items-center gap-2.5">
           {headerActions}
-          <Segmented<CodeView>
+          <SegmentedControl<CodeView>
             label="Code view"
+            variant="subtle"
             value={activeView}
             onChange={onViewChange}
             options={[

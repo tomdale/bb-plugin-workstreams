@@ -9,8 +9,11 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
-import { SectionHeading } from "../primitives/index.ts";
-import { Segmented, TextButton } from "../prReview/ui.tsx";
+import {
+  SectionHeading,
+  SegmentedControl,
+  TextButton,
+} from "../primitives/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import {
@@ -106,8 +109,9 @@ export function ReplyEditor({
             </TextButton>
           ) : null}
         </div>
-        <Segmented<ReplyView>
+        <SegmentedControl<ReplyView>
           label="Reply view"
+          variant="subtle"
           value={activeView}
           disabled={disabled}
           onChange={(next) => {

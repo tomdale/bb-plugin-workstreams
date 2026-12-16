@@ -24,7 +24,7 @@ import {
 } from "../../domain/todos.ts";
 import type { Workstream } from "../../domain/workstreams.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
-import { InlineError } from "../primitives/index.ts";
+import { FormField, InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { toDateInputValue } from "./actions.ts";
 
@@ -138,13 +138,7 @@ export function TodoEditDialog({
           onSubmit={(e) => void handleSubmit(e)}
           className="flex flex-col gap-3"
         >
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="ws-todo-edit-title"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Title
-            </label>
+          <FormField label="Title" htmlFor="ws-todo-edit-title">
             <Input
               id="ws-todo-edit-title"
               value={title}
@@ -152,82 +146,52 @@ export function TodoEditDialog({
               placeholder="Todo title"
               autoFocus
             />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="ws-todo-edit-url"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Link
-            </label>
+          </FormField>
+          <FormField label="Link" htmlFor="ws-todo-edit-url">
             <Input
               id="ws-todo-edit-url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://…"
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">
-                Priority
-              </span>
+            <FormField label="Priority">
               <SelectField
                 label="Priority"
                 value={priority}
                 options={PRIORITY_OPTIONS}
                 onChange={(next) => setPriority(next)}
               />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="ws-todo-edit-due"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Due date
-              </label>
+            </FormField>
+            <FormField label="Due date" htmlFor="ws-todo-edit-due">
               <Input
                 id="ws-todo-edit-due"
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
               />
-            </div>
+            </FormField>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">
-                Workstream
-              </span>
+            <FormField label="Workstream">
               <SelectField
                 label="Workstream"
                 value={workstreamId}
                 options={workstreamOptions}
                 onChange={(next) => setWorkstreamId(next)}
               />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="ws-todo-edit-thread"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Linked thread ID
-              </label>
+            </FormField>
+            <FormField label="Linked thread ID" htmlFor="ws-todo-edit-thread">
               <Input
                 id="ws-todo-edit-thread"
                 value={threadId}
                 onChange={(e) => setThreadId(e.target.value)}
                 placeholder="thr_… (optional)"
               />
-            </div>
+            </FormField>
           </div>
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="ws-todo-edit-notes"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              Notes
-            </label>
+          <FormField label="Notes" htmlFor="ws-todo-edit-notes">
             <DraftTextarea
               id="ws-todo-edit-notes"
               value={notes}
@@ -236,7 +200,7 @@ export function TodoEditDialog({
               rows={3}
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
-          </div>
+          </FormField>
           {error ? <InlineError>{error}</InlineError> : null}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>

@@ -58,6 +58,7 @@ import {
   MENU_ITEM_HIGHLIGHT_TEXT_CLASS,
   menuSurfaceClass,
 } from "../../primitives/menu.ts";
+import { ActionButton } from "../../primitives/index.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
 import {
   isPrApprovalPayload,
@@ -102,8 +103,6 @@ type SnoozeRequest = {
 };
 
 const TEXT = "text-[13px] leading-[1.45]";
-const BUTTON =
-  "cursor-pointer whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-[12px] leading-[1.4] text-foreground transition-colors hover:bg-state-hover focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** What an Overview lists: a sidebar group, or Other, which nests nothing. */
 type Listed = Group<PluginSidebarThread> &
@@ -281,13 +280,9 @@ export function Overview({
         {shown.length ? (
           <div className="flex shrink-0 items-center gap-1">
             {newWork ? (
-              <button
-                type="button"
-                onClick={newWork}
-                className={cn(BUTTON, "py-1 text-[13px]")}
-              >
+              <ActionButton variant="outline" size="xs" onClick={newWork}>
                 New work
-              </button>
+              </ActionButton>
             ) : null}
             <HeaderMenu
               ws={ws}
@@ -341,13 +336,14 @@ export function Overview({
         <div className="mt-10">
           <p className={cn("m-0", TEXT)}>No open threads in this workstream.</p>
           {newWork ? (
-            <button
-              type="button"
+            <ActionButton
+              variant="outline"
+              size="xs"
+              className="mt-3"
               onClick={newWork}
-              className={cn(BUTTON, "mt-3 py-1 text-[13px]")}
             >
               New work
-            </button>
+            </ActionButton>
           ) : null}
         </div>
       )}
@@ -634,16 +630,16 @@ function OverviewTableRow({
               {next.actions.map((action, index) => {
                 const { title, message, description } = nextActionParts(action);
                 const button = (
-                  <button
+                  <ActionButton
                     key={index}
-                    type="button"
-                    className={BUTTON}
+                    variant="outline"
+                    size="xs"
                     onClick={(event) =>
                       event.shiftKey ? onOpen() : onSend(message)
                     }
                   >
                     <MentionText text={title} />
-                  </button>
+                  </ActionButton>
                 );
                 return description || message !== title ? (
                   <Hint
@@ -657,9 +653,9 @@ function OverviewTableRow({
                 );
               })}
               {next.archive ? (
-                <button type="button" className={BUTTON} onClick={onArchive}>
+                <ActionButton variant="outline" size="xs" onClick={onArchive}>
                   Archive
-                </button>
+                </ActionButton>
               ) : null}
             </span>
           ) : null}

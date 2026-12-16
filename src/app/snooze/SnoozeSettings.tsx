@@ -25,7 +25,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import {
   MAX_SNOOZE_PRESETS,
@@ -43,25 +43,21 @@ import {
   type WakeEvent,
 } from "../../domain/wake.ts";
 import { Hint } from "../Hint.tsx";
-import { InlineError } from "../primitives/index.ts";
 import {
-  CompactSettingRow,
-  SectionRows,
-  SettingRow,
-  SettingSwitch,
-  SettingsDisclosure,
-  SettingsGroup,
-} from "../settings/ui.tsx";
+  FieldDisclosure,
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  InlineError,
+  NeutralRadioGroupItem,
+  Switch,
+} from "../primitives/index.ts";
 import { useServerState } from "../useWorkstreams.ts";
 import { GripIcon, TrashIcon } from "./icons.tsx";
 import { PresetDialog } from "./PresetDialog.tsx";
 
 /** A control to focus once the list redraws: a row's handle or Delete. */
 type Refocus = { readonly id: string; readonly control: "handle" | "delete" };
-
-/** Neutral radio styling matching BB's controls (avoids primary blue accent). */
-const radioClass =
-  "border-muted-foreground/60 data-[state=checked]:border-foreground [&_svg]:fill-foreground [&_svg]:text-foreground";
 
 export function SnoozeSettings({
   wakeOpen,
@@ -174,8 +170,8 @@ export function SnoozeSettings({
   // the defaults shown before it loads would replace the user's presets.
   if (!server.loaded)
     return (
-      <SectionRows>
-        <SettingRow
+      <FieldList>
+        <FieldRow
           label="Presets"
           description={server.ready ? "Couldn't load presets." : "Loading…"}
           control={
@@ -191,7 +187,7 @@ export function SnoozeSettings({
             ) : undefined
           }
         />
-      </SectionRows>
+      </FieldList>
     );
 
   const totalEvents = WAKE_EVENTS.length;
@@ -203,8 +199,8 @@ export function SnoozeSettings({
 
   return (
     <div className="space-y-4">
-      <SettingsGroup title="Presets">
-        <SectionRows>
+      <FieldGroup title="Presets">
+        <FieldList>
           <div>
             <p id={instructionsId} className="sr-only">
               Drag to reorder, or press the up and down arrow keys.
@@ -286,9 +282,9 @@ export function SnoozeSettings({
             }
             onSave={(edit) => save(dialog.preset, edit)}
           />
-        </SectionRows>
-      </SettingsGroup>
-      <SettingsDisclosure
+        </FieldList>
+      </FieldGroup>
+      <FieldDisclosure
         variant="header"
         title="Wake events"
         summary={wakeSummary}
@@ -301,7 +297,7 @@ export function SnoozeSettings({
           onChange={(event, on) => change({ events: { [event]: on } })}
           onResetAll={() => change({ events: { ...DEFAULT_WAKE_EVENTS } })}
         />
-      </SettingsDisclosure>
+      </FieldDisclosure>
     </div>
   );
 }
@@ -354,7 +350,7 @@ export function WakeEventsCard({
   const anyOff = WAKE_EVENTS.some((event) => !events[event.id]);
 
   return (
-    <SectionRows compact>
+    <FieldList compact>
       {!onlyGroup ? (
         <p className="pb-1 text-xs leading-relaxed text-muted-foreground">
           Applies to On update snoozes and timed presets with wake early on
@@ -372,11 +368,12 @@ export function WakeEventsCard({
             </p>
           ) : null}
           {groupEvents.map((event) => (
-            <CompactSettingRow
+            <FieldRow
+              density="compact"
               key={event.id}
               label={event.label}
               control={
-                <SettingSwitch
+                <Switch
                   size="sm"
                   label={`${group.label}: ${event.label}`}
                   checked={events[event.id]}
@@ -394,7 +391,7 @@ export function WakeEventsCard({
           </Button>
         </div>
       ) : null}
-    </SectionRows>
+    </FieldList>
   );
 }
 
@@ -407,11 +404,11 @@ export function PullRequestWakeEvents() {
   const [error, setError] = useState<string | null>(null);
   if (!server.loaded) {
     return (
-      <SectionRows compact>
+      <FieldList compact>
         <p className="py-1 text-xs text-muted-foreground">
           {server.ready ? "Couldn't load wake events." : "Loading…"}
         </p>
-      </SectionRows>
+      </FieldList>
     );
   }
   return (
@@ -516,11 +513,10 @@ function PresetRow({
         ) : null}
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <RadioGroupItem
+        <NeutralRadioGroupItem
           id={radioId}
           value={preset.id}
           aria-label={`Default: ${label}`}
-          className={radioClass}
         />
         {isDefault ? (
           <label htmlFor={radioId} className="cursor-pointer">

@@ -21,7 +21,7 @@ import {
   workstreamColorStyle,
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
-import { CountPill } from "../primitives/CountPill.tsx";
+import { CountPill, PaginationControls } from "../primitives/index.ts";
 import { FoldChevron } from "../sidebar/Fold.tsx";
 import { headerCounts } from "../sidebar/presentation.ts";
 import { rowGeometry } from "../sidebar/rowGeometry.ts";
@@ -509,59 +509,6 @@ function PreviewSectionHeading({
           </span>
         ) : null}
       </button>
-    </div>
-  );
-}
-
-function PreviewPagination({
-  nextCount,
-  expanded,
-  onMore,
-  onLess,
-  toneClass = "text-muted-foreground hover:text-foreground",
-  paddingLeft = SIDEBAR_GEOMETRY.sectionHeading.leftInset,
-}: {
-  nextCount: number;
-  expanded: boolean;
-  onMore: () => void;
-  onLess: () => void;
-  toneClass?: string;
-  paddingLeft?: number;
-}) {
-  if (nextCount <= 0 && !expanded) return null;
-  const controlClass = cn(
-    "min-w-0 flex-1 cursor-pointer rounded-md py-0.5 pr-2 text-left text-[12px] transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
-    toneClass,
-  );
-  return (
-    <div className="mt-0.5 flex items-center gap-1">
-      {nextCount > 0 ? (
-        <button
-          type="button"
-          onClick={onMore}
-          className={controlClass}
-          style={{ paddingLeft }}
-        >
-          {`Show ${nextCount} more`}
-        </button>
-      ) : null}
-      {expanded ? (
-        <button
-          type="button"
-          onClick={onLess}
-          className={
-            nextCount > 0
-              ? cn(
-                  "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
-                  toneClass,
-                )
-              : controlClass
-          }
-          style={nextCount > 0 ? undefined : { paddingLeft }}
-        >
-          Show less
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -1060,7 +1007,8 @@ export function SidebarPreview({
                 </li>
               ))}
             </ul>
-            <PreviewPagination
+            <PaginationControls
+              className="mt-0.5"
               nextCount={upNextRemaining}
               expanded={upNextExpanded}
               onMore={() => setUpNextExpanded(true)}
@@ -1095,11 +1043,13 @@ export function SidebarPreview({
                     </li>
                   ))}
                 </ul>
-                <PreviewPagination
+                <PaginationControls
+                  className="mt-0.5"
                   nextCount={recentWindow.nextCount}
                   expanded={recentWindow.expanded}
                   onMore={() => setRecentPages((pages) => pages + 1)}
                   onLess={() => setRecentPages(1)}
+                  paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset}
                 />
               </>
             ) : null}
@@ -1234,11 +1184,13 @@ export function SidebarPreview({
                     </li>
                   ))}
                 </ul>
-                <PreviewPagination
+                <PaginationControls
+                  className="mt-0.5"
                   nextCount={archivedWindow.nextCount}
                   expanded={archivedWindow.expanded}
                   onMore={() => setArchivedPages((pages) => pages + 1)}
                   onLess={() => setArchivedPages(1)}
+                  paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset}
                 />
               </>
             ) : null}
@@ -1268,11 +1220,13 @@ export function SidebarPreview({
                     </li>
                   ))}
                 </ul>
-                <PreviewPagination
+                <PaginationControls
+                  className="mt-0.5"
                   nextCount={snoozedWindow.nextCount}
                   expanded={snoozedWindow.expanded}
                   onMore={() => setSnoozedPages((pages) => pages + 1)}
                   onLess={() => setSnoozedPages(1)}
+                  paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset}
                 />
               </>
             ) : null}

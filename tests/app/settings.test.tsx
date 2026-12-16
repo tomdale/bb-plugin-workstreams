@@ -276,19 +276,15 @@ it.each([
     const slot = await mount("sidebar");
     const details = await slot.findByRole("region", { name: "Row details" });
     const group = within(details).getByRole("radiogroup", { name: label });
-    for (const radio of within(group).getAllByRole("radio"))
-      expect(radio.closest("label")?.className).toMatch(/(^|\s)relative(\s|$)/);
     expect(within(details).queryByRole("switch")).toBeNull();
     for (const [option, value] of choices) {
       fireEvent.click(within(group).getByRole("radio", { name: option }));
       await waitFor(() =>
         expect(
-          (
-            within(group).getByRole("radio", {
-              name: option,
-            }) as HTMLInputElement
-          ).checked,
-        ).toBe(true),
+          within(group)
+            .getByRole("radio", { name: option })
+            .getAttribute("aria-checked"),
+        ).toBe("true"),
       );
       expect(
         slot.inspection.rpcCalls

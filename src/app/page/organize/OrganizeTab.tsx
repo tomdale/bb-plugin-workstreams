@@ -18,6 +18,7 @@ import { shareJson } from "../../structuralSharing.ts";
 import { useUnscopedChanged } from "../../useChanged.ts";
 import { cn } from "@/lib/utils";
 import {
+  ActionButton,
   Badge,
   KeyChip,
   SectionHeading,
@@ -44,7 +45,6 @@ import {
   ledgerRows,
   type LedgerRow,
 } from "../../../domain/ledger.ts";
-import { ghostButton, primaryButton, secondaryButton } from "../controls.ts";
 import { ThreadWorkstream } from "../../thread/ThreadWorkstream.tsx";
 import { Repair } from "../RepairPreview.tsx";
 import type { useWorkstreams } from "../../useWorkstreams.ts";
@@ -392,13 +392,13 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
                   <span className="min-w-0 flex-1">
                     {s.headline} · {s.problem}
                   </span>
-                  <button
-                    type="button"
-                    className={ghostButton}
+                  <ActionButton
+                    variant="ghost"
+                    size="sm"
                     onClick={() => void decide([s.id], "decline")}
                   >
                     Dismiss
-                  </button>
+                  </ActionButton>
                 </li>
               ))}
             </ul>
@@ -495,9 +495,9 @@ function Block({
           <DebugThreadButton
             subject={suggestionSubject(suggestion, "Workstreams")}
           />
-          <button
-            type="button"
-            className={ghostButton}
+          <ActionButton
+            variant="ghost"
+            size="sm"
             aria-label={`Decline: ${suggestion.headline}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -505,10 +505,10 @@ function Block({
             }}
           >
             Decline
-          </button>
-          <button
-            type="button"
-            className={focused ? primaryButton : secondaryButton}
+          </ActionButton>
+          <ActionButton
+            variant={focused ? "primary" : "outline"}
+            size="sm"
             aria-label={`Accept: ${suggestion.headline}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -516,7 +516,7 @@ function Block({
             }}
           >
             Accept
-          </button>
+          </ActionButton>
         </div>
       </div>
     </div>
@@ -631,32 +631,33 @@ function Health({
       </span>
       <span className="flex-1" />
       {readyCount > 1 ? (
-        <button
-          type="button"
-          className={ghostButton}
+        <ActionButton
+          variant="ghost"
+          size="sm"
           disabled={busy}
           onClick={onAcceptAll}
         >
           Accept all {readyCount}
-        </button>
+        </ActionButton>
       ) : null}
-      <button
-        type="button"
-        className={ghostButton}
+      <ActionButton
+        variant="ghost"
+        size="sm"
         disabled={busy || asking}
         onClick={status === "failed" ? onRebuild : onRerun}
       >
         {status === "failed" ? "Try again" : "Suggest now"}
-      </button>
+      </ActionButton>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <button
-            type="button"
+          <ActionButton
+            variant="ghost"
+            size="sm"
             aria-label="More organizing actions"
-            className={cn(ghostButton, "px-1.5")}
+            className="px-1.5"
           >
             <Icon name="MoreHorizontal" className="size-4" aria-hidden />
-          </button>
+          </ActionButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content

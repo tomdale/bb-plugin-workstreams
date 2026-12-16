@@ -59,7 +59,7 @@ import {
 import { PrReviewForm, type SaveDraftInput } from "./PrReviewForm.tsx";
 import { usePrReviewSession, usePublishPrReviewSession } from "./store.ts";
 import { useTimelineReviewHost } from "./timelineHost.ts";
-import { hostProvides } from "./ui.tsx";
+import { hostProvides } from "../hostRuntime.ts";
 
 type Pending = NonNullable<ReturnType<typeof usePendingQuestion>>;
 export type PrReviewPending = Pending & { payload: PrReviewPayload };

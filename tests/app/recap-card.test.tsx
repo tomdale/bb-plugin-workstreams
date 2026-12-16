@@ -908,7 +908,7 @@ it("sets the card's text in BB's phone type tokens", async () => {
   ).not.toBeNull();
   expect(
     slot.getByRole("button", { name: "Dismiss recap" }).className,
-  ).toContain("max-md:pointer-coarse:h-9");
+  ).toContain("max-md:pointer-coarse:size-9");
 });
 
 it("shrinks the card's text on a very narrow pane only for a mouse", async () => {

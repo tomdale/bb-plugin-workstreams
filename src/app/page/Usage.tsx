@@ -17,7 +17,7 @@ import {
   type UsageReport,
 } from "../../domain/usage.ts";
 import type { RpcContract } from "../../server/contract.ts";
-import { EmptyState, InlineError } from "../primitives/index.ts";
+import { ActionButton, EmptyState, InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { Breakdown } from "../usage/Breakdown.tsx";
@@ -28,7 +28,6 @@ import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 import { UsageThreadLink } from "../usage/ThreadLink.tsx";
 import { RANGE_LABEL, retainedText, totalsText } from "../usage/text.ts";
 import { useUsageReport } from "../usage/useUsage.ts";
-import { ghostButton, secondaryButton } from "./controls.ts";
 
 const RANGE_OPTIONS = USAGE_RANGES.map((value) => ({
   value,
@@ -189,13 +188,13 @@ export function Usage({
               : "Usage could not be loaded."}{" "}
             {error}
           </InlineError>
-          <button
-            type="button"
-            className={report ? ghostButton : secondaryButton}
+          <ActionButton
+            variant={report ? "ghost" : "outline"}
+            size="sm"
             onClick={() => void usage.retry()}
           >
             Retry
-          </button>
+          </ActionButton>
         </div>
       ) : null}
       {report ? (

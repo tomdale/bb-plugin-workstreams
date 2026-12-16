@@ -54,7 +54,7 @@ import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
 import { Hint } from "../Hint.tsx";
 import { overviewSubPath } from "../page/overview/route.ts";
-import { hostProvides } from "../prReview/ui.tsx";
+import { hostProvides } from "../hostRuntime.ts";
 import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
 import {
   useSharedServerStateSelector,

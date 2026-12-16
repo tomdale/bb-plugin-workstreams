@@ -71,7 +71,7 @@ import type { Todo, TodoUpNextPriority } from "../../domain/todos.ts";
 import { initialUpNextState, planSidebarUpNext } from "./upNextState.ts";
 import { publishSidebarUpNext } from "../upNext/sidebarOrder.ts";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
-import { KeyChip } from "../primitives/index.ts";
+import { KeyChip, PaginationControls } from "../primitives/index.ts";
 import { QuickAddTodo } from "../todos/QuickAddTodo.tsx";
 import { snoozeTodoWithToast } from "../todos/actions.ts";
 import { SidebarTodoRow } from "./SidebarTodoRow.tsx";
@@ -1016,8 +1016,6 @@ function ThreadList({
       tone,
     );
   const bandControlStyle = { paddingLeft: bandTitleInset(needsSlot) };
-  const recentControlClass =
-    "min-w-0 flex-1 cursor-pointer rounded-md py-0.5 pr-2 text-left text-[12px] text-muted-foreground transition-[padding] duration-[180ms] ease-out hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring motion-reduce:transition-none";
   const recentControlInset = bandOptions.recent.grouped
     ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
     : bandTitleInset(recentSlot);
@@ -1068,49 +1066,28 @@ function ThreadList({
                 </li>
               ))}
           {hasMoreRecent || recent.expanded ? (
-            <li className="flex list-none items-center gap-1">
-              {hasMoreRecent ? (
-                <button
-                  ref={recentMoreRef}
-                  type="button"
-                  onClick={() => {
-                    if (
-                      recent.remaining <= recent.nextCount &&
-                      document.activeElement === recentMoreRef.current
-                    )
-                      pendingRecentFocus.current = "less";
-                    setRecentPages((pages) => pages + 1);
-                  }}
-                  className={recentControlClass}
-                  style={{ paddingLeft: recentControlInset }}
-                >
-                  {`Show ${recent.nextCount} more`}
-                </button>
-              ) : null}
-              {recent.expanded ? (
-                <button
-                  ref={recentLessRef}
-                  type="button"
-                  onClick={() => {
-                    if (document.activeElement === recentLessRef.current)
-                      pendingRecentFocus.current = "more";
-                    setRecentPages(1);
-                  }}
-                  className={
-                    hasMoreRecent
-                      ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
-                      : recentControlClass
-                  }
-                  style={
-                    hasMoreRecent
-                      ? undefined
-                      : { paddingLeft: recentControlInset }
-                  }
-                >
-                  Show less
-                </button>
-              ) : null}
-            </li>
+            <PaginationControls
+              as="li"
+              nextCount={recent.nextCount}
+              expanded={recent.expanded}
+              moreRef={recentMoreRef}
+              lessRef={recentLessRef}
+              paddingLeft={recentControlInset}
+              toneClass="text-muted-foreground hover:text-foreground"
+              onMore={() => {
+                if (
+                  recent.remaining <= recent.nextCount &&
+                  document.activeElement === recentMoreRef.current
+                )
+                  pendingRecentFocus.current = "less";
+                setRecentPages((pages) => pages + 1);
+              }}
+              onLess={() => {
+                if (document.activeElement === recentLessRef.current)
+                  pendingRecentFocus.current = "more";
+                setRecentPages(1);
+              }}
+            />
           ) : null}
         </Band>
       )}
@@ -1483,36 +1460,15 @@ function ThreadList({
               archivedWindow.planned,
             )}
             {archivedWindow.nextCount > 0 || archivedWindow.expanded ? (
-              <li className="flex list-none items-center gap-1">
-                {archivedWindow.nextCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setArchivedPages((pages) => pages + 1)}
-                    className={recentControlClass}
-                    style={{ paddingLeft: archivedControlInset }}
-                  >
-                    {`Show ${archivedWindow.nextCount} more`}
-                  </button>
-                ) : null}
-                {archivedWindow.expanded ? (
-                  <button
-                    type="button"
-                    onClick={() => setArchivedPages(1)}
-                    className={
-                      archivedWindow.nextCount > 0
-                        ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
-                        : recentControlClass
-                    }
-                    style={
-                      archivedWindow.nextCount > 0
-                        ? undefined
-                        : { paddingLeft: archivedControlInset }
-                    }
-                  >
-                    Show less
-                  </button>
-                ) : null}
-              </li>
+              <PaginationControls
+                as="li"
+                nextCount={archivedWindow.nextCount}
+                expanded={archivedWindow.expanded}
+                paddingLeft={archivedControlInset}
+                toneClass="text-muted-foreground hover:text-foreground"
+                onMore={() => setArchivedPages((pages) => pages + 1)}
+                onLess={() => setArchivedPages(1)}
+              />
             ) : null}
             {archived.experimental_archived?.status === "loading" ? (
               <li className="list-none px-2 py-1 text-xs text-muted-foreground">
@@ -1563,36 +1519,15 @@ function ThreadList({
               snoozedWindow.planned,
             )}
             {snoozedWindow.nextCount > 0 || snoozedWindow.expanded ? (
-              <li className="flex list-none items-center gap-1">
-                {snoozedWindow.nextCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setSnoozedPages((pages) => pages + 1)}
-                    className={recentControlClass}
-                    style={{ paddingLeft: snoozedControlInset }}
-                  >
-                    {`Show ${snoozedWindow.nextCount} more`}
-                  </button>
-                ) : null}
-                {snoozedWindow.expanded ? (
-                  <button
-                    type="button"
-                    onClick={() => setSnoozedPages(1)}
-                    className={
-                      snoozedWindow.nextCount > 0
-                        ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
-                        : recentControlClass
-                    }
-                    style={
-                      snoozedWindow.nextCount > 0
-                        ? undefined
-                        : { paddingLeft: snoozedControlInset }
-                    }
-                  >
-                    Show less
-                  </button>
-                ) : null}
-              </li>
+              <PaginationControls
+                as="li"
+                nextCount={snoozedWindow.nextCount}
+                expanded={snoozedWindow.expanded}
+                paddingLeft={snoozedControlInset}
+                toneClass="text-muted-foreground hover:text-foreground"
+                onMore={() => setSnoozedPages((pages) => pages + 1)}
+                onLess={() => setSnoozedPages(1)}
+              />
             ) : null}
           </Band>
         ) : null}

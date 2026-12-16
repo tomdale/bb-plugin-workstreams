@@ -35,7 +35,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
-import { KeyChip } from "../primitives/index.ts";
+import {
+  FOOTER_BUTTON_CLASS,
+  KeyChip,
+  TextButton,
+} from "../primitives/index.ts";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type {
   PrReviewCode,
@@ -104,7 +108,6 @@ import {
   startSubmitHold,
   useSubmitHold,
 } from "./submitHold.ts";
-import { FOOTER_BUTTON_CLASS, TextButton } from "./ui.tsx";
 
 /** Seconds the reviewer has to undo a submission. */
 export const UNDO_SECONDS = 5;

@@ -8,8 +8,22 @@ export { DraftTextarea } from "../DraftTextarea.tsx";
 export { Hint } from "../Hint.tsx";
 export { SelectField } from "../SelectField.tsx";
 
+export {
+  ActionButton,
+  FOOTER_BUTTON_CLASS,
+  IconButton,
+  TextButton,
+  type ActionButtonProps,
+  type ActionButtonSize,
+  type ActionButtonVariant,
+  type IconButtonProps,
+  type IconButtonSize,
+  type IconButtonVariant,
+  type TextButtonProps,
+} from "./ActionButton.tsx";
 export { Badge, type BadgeSize, type BadgeTone } from "./Badge.tsx";
 export { Callout, type CalloutTone } from "./Callout.tsx";
+export { ComboboxPicker, type ComboboxOption } from "./ComboboxPicker.tsx";
 export {
   CopyButton,
   useCopyFeedback,
@@ -22,6 +36,14 @@ export {
   type CountPillVariant,
 } from "./CountPill.tsx";
 export { EmptyState, type EmptyStateVariant } from "./EmptyState.tsx";
+export {
+  FieldDisclosure,
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  FormField,
+  type FieldRowDensity,
+} from "./FieldLayout.tsx";
 export { FloatingRestorePill } from "./FloatingRestorePill.tsx";
 export {
   HEADER_ACTION_BUTTON_CLASS,
@@ -44,11 +66,50 @@ export {
   menuSurfaceClass,
   type MenuWidth,
 } from "./menu.ts";
+export {
+  NEUTRAL_RADIO_CLASS,
+  NeutralRadioGroupItem,
+} from "./NeutralRadioGroupItem.tsx";
+export {
+  PaginationControls,
+  type PaginationVariant,
+} from "./PaginationControls.tsx";
+export {
+  RADIO_CARD_CLASS,
+  RadioCardGroup,
+  RadioCardOption,
+  type RadioCardVariant,
+} from "./RadioCardGroup.tsx";
 export { CheckSlot, RadioMenuGroup } from "./RadioMenuGroup.tsx";
+export {
+  SearchInput,
+  type SearchInputProps,
+  type SearchInputSize,
+  type SearchInputVariant,
+} from "./SearchInput.tsx";
 export {
   SectionHeading,
   type SectionHeadingElement,
   type SectionHeadingVariant,
 } from "./SectionHeading.tsx";
+export {
+  SegmentedControl,
+  type SegmentedOption,
+  type SegmentedRole,
+  type SegmentedVariant,
+} from "./SegmentedControl.tsx";
 export { StatusDot } from "./StatusDot.tsx";
+export { Stepper } from "./Stepper.tsx";
+export {
+  Switch,
+  type SwitchProps,
+  type SwitchSize,
+  type SwitchTone,
+} from "./Switch.tsx";
 export { TimeHint, formatExactTime } from "./TimeHint.tsx";
+export {
+  UnderlineTabs,
+  type UnderlineTabItem,
+  type UnderlineTabsSurface,
+  type UnderlineTabsTone,
+} from "./UnderlineTabs.tsx";

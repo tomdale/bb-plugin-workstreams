@@ -1,35 +1,19 @@
 /**
  * The workstreams and groups: every workstream, nested under its group, with
  * its open threads counted. Empty workstreams hide behind Show N empty. Clicking a workstream opens its editor: name,
- * parent, description, and aliases, with Add workstream and Merge into….
+ * group, project, description, and aliases, with Add workstream and Merge into….
  * Search narrows the tree to matching workstreams and their ancestors.
  */
-import { useMemo, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { InlineError, SectionHeading } from "../../primitives/index.ts";
+import { ActionButton, SectionHeading } from "../../primitives/index.ts";
 import type { Workstream } from "../../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../../domain/workstreams.ts";
 import { workstreamPath } from "../../../domain/workstream-path.ts";
-import {
-  explicitProject,
-  NO_PROJECT,
-} from "../../../domain/workstreamProject.ts";
 import { compareGroupNames } from "../../../domain/group-name-order.ts";
-import { DraftTextarea } from "../../DraftTextarea.tsx";
-import { SelectField } from "../../SelectField.tsx";
-import { ghostButton } from "../controls.ts";
 import {
   CreateWorkstreamDialog,
+  EditWorkstreamDialog,
   MergeWorkstreamDialog,
 } from "../WorkstreamDialogs.tsx";
 import { usePrefsSelector } from "../../prefs.ts";
@@ -142,21 +126,23 @@ export function WorkstreamTree({
         Workstreams and groups
         <span className="flex-1" />
         {empty && !query ? (
-          <button
-            type="button"
-            className={cn(ghostButton, "normal-case tracking-normal")}
+          <ActionButton
+            variant="ghost"
+            size="sm"
+            className="normal-case tracking-normal"
             onClick={() => setShowEmpty(!showEmpty)}
           >
             {showEmpty ? "Hide" : "Show"} {empty} empty
-          </button>
+          </ActionButton>
         ) : null}
-        <button
-          type="button"
-          className={cn(ghostButton, "normal-case tracking-normal")}
+        <ActionButton
+          variant="ghost"
+          size="sm"
+          className="normal-case tracking-normal"
           onClick={() => show({ kind: "create", parentId: null })}
         >
           New workstream…
-        </button>
+        </ActionButton>
       </SectionHeading>
       {rows.length ? (
         <ul className="-mx-2">
@@ -236,234 +222,4 @@ function safeAncestors(
   } catch {
     return [];
   }
-}
-
-/** Name, parent, description, and aliases, saved together. */
-const AUTOMATIC_PROJECT = "__automatic__";
-const projectValue = (workstream: Workstream) =>
-  workstream.projectSource === "disabled"
-    ? ""
-    : !workstream.projectId
-      ? AUTOMATIC_PROJECT
-      : workstream.projectId;
-
-function automaticProjectLabel(
-  workstream: Workstream,
-  workstreams: readonly Workstream[],
-  unanimousProjects: Readonly<Record<string, string>> | undefined,
-  projects: readonly { id: string; name: string }[],
-  defaultProjectId: string,
-): string {
-  const inherited = explicitProject(workstream.parentId, workstreams);
-  let projectId: string | null = null;
-  if (inherited?.kind === "project") projectId = inherited.projectId;
-  else if (inherited === null) {
-    const shared = unanimousProjects?.[workstream.id];
-    if (shared && shared !== NO_PROJECT) projectId = shared;
-    else if (defaultProjectId && defaultProjectId !== NO_PROJECT)
-      projectId = defaultProjectId;
-  }
-  if (!projectId) return "Automatic · No project";
-  const name = projects.find((project) => project.id === projectId)?.name;
-  return `Automatic · ${name ?? "Unavailable project"}`;
-}
-
-function EditWorkstreamDialog({
-  open,
-  onOpenChange,
-  workstream,
-  workstreams,
-  ws,
-  defaultProjectId,
-  onAddWorkstream,
-  onMerge,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  workstream: Workstream;
-  workstreams: readonly Workstream[];
-  ws: Workstreams;
-  defaultProjectId: string;
-  onAddWorkstream: () => void;
-  onMerge: () => void;
-}) {
-  const [name, setName] = useState(workstream.name);
-  const [parentId, setParentId] = useState(workstream.parentId ?? "");
-  const [description, setDescription] = useState(workstream.description);
-  const [projectId, setProjectId] = useState(projectValue(workstream));
-  const [aliases, setAliases] = useState(workstream.aliases.join(", "));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(workstream.id);
-  if (editing !== workstream.id) {
-    setEditing(workstream.id);
-    setName(workstream.name);
-    setParentId(workstream.parentId ?? "");
-    setDescription(workstream.description);
-    setProjectId(projectValue(workstream));
-    setAliases(workstream.aliases.join(", "));
-    setError(null);
-  }
-  // A workstream can't move under itself or, as a group, under its own workstreams.
-  const parents = workstreams.filter(
-    (e) => !safeAncestors(e.id, workstreams).includes(workstream.id),
-  );
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const list = aliases
-        .split(",")
-        .map((a) => a.trim())
-        .filter(Boolean);
-      if (list.some((alias) => alias.length > 80))
-        throw new Error("Keep each alias to 80 characters or fewer.");
-      if (name.trim() && name.trim() !== workstream.name)
-        await ws.rpc.call("workstreamRename", {
-          workstreamId: workstream.id,
-          name: name.trim(),
-        });
-      if ((parentId || null) !== workstream.parentId)
-        await ws.rpc.call("workstreamMove", {
-          workstreamId: workstream.id,
-          parentId: parentId || null,
-        });
-      if (
-        description.trim() !== workstream.description ||
-        list.join("\n") !== workstream.aliases.join("\n") ||
-        projectId !== projectValue(workstream)
-      )
-        await ws.rpc.call("workstreamUpdate", {
-          workstreamId: workstream.id,
-          description: description.trim(),
-          aliases: list,
-          ...(projectId !== projectValue(workstream)
-            ? projectId === AUTOMATIC_PROJECT
-              ? { projectId: null, projectAutomatic: true }
-              : { projectId: projectId || null }
-            : {}),
-        });
-      onOpenChange(false);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <form
-          onSubmit={(event) => {
-            void submit(event);
-          }}
-          className="space-y-3"
-        >
-          <DialogHeader>
-            <DialogTitle>Edit workstream</DialogTitle>
-            <DialogDescription>
-              {shownPath(workstream.id, workstreams)}
-            </DialogDescription>
-          </DialogHeader>
-          {error ? <InlineError variant="boxed">{error}</InlineError> : null}
-          <label className="block text-xs font-medium">
-            Name
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={200}
-              className="mt-1 h-8 text-xs"
-            />
-          </label>
-          <div className="text-xs font-medium">
-            Group
-            <SelectField
-              label="Group"
-              value={parentId}
-              options={[
-                { value: "", label: "No group" },
-                ...parents.map((e) => ({
-                  value: e.id,
-                  label: shownPath(e.id, workstreams),
-                })),
-              ]}
-              onChange={setParentId}
-              className="mt-1 h-8 text-xs"
-            />
-          </div>
-          <div className="text-xs font-medium">
-            Project
-            <SelectField
-              label="Project"
-              value={projectId}
-              options={[
-                {
-                  value: AUTOMATIC_PROJECT,
-                  label: automaticProjectLabel(
-                    workstream,
-                    workstreams,
-                    ws.server.tree?.unanimousProjects,
-                    ws.projects,
-                    defaultProjectId,
-                  ),
-                },
-                { value: "", label: "No project" },
-                ...ws.projects.map((project) => ({
-                  value: project.id,
-                  label: project.name,
-                })),
-                ...(projectId &&
-                projectId !== AUTOMATIC_PROJECT &&
-                !ws.projects.some((project) => project.id === projectId)
-                  ? [{ value: projectId, label: "Unavailable project" }]
-                  : []),
-              ]}
-              onChange={setProjectId}
-              className="mt-1 h-8 text-xs"
-            />
-          </div>
-          <label className="block text-xs font-medium">
-            Description
-            <DraftTextarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={1000}
-              rows={3}
-              placeholder="What belongs here"
-              className="mt-1 w-full rounded-md border border-input bg-transparent p-2 text-xs font-normal"
-            />
-          </label>
-          <label className="block text-xs font-medium">
-            Aliases
-            <Input
-              value={aliases}
-              onChange={(e) => setAliases(e.target.value)}
-              placeholder="Other names, separated by commas"
-              className="mt-1 h-8 text-xs"
-            />
-          </label>
-          <DialogFooter className="items-center gap-1 sm:justify-between">
-            <div className="flex gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onAddWorkstream}
-              >
-                Add workstream…
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={onMerge}>
-                Merge into…
-              </Button>
-            </div>
-            <Button type="submit" size="sm" disabled={busy}>
-              {busy ? "Saving…" : "Save"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
 }

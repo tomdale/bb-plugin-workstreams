@@ -46,8 +46,13 @@ import {
   type AnchorMove,
   type FindingDraft,
 } from "./pr-review-state.ts";
-import { KeyChip, SectionHeading } from "../primitives/index.ts";
-import { Segmented, hostProvides, type SegmentOption } from "./ui.tsx";
+import {
+  KeyChip,
+  SectionHeading,
+  SegmentedControl,
+  type SegmentedOption,
+} from "../primitives/index.ts";
+import { hostProvides } from "../hostRuntime.ts";
 
 export type CommentView = "preview" | "markdown" | "edits" | "revision";
 
@@ -465,7 +470,7 @@ export function CommentEditor({
     });
   };
 
-  const viewOptions: SegmentOption<CommentView>[] = [
+  const viewOptions: SegmentedOption<CommentView>[] = [
     {
       value: "markdown",
       label: "Write",
@@ -507,8 +512,9 @@ export function CommentEditor({
         <SectionHeading variant="title" id={headingId}>
           Comment
         </SectionHeading>
-        <Segmented<CommentView>
+        <SegmentedControl<CommentView>
           label="Comment view"
+          variant="subtle"
           value={activeView}
           disabled={disabled}
           onChange={(next) => {
@@ -533,8 +539,9 @@ export function CommentEditor({
         className="min-w-0 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface-recessed py-1.5 pl-1.5 pr-1.5 text-xs">
-          <Segmented<PrReviewCommentTarget["kind"]>
+          <SegmentedControl<PrReviewCommentTarget["kind"]>
             label="Comment on"
+            variant="subtle"
             value={target.kind}
             disabled={disabled}
             onChange={(kind) => {

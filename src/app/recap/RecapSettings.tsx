@@ -1,24 +1,23 @@
 import { useState } from "react";
-import { cn } from "@/lib/utils";
 import {
   RECAP_LAYOUT_OPTIONS,
   type RecapLayout,
   type RecapPrefs,
 } from "../../domain/recapPrefs.ts";
-import { Hint } from "../Hint.tsx";
-import { InlineError } from "../primitives/index.ts";
+import {
+  FieldGroup,
+  FieldList,
+  FieldRow,
+  InlineError,
+  RadioCardGroup,
+  RadioCardOption,
+  SegmentedControl,
+  Switch,
+} from "../primitives/index.ts";
 import { useRecapPrefs } from "./prefs.ts";
 import { RecapPreview } from "./RecapPreview.tsx";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
 import { ModelField } from "../settings/ModelField.tsx";
-import {
-  SectionRows,
-  SegmentedControl,
-  SettingRow,
-  SettingSwitch,
-  SettingsGroup,
-  VISUAL_RADIO_CARD_CLASS,
-} from "../settings/ui.tsx";
 
 function LayoutGlyph({ layout }: { layout: RecapLayout }) {
   const line = "h-[3px] rounded-full bg-current";
@@ -58,7 +57,7 @@ export function EnhancedResponsesRow({
   };
   return (
     <div className="space-y-2">
-      <SettingRow
+      <FieldRow
         label="Enhanced responses"
         description={
           prefs.enabled
@@ -66,7 +65,7 @@ export function EnhancedResponsesRow({
             : "Experimental. Off: responses appear as the agent wrote them."
         }
         control={
-          <SettingSwitch
+          <Switch
             label="Enhanced responses"
             checked={prefs.enabled}
             onChange={(enabled) => change({ enabled })}
@@ -75,7 +74,7 @@ export function EnhancedResponsesRow({
       />
       {prefs.enabled && (
         <>
-          <SettingRow
+          <FieldRow
             label="Response author"
             description={
               prefs.mode === "thread"
@@ -139,7 +138,7 @@ export function RecapCardSettings({
   };
   return (
     <div className="space-y-5">
-      <SettingRow
+      <FieldRow
         label="End turns with a recap"
         description={
           prefs.required
@@ -147,7 +146,7 @@ export function RecapCardSettings({
             : "Off: agents don't get the recap tool, and threads show no recap card."
         }
         control={
-          <SettingSwitch
+          <Switch
             label="End turns with a recap"
             checked={prefs.required}
             onChange={(required) => change({ required })}
@@ -162,41 +161,25 @@ export function RecapCardSettings({
           >
             Layout
           </p>
-          <div
-            role="radiogroup"
+          <RadioCardGroup
             aria-labelledby="ws-recap-layout"
+            name="ws-recap-layout"
+            value={prefs.layout}
+            onChange={(layout) => change({ layout })}
             className="flex flex-wrap gap-3"
           >
-            {RECAP_LAYOUT_OPTIONS.map((option) => {
-              const selected = option.value === prefs.layout;
-              return (
-                // `relative` holds the hidden radio inside the label; see
-                // `SegmentedControl`.
-                <Hint key={option.value} label={option.description}>
-                  <label
-                    className={cn(
-                      VISUAL_RADIO_CARD_CLASS.base,
-                      "min-w-28 gap-2 px-4 py-3 text-sm",
-                      selected
-                        ? VISUAL_RADIO_CARD_CLASS.checked
-                        : VISUAL_RADIO_CARD_CLASS.unchecked,
-                    )}
-                  >
-                    <LayoutGlyph layout={option.value} />
-                    <input
-                      type="radio"
-                      name="ws-recap-layout"
-                      value={option.value}
-                      checked={selected}
-                      onChange={() => change({ layout: option.value })}
-                      className="sr-only"
-                    />
-                    <span className="font-medium">{option.label}</span>
-                  </label>
-                </Hint>
-              );
-            })}
-          </div>
+            {RECAP_LAYOUT_OPTIONS.map((option) => (
+              <RadioCardOption
+                key={option.value}
+                value={option.value}
+                hint={option.description}
+                className="min-w-28 gap-2 px-4 py-3 text-sm"
+              >
+                <LayoutGlyph layout={option.value} />
+                <span className="font-medium">{option.label}</span>
+              </RadioCardOption>
+            ))}
+          </RadioCardGroup>
           {showPreview && <RecapPreview layout={prefs.layout} />}
         </div>
       ) : null}
@@ -213,17 +196,17 @@ export function RecapSettings() {
   return (
     <div className="space-y-4">
       {error ? <InlineError size="sm">{error}</InlineError> : null}
-      <SettingsGroup title="Recap card">
-        <SectionRows>
+      <FieldGroup title="Recap card">
+        <FieldList>
           <RecapCardSettings onError={setError} />
-        </SectionRows>
-      </SettingsGroup>
+        </FieldList>
+      </FieldGroup>
       {presentationPrefs ? (
-        <SettingsGroup title="Enhanced responses">
-          <SectionRows>
+        <FieldGroup title="Enhanced responses">
+          <FieldList>
             <EnhancedResponsesRow onError={setError} />
-          </SectionRows>
-        </SettingsGroup>
+          </FieldList>
+        </FieldGroup>
       ) : null}
     </div>
   );

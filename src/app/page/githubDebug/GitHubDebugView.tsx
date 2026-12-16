@@ -8,11 +8,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRealtime, type useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import type { PullRequestDebugSnapshot } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
 import type { RpcContract } from "../../../server/contract.ts";
-import { CopyButton, InlineError, TimeHint } from "../../primitives/index.ts";
+import {
+  CopyButton,
+  InlineError,
+  SearchInput,
+  SegmentedControl,
+  TimeHint,
+  type SegmentedOption,
+} from "../../primitives/index.ts";
 import { ReviewApprovalSection } from "./ReviewApprovalSection.tsx";
 import { RuntimeContextSection } from "./RuntimeContextSection.tsx";
 import { TrackedPrSection } from "./TrackedPrSection.tsx";
@@ -164,6 +170,26 @@ export function GitHubDebugView({ rpc }: { rpc: Rpc }) {
   const errorPrCount =
     snapshot?.tracked.filter((row) => row.item.error !== null).length ?? 0;
 
+  const countOf = (count: number): number | undefined =>
+    count > 0 ? count : undefined;
+  const sectionOptions: SegmentedOption<SectionId>[] = [
+    {
+      value: "tracked",
+      label: "Tracked PRs",
+      count: countOf(snapshot?.tracked.length ?? 0),
+    },
+    { value: "watches", label: "Watches", count: countOf(activeWatchesCount) },
+    {
+      value: "reviews",
+      label: "Review & approval",
+      count: countOf(
+        (snapshot?.reviewSessions.length ?? 0) +
+          (snapshot?.approvalCards.length ?? 0),
+      ),
+    },
+    { value: "runtime", label: "Context & pollers" },
+  ];
+
   return (
     <div className="flex min-w-0 flex-col gap-3" data-ws-github-debug="">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -239,54 +265,23 @@ export function GitHubDebugView({ rpc }: { rpc: Rpc }) {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
+        <SegmentedControl
+          variant="bordered"
           role="tablist"
-          aria-label="GitHub debug sections"
-          className="inline-flex flex-wrap rounded-md border border-border/70 p-0.5 text-xs"
-        >
-          {(
-            [
-              ["tracked", "Tracked PRs", snapshot?.tracked.length ?? 0],
-              ["watches", "Watches", activeWatchesCount],
-              [
-                "reviews",
-                "Review & approval",
-                (snapshot?.reviewSessions.length ?? 0) +
-                  (snapshot?.approvalCards.length ?? 0),
-              ],
-              ["runtime", "Context & pollers", null],
-            ] as const
-          ).map(([id, label, count]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={section === id}
-              onClick={() => setSection(id)}
-              className={cn(
-                "inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                section === id
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span>{label}</span>
-              {count !== null && count > 0 ? (
-                <span className="tabular-nums text-[11px] text-muted-foreground">
-                  {count}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
+          wrap
+          label="GitHub debug sections"
+          value={section}
+          onChange={setSection}
+          options={sectionOptions}
+        />
 
-        <input
-          type="search"
-          aria-label="Filter GitHub diagnostics"
+        <SearchInput
+          size="sm"
+          label="Filter GitHub diagnostics"
           placeholder="Filter by repo, PR, thread, or host…"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="h-7 w-64 max-w-full rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onChange={setQuery}
+          className="w-64 max-w-full"
         />
       </div>
 

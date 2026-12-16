@@ -1,14 +1,13 @@
 import { useState } from "react";
 import {
-  CompactSettingRow,
-  SectionRows,
+  ComboboxPicker,
+  FieldGroup,
+  FieldList,
+  FieldRow,
   SegmentedControl,
-  SettingRow,
-  SettingSwitch,
-  SettingsGroup,
-  SettingsPicker,
   Stepper,
-} from "../../src/app/settings/ui";
+  Switch,
+} from "../../src/app/primitives";
 import {
   GalleryActivity,
   Section,
@@ -54,22 +53,39 @@ const layouts = [
 ] as const satisfies readonly { value: Layout; label: string }[];
 
 const settingsSource = `import { useState } from "react";
-import { CompactSettingRow, SectionRows, SettingsGroup, SettingSwitch, Stepper } from "../src/app/settings/ui";
+import { ComboboxPicker, FieldGroup, FieldList, FieldRow, SegmentedControl, Stepper, Switch } from "../src/app/primitives";
 
 const [recent, setRecent] = useState(true);
 const [limit, setLimit] = useState(5);
+const [timestamp, setTimestamp] = useState("hover");
+const [project, setProject] = useState("workstreams");
 
-<SettingsGroup title="Sections">
-  <SectionRows compact>
-    <CompactSettingRow label="Recents"
+<FieldGroup title="Sections">
+  <FieldList compact>
+    <FieldRow density="compact" label="Recents"
       accessory={<div inert={!recent}>
         <Stepper size="sm" label="threads shown" value={limit}
           min={1} max={10} disabled={!recent} onChange={setLimit} />
       </div>}
-      control={<SettingSwitch size="sm" label="Recents"
+      control={<Switch size="sm" label="Recents"
         checked={recent} onChange={setRecent} />} />
-  </SectionRows>
-</SettingsGroup>`;
+  </FieldList>
+</FieldGroup>
+<FieldGroup title="Details">
+  <FieldList>
+    <FieldRow label="Timestamp" stacked
+      control={<SegmentedControl label="Timestamp" value={timestamp}
+        options={[
+          { value: "show", label: "Always" },
+          { value: "hover", label: "On hover" },
+          { value: "hide", label: "Never" },
+        ]}
+        onChange={setTimestamp} />} />
+    <FieldRow label="Home project" stacked
+      control={<ComboboxPicker label="Home project" value={project}
+        options={projects} className="w-full" onChange={setProject} />} />
+  </FieldList>
+</FieldGroup>`;
 
 function SettingsExample() {
   const [recent, setRecent] = useState(true);
@@ -93,7 +109,7 @@ function SettingsExample() {
     const compact = layout === "compact";
     const size = compact ? "sm" : "md";
     const recentSwitch = (
-      <SettingSwitch
+      <Switch
         label="Recents"
         size={size}
         checked={recent}
@@ -118,7 +134,7 @@ function SettingsExample() {
       </div>
     );
     const upNextSwitch = (
-      <SettingSwitch
+      <Switch
         label="Up Next"
         size={size}
         checked={upNext}
@@ -134,14 +150,19 @@ function SettingsExample() {
         inert={disabled}
         className={disabled ? "space-y-4 opacity-50" : "space-y-4"}
       >
-        <SettingsGroup title="Sections">
+        <FieldGroup title="Sections">
           {" "}
           {/* slop-ok: 1 Preserve the demonstrated settings component’s own grouping */}
-          <SectionRows compact={compact}>
+          <FieldList compact={compact}>
             {compact ? (
               <>
-                <CompactSettingRow label="Up Next" control={upNextSwitch} />
-                <CompactSettingRow
+                <FieldRow
+                  density="compact"
+                  label="Up Next"
+                  control={upNextSwitch}
+                />
+                <FieldRow
+                  density="compact"
                   label="Recents"
                   accessory={count}
                   control={recentSwitch}
@@ -149,13 +170,13 @@ function SettingsExample() {
               </>
             ) : (
               <>
-                <SettingRow
+                <FieldRow
                   label="Up Next"
                   description="Threads most worth your attention." // slop-ok: 1 Preserve the demonstrated settings row’s own description
                   stacked={layout === "stacked"}
                   control={upNextSwitch}
                 />
-                <SettingRow
+                <FieldRow
                   label="Recents"
                   description="Show recently active threads." // slop-ok: 1 Preserve the demonstrated settings row’s own description
                   stacked={layout === "stacked"}
@@ -168,13 +189,13 @@ function SettingsExample() {
                 />
               </>
             )}
-          </SectionRows>
-        </SettingsGroup>
-        <SettingsGroup title="Details">
+          </FieldList>
+        </FieldGroup>
+        <FieldGroup title="Details">
           {" "}
           {/* slop-ok: 1 Preserve the demonstrated settings component’s own grouping */}
-          <SectionRows compact={compact}>
-            <SettingRow
+          <FieldList compact={compact}>
+            <FieldRow
               label="Timestamp"
               stacked
               control={
@@ -191,11 +212,11 @@ function SettingsExample() {
                 />
               }
             />
-            <SettingRow
+            <FieldRow
               label="Home project"
               stacked
               control={
-                <SettingsPicker
+                <ComboboxPicker
                   label="Home project"
                   value={project}
                   options={projectOptions}
@@ -210,8 +231,8 @@ function SettingsExample() {
                 />
               }
             />
-          </SectionRows>
-        </SettingsGroup>
+          </FieldList>
+        </FieldGroup>
       </div>
     );
   };
@@ -222,7 +243,13 @@ function SettingsExample() {
           size="lg"
           align="center"
           label="Settings rows"
-          sources={["src/app/settings/ui.tsx"]}
+          sources={[
+            "src/app/primitives/FieldLayout.tsx",
+            "src/app/primitives/Switch.tsx",
+            "src/app/primitives/Stepper.tsx",
+            "src/app/primitives/SegmentedControl.tsx",
+            "src/app/primitives/ComboboxPicker.tsx",
+          ]}
           source={settingsSource}
           controls={
             <ToolbarRow

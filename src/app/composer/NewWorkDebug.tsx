@@ -18,7 +18,7 @@ import type { StartInput } from "../../domain/start.ts";
 import type { Trace } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import type { Preview } from "../../server/preview.ts";
-import { Code, json, smallButton } from "../debug/Inspector.tsx";
+import { Code, json } from "../debug/Inspector.tsx";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { draftSubject } from "../debug/subjects.ts";
@@ -212,7 +212,6 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
                 variant="outline"
                 size="sm"
                 label="Copy diagnostics"
-                className={smallButton}
                 getText={() => {
                   const { events, ...dialog } = state;
                   return json({ decision, trace, dialog, events });

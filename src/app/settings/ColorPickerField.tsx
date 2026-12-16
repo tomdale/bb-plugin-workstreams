@@ -3,7 +3,7 @@
  * so every color choice in Workstreams settings shares one aligned trigger,
  * swatch popover, hover label, and debounced custom `#rrggbb` editor.
  */
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
@@ -12,7 +12,11 @@ import {
   PopoverTrigger,
 } from "../../../components/ui/popover.tsx";
 import { CUSTOM_COLOR } from "../../domain/colors.ts";
-import { StatusDot } from "../primitives/StatusDot.tsx";
+import {
+  RadioCardGroup,
+  RadioCardOption,
+  StatusDot,
+} from "../primitives/index.ts";
 
 const SAVE_DELAY_MS = 250;
 /** Starting `#rrggbb` for the native color input when the current paint isn't hex. */
@@ -67,7 +71,6 @@ export function ColorPickerField({
   /** Optional ref to the trigger button (for reading computed theme color). */
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
 }) {
-  const group = useId();
   const [pointed, setPointed] = useState<string | null>(null);
   const customSwatch: ColorSwatch = {
     key: "custom",
@@ -77,14 +80,13 @@ export function ColorPickerField({
     pick: onPickCustom,
   };
   const all = [...leadingSwatches, ...paletteSwatches, customSwatch];
-  const named =
-    all.find((option) => option.key === pointed) ??
-    all.find((option) => option.checked);
+  const checkedOption = all.find((option) => option.checked);
+  const checkedKey = checkedOption?.key ?? "";
+  const named = all.find((option) => option.key === pointed) ?? checkedOption;
 
   const renderSwatch = (option: ColorSwatch) => (
     <SwatchOption
       key={option.key}
-      group={group}
       option={option}
       onPoint={(pointing) =>
         setPointed((was) =>
@@ -153,9 +155,11 @@ export function ColorPickerField({
           <span className="font-medium text-foreground">{name}</span>
           {named ? `: ${named.label}` : null}
         </p>
-        <div
-          role="radiogroup"
-          aria-label={`${name} color`}
+        <RadioCardGroup
+          variant="swatch"
+          label={`${name} color`}
+          value={checkedKey}
+          onChange={(key) => all.find((option) => option.key === key)?.pick()}
           className="flex items-center"
         >
           {leadingSwatches.map(renderSwatch)}
@@ -163,7 +167,7 @@ export function ColorPickerField({
           {paletteSwatches.map(renderSwatch)}
           <Divider />
           {renderSwatch(customSwatch)}
-        </div>
+        </RadioCardGroup>
         {customHex !== null ? (
           <CustomColorFields
             name={name}
@@ -180,35 +184,16 @@ function Divider() {
   return <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />;
 }
 
-/**
- * One choice as a round swatch. The radio stays visually hidden inside its
- * `relative` label so focusing it never scrolls an outer BB layout container.
- */
+/** One choice as a round swatch inside the picker's `RadioCardGroup`. */
 function SwatchOption({
-  group,
   option,
   onPoint,
 }: {
-  group: string;
   option: ColorSwatch;
   onPoint: (pointing: boolean) => void;
 }) {
   return (
-    <label
-      onPointerEnter={() => onPoint(true)}
-      onPointerLeave={() => onPoint(false)}
-      className="relative flex size-7 cursor-pointer items-center justify-center rounded-full has-focus-visible:outline-2 has-focus-visible:outline-ring"
-    >
-      <input
-        type="radio"
-        name={group}
-        checked={option.checked}
-        onChange={option.pick}
-        onFocus={() => onPoint(true)}
-        onBlur={() => onPoint(false)}
-        aria-label={option.label}
-        className="sr-only"
-      />
+    <RadioCardOption value={option.key} label={option.label} onPoint={onPoint}>
       <span
         aria-hidden="true"
         className={cn(
@@ -222,7 +207,7 @@ function SwatchOption({
           <span className="absolute left-1/2 top-[-2px] h-6 w-px -translate-x-1/2 rotate-45 bg-muted-foreground" />
         )}
       </span>
-    </label>
+    </RadioCardOption>
   );
 }
 

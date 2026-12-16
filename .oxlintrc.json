@@ -116,7 +116,7 @@
     "jsx-a11y/label-has-associated-control": [
       "error",
       {
-        "controlComponents": ["Input", "DraftTextarea", "SettingSwitch"]
+        "controlComponents": ["Input", "DraftTextarea", "Switch"]
       }
     ],
     "jsx-a11y/no-redundant-roles": [
