@@ -21,11 +21,12 @@ import {
 } from "../../../domain/pullRequests.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
 import { Diffstat } from "../../kits/code/index.ts";
-import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
+import { KeyValueList, KeyValueRow, Surface } from "../../layout/index.ts";
 import {
-  DisclosureChevron,
   EmptyState,
+  ExpandableListRow,
   InlineError,
+  JsonDisclosure,
   SegmentedControl,
   TimeHint,
 } from "../../primitives/index.ts";
@@ -38,7 +39,7 @@ import {
   statusHeading,
 } from "../../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../../workstream-icon.ts";
-import { ExternalPrLink, JsonDisclosure, ThreadLinkButton } from "./shared.tsx";
+import { ExternalPrLink, ThreadLinkButton } from "./shared.tsx";
 
 type TrackedFilter = "all" | "open" | "errors" | "paused" | "ended";
 
@@ -162,24 +163,26 @@ export function TrackedPrSection({
             : "No tracked pull requests match this filter."}
         </EmptyState>
       ) : (
-        <ul
-          role="list"
-          className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
-        >
-          {visible.map((row) => (
-            <TrackedPrRow
-              key={row.item.id}
-              row={row}
-              host={hostById.get(row.item.hostId) ?? null}
-              watches={watchesByPr.get(row.item.id) ?? []}
-              now={now}
-              expanded={expanded.has(row.item.id)}
-              refreshing={refreshingIds.has(row.item.id) || row.inFlight}
-              onToggle={() => toggle(row.item.id)}
-              onRefresh={() => onRefreshPr(row.item.id)}
-            />
-          ))}
-        </ul>
+        <Surface>
+          <ul
+            role="list"
+            className="m-0 flex list-none flex-col divide-y divide-border/60 p-0"
+          >
+            {visible.map((row) => (
+              <TrackedPrRow
+                key={row.item.id}
+                row={row}
+                host={hostById.get(row.item.hostId) ?? null}
+                watches={watchesByPr.get(row.item.id) ?? []}
+                now={now}
+                expanded={expanded.has(row.item.id)}
+                refreshing={refreshingIds.has(row.item.id) || row.inFlight}
+                onToggle={() => toggle(row.item.id)}
+                onRefresh={() => onRefreshPr(row.item.id)}
+              />
+            ))}
+          </ul>
+        </Surface>
       )}
     </div>
   );
@@ -218,134 +221,128 @@ function TrackedPrRow({
   const activeLinks = row.links.filter((link) => link.threadActive).length;
 
   return (
-    <li className="flex min-w-0 flex-col" data-ws-github-pr-row={item.id}>
-      <div className="flex min-w-0 items-start gap-2.5 px-3 py-2.5 hover:bg-state-hover">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? `Hide details for ${item.repository}#${item.number}`
-              : `Show details for ${item.repository}#${item.number}`
-          }
-          onClick={onToggle}
-          className="mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <DisclosureChevron open={expanded} className="text-current" />
-        </button>
-
-        <div
-          className="ws-pr-toned flex w-20 shrink-0 items-center gap-1.5 pt-0.5 text-xs font-medium tabular-nums"
-          data-tone={tone}
-        >
-          <Icon
-            name={PULL_REQUEST_ICON[shape]}
-            aria-hidden
-            className="size-3.5 shrink-0 text-[color:var(--ws-pr-tone)]"
-          />
-          <span className="truncate text-[color:var(--ws-pr-tone)]">
-            #{item.number}
-          </span>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
-              {item.title || `${item.repository}#${item.number}`}
+    <li className="min-w-0" data-ws-github-pr-row={item.id}>
+      <ExpandableListRow
+        as="div"
+        expanded={expanded}
+        onToggle={onToggle}
+        bodyClassName="px-10 py-3"
+        header={
+          <span className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="sr-only">
+              {expanded ? "Hide" : "Show"} details for {item.repository}#
+              {item.number}
             </span>
-            <span className="max-w-52 shrink-0 truncate text-[11px] leading-4 text-muted-foreground">
-              {item.repository}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-            <span
-              className="ws-pr-toned font-medium text-[color:var(--ws-pr-tone)]"
+            <div
+              className="ws-pr-toned flex w-20 shrink-0 items-center gap-1.5 pt-0.5 text-xs font-medium tabular-nums"
               data-tone={tone}
             >
-              {heading}
-            </span>
-            <span>{checkSummary(item.checks)}</span>
-            {row.activeWatchCount > 0 ? (
-              <span className="text-(--ws-waiting-text)">
-                {row.activeWatchCount}{" "}
-                {row.activeWatchCount === 1 ? "watch" : "watches"}
-              </span>
-            ) : null}
-            <span>
-              {activeLinks} of {row.links.length}{" "}
-              {row.links.length === 1 ? "thread" : "threads"} active
-            </span>
-            {item.error ? (
-              <span className="text-(--ws-failed-text)">Read error</span>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="hidden w-36 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 sm:flex">
-          <span
-            className={cn(
-              "font-medium",
-              row.pollState === "error-backoff"
-                ? "text-(--ws-failed-text)"
-                : row.pollState === "in-flight"
-                  ? "text-(--ws-waiting-text)"
-                  : "text-foreground",
-            )}
-          >
-            {row.pollCadence}
-          </span>
-          <span className="tabular-nums text-muted-foreground">
-            {pollScheduleText(row, now)}
-          </span>
-        </div>
-
-        <div className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 md:flex">
-          <span
-            className={cn(
-              "max-w-full truncate",
-              host && !host.availableForReads
-                ? "text-(--ws-failed-text)"
-                : "text-muted-foreground",
-            )}
-          >
-            {hostLabel}
-          </span>
-          <TimeHint
-            at={item.lastSuccessAt}
-            text={relativeAge(item.lastSuccessAt, now)}
-            className="text-muted-foreground"
-          />
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={onRefresh}
-            aria-label={`Refresh ${item.repository}#${item.number}`}
-            className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
-          >
-            {refreshing ? (
               <Icon
-                name="Loading"
+                name={PULL_REQUEST_ICON[shape]}
                 aria-hidden
-                className="size-3 animate-spin motion-reduce:animate-none"
+                className="size-3.5 shrink-0 text-[color:var(--ws-pr-tone)]"
               />
-            ) : null}
-            <span>{refreshing ? "Reading" : "Refresh"}</span>
-          </button>
-          <ExternalPrLink
-            url={item.url}
-            label={`Open ${item.repository}#${item.number} on GitHub`}
-          />
-        </div>
-      </div>
+              <span className="truncate text-[color:var(--ws-pr-tone)]">
+                #{item.number}
+              </span>
+            </div>
 
-      {expanded ? (
-        <div
-          className="flex flex-col gap-4 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs"
-          data-ws-github-pr-detail={item.id}
-        >
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
+                  {item.title || `${item.repository}#${item.number}`}
+                </span>
+                <span className="max-w-52 shrink-0 truncate text-[11px] leading-4 text-muted-foreground">
+                  {item.repository}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                <span
+                  className="ws-pr-toned font-medium text-[color:var(--ws-pr-tone)]"
+                  data-tone={tone}
+                >
+                  {heading}
+                </span>
+                <span>{checkSummary(item.checks)}</span>
+                {row.activeWatchCount > 0 ? (
+                  <span className="text-(--ws-waiting-text)">
+                    {row.activeWatchCount}{" "}
+                    {row.activeWatchCount === 1 ? "watch" : "watches"}
+                  </span>
+                ) : null}
+                <span>
+                  {activeLinks} of {row.links.length}{" "}
+                  {row.links.length === 1 ? "thread" : "threads"} active
+                </span>
+                {item.error ? (
+                  <span className="text-(--ws-failed-text)">Read error</span>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="hidden w-36 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 sm:flex">
+              <span
+                className={cn(
+                  "font-medium",
+                  row.pollState === "error-backoff"
+                    ? "text-(--ws-failed-text)"
+                    : row.pollState === "in-flight"
+                      ? "text-(--ws-waiting-text)"
+                      : "text-foreground",
+                )}
+              >
+                {row.pollCadence}
+              </span>
+              <span className="tabular-nums text-muted-foreground">
+                {pollScheduleText(row, now)}
+              </span>
+            </div>
+
+            <div className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 md:flex">
+              <span
+                className={cn(
+                  "max-w-full truncate",
+                  host && !host.availableForReads
+                    ? "text-(--ws-failed-text)"
+                    : "text-muted-foreground",
+                )}
+              >
+                {hostLabel}
+              </span>
+              <TimeHint
+                at={item.lastSuccessAt}
+                text={relativeAge(item.lastSuccessAt, now)}
+                className="text-muted-foreground"
+              />
+            </div>
+          </span>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={onRefresh}
+              aria-label={`Refresh ${item.repository}#${item.number}`}
+              className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+            >
+              {refreshing ? (
+                <Icon
+                  name="Loading"
+                  aria-hidden
+                  className="size-3 animate-spin motion-reduce:animate-none"
+                />
+              ) : null}
+              <span>{refreshing ? "Reading" : "Refresh"}</span>
+            </button>
+            <ExternalPrLink
+              url={item.url}
+              label={`Open ${item.repository}#${item.number} on GitHub`}
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4" data-ws-github-pr-detail={item.id}>
           {item.error ? (
             <InlineError className="m-0 leading-4">
               Latest read failed: {item.error}
@@ -555,7 +552,7 @@ function TrackedPrRow({
 
           <JsonDisclosure label="Raw tracked PR JSON" value={row} />
         </div>
-      ) : null}
+      </ExpandableListRow>
     </li>
   );
 }

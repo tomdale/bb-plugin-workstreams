@@ -23,6 +23,7 @@ export {
 } from "./ActionButton.tsx";
 export { Badge, type BadgeSize, type BadgeTone } from "./Badge.tsx";
 export { Callout, type CalloutTone } from "./Callout.tsx";
+export { Chip, type ChipProps, type ChipVariant } from "./Chip.tsx";
 export { ComboboxPicker, type ComboboxOption } from "./ComboboxPicker.tsx";
 export {
   CopyButton,
@@ -35,7 +36,14 @@ export {
   type CountPillSize,
   type CountPillVariant,
 } from "./CountPill.tsx";
+export {
+  Drawer,
+  DrawerDescription,
+  DrawerTitle,
+  type DrawerWidth,
+} from "./Drawer.tsx";
 export { EmptyState, type EmptyStateVariant } from "./EmptyState.tsx";
+export { ExpandableListRow } from "./ExpandableListRow.tsx";
 export {
   FieldDisclosure,
   FieldGroup,
@@ -51,10 +59,21 @@ export {
   type HeaderActionButtonProps,
 } from "./HeaderActionButton.tsx";
 export {
+  HOVER_CLOSE_DELAY_MS,
+  HOVER_OPEN_DELAY_MS,
+  HoverPopover,
+  HoverPopoverBody,
+  HoverPopoverSection,
+  isHoverPointer,
+  useHoverTimer,
+  type HoverPopoverTrigger,
+} from "./HoverPopover.tsx";
+export {
   InlineError,
   type InlineErrorSize,
   type InlineErrorVariant,
 } from "./InlineError.tsx";
+export { JsonDisclosure } from "./JsonDisclosure.tsx";
 export { KeyChip, type KeyChipVariant } from "./KeyChip.tsx";
 export { LoadingState, type LoadingStateVariant } from "./LoadingState.tsx";
 export {
@@ -66,6 +85,11 @@ export {
   menuSurfaceClass,
   type MenuWidth,
 } from "./menu.ts";
+export {
+  MenuTrigger,
+  type MenuTriggerProps,
+  type MenuTriggerSize,
+} from "./MenuTrigger.tsx";
 export {
   NEUTRAL_RADIO_CLASS,
   NeutralRadioGroupItem,

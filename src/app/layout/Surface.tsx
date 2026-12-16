@@ -42,11 +42,14 @@ export function Surface({
 
 export interface SurfaceBandProps extends HTMLAttributes<HTMLDivElement> {
   padding?: "compact" | "card";
+  /** Renders the header band on the recessed surface background (`--surface-recessed`). */
+  recessed?: boolean;
   children: ReactNode;
 }
 
 export function SurfaceHeader({
   padding = "card",
+  recessed = false,
   className,
   children,
   ...rest
@@ -56,6 +59,7 @@ export function SurfaceHeader({
       {...rest}
       data-ws-surface-header=""
       data-padding={padding === "compact" ? "compact" : undefined}
+      data-recessed={recessed ? "true" : undefined}
       className={cn("ws-surface-header", className)}
     >
       {children}

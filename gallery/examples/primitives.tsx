@@ -5,6 +5,21 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Chip } from "../../src/app/primitives/Chip";
+import {
+  Drawer,
+  DrawerTitle,
+  type DrawerWidth,
+} from "../../src/app/primitives/Drawer";
+import { ExpandableListRow } from "../../src/app/primitives/ExpandableListRow";
+import {
+  HoverPopover,
+  HoverPopoverBody,
+  type HoverPopoverTrigger,
+} from "../../src/app/primitives/HoverPopover";
+import { JsonDisclosure } from "../../src/app/primitives/JsonDisclosure";
+import { MenuTrigger } from "../../src/app/primitives/MenuTrigger";
 import { Button } from "../../components/ui/button";
 import { Icon } from "../../components/ui/icon";
 import { Diffstat } from "../../src/app/kits/code/Diffstat";
@@ -2664,6 +2679,435 @@ function FieldLayoutExample() {
   );
 }
 
+function HoverButton({
+  trigger,
+  children,
+}: {
+  trigger: HoverPopoverTrigger;
+  children: ReactNode;
+}) {
+  const { open: _open, close: _close, ...handlers } = trigger;
+  return (
+    <button
+      type="button"
+      {...handlers}
+      className="cursor-pointer rounded-md border border-border bg-background px-2.5 py-1 text-sm outline-none hover:bg-state-hover focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      {children}
+    </button>
+  );
+}
+
+function HoverPopoverExample() {
+  return (
+    <PrimitivePage
+      file="HoverPopover.tsx"
+      source={`import { HoverPopover, HoverPopoverBody } from "../src/app/primitives/HoverPopover";
+
+<HoverPopover content={<p>Updated 2 minutes ago.</p>}>
+  {({ open, close, ...trigger }) => (
+    <button type="button" {...trigger}>Release notes</button>
+  )}
+</HoverPopover>
+<HoverPopover
+  side="bottom"
+  content={
+    <HoverPopoverBody footer={<span>Opened by Sam</span>}>
+      <p>Retry the failed check.</p>
+    </HoverPopoverBody>
+  }
+>
+  {…}
+</HoverPopover>`}
+      lead={{
+        label: "Hover or focus trigger",
+        content: (
+          <HoverPopover
+            content={
+              <p className="m-0 text-xs">
+                Opens after a short delay on hover, or at once on focus.
+              </p>
+            }
+          >
+            {(trigger) => (
+              <HoverButton trigger={trigger}>Release notes</HoverButton>
+            )}
+          </HoverPopover>
+        ),
+      }}
+      sections={[
+        {
+          label: "With footer rail",
+          description:
+            "A body with a hairline-separated footer for quiet metadata.",
+          content: (
+            <HoverPopover
+              side="bottom"
+              content={
+                <HoverPopoverBody
+                  footer={
+                    <>
+                      <span>Opened by Sam</span>
+                      <span>2 hours ago</span>
+                    </>
+                  }
+                >
+                  <p className="m-0 text-xs">Retry the failed check.</p>
+                </HoverPopoverBody>
+              }
+            >
+              {(trigger) => (
+                <HoverButton trigger={trigger}>Check details</HoverButton>
+              )}
+            </HoverPopover>
+          ),
+        },
+        {
+          label: "Placement sides",
+          description: "The popover flips when the side has no room.",
+          content: (
+            <Row>
+              {(["top", "right", "bottom", "left"] as const).map((side) => (
+                <HoverPopover
+                  key={side}
+                  side={side}
+                  content={<p className="m-0 text-xs">Opens {side}.</p>}
+                >
+                  {(trigger) => (
+                    <HoverButton trigger={trigger}>{side}</HoverButton>
+                  )}
+                </HoverPopover>
+              ))}
+            </Row>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+const chipTones = [
+  { label: "Complete", color: "var(--ws-complete)" },
+  { label: "Waiting", color: "var(--ws-waiting)" },
+  { label: "Needs you", color: "var(--ws-needs-input)" },
+  { label: "Failed", color: "var(--ws-failed)" },
+];
+
+function ChipExample() {
+  return (
+    <PrimitivePage
+      file="Chip.tsx"
+      source={`import { Chip } from "../src/app/primitives/Chip";
+
+<Chip>Untoned</Chip>
+<Chip toneColor="var(--ws-complete)" icon={<Icon name="Check" />}>Complete</Chip>
+<Chip variant="bar" toneColor="var(--ws-failed)">Failed</Chip>
+<Chip inline className="overflow-hidden text-ellipsis">A long label</Chip>`}
+      lead={{
+        label: "Inline chips with semantic tones",
+        content: (
+          <Row>
+            <Chip>Untoned</Chip>
+            {chipTones.map(({ label, color }) => (
+              <Chip
+                key={label}
+                toneColor={color}
+                icon={<Icon name="Check" aria-hidden />}
+              >
+                {label}
+              </Chip>
+            ))}
+          </Row>
+        ),
+      }}
+      sections={[
+        {
+          label: "Bar variant",
+          description: "A 26 pixel chip for a header or toolbar.",
+          content: (
+            <Row>
+              <Chip variant="bar">Untoned</Chip>
+              {chipTones.map(({ label, color }) => (
+                <Chip
+                  key={label}
+                  variant="bar"
+                  toneColor={color}
+                  icon={<Icon name="Check" aria-hidden />}
+                >
+                  {label}
+                </Chip>
+              ))}
+            </Row>
+          ),
+        },
+        {
+          label: "Truncated inline",
+          description: "An inline chip stops at 18rem and ends in an ellipsis.",
+          content: (
+            <Block>
+              <p className="m-0 text-sm">
+                Waiting on{" "}
+                <Chip
+                  inline
+                  toneColor="var(--ws-waiting)"
+                  className="overflow-hidden text-ellipsis"
+                >
+                  Review the migration plan for the archived thread backfill
+                </Chip>{" "}
+                before shipping.
+              </p>
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function DiagnosticRows({ actions = false }: { actions?: boolean }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const rows = [
+    { id: "titles", label: "Title pass", detail: "Kept 12 titles unchanged." },
+    { id: "status", label: "Status pass", detail: "Marked 2 threads Waiting." },
+    { id: "move", label: "Workstream check", detail: "No thread moved." },
+  ];
+  return (
+    <ul
+      aria-label={
+        actions ? "Diagnostic passes with actions" : "Diagnostic passes"
+      }
+      className="m-0 w-md max-w-full list-none divide-y divide-border/50 rounded-md border border-border/60 p-0"
+    >
+      {rows.map((row) => (
+        <ExpandableListRow
+          key={row.id}
+          expanded={openId === row.id}
+          onToggle={() => setOpenId(openId === row.id ? null : row.id)}
+          header={<span className="truncate">{row.label}</span>}
+          actions={
+            actions ? (
+              <>
+                <IconButton label={`Pin ${row.label}`} size="xs">
+                  <Icon name="Pin" aria-hidden className="size-3.5" />
+                </IconButton>
+                <IconButton label={`Open ${row.label}`} size="xs">
+                  <Icon name="ExternalLink" aria-hidden className="size-3.5" />
+                </IconButton>
+              </>
+            ) : undefined
+          }
+        >
+          {row.detail}
+        </ExpandableListRow>
+      ))}
+    </ul>
+  );
+}
+
+function ExpandableListRowExample() {
+  return (
+    <PrimitivePage
+      file="ExpandableListRow.tsx"
+      source={`import { ExpandableListRow } from "../src/app/primitives/ExpandableListRow";
+
+<ul>
+  <ExpandableListRow
+    expanded={open}
+    onToggle={() => setOpen(!open)}
+    header={<span>Title pass</span>}
+    actions={<IconButton label="Open" …>…</IconButton>}
+  >
+    Kept 12 titles unchanged.
+  </ExpandableListRow>
+</ul>`}
+      lead={{
+        label: "Expandable diagnostic list",
+        content: <DiagnosticRows />,
+      }}
+      sections={[
+        {
+          label: "With trailing actions",
+          description:
+            "Actions sit beside the toggle, so pressing them never expands the row.",
+          content: <DiagnosticRows actions />,
+        },
+      ]}
+    />
+  );
+}
+
+const SAMPLE_PAYLOAD = {
+  thread: "thr_abc123",
+  state: "failed",
+  checks: [
+    { name: "lint", passed: true },
+    { name: "test", passed: false },
+  ],
+};
+
+function JsonDisclosureExample() {
+  return (
+    <PrimitivePage
+      file="JsonDisclosure.tsx"
+      source={`import { JsonDisclosure } from "../src/app/primitives/JsonDisclosure";
+
+<JsonDisclosure label="Raw payload" value={payload} />
+<JsonDisclosure label="Raw payload" value={payload} defaultOpen />`}
+      lead={{
+        label: "Collapsed by default",
+        content: (
+          <Block>
+            <JsonDisclosure label="Raw payload" value={SAMPLE_PAYLOAD} />
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "Initially open",
+          description: "The Copy button appears while the block is open.",
+          content: (
+            <Block>
+              <JsonDisclosure
+                label="Open payload"
+                value={SAMPLE_PAYLOAD}
+                defaultOpen
+              />
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function DrawerSpecimen({ width }: { width: DrawerWidth }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => setOpen(true)}
+      >
+        Open {width} drawer
+      </Button>
+      <Drawer open={open} onOpenChange={setOpen} width={width}>
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <DrawerTitle className="m-0 text-sm font-medium">
+            Thread notes, {width}
+          </DrawerTitle>
+          <IconButton
+            label={`Close ${width} drawer`}
+            onClick={() => setOpen(false)}
+          >
+            <Icon name="Close" aria-hidden className="size-3.5" />
+          </IconButton>
+        </div>
+        <div className="p-4 text-sm">
+          Escape, the close button, or a click outside closes the drawer.
+        </div>
+      </Drawer>
+    </>
+  );
+}
+
+function DrawerExample() {
+  return (
+    <PrimitivePage
+      file="Drawer.tsx"
+      source={`import { Drawer, DrawerTitle } from "../src/app/primitives/Drawer";
+
+<Drawer open={open} onOpenChange={setOpen} width="lg">
+  <DrawerTitle>Thread notes</DrawerTitle>
+  …
+</Drawer>`}
+      lead={{
+        label: "Slide-over drawer",
+        content: <DrawerSpecimen width="xl" />,
+      }}
+      sections={[
+        {
+          label: "Widths md, lg, and xl",
+          description: "Maximum widths of 480, 640, and 760 pixels.",
+          content: (
+            <Row>
+              {(["md", "lg", "xl"] as const).map((width) => (
+                <DrawerSpecimen key={width} width={width} />
+              ))}
+            </Row>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function MenuTriggerExample() {
+  return (
+    <PrimitivePage
+      file="MenuTrigger.tsx"
+      source={`import { MenuTrigger } from "../src/app/primitives/MenuTrigger";
+
+<MenuTrigger label="More actions" size="xs" />
+<DropdownMenu.Root>
+  <DropdownMenu.Trigger asChild>
+    <MenuTrigger label="Thread actions" />
+  </DropdownMenu.Trigger>
+  …
+</DropdownMenu.Root>`}
+      lead={{
+        label: "Sizes xs and sm",
+        content: (
+          <Row>
+            <MenuTrigger label="More actions, xs" size="xs" />
+            <MenuTrigger label="More actions, sm" size="sm" />
+          </Row>
+        ),
+      }}
+      sections={[
+        {
+          label: "Inside a dropdown menu",
+          description: "The trigger takes the open state while the menu shows.",
+          content: (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <MenuTrigger label="Thread actions" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="start"
+                  className={menuSurfaceClass("48")}
+                >
+                  <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+                    Thread
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    className={cn(
+                      MENU_ITEM_CLASS,
+                      MENU_ITEM_HIGHLIGHT_TEXT_CLASS,
+                    )}
+                  >
+                    Rename…
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    className={cn(
+                      MENU_ITEM_CLASS,
+                      MENU_ITEM_HIGHLIGHT_TEXT_CLASS,
+                    )}
+                  >
+                    Archive
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 export const primitiveExamples: GalleryExample[] = [
   {
     id: "status-dot",
@@ -2863,5 +3307,53 @@ export const primitiveExamples: GalleryExample[] = [
     description:
       "Rows, groups, disclosures, and stacked fields for forms and panels.",
     render: () => <FieldLayoutExample />,
+  },
+  {
+    id: "hover-popover",
+    title: "Hover popover",
+    group: "Primitives",
+    description:
+      "A card that opens when a link or button is hovered or focused, without taking its click.",
+    render: () => <HoverPopoverExample />,
+  },
+  {
+    id: "chip",
+    title: "Chip",
+    group: "Primitives",
+    description:
+      "A tinted label for a thread, pull request, or commit, inline in prose or in a bar.",
+    render: () => <ChipExample />,
+  },
+  {
+    id: "expandable-list-row",
+    title: "Expandable list row",
+    group: "Primitives",
+    description:
+      "A list row whose chevron toggle reveals detail, with optional trailing actions.",
+    render: () => <ExpandableListRowExample />,
+  },
+  {
+    id: "json-disclosure",
+    title: "JSON disclosure",
+    group: "Primitives",
+    description:
+      "A collapsible block of formatted JSON with a Copy button, for diagnostics.",
+    render: () => <JsonDisclosureExample />,
+  },
+  {
+    id: "drawer",
+    title: "Drawer",
+    group: "Primitives",
+    description:
+      "A panel that slides in from the right edge over a scrim, as a dialog.",
+    render: () => <DrawerExample />,
+  },
+  {
+    id: "menu-trigger",
+    title: "Menu trigger",
+    group: "Primitives",
+    description:
+      "The ellipsis button that opens a row's or card's action menu.",
+    render: () => <MenuTriggerExample />,
   },
 ];

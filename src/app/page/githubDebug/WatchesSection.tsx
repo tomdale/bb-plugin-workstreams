@@ -13,12 +13,13 @@ import {
   type PullRequestDebugWatch,
 } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
-import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
+import { KeyValueList, KeyValueRow, Surface } from "../../layout/index.ts";
 import {
   Badge,
-  DisclosureChevron,
   EmptyState,
+  ExpandableListRow,
   InlineError,
+  JsonDisclosure,
   SegmentedControl,
   TimeHint,
 } from "../../primitives/index.ts";
@@ -27,7 +28,7 @@ import {
   PR_WATCH_EVENT_LABEL,
   prWatchAutoArchiveLabel,
 } from "../../pullRequests/model.ts";
-import { ExternalPrLink, JsonDisclosure, ThreadLinkButton } from "./shared.tsx";
+import { ExternalPrLink, ThreadLinkButton } from "./shared.tsx";
 
 type WatchFilter = "active" | "triggered" | "ended" | "all";
 
@@ -115,23 +116,25 @@ export function WatchesSection({
             : "No pull request watches match this filter."}
         </EmptyState>
       ) : (
-        <ul
-          role="list"
-          className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
-        >
-          {visible.map((watch) => (
-            <WatchRow
-              key={watch.id}
-              watch={watch}
-              now={now}
-              busy={busyIds.has(watch.id)}
-              expanded={expanded.has(watch.id)}
-              onToggle={() => toggle(watch.id)}
-              onCheckNow={() => onCheckNow(watch.id)}
-              onCancel={() => onCancel(watch.id)}
-            />
-          ))}
-        </ul>
+        <Surface>
+          <ul
+            role="list"
+            className="m-0 flex list-none flex-col divide-y divide-border/60 p-0"
+          >
+            {visible.map((watch) => (
+              <WatchRow
+                key={watch.id}
+                watch={watch}
+                now={now}
+                busy={busyIds.has(watch.id)}
+                expanded={expanded.has(watch.id)}
+                onToggle={() => toggle(watch.id)}
+                onCheckNow={() => onCheckNow(watch.id)}
+                onCancel={() => onCancel(watch.id)}
+              />
+            ))}
+          </ul>
+        </Surface>
       )}
     </div>
   );
@@ -171,124 +174,122 @@ function WatchRow({
           : "Off";
 
   return (
-    <li className="flex min-w-0 flex-col" data-ws-github-watch-row={watch.id}>
-      <div className="flex min-w-0 items-start gap-2.5 px-3 py-2.5 hover:bg-state-hover">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? `Hide details for watch on ${targetLabel}`
-              : `Show details for watch on ${targetLabel}`
-          }
-          onClick={onToggle}
-          className="mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <DisclosureChevron open={expanded} className="text-current" />
-        </button>
-
-        <div className="w-32 shrink-0 pt-0.5">
-          <Badge tone={tone}>{label}</Badge>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">
-              {targetLabel}
+    <li className="min-w-0" data-ws-github-watch-row={watch.id}>
+      <ExpandableListRow
+        as="div"
+        expanded={expanded}
+        onToggle={onToggle}
+        bodyClassName="px-10 py-3"
+        header={
+          <span className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="sr-only">
+              {expanded ? "Hide" : "Show"} details for watch on {targetLabel}
             </span>
+            <div className="w-32 shrink-0 pt-0.5">
+              <Badge tone={tone}>{label}</Badge>
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">
+                  {targetLabel}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                <span className="break-words">
+                  Wakes on {formatPrWatchEvents(watch.events)}
+                </span>
+                {watch.pausesStatusCheck ? (
+                  <span className="text-foreground">
+                    Pauses Waiting countdown
+                  </span>
+                ) : null}
+                {autoArchiveLabel ? (
+                  <span className="text-foreground">{autoArchiveLabel}</span>
+                ) : null}
+                {watch.readError ? (
+                  <span className="text-(--ws-failed-text)">PR read error</span>
+                ) : null}
+              </div>
+              {watch.triggerSummary ? (
+                <p className="m-0 text-[11px] leading-4 text-foreground">
+                  {watch.triggerSummary}
+                </p>
+              ) : watch.pendingWakeSummary ? (
+                <p className="m-0 text-[11px] leading-4 text-(--ws-needs-input-text)">
+                  Pending wake: {watch.pendingWakeSummary}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
+              {watch.status === "active" && watch.expiresAt !== null ? (
+                <TimeHint
+                  at={watch.expiresAt}
+                  text={`Expires ${formatRelativeSchedule(watch.expiresAt, now)}`}
+                />
+              ) : watch.triggeredAt !== null ? (
+                <TimeHint
+                  at={watch.triggeredAt}
+                  text={relativeAge(watch.triggeredAt, now)}
+                />
+              ) : (
+                <TimeHint
+                  at={watch.createdAt}
+                  text={relativeAge(watch.createdAt, now)}
+                />
+              )}
+              <TimeHint
+                at={watch.baseline.capturedAt}
+                text={`Base ${relativeAge(watch.baseline.capturedAt, now)}`}
+              />
+            </div>
+          </span>
+        }
+        actions={
+          <>
             <ThreadLinkButton
               threadId={watch.threadId}
-              className="max-w-64 text-xs text-muted-foreground"
+              className="max-w-48 text-xs text-muted-foreground"
             />
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-            <span className="break-words">
-              Wakes on {formatPrWatchEvents(watch.events)}
-            </span>
-            {watch.pausesStatusCheck ? (
-              <span className="text-foreground">Pauses Waiting countdown</span>
+            {watch.status === "active" ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onCheckNow}
+                  aria-label={`Check watch on ${targetLabel} now`}
+                  className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+                >
+                  {busy ? (
+                    <Icon
+                      name="Loading"
+                      aria-hidden
+                      className="size-3 animate-spin motion-reduce:animate-none"
+                    />
+                  ) : null}
+                  <span>Check now</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onCancel}
+                  aria-label={`Cancel watch on ${targetLabel}`}
+                  className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </>
             ) : null}
-            {autoArchiveLabel ? (
-              <span className="text-foreground">{autoArchiveLabel}</span>
-            ) : null}
-            {watch.readError ? (
-              <span className="text-(--ws-failed-text)">PR read error</span>
-            ) : null}
-          </div>
-          {watch.triggerSummary ? (
-            <p className="m-0 text-[11px] leading-4 text-foreground">
-              {watch.triggerSummary}
-            </p>
-          ) : watch.pendingWakeSummary ? (
-            <p className="m-0 text-[11px] leading-4 text-(--ws-needs-input-text)">
-              Pending wake: {watch.pendingWakeSummary}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
-          {watch.status === "active" && watch.expiresAt !== null ? (
-            <TimeHint
-              at={watch.expiresAt}
-              text={`Expires ${formatRelativeSchedule(watch.expiresAt, now)}`}
+            <ExternalPrLink
+              url={watch.url}
+              label={`Open ${targetLabel} on GitHub`}
             />
-          ) : watch.triggeredAt !== null ? (
-            <TimeHint
-              at={watch.triggeredAt}
-              text={relativeAge(watch.triggeredAt, now)}
-            />
-          ) : (
-            <TimeHint
-              at={watch.createdAt}
-              text={relativeAge(watch.createdAt, now)}
-            />
-          )}
-          <TimeHint
-            at={watch.baseline.capturedAt}
-            text={`Base ${relativeAge(watch.baseline.capturedAt, now)}`}
-          />
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          {watch.status === "active" ? (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onCheckNow}
-                aria-label={`Check watch on ${targetLabel} now`}
-                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
-              >
-                {busy ? (
-                  <Icon
-                    name="Loading"
-                    aria-hidden
-                    className="size-3 animate-spin motion-reduce:animate-none"
-                  />
-                ) : null}
-                <span>Check now</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onCancel}
-                aria-label={`Cancel watch on ${targetLabel}`}
-                className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
-              >
-                Cancel
-              </button>
-            </>
-          ) : null}
-          <ExternalPrLink
-            url={watch.url}
-            label={`Open ${targetLabel} on GitHub`}
-          />
-        </div>
-      </div>
-
-      {expanded ? (
+          </>
+        }
+      >
         <div
-          className="flex flex-col gap-4 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs"
+          className="flex flex-col gap-4"
           data-ws-github-watch-detail={watch.id}
         >
           {watch.readError ? (
@@ -414,7 +415,7 @@ function WatchRow({
 
           <JsonDisclosure label="Raw watch and baseline JSON" value={watch} />
         </div>
-      ) : null}
+      </ExpandableListRow>
     </li>
   );
 }

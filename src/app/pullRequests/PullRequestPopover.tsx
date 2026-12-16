@@ -9,18 +9,8 @@
  * the popover details. The popover body mounts only while open so closed
  * triggers do not subscribe to the shared clock.
  */
-import {
-  useEffect,
-  useId,
-  useState,
-  type FocusEvent,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
-import * as Popover from "@radix-ui/react-popover";
+import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
-import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import {
   hasMergeConflicts,
@@ -29,6 +19,7 @@ import {
 import { Diffstat } from "../kits/code/index.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
+import { HoverPopover, type HoverPopoverTrigger } from "../primitives/index.ts";
 import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
 import {
   autoMergeLabel,
@@ -50,27 +41,12 @@ import {
   type PullRequestWatchTone,
 } from "./model.ts";
 
-const OPEN_DELAY_MS = 160;
-const CLOSE_DELAY_MS = 140;
-
-const isHoverPointer = (event: { pointerType: string }) =>
-  event.pointerType === "mouse" || event.pointerType === "pen";
-
 const formatCount = (value: number) => value.toLocaleString("en-US");
 
 const normalize = (value: string) =>
   value.trim().replace(/\.$/, "").toLowerCase();
 
-export type PullRequestPopoverTrigger = {
-  readonly open: boolean;
-  readonly close: () => void;
-  readonly "aria-describedby": string | undefined;
-  readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
-  readonly onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
-  readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
-  readonly onBlur: (event: FocusEvent<HTMLElement>) => void;
-  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
-};
+export type PullRequestPopoverTrigger = HoverPopoverTrigger;
 
 export function PullRequestPopover({
   pr,
@@ -94,94 +70,26 @@ export function PullRequestPopover({
   closeWhen?: boolean;
   children: (trigger: PullRequestPopoverTrigger) => ReactNode;
 }) {
-  const portalScope = usePortalScopeProps();
-  const popoverId = useId();
-  const [open, setOpen] = useState(false);
-  const [hoverTimer] = useState(() => {
-    let id: ReturnType<typeof setTimeout> | undefined;
-    return {
-      cancel: () => clearTimeout(id),
-      schedule: (fn: () => void, delay: number) => {
-        clearTimeout(id);
-        id = setTimeout(fn, delay);
-      },
-    };
-  });
-  const cancel = hoverTimer.cancel;
-  const schedule = (next: boolean, delay: number) =>
-    hoverTimer.schedule(() => setOpen(next), delay);
-  useEffect(() => cancel, [cancel]);
-  const close = () => {
-    cancel();
-    setOpen(false);
-  };
-  if (closeWhen && open) {
-    setOpen(false);
-  }
-  useEffect(() => {
-    if (closeWhen) cancel();
-  }, [closeWhen, cancel]);
-
   const resolvedShape = shape ?? pullRequestShape(pr.status);
   const resolvedTone = tone ?? pullRequestTone(pr);
 
-  const trigger: PullRequestPopoverTrigger = {
-    open,
-    close,
-    "aria-describedby": open ? popoverId : undefined,
-    onPointerEnter: (event) => {
-      if (isHoverPointer(event)) schedule(true, open ? 0 : OPEN_DELAY_MS);
-    },
-    onPointerLeave: (event) => {
-      if (isHoverPointer(event)) schedule(false, CLOSE_DELAY_MS);
-    },
-    onFocus: () => {
-      cancel();
-      setOpen(true);
-    },
-    onBlur: () => {
-      close();
-    },
-    onKeyDown: (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        close();
-      }
-    },
-  };
-
   return (
-    <Popover.Root open={open} onOpenChange={(next) => (next ? null : close())}>
-      <Popover.Anchor asChild>{children(trigger)}</Popover.Anchor>
-      {open ? (
-        <Popover.Portal>
-          <Popover.Content
-            {...portalScope}
-            id={popoverId}
-            role="tooltip"
-            side={side}
-            align={align}
-            sideOffset={6}
-            collisionPadding={10}
-            className="ws-pr-popover"
-            onPointerEnter={cancel}
-            onPointerLeave={(event) => {
-              if (isHoverPointer(event)) schedule(false, CLOSE_DELAY_MS);
-            }}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-          >
-            <PullRequestPopoverBody
-              pr={pr}
-              watch={watch ?? null}
-              shape={resolvedShape}
-              tone={resolvedTone}
-              others={others}
-            />
-          </Popover.Content>
-        </Popover.Portal>
-      ) : null}
-    </Popover.Root>
+    <HoverPopover
+      side={side}
+      align={align}
+      closeWhen={closeWhen}
+      content={() => (
+        <PullRequestPopoverBody
+          pr={pr}
+          watch={watch ?? null}
+          shape={resolvedShape}
+          tone={resolvedTone}
+          others={others}
+        />
+      )}
+    >
+      {children}
+    </HoverPopover>
   );
 }
 

@@ -15,6 +15,7 @@
   --ws-text-min-l: 0;
   --ws-text-max-l: 0.55;
   --ws-pr-merged: #8e4ec6;
+  --ws-scrim: rgb(0 0 0 / 0.2);
 }
 :where(
   .dark [data-bb-plugin="workstreams"],

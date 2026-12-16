@@ -170,6 +170,23 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "Field disclosure",
           "Form field",
         ],
+        "hover-popover": [
+          "Hover or focus trigger",
+          "With footer rail",
+          "Placement sides",
+        ],
+        chip: [
+          "Inline chips with semantic tones",
+          "Bar variant",
+          "Truncated inline",
+        ],
+        "expandable-list-row": [
+          "Expandable diagnostic list",
+          "With trailing actions",
+        ],
+        "json-disclosure": ["Collapsed by default", "Initially open"],
+        drawer: ["Slide-over drawer", "Widths md, lg, and xl"],
+        "menu-trigger": ["Sizes xs and sm", "Inside a dropdown menu"],
       };
       for (const [id, variants] of Object.entries(pages)) {
         await page.goto(`${server.url}#${id}`);
@@ -331,6 +348,75 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(await list.getByRole("listitem").count()).toBe(8);
       await list.getByRole("button", { name: "Show less" }).click();
       expect(await list.getByRole("listitem").count()).toBe(4);
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
+    "Wave 3 primitives open overlays, rows, and drawers",
+    async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+
+      await page.goto(`${server.url}#expandable-list-row`);
+      const list = page.getByRole("list", {
+        name: "Diagnostic passes",
+        exact: true,
+      });
+      const toggle = list.getByRole("button", { name: "Title pass" });
+      await toggle.waitFor();
+      expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+      await toggle.click();
+      expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+      await list.getByText("Kept 12 titles unchanged.").waitFor();
+      await toggle.click();
+      expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(await list.getByText("Kept 12 titles unchanged.").count()).toBe(0);
+
+      await page.goto(`${server.url}#json-disclosure`);
+      const json = page.getByRole("group", {
+        name: "Collapsed by default",
+        exact: true,
+      });
+      const disclosure = json.getByRole("button", { name: "Raw payload" });
+      await disclosure.waitFor();
+      expect(await json.getByRole("button", { name: "Copy" }).count()).toBe(0);
+      await disclosure.click();
+      expect(await disclosure.getAttribute("aria-expanded")).toBe("true");
+      const formatted = await json
+        .locator("pre[aria-label='Raw payload']")
+        .textContent();
+      expect(formatted).toContain('  "state": "failed"');
+      expect(JSON.parse(formatted!)).toMatchObject({ thread: "thr_abc123" });
+      await json.getByRole("button", { name: "Copy" }).waitFor();
+
+      await page.goto(`${server.url}#drawer`);
+      const opener = page
+        .getByRole("group", { name: "Slide-over drawer", exact: true })
+        .getByRole("button", { name: "Open xl drawer" });
+      await opener.click();
+      const drawer = page.getByRole("dialog", { name: "Thread notes, xl" });
+      await drawer.waitFor();
+      await drawer.getByRole("button", { name: "Close xl drawer" }).click();
+      await drawer.waitFor({ state: "detached" });
+      await opener.click();
+      await drawer.waitFor();
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached" });
+
+      await page.goto(`${server.url}#hover-popover`);
+      const anchor = page
+        .getByRole("group", { name: "Hover or focus trigger", exact: true })
+        .getByRole("button", { name: "Release notes" });
+      await anchor.waitFor();
+      await anchor.focus();
+      const tooltip = page.getByRole("tooltip");
+      await tooltip.waitFor();
+      await tooltip.getByText("Opens after a short delay").waitFor();
+      await anchor.press("Escape");
+      await tooltip.waitFor({ state: "detached" });
+
       expect(errors).toEqual([]);
     },
     60_000,

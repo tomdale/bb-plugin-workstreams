@@ -47,7 +47,7 @@ import type {
   WorkstreamPlace,
 } from "../../domain/suggestion-change.ts";
 import { Hint } from "../Hint.tsx";
-import { KeyChip } from "../primitives/index.ts";
+import { KeyChip, MenuTrigger } from "../primitives/index.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
@@ -549,13 +549,7 @@ export function SuggestionsReview({
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <Hint label="More actions">
-          <button
-            type="button"
-            aria-label="More actions"
-            className={ICON_BUTTON}
-          >
-            <Icon name="MoreHorizontal" className="size-4" aria-hidden />
-          </button>
+          <MenuTrigger label="More actions" size="xs" />
         </Hint>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

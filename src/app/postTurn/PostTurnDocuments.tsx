@@ -99,7 +99,7 @@ import { evidenceFilePath } from "./status.tsx";
 import { Hint } from "../Hint.tsx";
 import { mutationTargetElement } from "../mutationRecords.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
-import { PullRequestPopover } from "../pullRequests/PullRequestPopover.tsx";
+import { PullRequestChip } from "../pullRequests/PullRequestChip.tsx";
 import {
   pullRequestCue,
   pullRequestShape,
@@ -448,60 +448,7 @@ const EnhancedResponsePullRequestChip = memo(
         {label ? <span className="ws-enhanced-pr-label">{label}</span> : null}
       </>
     );
-    if (tracked) {
-      return (
-        <PullRequestPopover
-          pr={tracked}
-          shape={shape}
-          tone={tone}
-          side="top"
-          align="start"
-        >
-          {(trigger) => (
-            <span className="inline-flex max-w-full min-w-0 align-baseline">
-              {href ? (
-                <UrlLink
-                  href={href}
-                  data-doc-pr={canonicalRef}
-                  data-status={tracked.status}
-                  data-tone={tone}
-                  aria-label={ariaLabel}
-                  aria-describedby={trigger["aria-describedby"]}
-                  className="ws-enhanced-pr-chip ws-pr-toned"
-                  onClick={(event) => {
-                    trigger.close();
-                    if (!isPlainPrimaryClick(event)) return;
-                    if (openThreadUrl(threadId, href)) {
-                      event.preventDefault();
-                    }
-                  }}
-                  onPointerEnter={trigger.onPointerEnter}
-                  onPointerLeave={trigger.onPointerLeave}
-                  onFocus={trigger.onFocus}
-                  onBlur={trigger.onBlur}
-                  onKeyDown={trigger.onKeyDown}
-                >
-                  {content}
-                </UrlLink>
-              ) : (
-                <span
-                  data-doc-pr={canonicalRef}
-                  data-status={tracked.status}
-                  data-tone={tone}
-                  aria-label={ariaLabel}
-                  className="ws-enhanced-pr-chip ws-pr-toned"
-                  onPointerEnter={trigger.onPointerEnter}
-                  onPointerLeave={trigger.onPointerLeave}
-                >
-                  {content}
-                </span>
-              )}
-            </span>
-          )}
-        </PullRequestPopover>
-      );
-    }
-    const hint = (
+    const hint = tracked ? undefined : (
       <span className="flex flex-col gap-0.5">
         <span className="font-medium tabular-nums">{canonicalRef}</span>
         {label ? <span>{label}</span> : null}
@@ -509,34 +456,23 @@ const EnhancedResponsePullRequestChip = memo(
       </span>
     );
     return (
-      <Hint side="top" label={hint}>
-        {href ? (
-          <UrlLink
-            href={href}
-            data-doc-pr={canonicalRef}
-            data-tone={tone}
-            aria-label={ariaLabel}
-            className="ws-enhanced-pr-chip ws-pr-toned"
-            onClick={(event) => {
-              if (!isPlainPrimaryClick(event)) return;
-              if (openThreadUrl(threadId, href)) {
-                event.preventDefault();
-              }
-            }}
-          >
-            {content}
-          </UrlLink>
-        ) : (
-          <span
-            data-doc-pr={canonicalRef}
-            data-tone={tone}
-            aria-label={ariaLabel}
-            className="ws-enhanced-pr-chip ws-pr-toned"
-          >
-            {content}
-          </span>
-        )}
-      </Hint>
+      <PullRequestChip
+        tracked={tracked}
+        href={href}
+        tone={tone}
+        shape={shape}
+        ariaLabel={ariaLabel}
+        docRef={canonicalRef}
+        hint={hint}
+        onNavigate={(event) => {
+          if (!href || !isPlainPrimaryClick(event)) return;
+          if (openThreadUrl(threadId, href)) {
+            event.preventDefault();
+          }
+        }}
+      >
+        {content}
+      </PullRequestChip>
     );
   },
 );

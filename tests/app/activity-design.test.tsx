@@ -72,8 +72,10 @@ it("labels status, workstream, title, and goal, explains complete on focus, and 
     "Goal: “Keep parser tabs working”",
   );
   expect(
-    within(row).getByText("Technical details").closest("details")!.open,
-  ).toBe(false);
+    within(row)
+      .getByRole("button", { name: "Technical details" })
+      .getAttribute("aria-expanded"),
+  ).toBe("false");
   const infoButton = within(row).getByRole("button", {
     name: "About Complete",
   });
@@ -162,6 +164,7 @@ it("does not rerender settled terms and call rows for an unrelated disclosure", 
     {},
     { rpc: { prefs: () => ({ prefs: { advanced: { debugUi: true } } }) } },
   );
+  fireEvent.click(slot.getByRole("button", { name: "Technical details" }));
   await slot.findByRole("button", { name: "Inspect trace" });
   termRender.mockClear();
   callRender.mockClear();

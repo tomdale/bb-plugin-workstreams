@@ -23,6 +23,7 @@ import {
   MENU_SEPARATOR_CLASS,
   menuSurfaceClass,
 } from "../primitives/menu.ts";
+import { MenuTrigger } from "../primitives/MenuTrigger.tsx";
 import { SnoozeIcon } from "../snooze/icons.tsx";
 import {
   CurrentSnoozeMenuItems,
@@ -201,12 +202,15 @@ export function SidebarTodoRow({
           </HoverMenuButton>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <RowPressButton
-                aria-label={`More actions for "${todo.title}"`}
-                className="ws-row-hover-action flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground max-w-0 overflow-hidden opacity-0 hover:bg-sidebar-accent hover:text-foreground group-hover/row:max-w-6 group-hover/row:opacity-100 data-[state=open]:max-w-6 data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground data-[state=open]:opacity-100 pointer-coarse:hidden"
-              >
-                <Icon name="MoreHorizontal" className="size-3.5" />
-              </RowPressButton>
+              <MenuTrigger
+                label={`More actions for "${todo.title}"`}
+                size="xs"
+                stopPointerDown
+                onMouseDown={(event) => event.stopPropagation()}
+                onTouchStart={(event) => event.stopPropagation()}
+                onClick={(event) => event.stopPropagation()}
+                className="ws-row-hover-action size-5 max-w-0 overflow-hidden opacity-0 hover:bg-sidebar-accent group-hover/row:max-w-6 group-hover/row:opacity-100 data-[state=open]:max-w-6 data-[state=open]:bg-sidebar-accent data-[state=open]:opacity-100 pointer-coarse:hidden"
+              />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content

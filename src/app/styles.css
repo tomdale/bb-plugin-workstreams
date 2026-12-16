@@ -1109,9 +1109,14 @@ body:has([data-ws-suggestions])
   }
 }
 
-/* Inline pull request chip inside enhanced responses and enhanced documents:
-   borderless 5px chip with a faint wash of the PR's status color (`ws-pr-toned`). */
-.ws-enhanced-pr-chip {
+/* Shared inline chip surface (PR chips, thread chips, SHA chips, diffstat
+   chips, and standalone `<Chip>`): borderless 5px chip with a faint wash of
+   `--ws-chip-tone`, falling back to a neutral muted wash when untoned. */
+.ws-chip,
+.ws-enhanced-pr-chip,
+.ws-thread-chip,
+.ws-sha-chip,
+.ws-diff-stat-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1121,7 +1126,11 @@ body:has([data-ws-suggestions])
   padding: 1px 6px 1px 5px;
   border-radius: 5px;
   border: 1px solid transparent;
-  background: color-mix(in oklab, var(--ws-pr-tone) 11%, transparent);
+  background: color-mix(
+    in oklab,
+    var(--ws-chip-tone, var(--muted)) 11%,
+    transparent
+  );
   font-size: 0.875em;
   font-weight: 500;
   line-height: 1.35;
@@ -1134,15 +1143,84 @@ body:has([data-ws-suggestions])
     background-color 120ms ease,
     border-color 120ms ease;
 }
-.ws-enhanced-pr-chip[data-tone="muted"] {
+.ws-chip-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px 0 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--foreground);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.ws-chip:not([data-tone]),
+.ws-chip[data-tone="muted"],
+.ws-enhanced-pr-chip[data-tone="muted"],
+.ws-thread-chip[data-tone="muted"],
+.ws-sha-chip,
+.ws-diff-stat-chip {
   background: color-mix(in oklab, var(--muted) 72%, transparent);
 }
-[data-doc-headline] .ws-enhanced-pr-chip {
+[data-doc-headline]
+  :is(.ws-chip, .ws-enhanced-pr-chip, .ws-thread-chip, .ws-sha-chip) {
   font-size: 0.8em;
   vertical-align: 1px;
 }
+.ws-chip[data-inline],
+.ws-thread-chip[data-inline] {
+  max-width: min(100%, 18rem);
+}
+.ws-chip-icon,
+.ws-enhanced-pr-icon,
+.ws-thread-chip-icon,
+.ws-sha-chip-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--ws-chip-tone, var(--muted-foreground));
+}
+:is(
+    .ws-chip-icon,
+    .ws-enhanced-pr-icon,
+    .ws-thread-chip-icon,
+    .ws-sha-chip-icon
+  )
+  > * {
+  width: 0.95em;
+  height: 0.95em;
+}
+a.ws-chip,
+button.ws-chip,
+a.ws-thread-chip,
+button.ws-thread-chip,
+a.ws-sha-chip,
+button.ws-sha-chip,
+.ws-diff-stat-chip {
+  cursor: pointer;
+}
 a.ws-enhanced-pr-chip {
   cursor: pointer;
+}
+a.ws-chip:hover,
+button.ws-chip:hover,
+a.ws-thread-chip:hover,
+button.ws-thread-chip:hover {
+  background: color-mix(
+    in oklab,
+    var(--ws-chip-tone, var(--muted)) 18%,
+    transparent
+  );
+  text-decoration: none;
 }
 a.ws-enhanced-pr-chip:hover {
   background: color-mix(in oklab, var(--ws-pr-tone) 18%, transparent);
@@ -1154,19 +1232,33 @@ a.ws-enhanced-pr-chip[data-tone="muted"]:hover {
     color-mix(in oklab, var(--muted) 92%, transparent)
   );
 }
-a.ws-enhanced-pr-chip:focus-visible {
+a.ws-chip[data-tone="muted"]:hover,
+button.ws-chip[data-tone="muted"]:hover,
+a.ws-thread-chip[data-tone="muted"]:hover,
+button.ws-thread-chip[data-tone="muted"]:hover,
+a.ws-sha-chip:hover,
+button.ws-sha-chip:hover {
+  background: var(
+    --state-hover,
+    color-mix(in oklab, var(--muted) 92%, transparent)
+  );
+  text-decoration: none;
+}
+a.ws-chip:focus-visible,
+button.ws-chip:focus-visible,
+a.ws-enhanced-pr-chip:focus-visible,
+a.ws-thread-chip:focus-visible,
+button.ws-thread-chip:focus-visible,
+a.ws-sha-chip:focus-visible,
+button.ws-sha-chip:focus-visible,
+.ws-diff-stat-chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
-.ws-enhanced-pr-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  color: var(--ws-pr-tone);
-}
-.ws-enhanced-pr-icon > * {
-  width: 0.95em;
-  height: 0.95em;
+
+/* PR chip specifics (`ws-pr-toned` sets `--ws-pr-tone` and `--ws-chip-tone`). */
+.ws-enhanced-pr-chip {
+  --ws-chip-tone: var(--ws-pr-tone);
 }
 .ws-enhanced-pr-repo {
   color: var(--muted-foreground);
@@ -1184,16 +1276,12 @@ a.ws-enhanced-pr-chip:focus-visible {
   font-weight: 400;
   margin-left: 2px;
 }
-@media (pointer: coarse) {
-  .ws-enhanced-pr-chip {
-    padding: 2px 8px 2px 6px;
-  }
-}
 
 /* A thread reference's tone (`data-tone`), matching Workstreams' semantic
    status tokens for chips and hover popovers. */
 .ws-thread-toned {
   --ws-thread-tone: var(--muted-foreground);
+  --ws-chip-tone: var(--ws-thread-tone);
 }
 .ws-thread-toned[data-tone="complete"] {
   --ws-thread-tone: var(--ws-complete-text);
@@ -1212,73 +1300,6 @@ a.ws-enhanced-pr-chip:focus-visible {
 }
 .ws-thread-toned[data-tone="waiting"] {
   --ws-thread-tone: var(--ws-waiting-text);
-}
-
-/* Thread reference chip shared across enhanced responses, Recap cards, Activity, and
-   model call details: borderless 5px chip with a faint wash of the thread's
-   status color (`ws-thread-toned`), matching `.ws-enhanced-pr-chip`. */
-.ws-thread-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-  margin: -0.15em 0;
-  padding: 1px 6px 1px 5px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  background: color-mix(in oklab, var(--ws-thread-tone) 11%, transparent);
-  font-size: 0.875em;
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--foreground);
-  text-decoration: none;
-  vertical-align: baseline;
-  white-space: nowrap;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-.ws-thread-chip[data-inline] {
-  max-width: min(100%, 18rem);
-}
-.ws-thread-chip[data-tone="muted"] {
-  background: color-mix(in oklab, var(--muted) 72%, transparent);
-}
-[data-doc-headline] .ws-thread-chip {
-  font-size: 0.8em;
-  vertical-align: 1px;
-}
-a.ws-thread-chip,
-button.ws-thread-chip {
-  cursor: pointer;
-}
-a.ws-thread-chip:hover,
-button.ws-thread-chip:hover {
-  background: color-mix(in oklab, var(--ws-thread-tone) 18%, transparent);
-  text-decoration: none;
-}
-a.ws-thread-chip[data-tone="muted"]:hover,
-button.ws-thread-chip[data-tone="muted"]:hover {
-  background: var(
-    --state-hover,
-    color-mix(in oklab, var(--muted) 92%, transparent)
-  );
-}
-a.ws-thread-chip:focus-visible,
-button.ws-thread-chip:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-.ws-thread-chip-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  color: var(--ws-thread-tone);
-}
-.ws-thread-chip-icon > * {
-  width: 0.95em;
-  height: 0.95em;
 }
 .ws-thread-pop-status {
   color: var(--ws-thread-tone);
@@ -1317,78 +1338,17 @@ button.ws-thread-chip:focus-visible {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
-@media (pointer: coarse) {
-  .ws-thread-chip {
-    padding: 2px 8px 2px 6px;
-  }
-}
 
-/* Inline commit SHA chip shared across enhanced responses, Recap cards, and Queue
-   cards: borderless 5px chip with a subtle wash and monospace 7-char hash,
-   matching `.ws-enhanced-pr-chip` and `.ws-thread-chip`. */
+/* SHA chip specifics */
 .ws-sha-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-  margin: -0.15em 0;
-  padding: 1px 6px 1px 5px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  background: color-mix(in oklab, var(--muted) 72%, transparent);
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.875em;
-  font-weight: 500;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-  text-decoration: none;
-  vertical-align: baseline;
-  white-space: nowrap;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 }
 .ws-sha-chip[data-copied] {
+  --ws-chip-tone: var(--ws-complete-text);
   background: color-mix(in oklab, var(--ws-complete-text) 11%, transparent);
-}
-[data-doc-headline] .ws-sha-chip {
-  font-size: 0.8em;
-  vertical-align: 1px;
-}
-a.ws-sha-chip,
-button.ws-sha-chip {
-  cursor: pointer;
-}
-a.ws-sha-chip:hover,
-button.ws-sha-chip:hover {
-  background: var(
-    --state-hover,
-    color-mix(in oklab, var(--muted) 92%, transparent)
-  );
-  text-decoration: none;
 }
 button.ws-sha-chip[data-copied]:hover {
   background: color-mix(in oklab, var(--ws-complete-text) 18%, transparent);
-}
-a.ws-sha-chip:focus-visible,
-button.ws-sha-chip:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-.ws-sha-chip-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  color: var(--muted-foreground);
-}
-.ws-sha-chip[data-copied] .ws-sha-chip-icon {
-  color: var(--ws-complete-text);
-}
-.ws-sha-chip-icon > * {
-  width: 0.95em;
-  height: 0.95em;
 }
 .ws-sha-chip-label {
   min-width: 0;
@@ -1399,34 +1359,15 @@ button.ws-sha-chip:focus-visible {
   font-weight: 400;
   margin-left: 2px;
 }
-@media (pointer: coarse) {
-  .ws-sha-chip {
-    padding: 2px 8px 2px 6px;
-  }
-}
 
-/* Inline diffstat toggle placed directly after a changed file mention inside a
-   enhanced response row or list item, sharing the `.ws-sha-chip` surface. */
+/* Diffstat chip specifics */
 .ws-diff-stat-chip {
-  display: inline-flex;
   align-items: baseline;
-  gap: 4px;
   margin: -0.15em 0 -0.15em 4px;
   padding: 0 5px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  background: color-mix(in oklab, var(--muted) 72%, transparent);
   font-family: var(--font-sans, inherit);
   font-size: 11.5px;
-  font-weight: 500;
   line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  vertical-align: baseline;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
 }
 .ws-diff-stat-chip:hover {
   background: var(
@@ -1442,13 +1383,21 @@ button.ws-sha-chip:focus-visible {
   );
   border-color: color-mix(in oklab, var(--foreground) 34%, transparent);
 }
-.ws-diff-stat-chip:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
+
 @media (pointer: coarse) {
+  .ws-chip,
+  .ws-enhanced-pr-chip,
+  .ws-thread-chip,
+  .ws-sha-chip {
+    padding: 2px 8px 2px 6px;
+  }
   .ws-diff-stat-chip {
     padding: 2px 7px;
+  }
+  .ws-chip-bar {
+    height: 30px;
+    padding: 0 10px 0 8px;
+    font-size: 12.5px;
   }
 }
 
@@ -3304,6 +3253,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-surface-header[data-padding="compact"] {
     padding: var(--ws-pad-compact-y) var(--ws-pad-compact-x);
   }
+  .ws-surface-header[data-recessed="true"] {
+    background: var(--surface-recessed);
+  }
   .ws-surface-body {
     padding: var(--ws-pad-card-y) var(--ws-pad-card-x);
   }
@@ -3620,30 +3572,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   /* Workstreams debug section (thread context card + Info tab). Uses a tighter
      label track in the narrow context card and widens to match BB's Info tab
      details column at >= 24rem. */
-  .ws-debug-facts {
-    margin: 0;
-    display: grid;
-    grid-template-columns: var(--ws-track-label) minmax(0, 1fr);
-    column-gap: var(--ws-space-3);
-    row-gap: var(--ws-space-1-5);
-    align-items: baseline;
-    min-width: 0;
-  }
-  .ws-debug-label {
-    margin: 0;
-    font-size: var(--ws-t-label-size);
-    line-height: 1.0625rem;
-    color: var(--muted-foreground);
-    white-space: nowrap;
-  }
-  .ws-debug-value {
-    margin: 0;
-    min-width: 0;
-    font-size: var(--ws-t-label-size);
-    line-height: 1.0625rem;
-    color: var(--foreground);
-    overflow-wrap: anywhere;
-  }
   .ws-debug-sub {
     display: block;
     margin-top: var(--ws-space-0-5);
@@ -3721,11 +3649,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 
   @container (min-width: 24rem) {
-    .ws-debug-facts {
-      grid-template-columns: var(--ws-track-label-wide) minmax(0, 1fr);
-      column-gap: var(--ws-space-4);
-      row-gap: var(--ws-space-2);
-    }
     .ws-debug-sub[data-inline="true"] {
       display: inline;
       margin-top: 0;

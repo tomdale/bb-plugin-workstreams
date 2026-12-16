@@ -1,0 +1,140 @@
+/**
+ * Canonical pull request chip shell shared by enhanced response PR chips
+ * (`inline`) and the row above the composer (`bar`).
+ *
+ * Owns the chip element, its tone and status data attributes, and the hover
+ * behavior: a tracked pull request shows `PullRequestPopover`, an untracked one
+ * falls back to a `Hint` when the caller supplies `hint`. Callers supply the
+ * chip's content because each variant lays out different parts.
+ */
+import type { MouseEvent, ReactNode } from "react";
+import { UrlLink } from "@get-bb/plugin-sdk/app";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import { Hint } from "../Hint.tsx";
+import { PullRequestPopover } from "./PullRequestPopover.tsx";
+import type { PullRequestShape, PullRequestTone } from "./model.ts";
+
+export type PullRequestChipVariant = "inline" | "bar";
+
+const CHIP_CLASS: Readonly<Record<PullRequestChipVariant, string>> = {
+  inline: "ws-enhanced-pr-chip ws-pr-toned",
+  bar: "ws-thread-pr-chip ws-pr-toned",
+};
+
+const WRAPPER_CLASS: Readonly<Record<PullRequestChipVariant, string>> = {
+  inline: "inline-flex max-w-full min-w-0 align-baseline",
+  bar: "inline-flex max-w-full min-w-0",
+};
+
+export interface PullRequestChipProps {
+  variant?: PullRequestChipVariant;
+  /** The tracked pull request; its popover opens on hover and focus. */
+  tracked?: TrackedPullRequest | null;
+  /** Safe external URL; the chip renders as a link only when present. */
+  href: string | null;
+  tone: PullRequestTone;
+  shape: PullRequestShape;
+  ariaLabel: string;
+  /** Canonical `owner/repo#number` written to `data-doc-pr`. */
+  docRef?: string;
+  /** Runs on a click of the link after an open popover closes. */
+  onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  /** Tooltip body for an untracked pull request; omitted means none. */
+  hint?: ReactNode;
+  children: ReactNode;
+}
+
+export function PullRequestChip({
+  variant = "inline",
+  tracked,
+  href,
+  tone,
+  shape,
+  ariaLabel,
+  docRef,
+  onNavigate,
+  hint,
+  children,
+}: PullRequestChipProps) {
+  const className = CHIP_CLASS[variant];
+
+  if (tracked) {
+    return (
+      <PullRequestPopover
+        pr={tracked}
+        shape={shape}
+        tone={tone}
+        side="top"
+        align="start"
+      >
+        {(trigger) => (
+          <span className={WRAPPER_CLASS[variant]}>
+            {href ? (
+              <UrlLink
+                href={href}
+                data-doc-pr={docRef}
+                data-status={tracked.status}
+                data-tone={tone}
+                aria-label={ariaLabel}
+                aria-describedby={trigger["aria-describedby"]}
+                className={className}
+                onClick={(event) => {
+                  trigger.close();
+                  onNavigate?.(event);
+                }}
+                onPointerEnter={trigger.onPointerEnter}
+                onPointerLeave={trigger.onPointerLeave}
+                onFocus={trigger.onFocus}
+                onBlur={trigger.onBlur}
+                onKeyDown={trigger.onKeyDown}
+              >
+                {children}
+              </UrlLink>
+            ) : (
+              <span
+                data-doc-pr={docRef}
+                data-status={tracked.status}
+                data-tone={tone}
+                aria-label={ariaLabel}
+                className={className}
+                onPointerEnter={trigger.onPointerEnter}
+                onPointerLeave={trigger.onPointerLeave}
+              >
+                {children}
+              </span>
+            )}
+          </span>
+        )}
+      </PullRequestPopover>
+    );
+  }
+
+  const chip = href ? (
+    <UrlLink
+      href={href}
+      data-doc-pr={docRef}
+      data-tone={tone}
+      aria-label={ariaLabel}
+      className={className}
+      onClick={onNavigate}
+    >
+      {children}
+    </UrlLink>
+  ) : (
+    <span
+      data-doc-pr={docRef}
+      data-tone={tone}
+      aria-label={ariaLabel}
+      className={className}
+    >
+      {children}
+    </span>
+  );
+  return hint ? (
+    <Hint side="top" label={hint}>
+      {chip}
+    </Hint>
+  ) : (
+    chip
+  );
+}

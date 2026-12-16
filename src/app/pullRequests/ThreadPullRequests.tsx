@@ -22,7 +22,6 @@ import {
   type RefObject,
 } from "react";
 import {
-  UrlLink,
   experimental_InfoList as InfoList,
   experimental_InfoSection as InfoSection,
   experimental_ThreadContextCardRow as ThreadContextCardRow,
@@ -38,6 +37,7 @@ import { useClock } from "../clock.ts";
 import { Hint } from "../Hint.tsx";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
+import { PullRequestChip } from "./PullRequestChip.tsx";
 import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import {
   activeWatchForPullRequest,
@@ -176,7 +176,7 @@ export function ThreadPullRequests() {
     >
       {items.map((pr) => (
         <li key={pr.id} className="ws-thread-pr-item">
-          <PullRequestChip pr={pr} />
+          <ThreadPullRequestBarChip pr={pr} />
         </li>
       ))}
     </ul>
@@ -395,7 +395,7 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
   );
 });
 
-const PullRequestChip = memo(function PullRequestChip({
+const ThreadPullRequestBarChip = memo(function ThreadPullRequestBarChip({
   pr,
 }: {
   pr: TrackedPullRequest;
@@ -424,46 +424,15 @@ const PullRequestChip = memo(function PullRequestChip({
     </>
   );
   return (
-    <PullRequestPopover
-      pr={pr}
-      shape={shape}
+    <PullRequestChip
+      variant="bar"
+      tracked={pr}
+      href={url}
       tone={tone}
-      side="top"
-      align="start"
+      shape={shape}
+      ariaLabel={label}
     >
-      {(trigger) => (
-        <span className="inline-flex max-w-full min-w-0">
-          {url ? (
-            <UrlLink
-              href={url}
-              data-status={pr.status}
-              data-tone={tone}
-              aria-label={label}
-              aria-describedby={trigger["aria-describedby"]}
-              className="ws-thread-pr-chip ws-pr-toned"
-              onClick={trigger.close}
-              onPointerEnter={trigger.onPointerEnter}
-              onPointerLeave={trigger.onPointerLeave}
-              onFocus={trigger.onFocus}
-              onBlur={trigger.onBlur}
-              onKeyDown={trigger.onKeyDown}
-            >
-              {content}
-            </UrlLink>
-          ) : (
-            <span
-              data-status={pr.status}
-              data-tone={tone}
-              aria-label={label}
-              className="ws-thread-pr-chip ws-pr-toned"
-              onPointerEnter={trigger.onPointerEnter}
-              onPointerLeave={trigger.onPointerLeave}
-            >
-              {content}
-            </span>
-          )}
-        </span>
-      )}
-    </PullRequestPopover>
+      {content}
+    </PullRequestChip>
   );
 });

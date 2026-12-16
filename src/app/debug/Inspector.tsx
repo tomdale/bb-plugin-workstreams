@@ -9,16 +9,19 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ThreadTitle, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import {
   ActionButton,
   Badge,
   CopyButton,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+  Drawer,
+  DrawerTitle,
   StatusDot,
   TimeHint,
 } from "../primitives/index.ts";
-import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import { TRACE_ICON } from "../workstream-icon.ts";
 import { relativeAge } from "../../domain/presentation.ts";
@@ -38,36 +41,6 @@ type Rpc = ReturnType<typeof useRpc<RpcContract>>;
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-type Stoppable = { stopPropagation(): void };
-const stop = (event: Stoppable) => event.stopPropagation();
-
-/**
- * Keeps pane events from reaching whatever the pane was opened from (a row
- * that navigates, a composer that submits on Enter). React events bubble
- * through portals, so the pane stops them itself. Focus events are left
- * alone: the dialog's focus trap listens for them on the document. Radix
- * handles Escape in the capture phase, before this runs.
- */
-const containContent = {
-  onClick: stop,
-  onDoubleClick: stop,
-  onContextMenu: stop,
-  onPointerDown: stop,
-  onPointerUp: stop,
-  onMouseDown: stop,
-  onMouseUp: stop,
-  onKeyDown: stop,
-  onKeyUp: stop,
-};
-/** The overlay's pointer and mouse downs must reach the document: they close the pane. */
-const containOverlay = {
-  onClick: stop,
-  onDoubleClick: stop,
-  onContextMenu: stop,
-  onPointerUp: stop,
-  onMouseUp: stop,
-};
-
 export function TraceInspector({
   open,
   onOpenChange,
@@ -82,34 +55,19 @@ export function TraceInspector({
   /** Where focus goes on close; the pane has no Radix trigger to return to. */
   returnFocus?: () => void;
 }) {
-  const scope = usePortalScopeProps();
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          {...scope}
-          {...containOverlay}
-          className="fixed inset-0 z-50 bg-black/20 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
-        />
-        <DialogPrimitive.Content
-          {...scope}
-          {...containContent}
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (!returnFocus) return;
-            event.preventDefault();
-            returnFocus();
-          }}
-          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[760px] flex-col border-l border-border bg-background text-foreground shadow-2xl outline-none duration-200 data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right motion-reduce:animate-none"
-        >
-          <InspectorBody
-            target={target}
-            title={title}
-            close={() => onOpenChange(false)}
-          />
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <Drawer
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocus={returnFocus}
+      width="xl"
+    >
+      <InspectorBody
+        target={target}
+        title={title}
+        close={() => onOpenChange(false)}
+      />
+    </Drawer>
   );
 }
 
@@ -174,9 +132,9 @@ function InspectorBody({
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
         <div className="min-w-0 flex-1">
-          <DialogPrimitive.Title className="truncate text-sm font-semibold">
+          <DrawerTitle className="truncate text-sm font-semibold">
             {title}
-          </DialogPrimitive.Title>
+          </DrawerTitle>
           <p className="text-xs text-muted-foreground">
             {list === null
               ? "Loading model traces…"
@@ -541,9 +499,8 @@ function Replay({
   const changed = changedFields(original.parsed, trace.parsed);
   return (
     <li className="rounded-md border border-border">
-      <details className="group/replay">
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 text-xs [&::-webkit-details-marker]:hidden">
-          <DisclosureChevron className="group-open/replay:rotate-90" />
+      <Disclosure>
+        <DisclosureTrigger className="flex w-full items-center gap-2 px-2.5 py-1.5 text-xs">
           <time
             dateTime={new Date(trace.at).toISOString()}
             className="tabular-nums text-muted-foreground"
@@ -571,8 +528,8 @@ function Replay({
                   : `Differs in ${changed.join(", ")}`}
             </span>
           )}
-        </summary>
-        <div className="flex flex-col gap-3 border-t border-border px-2.5 py-2">
+        </DisclosureTrigger>
+        <DisclosureContent className="flex flex-col gap-3 border-t border-border px-2.5 py-2">
           {trace.error ? (
             <p className="font-mono text-xs text-destructive">{trace.error}</p>
           ) : null}
@@ -583,8 +540,8 @@ function Replay({
           {trace.parsed === null && trace.response !== null ? (
             <Code content={trace.response} label="Replay response" />
           ) : null}
-        </div>
-      </details>
+        </DisclosureContent>
+      </Disclosure>
     </li>
   );
 }
@@ -633,16 +590,17 @@ function InspectorSection({
   children: ReactNode;
 }) {
   return (
-    <details open={open} className="group/section rounded-md">
-      <summary className="-mx-1.5 flex cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 py-1.5 text-xs hover:bg-state-hover [&::-webkit-details-marker]:hidden">
-        <DisclosureChevron className="group-open/section:rotate-90" />
+    <Disclosure defaultOpen={open} className="rounded-md">
+      <DisclosureTrigger className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 py-1.5 text-xs hover:bg-state-hover">
         <span className="font-semibold">{title}</span>
         {hint ? (
           <span className="truncate text-muted-foreground">{hint}</span>
         ) : null}
-      </summary>
-      <div className="pb-3 pl-3.5 pt-1">{children}</div>
-    </details>
+      </DisclosureTrigger>
+      <DisclosureContent className="pb-3 pl-3.5 pt-1">
+        {children}
+      </DisclosureContent>
+    </Disclosure>
   );
 }
 

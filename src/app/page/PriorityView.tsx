@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import {
   DisclosureChevron,
   EmptyState,
+  ExpandableListRow,
   SearchInput,
   SegmentedControl,
 } from "../primitives/index.ts";
@@ -31,6 +32,7 @@ import {
   workstreamColorStyle,
 } from "../../domain/workstreamColor.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
+import { Surface } from "../layout/index.ts";
 import { InspectButton } from "../debug/InspectButton.tsx";
 import { useDebugMode } from "../debug/debug.ts";
 import { usePrefs } from "../prefs.ts";
@@ -216,9 +218,12 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
       </div>
 
       {showGuide ? (
-        <section
+        <Surface
+          as="section"
+          tone="recessed"
+          padding="compact"
           aria-label="How escalation and Up Next ranking work"
-          className="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/25 px-3.5 py-2.5 text-[11px] leading-4 text-muted-foreground"
+          className="flex flex-col gap-2 text-[11px] leading-4 text-muted-foreground"
         >
           <p className="m-0">
             <strong className="font-medium text-foreground">
@@ -262,7 +267,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
             eligible even after BB marks them read. Time since your last view
             can outweigh any tier. Opening the thread resets that boost.
           </p>
-        </section>
+        </Surface>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -309,70 +314,74 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
           <h2 className="text-xs font-semibold text-muted-foreground">
             Active todos feeding into Up Next
           </h2>
-          <ul
-            role="list"
-            className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
-          >
-            {activeTodos.map(({ todo, priority }) => (
-              <li
-                key={todo.id}
-                className="flex flex-wrap items-center gap-2.5 px-3 py-2 text-xs"
-              >
-                <span className="w-8 shrink-0 font-semibold tabular-nums text-foreground">
-                  {priority.score}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate.toPluginPanel("home", {
-                      subPath: `todos/${todo.id}`,
-                    })
-                  }
-                  className="min-w-0 flex-1 cursor-pointer truncate text-left font-medium text-foreground hover:underline"
+          <Surface>
+            <ul
+              role="list"
+              className="m-0 flex list-none flex-col divide-y divide-border/60 p-0"
+            >
+              {activeTodos.map(({ todo, priority }) => (
+                <li
+                  key={todo.id}
+                  className="flex flex-wrap items-center gap-2.5 px-3 py-2 text-xs"
                 >
-                  {todo.title}
-                </button>
-                <span className="text-[11px] text-muted-foreground">
-                  {priority.protected
-                    ? "Protected todo"
-                    : priority.escalated
-                      ? "Escalated todo"
-                      : `${todo.priority} todo`}
-                </span>
-                <span className="flex flex-wrap gap-1.5 text-[11px] tabular-nums text-muted-foreground">
-                  {priority.factors.map((f) => (
-                    <span key={f.id}>
-                      {f.label} {formatSigned(f.points)}
-                    </span>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
+                  <span className="w-8 shrink-0 font-semibold tabular-nums text-foreground">
+                    {priority.score}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate.toPluginPanel("home", {
+                        subPath: `todos/${todo.id}`,
+                      })
+                    }
+                    className="min-w-0 flex-1 cursor-pointer truncate text-left font-medium text-foreground hover:underline"
+                  >
+                    {todo.title}
+                  </button>
+                  <span className="text-[11px] text-muted-foreground">
+                    {priority.protected
+                      ? "Protected todo"
+                      : priority.escalated
+                        ? "Escalated todo"
+                        : `${todo.priority} todo`}
+                  </span>
+                  <span className="flex flex-wrap gap-1.5 text-[11px] tabular-nums text-muted-foreground">
+                    {priority.factors.map((f) => (
+                      <span key={f.id}>
+                        {f.label} {formatSigned(f.points)}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Surface>
         </div>
       ) : null}
 
       {visibleRows.length === 0 ? (
         <EmptyState>No active threads match this filter.</EmptyState>
       ) : (
-        <ul
-          role="list"
-          className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
-        >
-          {visibleRows.map((row) => (
-            <PriorityThreadRow
-              key={row.thread.id}
-              row={row}
-              now={ws.now}
-              tree={ws.server.tree}
-              workstreamPath={workstreamPathOf(row.workstreamId)}
-              expanded={expanded.has(row.thread.id)}
-              showInspect={showInspect}
-              onToggle={() => toggleRow(row.thread.id)}
-              onOpen={() => navigate.toThread(row.thread.id)}
-            />
-          ))}
-        </ul>
+        <Surface>
+          <ul
+            role="list"
+            className="m-0 flex list-none flex-col divide-y divide-border/60 p-0"
+          >
+            {visibleRows.map((row) => (
+              <PriorityThreadRow
+                key={row.thread.id}
+                row={row}
+                now={ws.now}
+                tree={ws.server.tree}
+                workstreamPath={workstreamPathOf(row.workstreamId)}
+                expanded={expanded.has(row.thread.id)}
+                showInspect={showInspect}
+                onToggle={() => toggleRow(row.thread.id)}
+                onOpen={() => navigate.toThread(row.thread.id)}
+              />
+            ))}
+          </ul>
+        </Surface>
       )}
     </div>
   );
@@ -414,100 +423,104 @@ function PriorityThreadRow({
   const topFactors = priority.factors.slice(0, 4);
 
   return (
-    <li className="flex min-w-0 flex-col" data-ws-priority-row={thread.id}>
-      <div className="flex min-w-0 items-start gap-2.5 px-3 py-2.5 hover:bg-state-hover">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? `Hide score details for ${thread.displayTitle}`
-              : `Show score details for ${thread.displayTitle}`
-          }
-          onClick={onToggle}
-          className="mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <DisclosureChevron open={expanded} className="text-current" />
-        </button>
-
-        <div className="w-16 shrink-0 pt-0.5 text-xs tabular-nums">
-          <span
-            className={cn(
-              placement === "up-next"
-                ? "font-semibold text-foreground"
-                : "text-muted-foreground",
-            )}
-          >
-            {placementLabel(placement, rank)}
-          </span>
-        </div>
-
-        <div className="w-16 shrink-0 pt-0.5 text-right tabular-nums">
-          <span className="text-sm font-semibold leading-4 text-foreground">
-            {priority.score}
-          </span>
-          {clamped ? (
-            <span className="block text-[10px] leading-3 text-muted-foreground">
-              raw {priority.raw.toFixed(1)}
+    <li className="min-w-0" data-ws-priority-row={thread.id}>
+      <ExpandableListRow
+        as="div"
+        expanded={expanded}
+        onToggle={onToggle}
+        bodyClassName="px-10 py-3"
+        header={
+          <span className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="sr-only">
+              {expanded ? "Hide" : "Show"} score details for{" "}
+              {thread.displayTitle}
             </span>
-          ) : null}
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-w-0 items-baseline justify-between gap-2">
-            <div className="flex min-w-0 items-baseline gap-2">
-              <button
-                type="button"
-                onClick={onOpen}
-                className="min-w-0 cursor-pointer truncate text-left text-[13px] font-medium leading-[18px] text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            <div className="w-16 shrink-0 pt-0.5 text-xs tabular-nums">
+              <span
+                className={cn(
+                  placement === "up-next"
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground",
+                )}
               >
-                {thread.displayTitle}
-              </button>
-              {workstreamPath ? (
-                <span
-                  style={wsStyle}
-                  className="ws-workstream-name shrink-0 truncate text-[11px] leading-4"
-                >
-                  {workstreamPath}
-                </span>
-              ) : null}
+                {placementLabel(placement, rank)}
+              </span>
             </div>
-            <span className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground">
-              {relativeAge(thread.latestAttentionAt, now)}
-            </span>
-          </div>
 
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="font-medium text-foreground/80">{category}</span>
-              {escalation?.counterfactual?.deltaLabel ? (
-                <span className="tabular-nums text-foreground/70">
-                  {escalation.counterfactual.deltaLabel}
+            <div className="w-16 shrink-0 pt-0.5 text-right tabular-nums">
+              <span className="text-sm font-semibold leading-4 text-foreground">
+                {priority.score}
+              </span>
+              {clamped ? (
+                <span className="block text-[10px] leading-3 text-muted-foreground">
+                  raw {priority.raw.toFixed(1)}
                 </span>
               ) : null}
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
-              {topFactors.map((factor) => (
-                <span key={factor.id}>
-                  {factor.label}{" "}
-                  <span
-                    className={
-                      factor.points > 0
-                        ? "text-foreground"
-                        : "text-muted-foreground"
-                    }
-                  >
-                    {formatSigned(factor.points)}
+
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 items-baseline justify-between gap-2">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 truncate text-left text-[13px] font-medium leading-[18px] text-foreground">
+                    {thread.displayTitle}
                   </span>
+                  {workstreamPath ? (
+                    <span
+                      style={wsStyle}
+                      className="ws-workstream-name shrink-0 truncate text-[11px] leading-4"
+                    >
+                      {workstreamPath}
+                    </span>
+                  ) : null}
+                </div>
+                <span className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground">
+                  {relativeAge(thread.latestAttentionAt, now)}
                 </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+              </div>
 
-      {expanded ? (
-        <div className="flex flex-col gap-3 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-medium text-foreground/80">
+                    {category}
+                  </span>
+                  {escalation?.counterfactual?.deltaLabel ? (
+                    <span className="tabular-nums text-foreground/70">
+                      {escalation.counterfactual.deltaLabel}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
+                  {topFactors.map((factor) => (
+                    <span key={factor.id}>
+                      {factor.label}{" "}
+                      <span
+                        className={
+                          factor.points > 0
+                            ? "text-foreground"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {formatSigned(factor.points)}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={`Open thread ${thread.displayTitle}`}
+            className="inline-flex h-6 cursor-pointer items-center justify-center rounded border border-border/70 px-2 text-[11px] font-medium text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Open
+          </button>
+        }
+      >
+        <div className="flex flex-col gap-3">
           {escalation ? (
             <div
               className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-[11px] leading-4"
@@ -647,7 +660,7 @@ function PriorityThreadRow({
             </div>
           </div>
         </div>
-      ) : null}
+      </ExpandableListRow>
     </li>
   );
 }

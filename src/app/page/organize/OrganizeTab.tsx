@@ -21,11 +21,11 @@ import {
   ActionButton,
   Badge,
   KeyChip,
+  MenuTrigger,
   SectionHeading,
   StatusDot,
   menuSurfaceClass,
 } from "../../primitives/index.ts";
-import { Icon } from "@/components/ui/icon";
 import {
   Dialog,
   DialogContent,
@@ -650,14 +650,7 @@ function Health({
       </ActionButton>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <ActionButton
-            variant="ghost"
-            size="sm"
-            aria-label="More organizing actions"
-            className="px-1.5"
-          >
-            <Icon name="MoreHorizontal" className="size-4" aria-hidden />
-          </ActionButton>
+          <MenuTrigger label="More organizing actions" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content

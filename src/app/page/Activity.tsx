@@ -32,6 +32,9 @@ import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
 import {
   ActionButton,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
   EmptyState,
   InlineError,
   TimeHint,
@@ -140,43 +143,49 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
             </span>
           ) : null}
           {inspect ? (
-            <details className="mt-1 text-xs text-muted-foreground [&:not([open])]:opacity-0 focus-within:opacity-100 group-hover/entry:opacity-100">
-              <summary className="w-fit cursor-pointer rounded hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <Disclosure className="mt-1 text-xs text-muted-foreground data-[state=closed]:opacity-0 focus-within:opacity-100 group-hover/entry:opacity-100">
+              <DisclosureTrigger className="inline-flex w-fit items-center gap-1 rounded hover:text-foreground">
                 Technical details
-              </summary>
-              {entry.traceIds?.length ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <InspectButton
-                    target={{ link: { kind: "entry", ref: entry.id } }}
-                    title={`Model traces behind: ${entry.rationale}`}
-                    label="Inspect supporting model traces"
-                    text="Inspect traces"
-                  />
-                </div>
-              ) : null}
-              <KeyValueList
-                divided={false}
-                labelWidth="compact"
-                className="my-2 text-xs"
-              >
-                <KeyValueRow label="Source" className="py-0.5">
-                  {SOURCE_LABEL[entry.source]}
-                </KeyValueRow>
-                <KeyValueRow
-                  label="Event ID"
-                  className="py-0.5"
-                  valueClassName="break-all"
+              </DisclosureTrigger>
+              <DisclosureContent>
+                {entry.traceIds?.length ? (
+                  <div className="mt-2 flex items-center gap-2">
+                    <InspectButton
+                      target={{ link: { kind: "entry", ref: entry.id } }}
+                      title={`Model traces behind: ${entry.rationale}`}
+                      label="Inspect supporting model traces"
+                      text="Inspect traces"
+                    />
+                  </div>
+                ) : null}
+                <KeyValueList
+                  divided={false}
+                  labelWidth="compact"
+                  className="my-2 text-xs"
                 >
-                  <span translate="no">{entry.id}</span>
-                </KeyValueRow>
-              </KeyValueList>
-              <details>
-                <summary className="cursor-pointer">Raw event JSON</summary>
-                <pre className="mt-1 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-state-hover p-2">
-                  {JSON.stringify(entry, null, 2)}
-                </pre>
-              </details>
-            </details>
+                  <KeyValueRow label="Source" className="py-0.5">
+                    {SOURCE_LABEL[entry.source]}
+                  </KeyValueRow>
+                  <KeyValueRow
+                    label="Event ID"
+                    className="py-0.5"
+                    valueClassName="break-all"
+                  >
+                    <span translate="no">{entry.id}</span>
+                  </KeyValueRow>
+                </KeyValueList>
+                <Disclosure>
+                  <DisclosureTrigger className="inline-flex items-center gap-1 rounded hover:text-foreground">
+                    Raw event JSON
+                  </DisclosureTrigger>
+                  <DisclosureContent>
+                    <pre className="mt-1 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-state-hover p-2">
+                      {JSON.stringify(entry, null, 2)}
+                    </pre>
+                  </DisclosureContent>
+                </Disclosure>
+              </DisclosureContent>
+            </Disclosure>
           ) : null}
         </div>
       </div>

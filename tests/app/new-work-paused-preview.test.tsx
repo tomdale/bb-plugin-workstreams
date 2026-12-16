@@ -5,7 +5,13 @@
  * reason, and the Debug disclosure shows it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   NewWork,
@@ -174,10 +180,12 @@ describe("the composer's Debug disclosure", () => {
       { newWork },
       { settings: {}, rpc: { prefs: () => prefs } as never },
     );
-    const disclosure = document.querySelector("details")!;
-    disclosure.open = true;
+    const disclosure =
+      document.querySelector<HTMLElement>(".ws-new-work-debug")!;
+    const trigger = within(disclosure).getByRole("button", { name: /^Debug/ });
+    fireEvent.click(trigger);
     return {
-      summary: () => disclosure.querySelector("summary")!.textContent,
+      summary: () => trigger.textContent,
       status: () => within(disclosure).queryByRole("status"),
     };
   }

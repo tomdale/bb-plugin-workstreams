@@ -83,6 +83,7 @@ import type { PrWatchSummary, RpcContract } from "../../server/contract.ts";
 import { useReconnected } from "../useChanged.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { TimeHint } from "../primitives/index.ts";
+import { KeyValueList, KeyValueRow } from "../layout/index.ts";
 import {
   checkSummary,
   formatPrWatchEvents,
@@ -120,6 +121,10 @@ import { analysisSubject } from "./subjects.ts";
 import { DebugThreadButton } from "./DebugThreadButton.tsx";
 import { InspectButton } from "./InspectButton.tsx";
 import { ThreadActivity } from "./ThreadActivity.tsx";
+
+/** Value-cell text: the compact label size, with long identifiers wrapping anywhere. */
+const VALUE_CLASS =
+  "text-xs leading-[1.0625rem] text-foreground [overflow-wrap:anywhere]";
 
 const PROVENANCE_TITLE: Record<AssignmentProvenance, string> = {
   manual: "Moved by you",
@@ -597,9 +602,8 @@ function PullRequestEntry({
         )}
       </div>
 
-      <dl className="ws-debug-facts">
-        <dt className="ws-debug-label">Status</dt>
-        <dd className="ws-debug-value">
+      <KeyValueList divided={false}>
+        <KeyValueRow label="Status" valueClassName={VALUE_CLASS}>
           <span
             className="ws-pr-toned font-medium text-[color:var(--ws-pr-tone)]"
             data-tone={tone}
@@ -619,10 +623,9 @@ function PullRequestEntry({
           {sidebarNotice ? (
             <span className="ws-debug-sub">{sidebarNotice}</span>
           ) : null}
-        </dd>
+        </KeyValueRow>
 
-        <dt className="ws-debug-label">Synced</dt>
-        <dd className="ws-debug-value">
+        <KeyValueRow label="Synced" valueClassName={VALUE_CLASS}>
           {pr.error ? (
             <>
               <span className="font-medium text-(--ws-failed-text)">
@@ -655,17 +658,15 @@ function PullRequestEntry({
                 .join(", ")}
             </span>
           ) : null}
-        </dd>
+        </KeyValueRow>
 
         {link ? (
           <>
-            <dt className="ws-debug-label">Linked</dt>
-            <dd className="ws-debug-value">
+            <KeyValueRow label="Linked" valueClassName={VALUE_CLASS}>
               {LINK_SOURCE_PHRASE[link.source]}
-            </dd>
+            </KeyValueRow>
 
-            <dt className="ws-debug-label">Role</dt>
-            <dd className="ws-debug-value">
+            <KeyValueRow label="Role" valueClassName={VALUE_CLASS}>
               {link.role ? (
                 LINK_ROLE_LABEL[link.role]
               ) : (
@@ -678,16 +679,16 @@ function PullRequestEntry({
                   ) : null}
                 </>
               )}
-            </dd>
+            </KeyValueRow>
           </>
         ) : null}
 
         {watches.length > 0 || !settled ? (
           <>
-            <dt className="ws-debug-label">
-              {watches.length > 1 ? "Watches" : "Watch"}
-            </dt>
-            <dd className="ws-debug-value">
+            <KeyValueRow
+              label={watches.length > 1 ? "Watches" : "Watch"}
+              valueClassName={VALUE_CLASS}
+            >
               {watches.length === 0 ? (
                 <span className="text-muted-foreground">None</span>
               ) : (
@@ -702,10 +703,10 @@ function PullRequestEntry({
                   ))}
                 </div>
               )}
-            </dd>
+            </KeyValueRow>
           </>
         ) : null}
-      </dl>
+      </KeyValueList>
     </li>
   );
 }
@@ -745,16 +746,17 @@ function OrphanWatchEntry({
           {targetLabel}
         </span>
       )}
-      <dl className="ws-debug-facts">
-        <dt className="ws-debug-label">Linked</dt>
-        <dd className="ws-debug-value text-muted-foreground">
+      <KeyValueList divided={false}>
+        <KeyValueRow
+          label="Linked"
+          valueClassName={cn(VALUE_CLASS, "text-muted-foreground")}
+        >
           Not linked to this thread
-        </dd>
-        <dt className="ws-debug-label">Watch</dt>
-        <dd className="ws-debug-value">
+        </KeyValueRow>
+        <KeyValueRow label="Watch" valueClassName={VALUE_CLASS}>
           <WatchDetail watch={watch} now={now} parentError={null} />
-        </dd>
-      </dl>
+        </KeyValueRow>
+      </KeyValueList>
     </li>
   );
 }
@@ -1024,9 +1026,8 @@ function RecapDiagnostics({
       preview={preview}
       entry="Recap"
     >
-      <dl className="ws-debug-facts">
-        <dt className="ws-debug-label">Source</dt>
-        <dd className="ws-debug-value">
+      <KeyValueList divided={false}>
+        <KeyValueRow label="Source" valueClassName={VALUE_CLASS}>
           {recap ? (
             <>
               <div className="flex min-w-0 items-baseline justify-between gap-2">
@@ -1049,10 +1050,12 @@ function RecapDiagnostics({
               <span className="ws-debug-sub">WorkstreamsRecap not called</span>
             </>
           )}
-        </dd>
+        </KeyValueRow>
 
-        <dt className="ws-debug-label">{recap ? "Surface" : "Fallback"}</dt>
-        <dd className="ws-debug-value">
+        <KeyValueRow
+          label={recap ? "Surface" : "Fallback"}
+          valueClassName={VALUE_CLASS}
+        >
           <span>{surfaceValue}</span>
           {surfaceSub ? (
             <span className="ws-debug-sub">{surfaceSub}</span>
@@ -1060,10 +1063,9 @@ function RecapDiagnostics({
           {surfaceSecondary ? (
             <span className="ws-debug-sub">{surfaceSecondary}</span>
           ) : null}
-        </dd>
+        </KeyValueRow>
 
-        <dt className="ws-debug-label">Next</dt>
-        <dd className="ws-debug-value">
+        <KeyValueRow label="Next" valueClassName={VALUE_CLASS}>
           {actions.length > 0 ? (
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {actions.map((action, index) => {
@@ -1081,24 +1083,22 @@ function RecapDiagnostics({
           ) : (
             <span className="text-muted-foreground">None</span>
           )}
-        </dd>
+        </KeyValueRow>
 
         {recap && recap.links.length > 0 ? (
           <>
-            <dt className="ws-debug-label">Links</dt>
-            <dd className="ws-debug-value">
+            <KeyValueRow label="Links" valueClassName={VALUE_CLASS}>
               <span>{recap.links.length}</span>
               <span className="ws-debug-sub">
                 {recap.links.map((link) => link.title).join(", ")}
               </span>
-            </dd>
+            </KeyValueRow>
           </>
         ) : null}
 
         {recap && recap.state === "waiting" ? (
           <>
-            <dt className="ws-debug-label">Waiting</dt>
-            <dd className="ws-debug-value">
+            <KeyValueRow label="Waiting" valueClassName={VALUE_CLASS}>
               <span>
                 {recap.timeout ? `${recap.timeout}s timeout` : "No timeout"}
               </span>
@@ -1111,10 +1111,10 @@ function RecapDiagnostics({
               {recap.cancelled ? (
                 <span className="ws-debug-sub">Status check cancelled</span>
               ) : null}
-            </dd>
+            </KeyValueRow>
           </>
         ) : null}
-      </dl>
+      </KeyValueList>
     </DebugSubsection>
   );
 }
@@ -1208,9 +1208,8 @@ function SimilarThreadsDiagnostics({
         </p>
       ) : null}
 
-      <dl className="ws-debug-facts">
-        <dt className="ws-debug-label">Embedding</dt>
-        <dd className="ws-debug-value">
+      <KeyValueList divided={false}>
+        <KeyValueRow label="Embedding" valueClassName={VALUE_CLASS}>
           <div className="flex min-w-0 items-baseline justify-between gap-2">
             <span className={statusTone}>
               {THREAD_EMBEDDING_STATUS_LABEL[embedding.status]}
@@ -1235,10 +1234,9 @@ function SimilarThreadsDiagnostics({
               Backfill paused by spend cap
             </span>
           ) : null}
-        </dd>
+        </KeyValueRow>
 
-        <dt className="ws-debug-label">Signals</dt>
-        <dd className="ws-debug-value">
+        <KeyValueRow label="Signals" valueClassName={VALUE_CLASS}>
           {signalParts.length > 0 ? (
             <span>{capitalizeFirst(signalParts.join(", "))}</span>
           ) : (
@@ -1252,8 +1250,8 @@ function SimilarThreadsDiagnostics({
               ? `, ${embedding.docChars.toLocaleString("en-US")} summary chars`
               : ""}
           </span>
-        </dd>
-      </dl>
+        </KeyValueRow>
+      </KeyValueList>
 
       {snapshot.eligible && matches.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[11px] leading-4">
@@ -1564,12 +1562,12 @@ function DebugBody({
               entry="Classification"
               first
             >
-              <dl className="ws-debug-facts">
+              <KeyValueList divided={false}>
                 {analysis ? (
                   <>
-                    <dt className="ws-debug-label">Status</dt>
-                    <dd
-                      className="ws-debug-value"
+                    <KeyValueRow
+                      label="Status"
+                      valueClassName={VALUE_CLASS}
                       data-ws-context-debug-entry="Status"
                     >
                       <span
@@ -1584,15 +1582,15 @@ function DebugBody({
                       {analysis.ask ? (
                         <span className="ws-debug-sub">{analysis.ask}</span>
                       ) : null}
-                    </dd>
+                    </KeyValueRow>
                   </>
                 ) : null}
 
                 {assignment ? (
                   <>
-                    <dt className="ws-debug-label">Workstream</dt>
-                    <dd
-                      className="ws-debug-value"
+                    <KeyValueRow
+                      label="Workstream"
+                      valueClassName={VALUE_CLASS}
                       data-ws-context-debug-entry="Workstream"
                     >
                       {hasWorkstream && assignment.label ? (
@@ -1623,27 +1621,27 @@ function DebugBody({
                             : PROVENANCE_TITLE[assignment.provenance]}
                         </span>
                       ) : null}
-                    </dd>
+                    </KeyValueRow>
                   </>
                 ) : null}
 
                 {analysis?.title ? (
                   <>
-                    <dt className="ws-debug-label">Title</dt>
-                    <dd
-                      className="ws-debug-value"
+                    <KeyValueRow
+                      label="Title"
+                      valueClassName={VALUE_CLASS}
                       data-ws-context-debug-entry="Title"
                     >
                       {analysis.title}
-                    </dd>
+                    </KeyValueRow>
                   </>
                 ) : null}
 
                 {analysis ? (
                   <>
-                    <dt className="ws-debug-label">Analyzed</dt>
-                    <dd
-                      className="ws-debug-value"
+                    <KeyValueRow
+                      label="Analyzed"
+                      valueClassName={VALUE_CLASS}
                       data-ws-context-debug-entry="Analyzed"
                     >
                       <div className="flex min-w-0 items-baseline justify-between gap-2">
@@ -1657,10 +1655,10 @@ function DebugBody({
                           {relativeAge(analysis.at, Date.now())}
                         </time>
                       </div>
-                    </dd>
+                    </KeyValueRow>
                   </>
                 ) : null}
-              </dl>
+              </KeyValueList>
 
               {hasProse ? (
                 <div className="flex min-w-0 flex-col gap-2 border-t border-border/50 pt-2">

@@ -13,13 +13,17 @@ import {
 } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { CopyButton } from "../primitives/index.ts";
+import {
+  CopyButton,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../primitives/index.ts";
 import type { StartInput } from "../../domain/start.ts";
 import type { Trace } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import type { Preview } from "../../server/preview.ts";
 import { Code, json } from "../debug/Inspector.tsx";
-import { DisclosureChevron } from "../Disclosure.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { draftSubject } from "../debug/subjects.ts";
 import { Hint } from "../Hint.tsx";
@@ -98,16 +102,15 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
   const failure = previewFailure(state.events);
 
   return (
-    <details className="ws-new-work-debug group/debug mt-3 rounded-lg border border-dashed border-border">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+    <Disclosure className="ws-new-work-debug mt-3 rounded-lg border border-dashed border-border">
+      <DisclosureTrigger className="flex w-full items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
         <Icon name={TRACE_ICON} aria-hidden className="size-3.5 shrink-0" />
         <span className="font-medium">Debug</span>
         <span className="min-w-0 flex-1 truncate">
           {failure ?? (decision ? decisionTarget(decision) : "No preview yet")}
         </span>
-        <DisclosureChevron className="text-current group-open/debug:rotate-90" />
-      </summary>
-      <div className="max-h-[50vh] overflow-y-auto border-t border-dashed border-border px-3 pb-3 pt-2 text-xs">
+      </DisclosureTrigger>
+      <DisclosureContent className="max-h-[50vh] overflow-y-auto border-t border-dashed border-border px-3 pb-3 pt-2 text-xs">
         {failure ? (
           <p role="status" className="mb-3 text-destructive">
             The latest preview gave no answer: {failure}
@@ -181,13 +184,11 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
           </>
         ) : null}
         {trace ? (
-          // Named group: the outer chevron must not turn with this one.
-          <details className="group/call mt-3">
-            <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium [&::-webkit-details-marker]:hidden">
-              <DisclosureChevron className="group-open/call:rotate-90" />
+          <Disclosure className="mt-3">
+            <DisclosureTrigger className="flex items-center gap-1.5 font-medium">
               Prompt and response
-            </summary>
-            <div className="flex flex-col gap-2 pt-2">
+            </DisclosureTrigger>
+            <DisclosureContent className="flex flex-col gap-2 pt-2">
               <Code content={trace.prompt} label="Prompt" />
               <Code
                 content={trace.response ?? "No response."}
@@ -196,8 +197,8 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
               {trace.reasoning ? (
                 <Code content={trace.reasoning} label="Reasoning" />
               ) : null}
-            </div>
-          </details>
+            </DisclosureContent>
+          </Disclosure>
         ) : null}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {decision ? (
@@ -220,7 +221,7 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
             </span>
           </Hint>
         </div>
-      </div>
-    </details>
+      </DisclosureContent>
+    </Disclosure>
   );
 }

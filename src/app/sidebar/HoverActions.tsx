@@ -6,7 +6,6 @@
  */
 import {
   forwardRef,
-  useEffect,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
@@ -16,6 +15,7 @@ import {
 import * as Popover from "@radix-ui/react-popover";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
+import { useHoverTimer } from "../primitives/index.ts";
 import { menuSurfaceClass } from "../primitives/menu.ts";
 import { Hint } from "../Hint.tsx";
 import { useCloseOnFoldLeave } from "./Fold.tsx";
@@ -142,13 +142,9 @@ export function HoverMenuButton({
   const [open, setOpen] = useState(false);
   const byKeyboard = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const cancel = () => clearTimeout(timer.current);
-  const schedule = (next: boolean, delay: number) => {
-    cancel();
-    timer.current = setTimeout(() => setOpen(next), delay);
-  };
-  useEffect(() => cancel, []);
+  const { cancel, schedule: scheduleTimer } = useHoverTimer();
+  const schedule = (next: boolean, delay: number) =>
+    scheduleTimer(() => setOpen(next), delay);
   const close = () => {
     cancel();
     setOpen(false);

@@ -1,5 +1,6 @@
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import { CountPill } from "../primitives/CountPill.tsx";
+import { MenuTrigger } from "../primitives/MenuTrigger.tsx";
 import {
   useCallback,
   useEffect,
@@ -11,7 +12,6 @@ import {
   type RefObject,
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
   MENU_ITEM_CLASS,
@@ -30,7 +30,6 @@ import { WorkstreamName } from "../WorkstreamName.tsx";
 import { useSpringCollapse } from "./motion.ts";
 import { FoldBody, FoldChevron, useFoldFocusRestore } from "./Fold.tsx";
 import { RadioMenuGroup, CheckSlot } from "../primitives/RadioMenuGroup.tsx";
-import { rowActionClass } from "./HoverActions.tsx";
 import { Hint } from "../Hint.tsx";
 import { needYouLabel } from "../../domain/presentation.ts";
 
@@ -418,24 +417,20 @@ export function Band({
 
 /**
  * The ⋯ button that opens a section's options, such as its sort. It looks
- * like a row action (`rowActionClass`), but stays in view, dimmed until used,
+ * like a row action, but stays in view, dimmed until used,
  * because it is the only way to those options, on touch screens too.
  */
 export function SectionMenuTrigger({ label }: { label: string }) {
   return (
     <DropdownMenu.Trigger asChild>
       <Hint label={label}>
-        <button
-          type="button"
-          aria-label={label}
+        <MenuTrigger
+          label={label}
+          size="xs"
+          stopPointerDown
           onClick={(event) => event.stopPropagation()}
-          className={cn(
-            rowActionClass,
-            "opacity-50 hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
-          )}
-        >
-          <Icon name="MoreHorizontal" className="size-3.5" />
-        </button>
+          className="hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent opacity-50 hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+        />
       </Hint>
     </DropdownMenu.Trigger>
   );

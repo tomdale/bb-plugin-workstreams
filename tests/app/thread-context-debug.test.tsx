@@ -407,9 +407,10 @@ it("collapses Activity past 5 items and opens every transcript behind an event",
   expect(within(pane).queryByText("Unrelated request")).toBeNull();
 
   const reveal = async (name: string) => {
-    const summary = await within(pane).findByText(name);
-    fireEvent.click(summary);
-    expect(summary.closest("details")?.open).toBe(true);
+    const heading = await within(pane).findByText(name);
+    const trigger = heading.closest("button")!;
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
   };
   await reveal("Raw response");
   await reveal("Prompt");

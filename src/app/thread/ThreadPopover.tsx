@@ -18,19 +18,13 @@
 import {
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
   type CSSProperties,
-  type FocusEvent,
-  type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
-import * as Popover from "@radix-ui/react-popover";
 import { ThreadTitle, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
 import {
@@ -59,6 +53,7 @@ import { FixedClock, useClock } from "../clock.ts";
 import { useDebugUi } from "../debug/debug.ts";
 import { useGoalContext } from "../goalContext.ts";
 import { usePrefsSelector } from "../prefs.ts";
+import { HoverPopover, type HoverPopoverTrigger } from "../primitives/index.ts";
 import {
   pullRequestCue,
   pullRequestShape,
@@ -79,27 +74,14 @@ import { WorkstreamName } from "../WorkstreamName.tsx";
 import { PULL_REQUEST_ICON, WORKSTREAM_ICON } from "../workstream-icon.ts";
 import type { UnlistedThread } from "./unlistedThreads.ts";
 
-const OPEN_DELAY_MS = 160;
-const CLOSE_DELAY_MS = 140;
 const MAX_LINKED_PRS = 3;
 const MAX_UNBLOCK_STEPS = 3;
-
-const isMouse = (event: { pointerType: string }) =>
-  event.pointerType === "mouse";
 
 const STATUS_VALUES = new Set<string>(Object.values(STATUS_LABEL));
 
 export type ThreadChipTone = ThreadStatus | "muted";
 
-export type ThreadPopoverTrigger = {
-  readonly open: boolean;
-  readonly close: () => void;
-  readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
-  readonly onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
-  readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
-  readonly onBlur: (event: FocusEvent<HTMLElement>) => void;
-  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
-};
+export type ThreadPopoverTrigger = HoverPopoverTrigger;
 
 export function ThreadPopover({
   threadId,
@@ -122,83 +104,25 @@ export function ThreadPopover({
   align?: "start" | "center" | "end";
   children: (trigger: ThreadPopoverTrigger) => ReactNode;
 }) {
-  const portalScope = usePortalScopeProps();
-  const [open, setOpen] = useState(false);
-  const [hoverTimer] = useState(() => {
-    let id: ReturnType<typeof setTimeout> | undefined;
-    return {
-      cancel: () => clearTimeout(id),
-      schedule: (fn: () => void, delay: number) => {
-        clearTimeout(id);
-        id = setTimeout(fn, delay);
-      },
-    };
-  });
-  const cancel = hoverTimer.cancel;
-  const schedule = (next: boolean, delay: number) =>
-    hoverTimer.schedule(() => setOpen(next), delay);
-  useEffect(() => cancel, [cancel]);
-  const close = () => {
-    cancel();
-    setOpen(false);
-  };
-
-  const trigger: ThreadPopoverTrigger = {
-    open,
-    close,
-    onPointerEnter: (event) => {
-      if (isMouse(event)) schedule(true, open ? 0 : OPEN_DELAY_MS);
-    },
-    onPointerLeave: (event) => {
-      if (isMouse(event)) schedule(false, CLOSE_DELAY_MS);
-    },
-    onFocus: () => {
-      cancel();
-      setOpen(true);
-    },
-    onBlur: () => {
-      close();
-    },
-    onKeyDown: (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        close();
-      }
-    },
-  };
-
   return (
-    <Popover.Root open={open} onOpenChange={(next) => (next ? null : close())}>
-      <Popover.Anchor asChild>{children(trigger)}</Popover.Anchor>
-      {open ? (
-        <Popover.Portal>
-          <Popover.Content
-            {...portalScope}
-            role="tooltip"
-            side={side}
-            align={align}
-            sideOffset={6}
-            collisionPadding={10}
-            className="ws-pr-popover"
-            onPointerEnter={cancel}
-            onPointerLeave={(event) => {
-              if (isMouse(event)) schedule(false, CLOSE_DELAY_MS);
-            }}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-          >
-            <ThreadPopoverBody
-              threadId={threadId}
-              thread={thread}
-              unlisted={unlisted}
-              title={title}
-              tone={tone}
-              statusLabel={statusLabel}
-            />
-          </Popover.Content>
-        </Popover.Portal>
-      ) : null}
-    </Popover.Root>
+    <HoverPopover
+      side={side}
+      align={align}
+      allowPen={false}
+      describeAnchor={false}
+      content={() => (
+        <ThreadPopoverBody
+          threadId={threadId}
+          thread={thread}
+          unlisted={unlisted}
+          title={title}
+          tone={tone}
+          statusLabel={statusLabel}
+        />
+      )}
+    >
+      {children}
+    </HoverPopover>
   );
 }
 

@@ -89,11 +89,6 @@ const ALLOWED: { file: string; text: string; reason: string }[] = [
     reason: "drop shadow",
   },
   {
-    file: "src/app/debug/Inspector.tsx",
-    text: "bg-black/20",
-    reason: "dialog scrim, like BB's shared dialogs",
-  },
-  {
     file: "src/app/settings/ColorPickerField.tsx",
     text: '"#808080"',
     reason: "a color input's starting value must be #rrggbb",

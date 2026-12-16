@@ -13,15 +13,16 @@ import {
   type PullRequestDebugReviewSession,
 } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
-import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
+import { KeyValueList, KeyValueRow, Surface } from "../../layout/index.ts";
 import {
   Badge,
-  DisclosureChevron,
   EmptyState,
+  ExpandableListRow,
   InlineError,
+  JsonDisclosure,
   TimeHint,
 } from "../../primitives/index.ts";
-import { ExternalPrLink, JsonDisclosure, ThreadLinkButton } from "./shared.tsx";
+import { ExternalPrLink, ThreadLinkButton } from "./shared.tsx";
 
 export function ReviewApprovalSection({
   reviewSessions,
@@ -110,20 +111,22 @@ export function ReviewApprovalSection({
               : "No review sessions match this filter."}
           </EmptyState>
         ) : (
-          <ul
-            role="list"
-            className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
-          >
-            {visibleReviews.map((session) => (
-              <ReviewSessionRow
-                key={session.session}
-                session={session}
-                now={now}
-                expanded={expandedReviews.has(session.session)}
-                onToggle={() => toggleReview(session.session)}
-              />
-            ))}
-          </ul>
+          <Surface>
+            <ul
+              role="list"
+              className="m-0 flex list-none flex-col divide-y divide-border/60 p-0"
+            >
+              {visibleReviews.map((session) => (
+                <ReviewSessionRow
+                  key={session.session}
+                  session={session}
+                  now={now}
+                  expanded={expandedReviews.has(session.session)}
+                  onToggle={() => toggleReview(session.session)}
+                />
+              ))}
+            </ul>
+          </Surface>
         )}
       </section>
 
@@ -138,20 +141,22 @@ export function ReviewApprovalSection({
               : "No approval cards match this filter."}
           </EmptyState>
         ) : (
-          <ul
-            role="list"
-            className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
-          >
-            {visibleApprovals.map((card) => (
-              <ApprovalCardRow
-                key={card.id}
-                card={card}
-                now={now}
-                expanded={expandedApprovals.has(card.id)}
-                onToggle={() => toggleApproval(card.id)}
-              />
-            ))}
-          </ul>
+          <Surface>
+            <ul
+              role="list"
+              className="m-0 flex list-none flex-col divide-y divide-border/60 p-0"
+            >
+              {visibleApprovals.map((card) => (
+                <ApprovalCardRow
+                  key={card.id}
+                  card={card}
+                  now={now}
+                  expanded={expandedApprovals.has(card.id)}
+                  onToggle={() => toggleApproval(card.id)}
+                />
+              ))}
+            </ul>
+          </Surface>
         )}
       </section>
     </div>
@@ -176,82 +181,81 @@ function ReviewSessionRow({
       : `${session.findingsTotal} ${session.findingsTotal === 1 ? "finding" : "findings"}`;
 
   return (
-    <li
-      className="flex min-w-0 flex-col"
-      data-ws-github-review-row={session.session}
-    >
-      <div className="flex min-w-0 items-start gap-2.5 px-3 py-2.5 hover:bg-state-hover">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? `Hide review session details for ${prLabel}`
-              : `Show review session details for ${prLabel}`
-          }
-          onClick={onToggle}
-          className="mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <DisclosureChevron open={expanded} className="text-current" />
-        </button>
-
-        <div className="w-28 shrink-0 pt-0.5">
-          <Badge tone={reviewSessionStatusTone(session)}>
-            {reviewSessionStatusLabel(session)}
-          </Badge>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">
-              {prLabel}
+    <li className="min-w-0" data-ws-github-review-row={session.session}>
+      <ExpandableListRow
+        as="div"
+        expanded={expanded}
+        onToggle={onToggle}
+        bodyClassName="px-10 py-3"
+        header={
+          <span className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="sr-only">
+              {expanded ? "Hide" : "Show"} review session details for {prLabel}
             </span>
-            {session.pullRequest.title ? (
-              <span className="min-w-0 truncate text-xs text-muted-foreground">
-                {session.pullRequest.title}
+            <div className="w-28 shrink-0 pt-0.5">
+              <Badge tone={reviewSessionStatusTone(session)}>
+                {reviewSessionStatusLabel(session)}
+              </Badge>
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">
+                  {prLabel}
+                </span>
+                {session.pullRequest.title ? (
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">
+                    {session.pullRequest.title}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                <span>{findingsCountText}</span>
+                <span>
+                  Event: {session.envelopeEvent}
+                  {session.envelopeEvent !== session.proposedEvent
+                    ? ` (proposed ${session.proposedEvent})`
+                    : ""}
+                </span>
+                {session.headMoved ? (
+                  <span className="text-(--ws-needs-input-text)">
+                    Head moved
+                  </span>
+                ) : null}
+                {session.submissionError ? (
+                  <span className="text-(--ws-failed-text)">
+                    Submission error
+                  </span>
+                ) : null}
+                {session.hidden ? <span>Card hidden</span> : null}
+              </div>
+            </div>
+
+            <div className="hidden w-24 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
+              <span className="font-mono">
+                {session.pullRequest.headSha.slice(0, 7)}
               </span>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+              <TimeHint
+                at={session.updatedAt}
+                text={relativeAge(session.updatedAt, now)}
+              />
+            </div>
+          </span>
+        }
+        actions={
+          <>
             <ThreadLinkButton
               threadId={session.threadId}
-              className="max-w-56 text-[11px] text-muted-foreground"
+              className="max-w-48 text-[11px] text-muted-foreground"
             />
-            <span>{findingsCountText}</span>
-            <span>
-              Event: {session.envelopeEvent}
-              {session.envelopeEvent !== session.proposedEvent
-                ? ` (proposed ${session.proposedEvent})`
-                : ""}
-            </span>
-            {session.headMoved ? (
-              <span className="text-(--ws-needs-input-text)">Head moved</span>
-            ) : null}
-            {session.submissionError ? (
-              <span className="text-(--ws-failed-text)">Submission error</span>
-            ) : null}
-            {session.hidden ? <span>Card hidden</span> : null}
-          </div>
-        </div>
-
-        <div className="hidden w-24 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
-          <span className="font-mono">
-            {session.pullRequest.headSha.slice(0, 7)}
-          </span>
-          <TimeHint
-            at={session.updatedAt}
-            text={relativeAge(session.updatedAt, now)}
-          />
-        </div>
-
-        <ExternalPrLink
-          url={session.pullRequest.url}
-          label={`Open ${prLabel} on GitHub`}
-        />
-      </div>
-
-      {expanded ? (
-        <div className="flex flex-col gap-3 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs">
+            <ExternalPrLink
+              url={session.pullRequest.url}
+              label={`Open ${prLabel} on GitHub`}
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
           {session.submissionError ? (
             <InlineError className="m-0 leading-4">
               Submission error: {session.submissionError}
@@ -343,7 +347,7 @@ function ReviewSessionRow({
 
           <JsonDisclosure label="Raw review session JSON" value={session} />
         </div>
-      ) : null}
+      </ExpandableListRow>
     </li>
   );
 }
@@ -366,68 +370,66 @@ function ApprovalCardRow({
   const extraCount = Math.max(0, card.pullRequests.length - 1);
 
   return (
-    <li className="flex min-w-0 flex-col" data-ws-github-approval-row={card.id}>
-      <div className="flex min-w-0 items-start gap-2.5 px-3 py-2.5 hover:bg-state-hover">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? `Hide approval card details for ${primaryTitle}`
-              : `Show approval card details for ${primaryTitle}`
-          }
-          onClick={onToggle}
-          className="mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <DisclosureChevron open={expanded} className="text-current" />
-        </button>
-
-        <div className="w-28 shrink-0 pt-0.5">
-          <Badge tone={approvalCardStatusTone(card)}>
-            {approvalCardStatusLabel(card)}
-          </Badge>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
+    <li className="min-w-0" data-ws-github-approval-row={card.id}>
+      <ExpandableListRow
+        as="div"
+        expanded={expanded}
+        onToggle={onToggle}
+        bodyClassName="px-10 py-3"
+        header={
+          <span className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="sr-only">
+              {expanded ? "Hide" : "Show"} approval card details for{" "}
               {primaryTitle}
             </span>
-            {extraCount > 0 ? (
-              <span className="shrink-0 text-[11px] text-muted-foreground">
-                +{extraCount} more
-              </span>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-            <ThreadLinkButton
-              threadId={card.threadId}
-              className="max-w-56 text-[11px] text-muted-foreground"
-            />
-            {first ? (
-              <span>
-                {first.head} {"->"} {first.base}
-              </span>
-            ) : null}
-            {card.recoverable ? <span>Recoverable</span> : null}
-            {card.hidden ? <span>Card hidden</span> : null}
-          </div>
-        </div>
+            <div className="w-28 shrink-0 pt-0.5">
+              <Badge tone={approvalCardStatusTone(card)}>
+                {approvalCardStatusLabel(card)}
+              </Badge>
+            </div>
 
-        <div className="hidden w-24 shrink-0 text-right text-[11px] leading-4 text-muted-foreground sm:block">
-          {card.createdAt !== null ? (
-            <TimeHint
-              at={card.createdAt}
-              text={relativeAge(card.createdAt, now)}
-            />
-          ) : (
-            "Unknown"
-          )}
-        </div>
-      </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
+                  {primaryTitle}
+                </span>
+                {extraCount > 0 ? (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                    +{extraCount} more
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                {first ? (
+                  <span>
+                    {first.head} {"->"} {first.base}
+                  </span>
+                ) : null}
+                {card.recoverable ? <span>Recoverable</span> : null}
+                {card.hidden ? <span>Card hidden</span> : null}
+              </div>
+            </div>
 
-      {expanded ? (
-        <div className="flex flex-col gap-3 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs">
+            <div className="hidden w-24 shrink-0 text-right text-[11px] leading-4 text-muted-foreground sm:block">
+              {card.createdAt !== null ? (
+                <TimeHint
+                  at={card.createdAt}
+                  text={relativeAge(card.createdAt, now)}
+                />
+              ) : (
+                "Unknown"
+              )}
+            </div>
+          </span>
+        }
+        actions={
+          <ThreadLinkButton
+            threadId={card.threadId}
+            className="max-w-48 text-[11px] text-muted-foreground"
+          />
+        }
+      >
+        <div className="flex flex-col gap-3">
           <KeyValueList labelWidth="wide">
             <KeyValueRow label="Card ID">
               <span className="break-all text-foreground">{card.id}</span>
@@ -492,7 +494,7 @@ function ApprovalCardRow({
 
           <JsonDisclosure label="Raw approval card JSON" value={card} />
         </div>
-      ) : null}
+      </ExpandableListRow>
     </li>
   );
 }

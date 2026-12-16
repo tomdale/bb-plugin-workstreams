@@ -106,8 +106,8 @@ it("filters internal calls, exposes metadata and event internals, and opens the 
   expect(slot.getByText("Replay")).toBeTruthy();
   expect(
     slot
-      .getAllByText("Technical details")
-      .every((node) => !node.closest("details")!.open),
+      .getAllByRole("button", { name: "Technical details" })
+      .every((node) => node.getAttribute("aria-expanded") === "false"),
   ).toBe(true);
   const entryRow = slot.getByText("Moved a thread").closest("li")!;
   fireEvent.click(within(entryRow).getByText("Technical details"));
@@ -126,6 +126,7 @@ it("filters internal calls, exposes metadata and event internals, and opens the 
     }),
   );
   const pane = await within(document.body).findByRole("dialog");
+  fireEvent.click((await within(pane).findByText("Prompt")).closest("button")!);
   expect(await within(pane).findByLabelText("Prompt")).toHaveProperty(
     "textContent",
     "Exact prompt",

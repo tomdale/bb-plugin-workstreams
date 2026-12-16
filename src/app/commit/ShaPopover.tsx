@@ -9,22 +9,12 @@
  * chips issue no `commitMetadata` RPCs and do not subscribe to the shared
  * clock.
  */
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  type FocusEvent,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
-import * as Popover from "@radix-ui/react-popover";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
-import { usePortalScopeProps } from "@/lib/portal-scope";
 import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
 import { shortDiffFileLabels } from "../../domain/postTurn/fileDiffs.ts";
 import { Hint } from "../Hint.tsx";
+import { HoverPopover, type HoverPopoverTrigger } from "../primitives/index.ts";
 import { useClock } from "../clock.ts";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
 import {
@@ -35,23 +25,9 @@ import {
   useCommitMetadata,
 } from "./commitMetadata.ts";
 
-const OPEN_DELAY_MS = 160;
-const CLOSE_DELAY_MS = 140;
 const MAX_POPOVER_FILES = 4;
 
-const isMouse = (event: { pointerType: string }) =>
-  event.pointerType === "mouse";
-
-export type ShaPopoverTrigger = {
-  readonly open: boolean;
-  readonly close: () => void;
-  readonly "aria-describedby": string | undefined;
-  readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
-  readonly onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
-  readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
-  readonly onBlur: (event: FocusEvent<HTMLElement>) => void;
-  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
-};
+export type ShaPopoverTrigger = HoverPopoverTrigger;
 
 export function ShaPopover({
   sha,
@@ -73,87 +49,25 @@ export function ShaPopover({
   onAvailability?: (localAvailable: boolean | null) => void;
   children: (trigger: ShaPopoverTrigger) => ReactNode;
 }) {
-  const portalScope = usePortalScopeProps();
-  const popoverId = useId();
-  const [open, setOpen] = useState(false);
-  const [hoverTimer] = useState(() => {
-    let id: ReturnType<typeof setTimeout> | undefined;
-    return {
-      cancel: () => clearTimeout(id),
-      schedule: (fn: () => void, delay: number) => {
-        clearTimeout(id);
-        id = setTimeout(fn, delay);
-      },
-    };
-  });
-  const cancel = hoverTimer.cancel;
-  const schedule = (next: boolean, delay: number) =>
-    hoverTimer.schedule(() => setOpen(next), delay);
-  useEffect(() => cancel, [cancel]);
-  const close = () => {
-    cancel();
-    setOpen(false);
-  };
-
-  const trigger: ShaPopoverTrigger = {
-    open,
-    close,
-    "aria-describedby": open ? popoverId : undefined,
-    onPointerEnter: (event) => {
-      if (isMouse(event)) schedule(true, open ? 0 : OPEN_DELAY_MS);
-    },
-    onPointerLeave: (event) => {
-      if (isMouse(event)) schedule(false, CLOSE_DELAY_MS);
-    },
-    onFocus: () => {
-      cancel();
-      setOpen(true);
-    },
-    onBlur: () => {
-      close();
-    },
-    onKeyDown: (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        close();
-      }
-    },
-  };
-
   return (
-    <Popover.Root open={open} onOpenChange={(next) => (next ? null : close())}>
-      <Popover.Anchor asChild>{children(trigger)}</Popover.Anchor>
-      {open ? (
-        <Popover.Portal>
-          <Popover.Content
-            {...portalScope}
-            id={popoverId}
-            role="tooltip"
-            side="top"
-            align="start"
-            sideOffset={6}
-            collisionPadding={10}
-            className="ws-pr-popover"
-            onPointerEnter={cancel}
-            onPointerLeave={(event) => {
-              if (isMouse(event)) schedule(false, CLOSE_DELAY_MS);
-            }}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-          >
-            <ShaPopoverBody
-              sha={sha}
-              url={url}
-              repository={repository}
-              environmentId={environmentId}
-              canOpen={canOpen}
-              copied={copied}
-              onAvailability={onAvailability}
-            />
-          </Popover.Content>
-        </Popover.Portal>
-      ) : null}
-    </Popover.Root>
+    <HoverPopover
+      side="top"
+      align="start"
+      allowPen={false}
+      content={() => (
+        <ShaPopoverBody
+          sha={sha}
+          url={url}
+          repository={repository}
+          environmentId={environmentId}
+          canOpen={canOpen}
+          copied={copied}
+          onAvailability={onAvailability}
+        />
+      )}
+    >
+      {children}
+    </HoverPopover>
   );
 }
 

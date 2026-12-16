@@ -58,7 +58,7 @@ import {
   MENU_ITEM_HIGHLIGHT_TEXT_CLASS,
   menuSurfaceClass,
 } from "../../primitives/menu.ts";
-import { ActionButton } from "../../primitives/index.ts";
+import { ActionButton, MenuTrigger } from "../../primitives/index.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
 import {
   isPrApprovalPayload,
@@ -454,11 +454,8 @@ function HeaderMenu({
   };
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        aria-label="More"
-        className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground data-[state=open]:bg-state-hover data-[state=open]:text-foreground"
-      >
-        <Icon name="MoreHorizontal" className="size-4" />
+      <DropdownMenu.Trigger asChild>
+        <MenuTrigger label="More" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

@@ -11,6 +11,8 @@ import {
   MENU_ITEM_CLASS,
   MENU_ITEM_DISABLED_CLASS,
   MENU_ITEM_HIGHLIGHT_TEXT_CLASS,
+  MENU_LABEL_CLASS,
+  MENU_SEPARATOR_CLASS,
   menuSurfaceClass,
 } from "../primitives/menu.ts";
 import type { SnoozeWhen } from "../../domain/snooze.ts";
@@ -180,14 +182,14 @@ function SubTrigger({
 }
 
 function Separator() {
-  return <ContextMenu.Separator className="my-1 h-px bg-border" />;
+  return <ContextMenu.Separator className={MENU_SEPARATOR_CLASS} />;
 }
 
 /** Snooze menu items inside this right-click menu (see `SnoozeMenuItems`). */
 const contextMenuKit: MenuKit = {
   Item: ({ onSelect, children }) => <Item onSelect={onSelect}>{children}</Item>,
   Label: ({ children }) => (
-    <ContextMenu.Label className="px-2 py-1.5 text-xs text-muted-foreground">
+    <ContextMenu.Label className={MENU_LABEL_CLASS}>
       {children}
     </ContextMenu.Label>
   ),
