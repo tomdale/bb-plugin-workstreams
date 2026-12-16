@@ -18,8 +18,12 @@ or timer in their workstream rather than listing them in Up Next.
 
 ### How Up Next ranks your attention
 
-By default (**Prioritize unread threads** enabled), Up Next puts unread threads
-ahead of read ones and orders each half by urgency, newest turn first:
+A thread you haven’t opened all day can outrank a new review request, even if
+the work looks complete. Opening the thread resets its priority boost. A new
+agent turn doesn’t.
+
+For threads you viewed at the same time, **Prioritize unread threads** gives
+unread threads a head start. The default order is:
 
 1. **Unread blocked threads** (something only you can unblock)
 2. **Unread threads needing input** (pending question/approval cards, explicit
@@ -27,21 +31,14 @@ ahead of read ones and orders each half by urgency, newest turn first:
 3. **Other unread threads** (finished or failed turns you have not opened yet)
 4. **Read blocked threads**
 5. **Read threads needing input**
-6. **Other read threads** (fills remaining slots when **Show read threads** is
-   on)
+6. **Other read threads** (when **Show read threads** is on)
 
 A blocked or needs-input turn older than `7` days ages out of priority; a
 pending question or approval card never ages out. Turn **Prioritize unread
-threads** off in **Settings → Workstreams → Up Next** if you prefer pure urgency
+threads** off in **Settings → Workstreams → Up Next** if you prefer urgency
 order (placing a read **Blocked** thread ahead of an unread **Needs input**
 thread), or enable **Prioritize recent threads** to lift threads from the last
 hour through the last week above older items.
-
-When more threads qualify than fit, Up Next reserves the last row for threads BB
-hasn’t marked read in at least an hour. For threads you’ve never read, the hour
-starts at creation. Every five minutes, the row cycles through eligible threads
-outside the higher-ranked rows, even if they look complete. Focus and **Show
-read threads** still apply. If you show one row, urgency decides it.
 
 ### Waiting handoffs after a quick glance
 

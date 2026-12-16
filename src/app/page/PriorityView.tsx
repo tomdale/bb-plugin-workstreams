@@ -254,9 +254,8 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
             escalation, a{" "}
             <span className="text-foreground">{floorSlots}-row floor</span>{" "}
             keeps protected threads inside Up Next, and protected threads stay
-            eligible even after BB marks them read. Within each tier, threads
-            sort by computed priority score (including post-escalation
-            waiting-age points).
+            eligible even after BB marks them read. Time since your last view
+            can outweigh any tier. Opening the thread resets that boost.
           </p>
         </section>
       ) : null}

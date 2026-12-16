@@ -15,27 +15,9 @@
  * `agedKind`). While any focused workstream has visible threads, only focused
  * workstreams' threads are candidates; threads elsewhere wait outside Up Next.
  *
- * Candidates rank by tier, then by latest attention (BB's turn-end time,
- * the one unread compares against), newest first. Blocked threads outrank
- * needs-input threads, which outrank complete/other threads. With "Prioritize
- * unread threads" on, every unread thread comes before every read thread,
- * keeping that same urgency order inside each half:
- *
- * 1. unread blocked   2. unread needs input   3. unread complete / other
- * 4. read blocked     5. read needs input     6. read complete / other
- *
- * With that setting off (`unreadFirst`), each thread keeps its kind's tier and
- * latest attention breaks ties:
- *
- * 1. blocked   2. needs input   3. complete / other
- *
- * "Prioritize recent threads" (`freshWithinMs`) puts the threads whose turn
- * ended inside that window above every other thread, before any of this
- * applies; inside each of the two groups the order is the same one above.
- *
- * When the list overflows, the last row rotates through threads BB hasn't
- * marked read in an hour. The other rows follow the ranking above. A single
- * row always goes to the highest-ranked thread.
+ * Urgency, unread status, recent turns and escalations give threads a head
+ * start. Time since the last view can outweigh all of them, even for a single
+ * visible row. Waiting threads stay at the end of the queue.
  *
  * Up Next shows up to `shown` threads (see
  * {@link UP_NEXT_LIMIT}), and never more: the rest are Trimmed, and those that
@@ -92,10 +74,10 @@ export const UP_NEXT_FRESH_WINDOWS = {
 /** A window from {@link UP_NEXT_FRESH_WINDOWS}. */
 export type UpNextFreshWindow = keyof typeof UP_NEXT_FRESH_WINDOWS;
 
-const ROTATION_INTERVAL = 5 * 60_000;
-const ROTATION_AGE = 60 * 60_000;
+const MINUTE = 60_000;
 
 export type UpNextThread = WorkstreamThread & {
+  readonly lastViewedAt?: number;
   readonly lastReadAt?: number | null;
   readonly isUnread: boolean;
   /** BB's execution status; unknown values count as idle. */
@@ -155,21 +137,19 @@ export type UpNextOptions<T extends UpNextThread> = {
    */
   readonly shown?: number;
   /**
-   * Rank unread threads above every read thread, and within them a thread
+   * Give unread threads a head start, and within them a thread
    * awaiting the user first. Failed turns get no boost. False ranks each
    * thread by its kind alone. True when absent.
    */
   readonly unreadFirst?: boolean;
   /**
-   * Threads whose turn ended within this window rank above older ones, in
-   * milliseconds. `0`, the default, ranks by tier alone.
+   * Threads whose turn ended within this window get a head start, in
+   * milliseconds. `0`, the default, disables this boost.
    */
   readonly freshWithinMs?: number;
   /**
-   * Whether read threads that aren't awaiting the user top up the rows the
-   * unread and blocked-on-you threads leave, as the most recently active of
-   * them. False lists only threads that are unread or awaiting the user, so
-   * Up Next can hold fewer than `shown` rows, or none. True when absent.
+   * Whether to include read threads. False lists only threads that are unread
+   * or awaiting the user. True when absent.
    */
   readonly fill?: boolean;
   /**
@@ -212,44 +192,31 @@ export function agedKind(
     : kind;
 }
 
-function rotationDueAt(thread: UpNextThread): number {
-  if (thread.lastReadAt === undefined) return Number.POSITIVE_INFINITY;
-  return (thread.lastReadAt ?? thread.createdAt) + ROTATION_AGE;
-}
-
-export function rotateLastUpNextRow<T>(
-  shown: T[],
-  candidates: readonly T[],
-  threadOf: (entry: T) => UpNextThread | undefined,
+export function unseenHours(
+  thread: {
+    lastViewedAt?: number;
+    lastReadAt?: number | null;
+    createdAt?: number;
+  },
   now: number,
-): string | null {
-  if (shown.length < 2 || candidates.length <= shown.length) return null;
-  const prefix = new Set(shown.slice(0, -1));
-  const slot = Math.floor(now / ROTATION_INTERVAL);
-  const cycle: { entry: T; thread: UpNextThread }[] = [];
-  for (const entry of candidates) {
-    if (prefix.has(entry)) continue;
-    const thread = threadOf(entry);
-    if (thread && rotationDueAt(thread) <= slot * ROTATION_INTERVAL)
-      cycle.push({ entry, thread });
-  }
-  // Creation order keeps score changes from shuffling the rotation.
-  cycle.sort(
-    (a, b) =>
-      a.thread.createdAt - b.thread.createdAt ||
-      a.thread.id.localeCompare(b.thread.id),
-  );
-  if (!cycle.length) return null;
-  const chosen = cycle[slot % cycle.length]!;
-  const previousLast = shown[shown.length - 1];
-  shown[shown.length - 1] = chosen.entry;
-  return chosen.entry === previousLast ? null : chosen.thread.id;
+): number {
+  const viewed =
+    thread.lastViewedAt ??
+    (thread.lastReadAt === null ? thread.createdAt : thread.lastReadAt);
+  return viewed === undefined ? 0 : Math.max(0, now - viewed) / (60 * MINUTE);
 }
 
-/** The next review, decision, protection, or rotation transition in Up Next. */
+/** Compare base + 4 * (2^hours - 1) in log space so even years-old
+ * threads have finite, distinct ranks. The common -4 cancels. */
+export function agedRank(base: number, hours: number): number {
+  return hours + Math.log2(4 + base * 2 ** -hours);
+}
+
+/** The next review, decision, protection, or priority update. */
 export function nextUpNextDeadline<T extends UpNextThread>(
   threads: readonly T[],
   options: Pick<UpNextOptions<T>, "kindOf" | "protectionOf" | "now"> & {
+    readonly hasTodos?: boolean;
     readonly snoozedUntil?: (thread: T) => number | null | undefined;
   },
 ): number | undefined {
@@ -259,13 +226,17 @@ export function nextUpNextDeadline<T extends UpNextThread>(
   const wakeOf = options.snoozedUntil ?? (() => undefined);
   const protectionOf = options.protectionOf ?? (() => "normal");
   let next = Number.POSITIVE_INFINITY;
-  let firstDue = Number.POSITIVE_INFINITY;
+  let contenders = options.hasTodos ? 1 : 0;
+  let hasViewTime = false;
+
   for (const root of buildForest(visible).threads) {
     const thread = root.thread;
     if (wakeOf(thread) !== undefined || isRunning(thread)) continue;
     const kind = options.kindOf(thread);
     if (kind !== "waiting") {
-      firstDue = Math.min(firstDue, rotationDueAt(thread));
+      contenders++;
+      hasViewTime ||=
+        thread.lastViewedAt !== undefined || thread.lastReadAt !== undefined;
     }
     const protection = kind === "waiting" ? "normal" : protectionOf(thread);
     if (
@@ -283,17 +254,8 @@ export function nextUpNextDeadline<T extends UpNextThread>(
       if (escalateAt > options.now) next = Math.min(next, escalateAt);
     }
   }
-  if (Number.isFinite(firstDue)) {
-    const tick =
-      (Math.floor(options.now / ROTATION_INTERVAL) + 1) * ROTATION_INTERVAL;
-    next = Math.min(
-      next,
-      Math.max(
-        tick,
-        Math.ceil(firstDue / ROTATION_INTERVAL) * ROTATION_INTERVAL,
-      ),
-    );
-  }
+  if (hasViewTime && contenders > 1)
+    next = Math.min(next, (Math.floor(options.now / MINUTE) + 1) * MINUTE);
   return Number.isFinite(next) ? next : undefined;
 }
 
@@ -314,8 +276,6 @@ type UpNextSelection<T extends WorkstreamThread> = {
   readonly trimmed: readonly Row<T>[];
   /** Up Next lists only focused workstreams' threads. */
   readonly focused: boolean;
-  /** Thread ID swapped into the last row by overlooked-thread rotation, if any. */
-  readonly rotatedThreadId: string | null;
 };
 
 /** A kind's tier when unread threads rank with their kind. */
@@ -463,34 +423,41 @@ export function selectUpNext<T extends UpNextThread>(
     if (entry.escalated) return 1;
     return 2;
   };
-  const byPriority = (
-    a: (typeof rawEntries)[number],
-    b: (typeof rawEntries)[number],
-  ) =>
-    a.priority !== null && b.priority !== null ? b.priority - a.priority : 0;
-  const pool = [...rawEntries].sort((a, b) => {
-    const freshDiff = Number(b.fresh) - Number(a.fresh);
-    if (freshDiff !== 0) return freshDiff;
-    const groupDiff = rankGroup(a) - rankGroup(b);
-    if (groupDiff !== 0) return groupDiff;
-    if (a.escalated && b.escalated) {
-      return byPriority(a, b) || byProtectionFifo(a, b);
-    }
-    const tierDiff = a.tier - b.tier;
-    if (tierDiff !== 0) return tierDiff;
-    const priorityDiff = byPriority(a, b);
-    if (priorityDiff !== 0) return priorityDiff;
-    if (
-      a.isProtected &&
-      b.isProtected &&
-      !a.escalated &&
-      !b.escalated &&
-      !a.unread &&
-      !b.unread
-    )
-      return byProtectionFifo(a, b);
-    return byAttention(a.row, b.row);
-  });
+  // Keep the model's contribution narrower than a half tier, without
+  // clipping extreme scores to a tie. Every preference has a finite weight.
+  const pool = rawEntries
+    .map((entry) => {
+      const priority = 6 * Math.atan(((entry.priority ?? 50) - 50) / 40);
+      const tier = entry.escalated ? 0 : entry.tier;
+      // Six tiers fit inside one escalation group; three groups fit
+      // inside one freshness window. All base weights are nonnegative.
+      const base =
+        Number(entry.fresh) * 768 +
+        (2 - rankGroup(entry)) * 256 +
+        (WAITING_TIER - tier) * 40 +
+        10 +
+        priority;
+      const score = agedRank(base, unseenHours(entry.row.thread, options.now));
+      return { ...entry, base, score };
+    })
+    .sort((a, b) => {
+      const diff =
+        Number(a.waiting) - Number(b.waiting) ||
+        b.score - a.score ||
+        b.base - a.base;
+      if (diff) return diff;
+      if (a.escalated && b.escalated) return byProtectionFifo(a, b);
+      if (
+        a.isProtected &&
+        b.isProtected &&
+        !a.escalated &&
+        !b.escalated &&
+        !a.unread &&
+        !b.unread
+      )
+        return byProtectionFifo(a, b);
+      return byAttention(a.row, b.row);
+    });
 
   // Filter before taking rows: freshness can rank read filler ahead of older
   // actionable threads, even when the user has turned filler off.
@@ -498,70 +465,36 @@ export function selectUpNext<T extends UpNextThread>(
     ? pool
     : pool.filter((entry) => entry.onYou || entry.unread);
 
-  // Cap escalated protected threads per fresh partition so a burst of 4+
-  // backed-up reviews still leaves room for live incoming turns.
+  // Defer only excess escalations. Rebuilding the head from urgency groups
+  // here would undo aging whenever the cap applies.
   const maxEscalated = Math.min(3, Math.ceil(shownCount / 2));
-  const capPartition = (entries: typeof baseCandidates) => {
-    const escalatedCount = entries.filter(
-      (entry) => entry.escalated && !entry.urgentPending,
-    ).length;
-    if (escalatedCount <= maxEscalated) return entries;
-    const head: typeof baseCandidates = [];
-    const overflowEscalated: typeof baseCandidates = [];
-    const nonEscalated: typeof baseCandidates = [];
-    let keptEscalated = 0;
-    for (const entry of entries) {
-      if (entry.escalated && !entry.urgentPending) {
-        if (keptEscalated < maxEscalated) {
-          head.push(entry);
-          keptEscalated += 1;
-        } else {
-          overflowEscalated.push(entry);
-        }
-      } else if (entry.urgentPending) {
-        head.push(entry);
-      } else {
-        nonEscalated.push(entry);
-      }
-    }
-    const reserveNormal = Math.max(0, shownCount - head.length);
-    return [
-      ...head,
-      ...nonEscalated.slice(0, reserveNormal),
-      ...overflowEscalated,
-      ...nonEscalated.slice(reserveNormal),
-    ];
-  };
-  const candidates =
-    freshWithinMs > 0
-      ? [
-          ...capPartition(baseCandidates.filter((entry) => entry.fresh)),
-          ...capPartition(baseCandidates.filter((entry) => !entry.fresh)),
-        ]
-      : capPartition(baseCandidates);
+  const overflow: typeof baseCandidates = [];
+  let kept = 0;
+  const candidates = baseCandidates.filter((entry) => {
+    if (!entry.escalated || entry.urgentPending || ++kept <= maxEscalated)
+      return true;
+    overflow.push(entry);
+    return false;
+  });
+  candidates.splice(shownCount, 0, ...overflow);
 
   const shown = candidates.slice(0, shownCount);
   // Protected slot floor: up to 2 protected threads cannot be pushed behind
   // Show more before escalating by non-protected churn within the same
-  // or older freshness partition (`freshWithinMs` still takes precedence).
+  // or older freshness partition. Never displace the top pick.
   const protectedFloor = Math.min(2, Math.floor(shownCount / 2));
   const protectedInShown = shown.filter((entry) => entry.isProtected).length;
   const floorNeed = Math.max(0, protectedFloor - protectedInShown);
   if (floorNeed > 0) {
     const shownSetInit = new Set(shown);
-    const rescuePool = candidates
-      .filter((entry) => !shownSetInit.has(entry) && entry.isProtected)
-      .sort(
-        (a, b) =>
-          Number(b.fresh) - Number(a.fresh) ||
-          byPriority(a, b) ||
-          byProtectionFifo(a, b),
-      );
+    const rescuePool = candidates.filter(
+      (entry) => !shownSetInit.has(entry) && entry.isProtected,
+    );
     let rescued = 0;
     for (const candidate of rescuePool) {
       if (rescued >= floorNeed) break;
       let victimIndex = -1;
-      for (let i = shown.length - 1; i >= 0; i--) {
+      for (let i = shown.length - 1; i > 0; i--) {
         const current = shown[i]!;
         if (
           !current.isProtected &&
@@ -579,12 +512,6 @@ export function selectUpNext<T extends UpNextThread>(
     }
   }
 
-  const rotatedThreadId = rotateLastUpNextRow(
-    shown,
-    includeWaiting ? candidates.filter((entry) => !entry.waiting) : candidates,
-    (entry) => entry.row.thread,
-    options.now,
-  );
   const shownSet = new Set(shown);
   const trimmed = pool.filter((entry) => !shownSet.has(entry));
   return {
@@ -594,7 +521,6 @@ export function selectUpNext<T extends UpNextThread>(
       .map((entry) => entry.row),
     trimmed: trimmed.map((entry) => entry.row),
     focused,
-    rotatedThreadId,
   };
 }
 

@@ -20,6 +20,7 @@ import {
   agedKind,
   isRunning,
   selectUpNext,
+  unseenHours,
   UP_NEXT_STALE_AFTER_MS,
   type UpNextOptions,
   type UpNextThread,
@@ -1051,6 +1052,7 @@ export function summarizeUpNextPriority(input: {
     readonly latestAttentionAt: number;
     readonly isUnread: boolean;
     readonly hasPendingInteraction: boolean;
+    readonly lastViewedAt?: number;
     readonly lastReadAt?: number | null;
     readonly createdAt?: number;
   };
@@ -1060,7 +1062,6 @@ export function summarizeUpNextPriority(input: {
   readonly unreadFirst: boolean;
   readonly freshWithinMs?: number;
   readonly freshWindowLabel?: string | null;
-  readonly rotatedOverlooked?: boolean;
   readonly now: number;
 }): UpNextPrioritySummary {
   const {
@@ -1071,7 +1072,6 @@ export function summarizeUpNextPriority(input: {
     unreadFirst,
     freshWithinMs = 0,
     freshWindowLabel = null,
-    rotatedOverlooked = false,
     now,
   } = input;
 
@@ -1091,31 +1091,21 @@ export function summarizeUpNextPriority(input: {
   let headline: string;
   let placementNote: string;
 
-  if (rotatedOverlooked) {
-    const anchorAt =
-      thread.lastReadAt !== undefined
-        ? (thread.lastReadAt ?? thread.createdAt)
-        : undefined;
-    if (anchorAt !== undefined) {
-      const unseenMin = Math.max(0, (now - anchorAt) / MINUTE_MS);
-      const unseenText = formatAgeMinutes(unseenMin);
-      headline =
-        thread.lastReadAt === null
-          ? `Never opened (${unseenText} old). Rotated into the last slot.`
-          : `Not opened in ${unseenText}. Rotated into the last slot.`;
-    } else {
-      headline =
-        "Rotated into the last slot so overlooked threads don't get buried.";
-    }
+  const hours = unseenHours(thread, now);
+  if (hours >= 1 && kind !== "waiting") {
+    headline =
+      thread.lastViewedAt === undefined && thread.lastReadAt === null
+        ? `Never viewed. Created ${formatAgeMinutes(hours * 60)} ago.`
+        : `Not viewed in ${formatAgeMinutes(hours * 60)}.`;
     placementNote =
-      "When more threads qualify than fit, Up Next cycles the last row every 5m through threads you haven't opened in at least an hour.";
+      "This thread gains priority between visits. Opening it resets that boost.";
   } else if (urgentPending) {
     const noun = pendingCardNoun(pendingKind);
     headline = `Waiting on your open ${noun}.`;
     placementNote =
       isFresh && freshWindowLabel
-        ? `Open decision cards stay at the top inside your ${freshWindowLabel} recent window until you respond.`
-        : "Open decision cards stay at the top of Up Next until you respond.";
+        ? `Open decision cards get priority inside your ${freshWindowLabel} recent window until you respond.`
+        : "Open decision cards get priority in Up Next until you respond.";
   } else if (priority.escalated && priority.protection !== "normal") {
     const delayMin = Math.round(
       UP_NEXT_ESCALATION_MS[priority.protection] / MINUTE_MS,
@@ -1261,9 +1251,8 @@ export function summarizeUpNextPriority(input: {
     lower = lower.slice(0, MAX_SUMMARY_FACTORS - higher.length);
   }
 
-  const debugLabel = rotatedOverlooked
-    ? "Rotated slot"
-    : priority.protection !== "normal"
+  const debugLabel =
+    priority.protection !== "normal"
       ? `${priority.escalated ? "Escalated" : "Protected"} (${priority.protection})`
       : priority.deferredReviewCard
         ? "Deferred review"

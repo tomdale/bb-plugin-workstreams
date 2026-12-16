@@ -72,15 +72,15 @@ function makeThreadRow(
 describe("domain/todos", () => {
   it("keeps a neglected thread visible when todos compete for the last row", () => {
     const rows = [
-      makeThreadRow("recent", { lastReadAt: NOW }),
       makeThreadRow("old", { isUnread: false, lastReadAt: NOW - DAY }),
+      makeThreadRow("recent", { lastReadAt: NOW }),
     ];
     const mixed = selectUpNextWithTodos(
       { rows, more: [], trimmed: [], focused: false },
       [makeTodo({ priority: "critical" })],
       { now: NOW, shown: 2 },
     );
-    expect(mixed.items.map((item) => item.key)).toEqual(["todo:todo_1", "old"]);
+    expect(mixed.items.map((item) => item.key)).toEqual(["old", "todo:todo_1"]);
     expect(mixed.more.map((item) => item.key)).toEqual(["recent"]);
   });
 

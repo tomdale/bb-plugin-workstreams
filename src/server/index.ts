@@ -53,7 +53,7 @@ import type { CommitMetadata } from "../domain/commit.ts";
 import { parseGitHubCommitUrl } from "../domain/commitHash.ts";
 import { rpcContract } from "./contract.ts";
 import { hostContract } from "./inference/contract.ts";
-import { openDatabase } from "./db.ts";
+import { getMeta, openDatabase, setMeta } from "./db.ts";
 import { Journal } from "./journal.ts";
 import { Inference } from "./model.ts";
 import { ThreadStart, type OpeningThread } from "./start.ts";
@@ -179,6 +179,11 @@ export default async function plugin(bb: BbPluginApi) {
   registerQueueLab(bb);
   const db = openDatabase(bb);
   seedPrefs(db);
+  let lastViewedAt: Record<string, number> = JSON.parse(
+    getMeta(db, "last-viewed-at") ?? "{}",
+  );
+  const saveViews = () =>
+    setMeta(db, "last-viewed-at", JSON.stringify(lastViewedAt));
   const journal = new Journal(db);
   // Set once everything Up Next reads from exists; it reads again on changes.
   let streamDeck: StreamDeck | null = null;
@@ -2332,6 +2337,12 @@ export default async function plugin(bb: BbPluginApi) {
     snoozes.clear(thread.id);
     analyzer.forget(thread.id);
     upNextSignals.forget(thread.id);
+    if (Object.hasOwn(lastViewedAt, thread.id)) {
+      lastViewedAt = { ...lastViewedAt };
+      delete lastViewedAt[thread.id];
+      saveViews();
+      notify({ slices: ["lastViewedAt"], threadIds: [thread.id] });
+    }
     embeddings.forget(thread.id);
     starts.forget(thread.id);
     workstreamChoice.forget(thread.id);
@@ -2458,6 +2469,7 @@ export default async function plugin(bb: BbPluginApi) {
   const readSlice = {
     analysis: () => ({ analysis: analyzer.all() }),
     upNextSignals: () => ({ upNextSignals: upNextSignals.all() }),
+    lastViewedAt: () => ({ lastViewedAt }),
     recaps: () => {
       const visible = recaps.visible();
       const enhancedResponseRecaps: string[] = [];
@@ -3190,6 +3202,7 @@ export default async function plugin(bb: BbPluginApi) {
       changes: changes.stamp(),
       ...readSlice.analysis(),
       ...readSlice.upNextSignals(),
+      ...readSlice.lastViewedAt(),
       ...readSlice.recaps(),
       ...readSlice.questions(),
       ...readSlice.order(),
@@ -3429,6 +3442,11 @@ export default async function plugin(bb: BbPluginApi) {
       return { ok: true as const };
     },
     streamDeckViewing: async ({ threadId }) => {
+      if (threadId) {
+        lastViewedAt = { ...lastViewedAt, [threadId]: Date.now() };
+        saveViews();
+        notify({ slices: ["lastViewedAt"], threadIds: [threadId] });
+      }
       streamDeck?.view(threadId);
       return { ok: true as const };
     },
@@ -3891,6 +3909,7 @@ export default async function plugin(bb: BbPluginApi) {
       sections,
       analysis: analyzer.all(),
       upNextSignals: upNextSignals.all(),
+      lastViewedAt,
       recaps: recaps.forThreads(threads.map((thread) => thread.id)),
       pendingQuestions: questions.pendingThreadIds(),
       pendingQuestionKinds: questions.pendingKinds(),

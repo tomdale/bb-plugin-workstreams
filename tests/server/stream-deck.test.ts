@@ -112,17 +112,22 @@ describe("Stream Deck routes", () => {
     expect(snapshot.rows[3]).toMatchObject({ mark: null, unread: false });
   });
 
-  it("rotates an old read thread ahead of recent unread turns", async () => {
+  it("promotes unseen work until the app reports a visit", async () => {
     const w = await world({ upNext: { shown: 2 } });
-    const lastReadAt = Date.now() - 2 * 60 * 60_000;
+    const lastReadAt = Date.now() - 7 * 60 * 60_000;
     w.addThread("overlooked", {
       lastReadAt,
       latestAttentionAt: lastReadAt - 1000,
     });
     await w.harness.behavior.callRpc("refresh", null);
     const snapshot = await upNext(w);
-    expect(ids(snapshot.rows)).toEqual(["ask", "overlooked"]);
+    expect(ids(snapshot.rows)).toEqual(["overlooked", "ask"]);
     expect(ids(snapshot.more)).toEqual(["failed", "fresh"]);
+    await w.harness.behavior.callRpc("streamDeckViewing", {
+      threadId: "overlooked",
+    });
+    await w.harness.behavior.callRpc("streamDeckViewing", { threadId: null });
+    expect(ids((await upNext(w)).rows)).toEqual(["ask", "failed"]);
   });
 
   it("keeps an aged read thread with an open durable question in Up Next", async () => {

@@ -9,7 +9,8 @@
  */
 import type { Row, WorkstreamThread } from "./project.ts";
 import {
-  rotateLastUpNextRow,
+  agedRank,
+  unseenHours,
   UP_NEXT_LIMIT,
   UP_NEXT_MAX,
   type UpNextThread,
@@ -44,7 +45,6 @@ export type UpNextThreadSelection<T extends WorkstreamThread> = {
   readonly more: readonly Row<T>[];
   readonly trimmed: readonly Row<T>[];
   readonly focused: boolean;
-  readonly rotatedThreadId?: string | null;
 };
 
 export type UpNextMixedSelection<T extends WorkstreamThread> = {
@@ -57,8 +57,6 @@ export type UpNextMixedSelection<T extends WorkstreamThread> = {
   /** All trimmed item keys (threads + todos). */
   readonly trimmedKeys: ReadonlySet<string>;
   readonly focused: boolean;
-  /** Thread ID swapped into the last row by overlooked-thread rotation, if any. */
-  readonly rotatedThreadId: string | null;
 };
 
 export const todoItemKey = (id: string) => `todo:${id}`;
@@ -215,16 +213,43 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
       trimmedThreadIds,
       trimmedKeys: new Set(trimmedThreadIds),
       focused: threads.focused,
-      rotatedThreadId: threads.rotatedThreadId ?? null,
     };
   }
 
-  // 3. Interleave threads and todos by urgency bucket, then unified score.
-  const combined = [...threadEntries, ...todoEntries].sort((a, b) => {
-    if (a.rankGroup !== b.rankGroup) return a.rankGroup - b.rankGroup;
-    if (Math.abs(b.score - a.score) > 0.01) return b.score - a.score;
-    return b.tiebreakAt - a.tiebreakAt || a.item.key.localeCompare(b.item.key);
-  });
+  // Todos compete with threads, but never change the relative order of
+  // threads from selectUpNext. Use the thread slots in that order.
+  const weight = (entry: RankedEntry<T>) =>
+    agedRank(
+      (3 - entry.rankGroup) * 100 + Math.max(0, entry.score),
+      entry.item.kind === "thread"
+        ? unseenHours(entry.item.row.thread, options.now)
+        : 0,
+    );
+  const byWeight = (a: RankedEntry<T>, b: RankedEntry<T>) =>
+    weight(b) - weight(a) ||
+    b.tiebreakAt - a.tiebreakAt ||
+    a.item.key.localeCompare(b.item.key);
+  todoEntries.sort(byWeight);
+  const combined: RankedEntry<T>[] = [];
+  let cursor = 0;
+  for (const entry of threadEntries) {
+    if (
+      !fill &&
+      !threadShownSet.has(entry.item.key) &&
+      !threadMoreSet.has(entry.item.key)
+    )
+      continue;
+    while (
+      cursor < todoEntries.length &&
+      byWeight(todoEntries[cursor]!, entry) < 0
+    )
+      combined.push(todoEntries[cursor++]!);
+    combined.push(entry);
+  }
+  combined.push(...todoEntries.slice(cursor));
+  const order = new Map(combined.map((entry, index) => [entry, index]));
+  const byRank = (a: RankedEntry<T>, b: RankedEntry<T>) =>
+    order.get(a)! - order.get(b)!;
 
   // Cap critical/protected todos in the top window (max half of shown, up to 3)
   // so a burst of many critical todos still leaves room for live threads,
@@ -253,13 +278,9 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     ...rest.slice(Math.max(0, shownCount - capped.length)),
   ];
 
-  // Re-sort the top `shownCount` slice by rankGroup/score so threads and todos
-  // appear in natural priority order.
-  const shown = ordered.slice(0, shownCount).sort((a, b) => {
-    if (a.rankGroup !== b.rankGroup) return a.rankGroup - b.rankGroup;
-    if (Math.abs(b.score - a.score) > 0.01) return b.score - a.score;
-    return b.tiebreakAt - a.tiebreakAt || a.item.key.localeCompare(b.item.key);
-  });
+  const shown = (shownCount === 1 ? combined : ordered)
+    .slice(0, shownCount)
+    .sort(byRank);
 
   // Protected slot floor: guarantee up to 2 protected todos (critical/overdue/
   // due soon) remain in the visible window unless displaced only by other
@@ -289,26 +310,10 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
       rescued += 1;
     }
     if (rescued > 0) {
-      shown.sort((a, b) => {
-        if (a.rankGroup !== b.rankGroup) return a.rankGroup - b.rankGroup;
-        if (Math.abs(b.score - a.score) > 0.01) return b.score - a.score;
-        return (
-          b.tiebreakAt - a.tiebreakAt || a.item.key.localeCompare(b.item.key)
-        );
-      });
+      shown.sort(byRank);
     }
   }
 
-  const rotatedThreadId = rotateLastUpNextRow(
-    shown,
-    combined,
-    ({ item }) =>
-      item.kind === "thread" &&
-      (fill || threadShownSet.has(item.key) || threadMoreSet.has(item.key))
-        ? item.row.thread
-        : undefined,
-    options.now,
-  );
   const shownKeySet = new Set(shown.map((e) => e.item.key));
   const trimmed = combined.filter((e) => !shownKeySet.has(e.item.key));
   const more = trimmed.filter((e) => e.actionable);
@@ -326,6 +331,5 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     trimmedThreadIds,
     trimmedKeys,
     focused: threads.focused,
-    rotatedThreadId,
   };
 }

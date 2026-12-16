@@ -67,6 +67,7 @@ export type StreamDeckInputs = {
   readonly threads: readonly InventoryThread[];
   readonly sections: readonly Section[];
   readonly analysis: Readonly<Record<string, StoredAnalysis>>;
+  readonly lastViewedAt?: Readonly<Record<string, number>>;
   readonly upNextSignals?: Readonly<Record<string, StoredUpNextSignals>>;
   readonly recaps: Readonly<Record<string, Recap>>;
   /** Thread ids with an open durable question or PR approval card. */
@@ -96,7 +97,13 @@ export function streamDeckSnapshot(
   inputs: StreamDeckInputs,
 ): StreamDeckSnapshot {
   const { sections, analysis, recaps, order, snoozes, now } = inputs;
-  const threads = withPendingQuestions(inputs.threads, inputs.pendingQuestions);
+  const threads = withPendingQuestions(
+    inputs.threads,
+    inputs.pendingQuestions,
+  ).map((thread) => ({
+    ...thread,
+    lastViewedAt: inputs.lastViewedAt?.[thread.id],
+  }));
   const workOf = (thread: InventoryThread) =>
     workView(thread, analysis[thread.id], recaps[thread.id]);
   const snoozedUntil = (thread: InventoryThread) => {

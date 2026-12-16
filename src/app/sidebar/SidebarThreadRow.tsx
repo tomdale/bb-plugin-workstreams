@@ -36,8 +36,6 @@ export type SidebarThreadRowProps = {
   workstream?: RowWorkstream;
   placement: RowLocation;
   slotWidth?: number;
-  /** True when Up Next's overlooked-thread rotation placed this thread in the last row. */
-  rotatedUpNext?: boolean;
   snoozePrefs: ServerState["snoozePrefs"];
   handlers: RowMenuHandlers;
   disclosureExpanded?: boolean;
@@ -81,7 +79,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   workstream,
   placement,
   slotWidth,
-  rotatedUpNext,
   snoozePrefs,
   handlers,
   disclosureExpanded,
@@ -162,7 +159,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
           placement={placement}
           work={work}
           slotWidth={slotWidth}
-          rotatedUpNext={rotatedUpNext}
           multiline={showSubtitle}
           subtitle={
             showSubtitle

@@ -24,6 +24,7 @@ export function StreamDeckBridge(): null {
   const { threadId } = useBbContext();
   const rpc = useRpc<RpcContract>();
   const report = useStableCallback(() => {
+    if (document.visibilityState === "hidden") return;
     void rpc.call("streamDeckViewing", { threadId }).catch(() => {});
   });
   useEffect(report, [report, threadId]);

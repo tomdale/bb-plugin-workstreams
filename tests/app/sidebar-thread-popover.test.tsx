@@ -449,7 +449,7 @@ describe("sidebar thread row hover detail popover", () => {
     const details = reasonSection.querySelector("[data-ws-up-next-details]")!;
     expect(details).not.toBeNull();
     expect(details.textContent).toContain(
-      "Open decision cards stay at the top of Up Next until you respond.",
+      "Open decision cards get priority in Up Next until you respond.",
     );
     expect(details.textContent).toContain("Ranked higher by");
     const factorsList = reasonSection.querySelector(

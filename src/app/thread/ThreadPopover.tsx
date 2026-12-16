@@ -301,7 +301,6 @@ export function ThreadPopoverBody({
   workstreamName: providedWorkstreamName,
   hasDraft = false,
   showUpNextReason = false,
-  rotatedUpNext = false,
 }: {
   threadId: string;
   thread: PluginSidebarThread | undefined;
@@ -315,8 +314,6 @@ export function ThreadPopoverBody({
   hasDraft?: boolean;
   /** Include the Up Next ranking explanation section (for Up Next rows). */
   showUpNextReason?: boolean;
-  /** True when Up Next's overlooked-thread rotation placed this thread in the last row. */
-  rotatedUpNext?: boolean;
 }) {
   const isArchived = Boolean(thread?.isArchived || unlisted?.isArchived);
   const goalContext = useGoalContext(
@@ -629,10 +626,7 @@ export function ThreadPopoverBody({
       ) : null}
 
       {showUpNextReason && thread ? (
-        <ThreadUpNextReasonSection
-          thread={thread}
-          rotatedUpNext={rotatedUpNext}
-        />
+        <ThreadUpNextReasonSection thread={thread} />
       ) : null}
 
       {showFooter ? (
@@ -677,10 +671,8 @@ const STRENGTH_LABEL: Readonly<Record<UpNextFactorStrength, string>> = {
  */
 function ThreadUpNextReasonSection({
   thread,
-  rotatedUpNext,
 }: {
   thread: PluginSidebarThread;
-  rotatedUpNext: boolean;
 }) {
   const fixedNow = useContext(FixedClock);
   const minuteTick = useClock((t) => Math.floor(t / 60_000));
@@ -740,7 +732,6 @@ function ThreadUpNextReasonSection({
       unreadFirst,
       freshWithinMs: UP_NEXT_FRESH_WINDOWS[freshWindow],
       freshWindowLabel: freshWindow === "off" ? null : freshWindow,
-      rotatedOverlooked: rotatedUpNext,
       now,
     });
   }, [
@@ -755,7 +746,6 @@ function ThreadUpNextReasonSection({
     protectWaiting,
     unreadFirst,
     freshWindow,
-    rotatedUpNext,
   ]);
 
   return (

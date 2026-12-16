@@ -416,6 +416,7 @@ export type PrWatchSummary = z.infer<typeof prWatchSummarySchema>;
 const stateFields = {
   analysis: z.record(z.string(), analysisSchema),
   /** System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt. */
+  lastViewedAt: z.record(z.string(), z.number()),
   upNextSignals: z.record(z.string(), storedUpNextSignalsSchema),
   /** Agent recaps for each thread's latest turn, dismissed ones included. */
   recaps: z.record(z.string(), recapSchema),
@@ -457,6 +458,7 @@ const stateFields = {
  */
 const stateSchema = z.object({
   ...stateFields,
+  lastViewedAt: stateFields.lastViewedAt.default({}),
   upNextSignals: stateFields.upNextSignals.default({}),
   recaps: stateFields.recaps.default({}),
   dismissedRecaps: stateFields.dismissedRecaps.default([]),

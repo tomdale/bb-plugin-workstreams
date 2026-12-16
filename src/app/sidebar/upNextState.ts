@@ -70,6 +70,5 @@ export function planSidebarUpNext<T extends UpNextThread>(
         .filter((id) => !shown.has(id)),
     ),
     focused: selection.focused,
-    rotatedThreadId: selection.rotatedThreadId,
   };
 }

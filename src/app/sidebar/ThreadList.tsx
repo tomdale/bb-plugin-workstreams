@@ -388,9 +388,6 @@ function ThreadList({
     : effectiveExpanded
       ? 0
       : mixedUpNext.more.length;
-  const rotatedUpNextThreadId = mixedUpNext
-    ? mixedUpNext.rotatedThreadId
-    : upNext.rotatedThreadId;
   const trimmedNeeds = !mixedUpNext ? upNext.trimmed : mixedUpNext.trimmedKeys;
   useLayoutEffect(() => {
     publishSidebarUpNext(upNext.state.shown);
@@ -732,11 +729,6 @@ function ThreadList({
           workstream={workstream}
           placement={placement}
           slotWidth={slotWidth}
-          rotatedUpNext={
-            placement === "up-next" &&
-            depth === 0 &&
-            row.thread.id === rotatedUpNextThreadId
-          }
           snoozePrefs={snoozePrefs}
           handlers={handlers}
           disclosureExpanded={disclosureExpanded}
@@ -751,7 +743,6 @@ function ThreadList({
       bandOptions.snoozed.grouped,
       handlers,
       onNavigate,
-      rotatedUpNextThreadId,
       snoozePrefs,
       toggle,
       workstreamBySection,

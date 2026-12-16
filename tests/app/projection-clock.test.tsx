@@ -235,6 +235,48 @@ it("derives one projection and one set of deadlines for every surface", async ()
   slot.lifecycle.unmount();
 });
 
+it("opens the oldest unviewed thread first even when a recently viewed card has a newer turn", async () => {
+  vi.useFakeTimers();
+  const at = 100 * DAY_MS;
+  vi.setSystemTime(at);
+  harness.sidebar.current = {
+    status: "ready",
+    sections: [],
+    projects: [],
+    threads: [
+      sidebarThread("review", {
+        isUnread: true,
+        hasPendingInteraction: true,
+        latestAttentionAt: at,
+        lastReadAt: at - DAY_MS,
+      }),
+      sidebarThread("finish", {
+        isUnread: false,
+        latestAttentionAt: at - DAY_MS,
+        lastReadAt: at,
+      }),
+    ],
+  };
+  const slot = renderSlot(
+    { component: NextUpCommandBridge },
+    {},
+    {
+      rpc: rpc({
+        state: async () => ({
+          ...state(),
+          lastViewedAt: { review: at, finish: at - DAY_MS },
+        }),
+      }),
+    },
+  );
+  await act(async () => {});
+  act(() => openNextUpThread(null));
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "finish" },
+  ]);
+  slot.lifecycle.unmount();
+});
+
 it("lets the next-Up-Next command derive only when it runs", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(100 * DAY_MS);

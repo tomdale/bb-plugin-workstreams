@@ -48,6 +48,7 @@ export type ProjectionInputs = {
   readonly threads: readonly PluginSidebarThread[];
   readonly sections: readonly Section[];
   readonly analysis: Readonly<Record<string, StoredAnalysis>>;
+  readonly lastViewedAt?: Readonly<Record<string, number>>;
   readonly upNextSignals?: Readonly<Record<string, StoredUpNextSignals>>;
   readonly protectWaiting?: boolean;
   readonly recaps: Readonly<Record<string, Recap>>;
@@ -81,6 +82,7 @@ const sameStringList = (
 };
 
 const sameInputs = (a: ProjectionInputs, b: ProjectionInputs) =>
+  a.lastViewedAt === b.lastViewedAt &&
   a.threads === b.threads &&
   a.sections === b.sections &&
   a.analysis === b.analysis &&
@@ -108,7 +110,12 @@ function derive(
     snoozes,
     todos = [],
   } = inputs;
-  const threads = withPendingQuestions(inputs.threads, pendingQuestions);
+  const threads = withPendingQuestions(inputs.threads, pendingQuestions).map(
+    (thread) => {
+      const lastViewedAt = inputs.lastViewedAt?.[thread.id];
+      return lastViewedAt === undefined ? thread : { ...thread, lastViewedAt };
+    },
+  );
   const workOf = (thread: PluginSidebarThread) =>
     workView(thread, analysis[thread.id], recaps[thread.id]);
   const snoozedUntil = (thread: PluginSidebarThread) => {
@@ -139,6 +146,7 @@ function derive(
       snoozedUntil,
     }) ?? Number.POSITIVE_INFINITY,
     nextUpNextDeadline(threads, {
+      hasTodos: todos.length > 0,
       kindOf: (thread) => upNextKind(thread, workOf(thread)),
       protectionOf,
       now,

@@ -79,6 +79,7 @@ export type ServerState = {
   loaded?: boolean;
   analysis: Record<string, StoredAnalysis>;
   /** System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt. */
+  lastViewedAt?: Record<string, number>;
   upNextSignals?: Record<string, StoredUpNextSignals>;
   /** Agent recaps for each thread's latest turn. */
   recaps: Record<string, Recap>;
@@ -149,6 +150,7 @@ export function useWorkstreams() {
   const {
     analysis,
     upNextSignals,
+    lastViewedAt,
     recaps,
     pendingQuestions,
     pendingQuestionKinds,
@@ -165,6 +167,7 @@ export function useWorkstreams() {
     sections,
     analysis,
     upNextSignals,
+    lastViewedAt,
     protectWaiting,
     recaps,
     pendingQuestions,
@@ -278,6 +281,7 @@ export function useUpNextReader(): () => UpNextReading {
     const {
       analysis,
       upNextSignals,
+      lastViewedAt,
       recaps,
       pendingQuestions,
       pendingQuestionKinds,
@@ -290,6 +294,7 @@ export function useUpNextReader(): () => UpNextReading {
       sections,
       analysis,
       upNextSignals,
+      lastViewedAt,
       protectWaiting: upNextPrefs?.protectWaiting ?? true,
       recaps,
       pendingQuestions,

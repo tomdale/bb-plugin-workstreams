@@ -776,7 +776,7 @@ describe("summarizeUpNextPriority", () => {
     });
   });
 
-  it("explains rotated overlooked threads, 19h-old read filler without fake recency boosts, open cards, and deferred reviews", () => {
+  it("explains overlooked threads, 19h-old read filler without fake recency boosts, open cards, and deferred reviews", () => {
     const now = base + 10 * MIN;
     const waitingHandoffThread = makeThread({
       latestAttentionAt: base,
@@ -903,8 +903,7 @@ describe("summarizeUpNextPriority", () => {
       { id: "exploratoryOrIterative", label: "Exploratory thread" },
     ]);
 
-    // Same 19h-old thread when rotated into the last Up Next slot.
-    const rotatedSummary = summarizeUpNextPriority({
+    const unseenSummary = summarizeUpNextPriority({
       thread: {
         ...oldReadThread,
         lastReadAt: base,
@@ -913,15 +912,12 @@ describe("summarizeUpNextPriority", () => {
       kind: "other",
       priority: oldReadPriority,
       unreadFirst: false,
-      rotatedOverlooked: true,
+
       now: nineteenHoursLater,
     });
-    expect(rotatedSummary.headline).toBe(
-      "Not opened in 19h. Rotated into the last slot.",
-    );
-    expect(rotatedSummary.placementNote).toContain("cycles the last row");
-    expect(rotatedSummary.higher).toEqual([]);
-    expect(rotatedSummary.debug.label).toBe("Rotated slot");
+    expect(unseenSummary.headline).toBe("Not viewed in 19h.");
+    expect(unseenSummary.placementNote).toContain("resets that boost");
+    expect(unseenSummary.higher).toEqual([]);
 
     // 3-day-old read filler includes age under Ranked lower by.
     const agedNow = base + 3 * DAY_MS;
