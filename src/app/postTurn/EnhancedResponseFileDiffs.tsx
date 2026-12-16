@@ -31,6 +31,7 @@ import {
 } from "../commit/gitContract.ts";
 import { openThreadFilePreview } from "../commit/panel.ts";
 import { Hint } from "../Hint.tsx";
+import { AnimatedCollapse, AnimatedHeight } from "./disclosureMotion.tsx";
 import type { CommitOpener } from "../recap/Sha.tsx";
 import {
   resolveHighlightFamily,
@@ -538,28 +539,43 @@ function InlineFileDiffPanel({
           </Hint>
         ) : null}
       </div>
-      {file.binary ? (
-        <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-          Binary file changed.
-        </p>
-      ) : resolvedPatch ? (
-        <>
-          <UnifiedPatchView patch={resolvedPatch.patch} filePath={file.path} />
-          {resolvedPatch.truncated ? (
-            <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
-              Diff truncated for display.
-            </p>
-          ) : null}
-        </>
-      ) : fullDiffQuery.isLoading || fullDiffQuery.isFetching ? (
-        <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-          Loading diff…
-        </p>
-      ) : (
-        <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-          Diff unavailable.
-        </p>
-      )}
+      <AnimatedHeight
+        watchKey={
+          file.binary
+            ? "binary"
+            : resolvedPatch
+              ? "patch"
+              : fullDiffQuery.isLoading || fullDiffQuery.isFetching
+                ? "loading"
+                : "unavailable"
+        }
+      >
+        {file.binary ? (
+          <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+            Binary file changed.
+          </p>
+        ) : resolvedPatch ? (
+          <div className="ws-doc-fade-in">
+            <UnifiedPatchView
+              patch={resolvedPatch.patch}
+              filePath={file.path}
+            />
+            {resolvedPatch.truncated ? (
+              <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                Diff truncated for display.
+              </p>
+            ) : null}
+          </div>
+        ) : fullDiffQuery.isLoading || fullDiffQuery.isFetching ? (
+          <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+            Loading diff…
+          </p>
+        ) : (
+          <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+            Diff unavailable.
+          </p>
+        )}
+      </AnimatedHeight>
     </div>
   );
 }
@@ -673,25 +689,26 @@ export function EnhancedResponseRowDiffScope({
         );
       },
       renderPanels: () => {
-        const openEntries = matched.filter((entry) =>
-          openPaths.includes(entry.file.path),
-        );
-        if (openEntries.length === 0) return null;
+        if (matched.length === 0) return null;
         return (
           <div
             data-ws-inline-diffs=""
-            className="mt-2 flex min-w-0 flex-col gap-1.5"
+            className="mt-2 flex min-w-0 flex-col gap-1.5 empty:hidden"
           >
-            {openEntries.map((entry) => (
-              <InlineFileDiffPanel
+            {matched.map((entry) => (
+              <AnimatedCollapse
                 key={`${entry.target.type === "commit" ? entry.target.sha : "uncommitted"}:${entry.file.path}`}
-                panelId={panelIdFor(entry.file.path)}
-                entry={entry}
-                environmentId={environmentId}
-                threadId={threadId}
-                openCommit={openCommit}
-                onClose={() => closePath(entry.file.path)}
-              />
+                open={openPaths.includes(entry.file.path)}
+              >
+                <InlineFileDiffPanel
+                  panelId={panelIdFor(entry.file.path)}
+                  entry={entry}
+                  environmentId={environmentId}
+                  threadId={threadId}
+                  openCommit={openCommit}
+                  onClose={() => closePath(entry.file.path)}
+                />
+              </AnimatedCollapse>
             ))}
           </div>
         );

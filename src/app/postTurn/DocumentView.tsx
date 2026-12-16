@@ -31,6 +31,11 @@ import { useClock } from "../clock.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import { ImageLightbox } from "./ImageLightbox.tsx";
+import {
+  AnimatedCollapse,
+  AnimatedDetails,
+  AnimatedHeight,
+} from "./disclosureMotion.tsx";
 import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
 import {
   isCommitHash,
@@ -979,10 +984,10 @@ function Checks({
     : checksSummary(block.items, qualifier);
   const folded = foldedTotals(block.items, qualifier);
   return (
-    <details
+    <AnimatedDetails
       {...{ [PATH]: path }}
       data-doc-checks=""
-      open={failing || undefined}
+      defaultOpen={failing || undefined}
       className={`group/checks min-w-0 overflow-hidden rounded-lg border ${
         failing ? "border-(--ws-failed-border)" : "border-border"
       }`}
@@ -1050,7 +1055,7 @@ function Checks({
           );
         })}
       </ul>
-    </details>
+    </AnimatedDetails>
   );
 }
 
@@ -1880,11 +1885,11 @@ function FindingDetailSheet({
           ) : null}
           {v?.summary || v?.proof ? (
             v.proof ? (
-              <details
+              <AnimatedDetails
                 data-doc-finding-proof=""
                 className="group/proof min-w-0"
               >
-                <summary className="ws-t-label inline-flex cursor-pointer list-none items-center gap-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                <summary className="ws-t-label inline-flex cursor-pointer list-none items-center gap-1.5 text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                   <DisclosureChevron className="size-3 text-current group-open/proof:rotate-90" />
                   <span>
                     {v.summary
@@ -1898,7 +1903,7 @@ function FindingDetailSheet({
                     className="ws-t-detail m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
                   />
                 </div>
-              </details>
+              </AnimatedDetails>
             ) : (
               <p className="ws-t-label m-0 text-muted-foreground">
                 {v.summary}
@@ -1999,7 +2004,7 @@ function FindingRow({
         className="border-b border-border/60 last:border-b-0"
       >
         {hasExpand ? (
-          <details className="group/finding">
+          <AnimatedDetails className="group/finding">
             <summary
               data-trailing={hasTrailing ? "true" : undefined}
               data-interactive="true"
@@ -2009,7 +2014,7 @@ function FindingRow({
               {trailingNode}
             </summary>
             {sheet}
-          </details>
+          </AnimatedDetails>
         ) : (
           <div
             data-trailing={hasTrailing ? "true" : undefined}
@@ -2052,7 +2057,7 @@ function FindingRow({
   return (
     <li {...{ [PATH]: path }}>
       {hasExpand ? (
-        <details className="group/finding">
+        <AnimatedDetails className="group/finding">
           <summary
             data-rail={rail}
             data-trailing={hasTrailing ? "true" : undefined}
@@ -2064,7 +2069,7 @@ function FindingRow({
             {trailingNode}
           </summary>
           {sheet}
-        </details>
+        </AnimatedDetails>
       ) : (
         <div
           data-rail={rail}
@@ -2110,12 +2115,10 @@ function FindingGroupRow({
       data-doc-finding-group=""
       className="border-b border-border/60 last:border-b-0"
     >
-      <details
+      <AnimatedDetails
         className="group/fgroup"
         open={open}
-        onToggle={(event) => {
-          setOpen(event.currentTarget.open);
-        }}
+        onOpenChange={setOpen}
       >
         <summary className="ws-finding-group-summary group/fgroup-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 max-w-[60ch] flex-col gap-0.5">
@@ -2149,7 +2152,7 @@ function FindingGroupRow({
             />
           ))}
         </ul>
-      </details>
+      </AnimatedDetails>
     </li>
   );
 }
@@ -2224,7 +2227,7 @@ function FindingSectionView({
                 aria-expanded={expandAll === true}
                 data-doc-findings-toggle-all=""
                 onClick={() => setExpandAll((prev) => !(prev === true))}
-                className="ws-t-control mb-1 ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="ws-t-control mb-1 ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors duration-150 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 {expandAll === true ? "Collapse all" : "Expand all"}
               </button>
@@ -2290,7 +2293,12 @@ function FindingAppendicesBar({
   path: string;
 }) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [renderedIdx, setRenderedIdx] = useState<number | null>(null);
+  if (activeIdx !== null && activeIdx !== renderedIdx) {
+    setRenderedIdx(activeIdx);
+  }
   const active = activeIdx !== null ? (appendices[activeIdx] ?? null) : null;
+  const shown = renderedIdx !== null ? (appendices[renderedIdx] ?? null) : null;
 
   return (
     <div
@@ -2308,7 +2316,7 @@ function FindingAppendicesBar({
               aria-expanded={isOpen}
               data-doc-finding-appendix-trigger={String(i)}
               onClick={() => setActiveIdx((prev) => (prev === i ? null : i))}
-              className={`ws-t-label -ml-1.5 inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+              className={`ws-t-label -ml-1.5 inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                 isOpen
                   ? "bg-surface-recessed text-foreground"
                   : "text-muted-foreground"
@@ -2323,58 +2331,63 @@ function FindingAppendicesBar({
           );
         })}
       </div>
-      {active ? (
-        <div
-          data-doc-finding-appendix-panel=""
-          className="ws-t-detail mt-2.5 rounded-lg border border-border/70 bg-surface-recessed px-3.5 py-3 text-foreground"
-        >
-          {active.summary ? (
-            <div className="mb-2">
-              <RichParagraphs
-                text={active.summary}
-                className="m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
-              />
-            </div>
-          ) : null}
-          {active.paragraphs?.length ? (
-            <div className="flex max-w-[58ch] flex-col gap-2 text-muted-foreground">
-              {active.paragraphs.map((p, pIdx) => (
-                <RichParagraphs
-                  key={pIdx}
-                  text={p}
-                  className="m-0 [text-wrap:pretty]"
-                />
-              ))}
-            </div>
-          ) : null}
-          {active.items?.length ? (
-            <ul className="m-0 max-h-72 list-none divide-y divide-border/50 overflow-y-auto p-0">
-              {active.items.map((entry, eIdx) => (
-                <li key={eIdx} className="py-1.5 first:pt-0 last:pb-0">
-                  <div className="min-w-0">
-                    <div className="[text-wrap:pretty]">
-                      <Rich text={entry.text} />
-                    </div>
-                    {entry.detail ? (
-                      <div className="mt-0.5 text-muted-foreground">
-                        <RichParagraphs
-                          text={entry.detail}
-                          className="m-0 [text-wrap:pretty]"
-                        />
+      <AnimatedCollapse open={active !== null}>
+        {shown ? (
+          <AnimatedHeight watchKey={renderedIdx ?? "closed"}>
+            <div
+              key={renderedIdx ?? "closed"}
+              data-doc-finding-appendix-panel=""
+              className="ws-doc-fade-in ws-t-detail mt-2.5 rounded-lg border border-border/70 bg-surface-recessed px-3.5 py-3 text-foreground"
+            >
+              {shown.summary ? (
+                <div className="mb-2">
+                  <RichParagraphs
+                    text={shown.summary}
+                    className="m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
+                  />
+                </div>
+              ) : null}
+              {shown.paragraphs?.length ? (
+                <div className="flex max-w-[58ch] flex-col gap-2 text-muted-foreground">
+                  {shown.paragraphs.map((p, pIdx) => (
+                    <RichParagraphs
+                      key={pIdx}
+                      text={p}
+                      className="m-0 [text-wrap:pretty]"
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {shown.items?.length ? (
+                <ul className="m-0 max-h-72 list-none divide-y divide-border/50 overflow-y-auto p-0">
+                  {shown.items.map((entry, eIdx) => (
+                    <li key={eIdx} className="py-1.5 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <div className="[text-wrap:pretty]">
+                          <Rich text={entry.text} />
+                        </div>
+                        {entry.detail ? (
+                          <div className="mt-0.5 text-muted-foreground">
+                            <RichParagraphs
+                              text={entry.detail}
+                              className="m-0 [text-wrap:pretty]"
+                            />
+                          </div>
+                        ) : null}
+                        {entry.source ? (
+                          <div className="mt-1">
+                            <FindingSourceChip source={entry.source} />
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                    {entry.source ? (
-                      <div className="mt-1">
-                        <FindingSourceChip source={entry.source} />
-                      </div>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </AnimatedHeight>
+        ) : null}
+      </AnimatedCollapse>
     </div>
   );
 }
@@ -2496,11 +2509,11 @@ function EnhancedResponseChecksModule({
     : checksSummary(mod.items, qualifier);
   const folded = foldedTotals(mod.items, qualifier);
   return (
-    <details
+    <AnimatedDetails
       {...{ [PATH]: path }}
       data-doc-checks=""
       data-enhanced-boxed=""
-      open={failing || undefined}
+      defaultOpen={failing || undefined}
       className="group/checks min-w-0 overflow-hidden rounded-lg border border-border"
     >
       <summary className="ws-enhanced-disclosure group/checks-summary ws-t-body flex list-none items-center gap-2 rounded-lg px-3 py-2 font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
@@ -2576,7 +2589,7 @@ function EnhancedResponseChecksModule({
           );
         })}
       </ul>
-    </details>
+    </AnimatedDetails>
   );
 }
 
@@ -2726,7 +2739,7 @@ function DiscussionModule({
   path: string;
 }) {
   return (
-    <details
+    <AnimatedDetails
       {...{ [PATH]: path }}
       data-doc-discussion=""
       data-enhanced-divided=""
@@ -2777,7 +2790,7 @@ function DiscussionModule({
           </div>
         ) : null}
       </div>
-    </details>
+    </AnimatedDetails>
   );
 }
 
@@ -2916,7 +2929,7 @@ function DecisionsModule({
             </div>
           );
         })}
-        {drafted ? (
+        <AnimatedCollapse open={drafted}>
           <p
             role="status"
             aria-live="polite"
@@ -2925,7 +2938,7 @@ function DecisionsModule({
           >
             Added to reply draft
           </p>
-        ) : null}
+        </AnimatedCollapse>
       </div>
     </div>
   );
@@ -3790,9 +3803,7 @@ function ExcerptModule({
     }
     if (collapsed) {
       return (
-        // Handles Escape bubbling from focusable elements inside the open disclosure.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-        <details
+        <AnimatedDetails
           ref={detailsRef}
           {...{ [PATH]: path, ...attrs }}
           data-doc-excerpt=""
@@ -3816,7 +3827,7 @@ function ExcerptModule({
             {headerContent}
           </summary>
           {body}
-        </details>
+        </AnimatedDetails>
       );
     }
     return (
@@ -4024,13 +4035,15 @@ function ExcerptModule({
 
   return wrap(
     <>
-      {isPeeking ? (
-        <div data-doc-excerpt-fade="" className="ws-excerpt-peek-mask">
-          {codeContent}
-        </div>
-      ) : (
-        codeContent
-      )}
+      <AnimatedHeight watchKey={expanded}>
+        {isPeeking ? (
+          <div data-doc-excerpt-fade="" className="ws-excerpt-peek-mask">
+            {codeContent}
+          </div>
+        ) : (
+          codeContent
+        )}
+      </AnimatedHeight>
       {canPeek ? (
         <button
           type="button"
@@ -4965,7 +4978,7 @@ function PullRequestModule({
         </span>
       </div>
 
-      {!collapsed ? (
+      <AnimatedCollapse open={!collapsed}>
         <div id={contentId} data-ghpr-content="">
           <div className="px-3.5 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -5091,29 +5104,33 @@ function PullRequestModule({
 
           {shownBlocks.length > 0 ? (
             <div className="ws-ghpr-body-wrap px-3.5 py-2.5">
-              <div className="relative">
-                <div
-                  className={
-                    longSingleBlock && !expanded ? "line-clamp-4" : undefined
-                  }
-                >
-                  <GitHubBlockList blocks={shownBlocks} />
-                </div>
-                {truncated ? (
+              <AnimatedHeight watchKey={expanded}>
+                <div className="relative">
                   <div
-                    aria-hidden="true"
-                    data-ghpr-fade=""
-                    className="ws-ghpr-fade pointer-events-none absolute inset-x-0 bottom-0"
-                  />
-                ) : null}
-              </div>
+                    className={
+                      longSingleBlock && !expanded ? "line-clamp-4" : undefined
+                    }
+                  >
+                    <GitHubBlockList blocks={shownBlocks} />
+                  </div>
+                  {collapsible ? (
+                    <div
+                      aria-hidden="true"
+                      data-ghpr-fade={truncated ? "" : undefined}
+                      className={`ws-ghpr-fade pointer-events-none absolute inset-x-0 bottom-0 ${
+                        truncated ? "opacity-100" : "opacity-0"
+                      }`}
+                    />
+                  ) : null}
+                </div>
+              </AnimatedHeight>
               {collapsible ? (
                 <button
                   type="button"
                   data-ghpr-toggle=""
                   aria-expanded={expanded}
                   onClick={() => setExpanded((prev) => !prev)}
-                  className="ws-ghpr-toggle ws-t-label mt-2 cursor-pointer border-0 bg-transparent p-0 font-medium"
+                  className="ws-ghpr-toggle ws-t-label mt-2 cursor-pointer border-0 bg-transparent p-0 font-medium transition-colors duration-150"
                 >
                   {expanded ? "Show less" : "Show full description"}
                 </button>
@@ -5121,7 +5138,7 @@ function PullRequestModule({
             </div>
           ) : null}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </section>
   );
 }
@@ -5443,7 +5460,7 @@ function CopyButton({ copy }: { copy: DocumentCopy }) {
     <button
       type="button"
       onClick={copy.onClick}
-      className="ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 whitespace-nowrap text-muted-foreground transition-colors duration-150 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {copy.icon}
       {copy.label}
@@ -5674,7 +5691,7 @@ function PlanView({
           <p
             role="status"
             data-plan-approved=""
-            className="ws-t-detail m-0 flex items-center gap-1.5 border-t border-border/60 pt-4 text-muted-foreground"
+            className="ws-doc-fade-in ws-t-detail m-0 flex items-center gap-1.5 border-t border-border/60 pt-4 text-muted-foreground"
           >
             <Glyph
               path={CHECK}
@@ -5717,7 +5734,7 @@ function PlanView({
               disabled={controls ? busy : undefined}
               onClick={() => controls?.onReply(reply)}
               {...{ [PATH]: `plan.replies[${i}]` }}
-              className="ws-t-control flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-dashed border-input py-1.5 pr-2 pl-2.5 text-left font-normal text-foreground hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
+              className="ws-t-control flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-dashed border-input py-1.5 pr-2 pl-2.5 text-left font-normal text-foreground transition-[background-color,border-color,color] duration-150 hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
             >
               <span className="min-w-0">
                 <PlanReplyText text={reply} />

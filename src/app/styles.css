@@ -3097,6 +3097,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
   .ws-ghpr-fade {
     height: min(3.5rem, 55%);
+    transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
     background: linear-gradient(
       to bottom,
       color-mix(in oklab, var(--ws-gh-surface) 0%, transparent) 0%,
@@ -3466,9 +3467,57 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-finding-nested-row[data-interactive="true"]:hover {
     background: var(--ws-enhanced-row-hover);
   }
-  details[open] > summary .ws-finding-glance,
-  details[open] > summary .ws-finding-flag {
+  details[data-ws-closing] > summary [data-icon="ChevronRight"] {
+    rotate: 0deg;
+  }
+  details[open]:not([data-ws-measure-closed]) > summary .ws-finding-glance,
+  details[open]:not([data-ws-measure-closed]) > summary .ws-finding-flag {
     display: none;
+  }
+  @keyframes ws-doc-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .ws-doc-fade-in {
+    animation: ws-doc-fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @keyframes ws-lightbox-scrim-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes ws-lightbox-dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .ws-lightbox-scrim-in {
+    animation: ws-lightbox-scrim-in 160ms ease-out;
+  }
+  .ws-lightbox-dialog-in {
+    animation: ws-lightbox-dialog-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ws-ghpr-fade {
+      transition: none;
+    }
+    .ws-doc-fade-in,
+    .ws-lightbox-scrim-in,
+    .ws-lightbox-dialog-in {
+      animation: ws-doc-fade-in 120ms linear;
+    }
   }
   .ws-excerpt-peek-mask {
     -webkit-mask-image: linear-gradient(

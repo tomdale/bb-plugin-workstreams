@@ -127,10 +127,10 @@ interface PanGesture {
 }
 
 const CONTROL_BUTTON_CLASS =
-  "ws-t-control inline-flex h-6 cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-2 text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
+  "ws-t-control inline-flex h-6 cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-2 text-foreground transition-colors duration-150 hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
 
 const ICON_BUTTON_CLASS =
-  "ws-t-control inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-transparent text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
+  "ws-t-control inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-transparent text-foreground transition-colors duration-150 hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function ImageLightbox({
   items,
@@ -470,8 +470,8 @@ export function ImageLightbox({
       }}
       className={
         contentPane
-          ? "absolute inset-0 z-[60] flex items-center justify-center rounded-[inherit] bg-surface-scrim p-4"
-          : "fixed inset-0 z-[60] flex items-center justify-center bg-surface-scrim p-4"
+          ? "ws-lightbox-scrim-in absolute inset-0 z-[60] flex items-center justify-center rounded-[inherit] bg-surface-scrim p-4"
+          : "ws-lightbox-scrim-in fixed inset-0 z-[60] flex items-center justify-center bg-surface-scrim p-4"
       }
     >
       <div
@@ -480,7 +480,7 @@ export function ImageLightbox({
         aria-modal="true"
         aria-label={active.caption}
         tabIndex={-1}
-        className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg focus:outline-none"
+        className="ws-lightbox-dialog-in flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg focus:outline-none"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-3.5 py-2 text-[12px]">
           <span className="min-w-0 truncate font-medium text-foreground">

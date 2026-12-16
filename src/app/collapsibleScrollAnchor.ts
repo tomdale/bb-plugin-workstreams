@@ -128,7 +128,9 @@ export function resolveCollapsibleInteraction(
   if (interactive.tagName === "SUMMARY") {
     const details = interactive.parentElement;
     if (!(details instanceof HTMLDetailsElement)) return null;
-    if (details.open) return { kind: "collapse", trigger: interactive };
+    if (details.open && !details.hasAttribute("data-ws-closing")) {
+      return { kind: "collapse", trigger: interactive };
+    }
     return {
       kind: "expand",
       trigger: interactive,

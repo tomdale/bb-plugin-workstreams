@@ -1,0 +1,308 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, act } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AnimatedCollapse,
+  AnimatedDetails,
+  AnimatedHeight,
+  disclosureCloseMs,
+  disclosureOpenMs,
+} from "../../../src/app/postTurn/disclosureMotion.tsx";
+
+const originalAnimate = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  "animate",
+);
+
+afterEach(() => {
+  cleanup();
+  if (originalAnimate) {
+    Object.defineProperty(Element.prototype, "animate", originalAnimate);
+  } else {
+    Reflect.deleteProperty(Element.prototype, "animate");
+  }
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+type RecordedEffect = {
+  el: HTMLElement;
+  frames: Keyframe[];
+  timing: KeyframeAnimationOptions;
+  onfinish: (() => void) | null;
+  cancel: ReturnType<typeof vi.fn>;
+};
+
+function installWaapiRecorder() {
+  const effects: RecordedEffect[] = [];
+  Object.defineProperty(Element.prototype, "animate", {
+    configurable: true,
+    value: function (
+      this: HTMLElement,
+      frames: Keyframe[],
+      timing: KeyframeAnimationOptions,
+    ) {
+      const effect: RecordedEffect = {
+        el: this,
+        frames,
+        timing,
+        onfinish: null,
+        cancel: vi.fn(),
+      };
+      effects.push(effect);
+      return effect;
+    },
+  });
+  return effects;
+}
+
+describe("disclosureMotion", () => {
+  it("scales open and close durations within bounded ranges", () => {
+    expect(disclosureOpenMs(20)).toBe(180);
+    expect(disclosureOpenMs(200)).toBe(220);
+    expect(disclosureOpenMs(1000)).toBe(320);
+    expect(disclosureCloseMs(20)).toBe(160);
+    expect(disclosureCloseMs(200)).toBe(190);
+    expect(disclosureCloseMs(1000)).toBe(280);
+  });
+
+  it("animates AnimatedDetails open, close, and mid-close reversal without snapping", () => {
+    const effects = installWaapiRecorder();
+    const view = render(
+      <AnimatedDetails data-testid="details">
+        <summary data-testid="summary">Checks</summary>
+        <div data-testid="body">Body lines</div>
+      </AnimatedDetails>,
+    );
+    const details = view.getByTestId("details") as HTMLDetailsElement;
+    const summary = view.getByTestId("summary");
+    const body = view.getByTestId("body");
+
+    summary.getBoundingClientRect = () => new DOMRect(0, 0, 400, 36);
+    let currentHeight = 36;
+    details.getBoundingClientRect = () =>
+      new DOMRect(0, 0, 400, details.open ? currentHeight : 36);
+
+    // Open
+    currentHeight = 236;
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+    const openHeight = effects.find((e) => e.el === details)!;
+    expect(openHeight.frames.map((f) => f.height)).toEqual(["36px", "236px"]);
+    const openBody = effects.find((e) => e.el === body)!;
+    expect(openBody.frames.map((f) => f.opacity)).toEqual([0, 1]);
+    openHeight.onfinish?.();
+
+    // Start closing: keeps `open` while animating down and sets `data-ws-closing`
+    effects.length = 0;
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+    expect(details.hasAttribute("data-ws-closing")).toBe(true);
+    const closeHeight = effects.find((e) => e.el === details)!;
+    expect(closeHeight.frames.map((f) => f.height)).toEqual(["236px", "36px"]);
+
+    // Mid-close reversal at 140px retargets smoothly back to 236px once the
+    // close animation is cancelled and layout returns to its natural height.
+    currentHeight = 140;
+    closeHeight.cancel.mockImplementation(() => {
+      currentHeight = 236;
+    });
+    effects.length = 0;
+    fireEvent.click(summary);
+    expect(closeHeight.cancel).toHaveBeenCalledOnce();
+    expect(details.hasAttribute("data-ws-closing")).toBe(false);
+    expect(details.open).toBe(true);
+    const reverseHeight = effects.find((e) => e.el === details)!;
+    expect(reverseHeight.frames.map((f) => f.height)).toEqual([
+      "140px",
+      "236px",
+    ]);
+
+    // Full close completes and clears `open`
+    currentHeight = 236;
+    reverseHeight.onfinish?.();
+    effects.length = 0;
+    fireEvent.click(summary);
+    const finalClose = effects.find((e) => e.el === details)!;
+    act(() => {
+      finalClose.onfinish?.();
+    });
+    expect(details.open).toBe(false);
+    expect(details.hasAttribute("data-ws-closing")).toBe(false);
+  });
+
+  it("animates controlled AnimatedDetails on Expand all / Collapse all", () => {
+    const effects = installWaapiRecorder();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle all
+          </button>
+          <AnimatedDetails
+            data-testid="details"
+            open={open}
+            onOpenChange={setOpen}
+          >
+            <summary data-testid="summary">Group</summary>
+            <div data-testid="body">Items</div>
+          </AnimatedDetails>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    const details = view.getByTestId("details") as HTMLDetailsElement;
+    const summary = view.getByTestId("summary");
+    summary.getBoundingClientRect = () => new DOMRect(0, 0, 400, 40);
+    details.getBoundingClientRect = () =>
+      new DOMRect(0, 0, 400, details.open ? 240 : 40);
+
+    fireEvent.click(view.getByRole("button", { name: "Toggle all" }));
+    expect(details.open).toBe(true);
+    expect(
+      effects.find((e) => e.el === details)?.frames.map((f) => f.height),
+    ).toEqual(["40px", "240px"]);
+
+    effects.length = 0;
+    fireEvent.click(view.getByRole("button", { name: "Toggle all" }));
+    expect(details.open).toBe(true);
+    expect(details.hasAttribute("data-ws-closing")).toBe(true);
+    const closeAnim = effects.find((e) => e.el === details)!;
+    act(() => {
+      closeAnim.onfinish?.();
+    });
+    expect(details.open).toBe(false);
+  });
+
+  it("animates AnimatedCollapse open and keeps content mounted during close", () => {
+    const effects = installWaapiRecorder();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle
+          </button>
+          <AnimatedCollapse open={open}>
+            <div data-testid="panel">Panel body</div>
+          </AnimatedCollapse>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    expect(view.queryByTestId("panel")).toBeNull();
+
+    // Mock bounding box for the collapse wrapper via prototype spy
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.querySelector?.("[data-testid='panel']")) {
+          return new DOMRect(0, 0, 400, 180);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      },
+    );
+
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(view.getByTestId("panel")).not.toBeNull();
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["0px", "180px"]);
+    expect(effects[1]?.frames.map((f) => f.opacity)).toEqual([0, 1]);
+
+    effects.length = 0;
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    // Still mounted while closing animation runs
+    expect(view.getByTestId("panel")).not.toBeNull();
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["180px", "0px"]);
+    act(() => {
+      effects[0]?.onfinish?.();
+    });
+    expect(view.queryByTestId("panel")).toBeNull();
+  });
+
+  it("uses opacity-only linear fades under prefers-reduced-motion", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const effects = installWaapiRecorder();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle
+          </button>
+          <AnimatedCollapse open={open}>
+            <div data-testid="panel">Reduced</div>
+          </AnimatedCollapse>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(effects).toHaveLength(1);
+    expect(effects[0]?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(effects[0]?.timing).toMatchObject({
+      duration: 120,
+      easing: "linear",
+    });
+  });
+
+  it("animates AnimatedHeight when watchKey changes (e.g. loading -> loaded or peek -> full)", () => {
+    const effects = installWaapiRecorder();
+    let height = 100;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 0, 400, height),
+    );
+
+    function Harness() {
+      const [expanded, setExpanded] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              height = expanded ? 100 : 340;
+              setExpanded((v) => !v);
+            }}
+          >
+            Toggle
+          </button>
+          <AnimatedHeight watchKey={expanded}>
+            <div>{expanded ? "Full" : "Peek"}</div>
+          </AnimatedHeight>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    expect(effects).toHaveLength(0);
+
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(effects).toHaveLength(1);
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["100px", "340px"]);
+  });
+
+  it("settles synchronously without WAAPI", () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)}>
+            Toggle
+          </button>
+          <AnimatedCollapse open={open}>
+            <div data-testid="panel">Sync</div>
+          </AnimatedCollapse>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(view.getByTestId("panel")).not.toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(view.queryByTestId("panel")).toBeNull();
+  });
+});
