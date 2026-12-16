@@ -802,6 +802,7 @@ export function SidebarPreview({
   editedSection?: PreviewSectionEdit | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [hasMoreBelow, setHasMoreBelow] = useState(true);
   const [recentOpen, setRecentOpen] = useState(true);
   const [workstreamsOpen, setWorkstreamsOpen] = useState(true);
   const [openWorkstreams, setOpenWorkstreams] = useState<
@@ -817,6 +818,36 @@ export function SidebarPreview({
   const [recentPages, setRecentPages] = useState(1);
   const [archivedPages, setArchivedPages] = useState(1);
   const [snoozedPages, setSnoozedPages] = useState(1);
+
+  const syncScrollFade = () => {
+    const node = scrollRef.current;
+    if (!node) return;
+    setHasMoreBelow(node.scrollTop + node.clientHeight < node.scrollHeight - 2);
+  };
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(syncScrollFade);
+    return () => cancelAnimationFrame(frame);
+  }, [
+    sidebar.showUpNext,
+    sidebar.showRecent,
+    sidebar.showArchived,
+    sidebar.showSnoozed,
+    sidebar.rows,
+    sidebar.recentLimit,
+    sidebar.archivedLimit,
+    sidebar.snoozedLimit,
+    upNextShown,
+    upNextExpanded,
+    recentOpen,
+    workstreamsOpen,
+    archivedOpen,
+    snoozedOpen,
+    openWorkstreams,
+    recentPages,
+    archivedPages,
+    snoozedPages,
+  ]);
 
   const [lastUpNextShown, setLastUpNextShown] = useState(upNextShown);
   if (lastUpNextShown !== upNextShown) {
@@ -939,261 +970,273 @@ export function SidebarPreview({
                 : null;
 
   return (
-    <div
-      ref={scrollRef}
-      data-sidebar-preview=""
-      data-timestamps={sidebar.timestamps}
-      data-thread-count={sidebar.threadCount}
-      data-needs-you-count={sidebar.needsYouCount}
-      className="ws-sidebar-preview max-h-144 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-2.5 text-sidebar-foreground select-none"
-      style={
-        {
-          "--ws-group-slot-width": `${FULL_SLOT_PX}px`,
-          "--ws-group-slot-margin": "0px",
-          "--ws-group-slot-opacity": "1",
-        } as CSSProperties
-      }
-    >
-      {sidebar.showUpNext ? (
-        <div
-          data-preview-section="up-next"
-          className="ws-needs mb-2.5 flex flex-col px-1 pt-1.5 pb-1" // slop-ok: 2 the Up Next band, an established product surface
-        >
-          <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-1.5">
-            <span className="ws-band-heading ws-needs-heading text-[12px] font-semibold">
-              Up Next
-            </span>
+    <div className="relative overflow-hidden rounded-lg border border-border bg-sidebar dark:border-input/60">
+      <div
+        ref={scrollRef}
+        onScroll={syncScrollFade}
+        data-sidebar-preview=""
+        data-timestamps={sidebar.timestamps}
+        data-thread-count={sidebar.threadCount}
+        data-needs-you-count={sidebar.needsYouCount}
+        className="ws-sidebar-preview max-h-112 overflow-y-auto overscroll-contain px-2 pt-2 pb-3 text-sidebar-foreground select-none"
+        style={
+          {
+            "--ws-group-slot-width": `${FULL_SLOT_PX}px`,
+            "--ws-group-slot-margin": "0px",
+            "--ws-group-slot-opacity": "1",
+          } as CSSProperties
+        }
+      >
+        {sidebar.showUpNext ? (
+          <div
+            data-preview-section="up-next"
+            className="ws-needs mb-2.5 flex flex-col px-1 pt-1.5 pb-1" // slop-ok: 2 the Up Next band, an established product surface
+          >
+            <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-1.5">
+              <span className="ws-band-heading ws-needs-heading text-[12px] font-semibold">
+                Up Next
+              </span>
+            </div>
+            <ul className="mt-0.5">
+              {upNextVisible.map((item) => (
+                <li key={item.id} className="list-none">
+                  <PreviewRow
+                    item={item}
+                    placement="up-next"
+                    rows={sidebar.rows}
+                    timestamps={sidebar.timestamps}
+                    slotWidth={FULL_SLOT_PX}
+                    previewHover={hoverTargetKey === `up-next:${item.id}`}
+                  />
+                </li>
+              ))}
+            </ul>
+            <PreviewPagination
+              nextCount={upNextRemaining}
+              expanded={upNextExpanded}
+              onMore={() => setUpNextExpanded(true)}
+              onLess={() => setUpNextExpanded(false)}
+              toneClass="ws-needs-input-text"
+              paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset + 8}
+            />
           </div>
-          <ul className="mt-0.5">
-            {upNextVisible.map((item) => (
-              <li key={item.id} className="list-none">
-                <PreviewRow
-                  item={item}
-                  placement="up-next"
-                  rows={sidebar.rows}
-                  timestamps={sidebar.timestamps}
-                  slotWidth={FULL_SLOT_PX}
-                  previewHover={hoverTargetKey === `up-next:${item.id}`}
-                />
-              </li>
-            ))}
-          </ul>
-          <PreviewPagination
-            nextCount={upNextRemaining}
-            expanded={upNextExpanded}
-            onMore={() => setUpNextExpanded(true)}
-            onLess={() => setUpNextExpanded(false)}
-            toneClass="ws-needs-input-text"
-            paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset + 8}
-          />
-        </div>
-      ) : null}
+        ) : null}
 
-      {sidebar.showRecent ? (
-        <div data-preview-section="recent" className="mb-2.5">
+        {sidebar.showRecent ? (
+          <div data-preview-section="recent" className="mb-2.5">
+            <PreviewSectionHeading
+              title="Recents"
+              open={recentOpen}
+              count={recentWindow.rows.length}
+              onToggleFold={() => setRecentOpen((open) => !open)}
+            />
+            {recentOpen ? (
+              <>
+                <ul>
+                  {recentWindow.rows.map((item) => (
+                    <li key={item.id} className="list-none">
+                      <PreviewRow
+                        item={item}
+                        placement="recent"
+                        rows={sidebar.rows}
+                        timestamps={sidebar.timestamps}
+                        slotWidth={FULL_SLOT_PX}
+                        previewHover={hoverTargetKey === `recent:${item.id}`}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <PreviewPagination
+                  nextCount={recentWindow.nextCount}
+                  expanded={recentWindow.expanded}
+                  onMore={() => setRecentPages((pages) => pages + 1)}
+                  onLess={() => setRecentPages(1)}
+                />
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div data-preview-section="workstreams">
           <PreviewSectionHeading
-            title="Recents"
-            open={recentOpen}
-            count={recentWindow.rows.length}
-            onToggleFold={() => setRecentOpen((open) => !open)}
+            title="Workstreams"
+            open={workstreamsOpen}
+            onToggleFold={() => setWorkstreamsOpen((open) => !open)}
           />
-          {recentOpen ? (
-            <>
-              <ul>
-                {recentWindow.rows.map((item) => (
-                  <li key={item.id} className="list-none">
-                    <PreviewRow
-                      item={item}
-                      placement="recent"
-                      rows={sidebar.rows}
-                      timestamps={sidebar.timestamps}
-                      slotWidth={FULL_SLOT_PX}
-                      previewHover={hoverTargetKey === `recent:${item.id}`}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <PreviewPagination
-                nextCount={recentWindow.nextCount}
-                expanded={recentWindow.expanded}
-                onMore={() => setRecentPages((pages) => pages + 1)}
-                onLess={() => setRecentPages(1)}
-              />
-            </>
+          {workstreamsOpen ? (
+            <div className="flex flex-col">
+              {WORKSTREAMS.map((group, index) => {
+                const open = Boolean(openWorkstreams[group.id]);
+                const collapsed = !open;
+                const previous = index > 0 ? WORKSTREAMS[index - 1]! : null;
+                const previousOpen = previous
+                  ? Boolean(openWorkstreams[previous.id])
+                  : false;
+                const counts = headerCounts(
+                  { total: group.threads.length, needsYou: group.needsYou },
+                  collapsed,
+                  sidebar,
+                );
+                return (
+                  <div
+                    key={group.id}
+                    data-preview-workstream={group.id}
+                    data-collapsed={collapsed ? "" : undefined}
+                    style={
+                      {
+                        marginTop:
+                          index > 0 && previousOpen
+                            ? SIDEBAR_GEOMETRY.gaps.item
+                            : 0,
+                        ...workstreamColorStyle(group.color),
+                      } as CSSProperties
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-preview-ws-header=""
+                      aria-expanded={open}
+                      aria-label={`${open ? "Collapse" : "Expand"} ${group.name}`}
+                      onClick={() => toggleWorkstream(group.id)}
+                      className="ws-row group/row relative flex w-full cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      style={{
+                        height: SIDEBAR_GEOMETRY.workstreamHeader.height,
+                        paddingLeft: SIDEBAR_GEOMETRY.workstreamHeader.indent,
+                      }}
+                    >
+                      <span className="relative flex min-w-0 flex-1 items-center gap-1">
+                        <WorkstreamName
+                          name={group.name}
+                          accent
+                          className="ws-text-workstream"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground group-hover/row:text-foreground"
+                        >
+                          <FoldChevron open={open} />
+                        </span>
+                      </span>
+                      <span className="relative flex shrink-0 items-center gap-1 empty:hidden">
+                        {counts.needsYou ? (
+                          <CountPill // slop-ok: 2 the product's need-you count pill, an established header pattern
+                            data-preview-needs-you=""
+                            aria-label={needYouLabel(group.needsYou)}
+                          >
+                            {group.needsYou}
+                          </CountPill>
+                        ) : null}
+                        {counts.total ? (
+                          <span
+                            data-preview-total=""
+                            className="text-[11px] tabular-nums text-muted-foreground"
+                          >
+                            {group.threads.length}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                    {open ? (
+                      <ul>
+                        {group.threads.map((item) => (
+                          <li key={item.id} className="list-none">
+                            <PreviewRow
+                              item={item}
+                              placement="group"
+                              rows={sidebar.rows}
+                              timestamps={sidebar.timestamps}
+                              slotWidth={FULL_SLOT_PX}
+                              previewHover={
+                                hoverTargetKey === `group:${item.id}`
+                              }
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
           ) : null}
         </div>
-      ) : null}
 
-      <div data-preview-section="workstreams">
-        <PreviewSectionHeading
-          title="Workstreams"
-          open={workstreamsOpen}
-          onToggleFold={() => setWorkstreamsOpen((open) => !open)}
-        />
-        {workstreamsOpen ? (
-          <div className="flex flex-col">
-            {WORKSTREAMS.map((group, index) => {
-              const open = Boolean(openWorkstreams[group.id]);
-              const collapsed = !open;
-              const previous = index > 0 ? WORKSTREAMS[index - 1]! : null;
-              const previousOpen = previous
-                ? Boolean(openWorkstreams[previous.id])
-                : false;
-              const counts = headerCounts(
-                { total: group.threads.length, needsYou: group.needsYou },
-                collapsed,
-                sidebar,
-              );
-              return (
-                <div
-                  key={group.id}
-                  data-preview-workstream={group.id}
-                  data-collapsed={collapsed ? "" : undefined}
-                  style={
-                    {
-                      marginTop:
-                        index > 0 && previousOpen
-                          ? SIDEBAR_GEOMETRY.gaps.item
-                          : 0,
-                      ...workstreamColorStyle(group.color),
-                    } as CSSProperties
-                  }
-                >
-                  <button
-                    type="button"
-                    data-preview-ws-header=""
-                    aria-expanded={open}
-                    aria-label={`${open ? "Collapse" : "Expand"} ${group.name}`}
-                    onClick={() => toggleWorkstream(group.id)}
-                    className="ws-row group/row relative flex w-full cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    style={{
-                      height: SIDEBAR_GEOMETRY.workstreamHeader.height,
-                      paddingLeft: SIDEBAR_GEOMETRY.workstreamHeader.indent,
-                    }}
-                  >
-                    <span className="relative flex min-w-0 flex-1 items-center gap-1">
-                      <WorkstreamName
-                        name={group.name}
-                        accent
-                        className="ws-text-workstream"
+        {sidebar.showArchived ? (
+          <div data-preview-section="archived" className="mt-2.5">
+            <PreviewSectionHeading
+              title="Archived"
+              open={archivedOpen}
+              count={ARCHIVED_THREADS.length}
+              onToggleFold={() => setArchivedOpen((open) => !open)}
+            />
+            {archivedOpen ? (
+              <>
+                <ul>
+                  {archivedWindow.rows.map((item) => (
+                    <li key={item.id} className="list-none">
+                      <PreviewRow
+                        item={item}
+                        placement="archived"
+                        rows={sidebar.rows}
+                        timestamps={sidebar.timestamps}
+                        slotWidth={0}
+                        previewHover={hoverTargetKey === `archived:${item.id}`}
                       />
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground group-hover/row:text-foreground"
-                      >
-                        <FoldChevron open={open} />
-                      </span>
-                    </span>
-                    <span className="relative flex shrink-0 items-center gap-1 empty:hidden">
-                      {counts.needsYou ? (
-                        <CountPill // slop-ok: 2 the product's need-you count pill, an established header pattern
-                          data-preview-needs-you=""
-                          aria-label={needYouLabel(group.needsYou)}
-                        >
-                          {group.needsYou}
-                        </CountPill>
-                      ) : null}
-                      {counts.total ? (
-                        <span
-                          data-preview-total=""
-                          className="text-[11px] tabular-nums text-muted-foreground"
-                        >
-                          {group.threads.length}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                  {open ? (
-                    <ul>
-                      {group.threads.map((item) => (
-                        <li key={item.id} className="list-none">
-                          <PreviewRow
-                            item={item}
-                            placement="group"
-                            rows={sidebar.rows}
-                            timestamps={sidebar.timestamps}
-                            slotWidth={FULL_SLOT_PX}
-                            previewHover={hoverTargetKey === `group:${item.id}`}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              );
-            })}
+                    </li>
+                  ))}
+                </ul>
+                <PreviewPagination
+                  nextCount={archivedWindow.nextCount}
+                  expanded={archivedWindow.expanded}
+                  onMore={() => setArchivedPages((pages) => pages + 1)}
+                  onLess={() => setArchivedPages(1)}
+                />
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
+        {sidebar.showSnoozed ? (
+          <div data-preview-section="snoozed" className="mt-1">
+            <PreviewSectionHeading
+              title="Snoozed"
+              open={snoozedOpen}
+              count={SNOOZED_THREADS.length}
+              onToggleFold={() => setSnoozedOpen((open) => !open)}
+            />
+            {snoozedOpen ? (
+              <>
+                <ul>
+                  {snoozedWindow.rows.map((item) => (
+                    <li key={item.id} className="list-none">
+                      <PreviewRow
+                        item={item}
+                        placement="snoozed"
+                        rows={sidebar.rows}
+                        timestamps={sidebar.timestamps}
+                        slotWidth={FULL_SLOT_PX}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <PreviewPagination
+                  nextCount={snoozedWindow.nextCount}
+                  expanded={snoozedWindow.expanded}
+                  onMore={() => setSnoozedPages((pages) => pages + 1)}
+                  onLess={() => setSnoozedPages(1)}
+                />
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>
-
-      {sidebar.showArchived ? (
-        <div data-preview-section="archived" className="mt-2.5">
-          <PreviewSectionHeading
-            title="Archived"
-            open={archivedOpen}
-            count={ARCHIVED_THREADS.length}
-            onToggleFold={() => setArchivedOpen((open) => !open)}
-          />
-          {archivedOpen ? (
-            <>
-              <ul>
-                {archivedWindow.rows.map((item) => (
-                  <li key={item.id} className="list-none">
-                    <PreviewRow
-                      item={item}
-                      placement="archived"
-                      rows={sidebar.rows}
-                      timestamps={sidebar.timestamps}
-                      slotWidth={0}
-                      previewHover={hoverTargetKey === `archived:${item.id}`}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <PreviewPagination
-                nextCount={archivedWindow.nextCount}
-                expanded={archivedWindow.expanded}
-                onMore={() => setArchivedPages((pages) => pages + 1)}
-                onLess={() => setArchivedPages(1)}
-              />
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
-      {sidebar.showSnoozed ? (
-        <div data-preview-section="snoozed" className="mt-1">
-          <PreviewSectionHeading
-            title="Snoozed"
-            open={snoozedOpen}
-            count={SNOOZED_THREADS.length}
-            onToggleFold={() => setSnoozedOpen((open) => !open)}
-          />
-          {snoozedOpen ? (
-            <>
-              <ul>
-                {snoozedWindow.rows.map((item) => (
-                  <li key={item.id} className="list-none">
-                    <PreviewRow
-                      item={item}
-                      placement="snoozed"
-                      rows={sidebar.rows}
-                      timestamps={sidebar.timestamps}
-                      slotWidth={FULL_SLOT_PX}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <PreviewPagination
-                nextCount={snoozedWindow.nextCount}
-                expanded={snoozedWindow.expanded}
-                onMore={() => setSnoozedPages((pages) => pages + 1)}
-                onLess={() => setSnoozedPages(1)}
-              />
-            </>
-          ) : null}
-        </div>
-      ) : null}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "ws-sidebar-preview-fade pointer-events-none absolute inset-x-0 bottom-0 h-8 transition-opacity duration-150",
+          hasMoreBelow ? "opacity-100" : "opacity-0",
+        )}
+      />
     </div>
   );
 }

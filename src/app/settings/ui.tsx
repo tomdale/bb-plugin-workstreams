@@ -85,15 +85,17 @@ export function SettingSwitch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed",
+        "relative inline-flex shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed",
         size === "sm" ? "h-4 w-7" : "h-[18px] w-[32px]",
-        checked ? "bg-primary" : "bg-muted-foreground/35",
+        checked
+          ? "border-transparent bg-primary"
+          : "border-transparent bg-muted-foreground/35 dark:border-border dark:bg-input",
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none rounded-full bg-background shadow-sm transition-transform",
+          "pointer-events-none rounded-full bg-primary-foreground shadow-sm transition-transform",
           size === "sm" ? "size-3" : "size-3.5",
           checked
             ? size === "sm"
@@ -794,7 +796,7 @@ export function SegmentedControl<V extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "h-7 items-center rounded-md border border-border bg-background p-0.5",
+        "h-7 items-center rounded-md border border-border bg-muted/60 p-0.5 dark:bg-card",
         fullWidth ? "flex w-full" : "inline-flex",
       )}
     >
@@ -807,7 +809,7 @@ export function SegmentedControl<V extends string>({
               "relative flex h-full cursor-pointer items-center justify-center rounded px-2 text-xs whitespace-nowrap transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
               fullWidth ? "min-w-0 flex-1" : compact ? "min-w-12" : "min-w-16",
               selected
-                ? "bg-accent font-medium text-foreground shadow-sm"
+                ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border/70 dark:bg-input/85 dark:ring-border"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

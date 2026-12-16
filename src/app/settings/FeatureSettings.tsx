@@ -162,7 +162,7 @@ export const COUNT_VISIBILITY_OPTIONS = [
 
 const THREAD_UNIT = ["thread", "threads"] as const;
 
-export function SidebarSettings({ heading }: { heading?: string } = {}) {
+export function SidebarSettings() {
   const { prefs, update, error } = useFeaturePrefs();
   const [editedSection, setEditedSection] = useState<PreviewSectionEdit | null>(
     null,
@@ -273,11 +273,6 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
       <SettingsSaveError error={error} />
       <div className="flex flex-col gap-10 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start @min-[44rem]/settings:justify-between">
         <div className="min-w-0 flex-1 @min-[44rem]/settings:max-w-sm">
-          {heading ? (
-            <h3 className="mb-4 text-[15px] font-semibold leading-6 tracking-tight text-foreground">
-              {heading}
-            </h3>
-          ) : null}
           <div className="space-y-7">
             <section aria-label="Sections">
               <h4 className="mb-2 text-xs font-medium text-muted-foreground">
@@ -377,30 +372,31 @@ export function SidebarSettings({ heading }: { heading?: string } = {}) {
               <h4 className="mb-2 text-xs font-medium text-muted-foreground">
                 Home screen
               </h4>
-              <SettingRow
-                label="Up Next and workstreams on phones"
-                description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
-                control={
+              <div className="flex min-w-0 items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-foreground">
+                    Up Next and workstreams on phones
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    Replaces BB&apos;s Recent list on a phone&apos;s Home screen
+                    with {"Up\u00A0Next"} over your threads by workstream.
+                  </p>
+                </div>
+                <div className="mt-0.5 shrink-0">
                   <SettingSwitch
                     size="sm"
                     label="Up Next and workstreams on phones"
                     checked={prefs.sidebar.phoneHome}
                     onChange={(phoneHome) => updateSidebar({ phoneHome })}
                   />
-                }
-              />
+                </div>
+              </div>
             </section>
           </div>
         </div>
 
         <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:sticky @min-[44rem]/settings:top-4 @min-[44rem]/settings:w-72">
-          <h4
-            className={
-              heading
-                ? "mb-1.5 pt-1 text-xs leading-4 font-medium text-muted-foreground"
-                : "mb-1.5 text-xs leading-4 font-medium text-muted-foreground"
-            }
-          >
+          <h4 className="mb-2 text-xs font-medium text-muted-foreground">
             Preview
           </h4>
           <SidebarPreview

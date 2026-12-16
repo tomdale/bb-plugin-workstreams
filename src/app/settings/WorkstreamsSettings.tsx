@@ -303,7 +303,7 @@ export function WorkstreamsSettings() {
           container-type on the body never blocks position: sticky. */}
       <div
         ref={stickyRef}
-        className="sticky top-0 z-20 -mx-1 border-b border-border/70 bg-background px-1 pt-1 pb-2.5"
+        className="sticky top-0 z-20 border-b border-border/70 bg-background pt-1 pb-2"
       >
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -366,7 +366,7 @@ export function WorkstreamsSettings() {
           </button>
         </div>
 
-        <div className="relative mt-2.5 flex min-w-0 items-center">
+        <div className="relative mt-2 flex min-w-0 items-center">
           {canScrollLeft ? (
             <button
               type="button"
@@ -444,7 +444,7 @@ export function WorkstreamsSettings() {
 
       {/* Scrollable body below the sticky bar carries @container/settings so
           narrow panes wrap controls cleanly without breaking sticky. */}
-      <div className="@container/settings space-y-5 pt-4">
+      <div className="@container/settings space-y-5 pt-3">
         <SpendStatusBanner
           state={spendState.state}
           onResume={() => void spendState.resume()}
@@ -485,7 +485,7 @@ export function WorkstreamsSettings() {
                 sectionRefs.current.sidebar = node ?? undefined;
               }}
             >
-              <SidebarSettings heading="Sidebar" />
+              <SidebarSettings />
             </MajorSection>
 
             <MajorSection
