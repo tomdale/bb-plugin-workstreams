@@ -736,6 +736,88 @@ it("tucks Heading transition and Scroll style inside Transition and motion discl
   ).toBeNull();
 });
 
+it("updates the live Thread preview for title bar actions, row hover actions, heading scroll, and alignment", async () => {
+  const slot = await mount("threads");
+  const preview = await slot.findByRole("region", { name: "Thread preview" });
+  const heading = () =>
+    preview
+      .querySelector("[data-thread-preview-heading]")
+      ?.getAttribute("data-thread-preview-heading");
+  const align = () =>
+    preview
+      .querySelector("[data-thread-preview-align]")
+      ?.getAttribute("data-thread-preview-align");
+  const titleActions = () =>
+    Array.from(preview.querySelectorAll("[data-title-action]")).map((node) =>
+      node.getAttribute("data-title-action"),
+    );
+  const rowActions = () =>
+    Array.from(preview.querySelectorAll("[data-row-action]")).map((node) =>
+      node.getAttribute("data-row-action"),
+    );
+
+  // Starts scrolled in Minimize + Left alignment with all 3 title bar and 3 row hover buttons.
+  expect(heading()).toBe("minimized");
+  expect(align()).toBe("left");
+  expect(titleActions()).toEqual(["pin", "snooze", "archive"]);
+  expect(rowActions()).toEqual(["pin", "snooze", "archive"]);
+
+  // Toggle Title bar actions live.
+  const actionsGroup = slot.getByRole("region", { name: "Action buttons" });
+  fireEvent.click(
+    within(actionsGroup).getByRole("switch", { name: "Pin in title bar" }),
+  );
+  await waitFor(() => expect(titleActions()).toEqual(["snooze", "archive"]));
+
+  // Toggle all Row hover actions off -> falls back to the resting timestamp.
+  fireEvent.click(
+    within(actionsGroup).getByRole("switch", { name: "Pin on row hover" }),
+  );
+  fireEvent.click(
+    within(actionsGroup).getByRole("switch", { name: "Snooze on row hover" }),
+  );
+  fireEvent.click(
+    within(actionsGroup).getByRole("switch", { name: "Archive on row hover" }),
+  );
+  await waitFor(() => expect(rowActions()).toEqual([]));
+  expect(preview.querySelector("[data-thread-preview-row-age]")).toBeTruthy();
+
+  // Switch Title alignment to Centered.
+  fireEvent.click(
+    within(slot.getByRole("radiogroup", { name: "Title alignment" })).getByRole(
+      "radio",
+      { name: "Centered" },
+    ),
+  );
+  await waitFor(() => expect(align()).toBe("center"));
+
+  // Toggle scroll state locally to At top without writing prefs.
+  const callsBeforeScrollToggle = slot.inspection.rpcCalls.length;
+  fireEvent.click(
+    within(
+      within(preview).getByRole("radiogroup", {
+        name: "Preview scroll position",
+      }),
+    ).getByRole("radio", { name: "At top" }),
+  );
+  expect(heading()).toBe("expanded");
+  expect(slot.inspection.rpcCalls).toHaveLength(callsBeforeScrollToggle);
+
+  // Switching Title on scroll to Float snaps the preview back to Scrolled so Float is visible at once.
+  fireEvent.click(
+    within(slot.getByRole("radiogroup", { name: "Title on scroll" })).getByRole(
+      "radio",
+      { name: "Float" },
+    ),
+  );
+  await waitFor(() => expect(heading()).toBe("floating"));
+  expect(
+    preview
+      .querySelector("[data-thread-preview]")
+      ?.getAttribute("data-scroll-state"),
+  ).toBe("scrolled");
+});
+
 it("unifies PR watching, sidebar PR badges, and PR snooze wake events inside GitHubSettings", async () => {
   const slot = await mount("github");
   const watch = await slot.findByRole("switch", {

@@ -38,6 +38,10 @@ import {
   type PreviewSectionId,
 } from "./SidebarPreview.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
+import {
+  ThreadHeaderPreview,
+  type ThreadPreviewScrollState,
+} from "./ThreadHeaderPreview.tsx";
 
 export function useFeaturePrefs() {
   const { prefs, save } = usePrefs();
@@ -699,6 +703,8 @@ export function ThreadsSettings({
 } = {}) {
   const { prefs, update, error } = useFeaturePrefs();
   const { status: projectStatus, projects } = experimental_useSidebarThreads();
+  const [previewScroll, setPreviewScroll] =
+    useState<ThreadPreviewScrollState>("scrolled");
   if (!prefs) return <LoadingState label="Loading settings…" />;
 
   const minimizing = prefs.threads.headingScroll === "minimize";
@@ -814,6 +820,12 @@ export function ThreadsSettings({
         </FieldList>
       </FieldGroup>
 
+      <ThreadHeaderPreview
+        threads={prefs.threads}
+        scrollState={previewScroll}
+        onScrollStateChange={setPreviewScroll}
+      />
+
       <FieldGroup title="Heading">
         <FieldList>
           <FieldRow
@@ -828,9 +840,10 @@ export function ThreadsSettings({
                   { value: "minimize", label: "Minimize" },
                   { value: "float", label: "Float" },
                 ]}
-                onChange={(headingScroll) =>
-                  update({ threads: { headingScroll } })
-                }
+                onChange={(headingScroll) => {
+                  setPreviewScroll("scrolled");
+                  update({ threads: { headingScroll } });
+                }}
               />
             }
           />
@@ -847,9 +860,10 @@ export function ThreadsSettings({
                     { value: "left", label: "Left" },
                     { value: "center", label: "Centered" },
                   ]}
-                  onChange={(headingAlign) =>
-                    update({ threads: { headingAlign } })
-                  }
+                  onChange={(headingAlign) => {
+                    setPreviewScroll("scrolled");
+                    update({ threads: { headingAlign } });
+                  }}
                 />
               }
             />
