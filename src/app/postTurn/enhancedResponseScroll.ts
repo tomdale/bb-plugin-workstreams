@@ -17,7 +17,7 @@
 
 const MIN_TOP_PADDING = 16;
 /** Matches BB's PositionKeeper `bottomThresholdPx` so we never detach near bottom. */
-const BOTTOM_THRESHOLD_PX = 4;
+export const BOTTOM_THRESHOLD_PX = 4;
 /** Bounded window to re-align if StickyGoalHeader or unread divider mounts on the next frame. */
 const SETTLE_MAX_MS = 400;
 const STABLE_FRAMES_REQUIRED = 2;
@@ -55,6 +55,19 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** Runs `fn` while marking `scroller` so Workstreams ignores its synthetic wheel event. */
+export function runProgrammaticScroll<T>(
+  scroller: HTMLElement,
+  fn: () => T,
+): T {
+  programmaticScrollers.add(scroller);
+  try {
+    return fn();
+  } finally {
+    programmaticScrollers.delete(scroller);
+  }
+}
+
 export function findThreadScroller(element: HTMLElement): HTMLElement | null {
   return (
     element.closest<HTMLElement>("[data-thread-window] .thread-scrollbar") ??
@@ -62,7 +75,7 @@ export function findThreadScroller(element: HTMLElement): HTMLElement | null {
   );
 }
 
-function findMessageColumn(scroller: HTMLElement): HTMLElement | null {
+export function findMessageColumn(scroller: HTMLElement): HTMLElement | null {
   const wrapper = scroller.firstElementChild;
   if (!wrapper) return null;
   const attached = wrapper.querySelector<HTMLElement>(
@@ -318,7 +331,7 @@ export function computeEnhancedResponseScrollTarget(
   };
 }
 
-function dispatchSyntheticWheel(scroller: HTMLElement): void {
+export function dispatchSyntheticWheel(scroller: HTMLElement): void {
   const event =
     typeof WheelEvent === "function"
       ? new WheelEvent("wheel", { deltaY: -1 })
@@ -384,21 +397,44 @@ export function applyEnhancedResponseScroll(
 export function detachInPlace(
   scroller: HTMLElement,
 ): ((shift?: number) => void) | null {
-  if (!findMessageColumn(scroller)?.hasAttribute("data-scroll-attached"))
-    return null;
+  const column = findMessageColumn(scroller);
+  if (!column?.hasAttribute("data-scroll-attached")) return null;
   const top = scroller.scrollTop;
   const input = (value: number) => {
-    programmaticScrollers.add(scroller);
-    try {
+    runProgrammaticScroll(scroller, () => {
       dispatchSyntheticWheel(scroller);
       scroller.scrollTop = value;
       scroller.dispatchEvent(new Event("scroll"));
-    } finally {
-      programmaticScrollers.delete(scroller);
-    }
+    });
   };
-  input(top - BOTTOM_THRESHOLD_PX - 1);
-  return (shift = 0) => input(top + shift);
+  if (top >= BOTTOM_THRESHOLD_PX + 1) {
+    input(top - BOTTOM_THRESHOLD_PX - 1);
+  }
+  return (shift = 0) => {
+    const target = Math.max(0, top + shift);
+    if (column.hasAttribute("data-scroll-attached")) {
+      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      if (max - target <= BOTTOM_THRESHOLD_PX) return;
+      runProgrammaticScroll(scroller, () => {
+        if (target < BOTTOM_THRESHOLD_PX + 1) {
+          scroller.scrollTop = max;
+          scroller.dispatchEvent(new Event("scroll"));
+        }
+        dispatchSyntheticWheel(scroller);
+        const seed = Math.max(0, target - (BOTTOM_THRESHOLD_PX + 1));
+        if (Math.abs(scroller.scrollTop - seed) >= 0.5) {
+          scroller.scrollTop = seed;
+          scroller.dispatchEvent(new Event("scroll"));
+        }
+        if (Math.abs(scroller.scrollTop - target) >= 0.5) {
+          scroller.scrollTop = target;
+          scroller.dispatchEvent(new Event("scroll"));
+        }
+      });
+      return;
+    }
+    input(target);
+  };
 }
 
 type SessionState = "pending" | "settling" | "done";

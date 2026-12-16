@@ -17,6 +17,7 @@
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+import { attachCollapsibleScrollAnchor } from "../collapsibleScrollAnchor.ts";
 
 const SCROLL_FOOTER = "[data-scroll-footer]";
 const STICKY_GOAL = "[data-workstreams-sticky-goal]";
@@ -164,6 +165,7 @@ export function useTimelineReviewHost(
     let current = initial;
     mountRef.current = current;
     hostRef.current = host;
+    const detachCollapsibleAnchor = attachCollapsibleScrollAnchor(host);
     placeAtEnd(current.column, host);
     syncClearance(host, current.column, current.scroller);
     setState({ target: host, resolved: true });
@@ -214,6 +216,7 @@ export function useTimelineReviewHost(
     }
 
     return () => {
+      detachCollapsibleAnchor();
       intersection?.disconnect();
       columnObserver?.disconnect();
       contentObserver.disconnect();

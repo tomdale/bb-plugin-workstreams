@@ -56,6 +56,7 @@ import {
   type EnhancedResponseMotion,
 } from "./enhancedResponseMotion.ts";
 import { useEnhancedResponseOverhang } from "./enhancedResponseOverhang.ts";
+import { useCollapsibleScrollAnchor } from "../collapsibleScrollAnchor.ts";
 import {
   clearAllEnhancedResponseTurns,
   setThreadEnhancedResponseTurns,
@@ -900,6 +901,7 @@ function DocumentPanel({
   const [copied, setCopied] = useState(false);
   const enhancedResponseHostRef = useRef<HTMLDivElement>(null);
   useEnhancedResponseOverhang(enhancedResponseHostRef, enhanced);
+  useCollapsibleScrollAnchor(enhancedResponseHostRef);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1_500);

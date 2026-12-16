@@ -1,7 +1,7 @@
 /**
  * Read-only timeline receipt for a completed review triage session.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   UrlLink,
   useRealtime,
@@ -11,6 +11,7 @@ import {
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import { useCollapsibleScrollAnchor } from "../collapsibleScrollAnchor.ts";
 import {
   ThreadMentionMarkdown,
   ThreadMentionText,
@@ -51,6 +52,8 @@ export function ReviewTriageHistoryCard({
   record: ReviewTriageHistory;
 }) {
   const scope = usePortalScopeProps();
+  const cardRef = useRef<HTMLDivElement>(null);
+  useCollapsibleScrollAnchor(cardRef);
   const [expanded, setExpanded] = useState(false);
   const [edits, setEdits] = useState<Record<string, boolean>>({});
   const prUrl = record.pullRequest
@@ -59,6 +62,7 @@ export function ReviewTriageHistoryCard({
 
   return (
     <div
+      ref={cardRef}
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-review-triage-history=""
@@ -141,6 +145,7 @@ export function ReviewTriageHistoryCard({
                       {item.edited && item.originalReplyBody !== undefined ? (
                         <button
                           type="button"
+                          aria-expanded={showEdits}
                           onClick={() =>
                             setEdits((prev) => ({
                               ...prev,

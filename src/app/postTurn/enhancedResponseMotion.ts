@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { EASE_IN_OUT, EASE_OUT } from "../composer/recapMotion.ts";
+import { holdCollapsibleExpansion } from "../collapsibleScrollAnchor.ts";
 import { detachInPlace, findThreadScroller } from "./enhancedResponseScroll.ts";
 import {
   beginArrivingEnhancedResponse,
@@ -436,12 +437,21 @@ export function createEnhancedResponseMotion({
     if (disposed) return;
     expanded = open;
     const calm = reduced();
+    const disclosureAnchor =
+      anchor.querySelector<HTMLElement>("[data-ws-toggle-original]") ?? anchor;
     if (!brief || !canAnimate()) {
+      const hold =
+        open && brief
+          ? holdCollapsibleExpansion(disclosureAnchor, {
+              forceSyncDetach: true,
+            })
+          : null;
       stop();
       settle();
       nodes.forEach((el) =>
         open ? restoreHost(el, brief && el === host) : hideHost(el),
       );
+      hold?.reconcile(true);
       return;
     }
     const band = bandFor(pane);
@@ -460,6 +470,7 @@ export function createEnhancedResponseMotion({
     const limit = Math.max(0, band.bottom - band.top);
     let remaining = limit;
     const attached = Boolean(row.closest("[data-scroll-attached]"));
+    const hold = open ? holdCollapsibleExpansion(disclosureAnchor) : null;
     // With reduced motion the response opens in one step, so the pane leaves
     // the bottom before the response takes its space.
     const place = calm && open && attached && pane ? detachInPlace(pane) : null;
@@ -471,11 +482,7 @@ export function createEnhancedResponseMotion({
     const parts = nodes.map((el, i) => {
       const s = samples[i]!,
         r = rects[i]!;
-      const room = clamp(
-        0,
-        Math.max(band.bottom - r.top, attached && el === host ? limit / 2 : 0),
-        limit,
-      );
+      const room = clamp(0, band.bottom - r.top, limit);
       const cap = Math.min(
         remaining,
         el === host ? Math.min(r.height, room) : visible(r, band),
@@ -490,17 +497,11 @@ export function createEnhancedResponseMotion({
     const duration = open
       ? discloseOpenMs(distance)
       : discloseCloseMs(distance);
-    // Reduced motion ends where the animated opening does, without the travel.
-    // The wrapper's bottom margin collapses with `[data-ws-expanded-original]`'s
-    // top margin, so only the uncollapsed excess adds scroll height.
-    const wrapper = anchor.querySelector<HTMLElement>("[data-ws-post-turn]");
-    const marginDelta = Math.max(
-      0,
-      HOST_MARGIN_PX -
-        (wrapper ? pixels(getComputedStyle(wrapper).marginBottom) : 0),
-    );
-    const opened = parts.find((p) => p.el === host)?.cap;
-    place?.(opened ? opened + marginDelta : 0);
+    // Keep content above the disclosure fixed so the original response expands downward.
+    place?.(0);
+    if (open && (calm || distance === 0)) {
+      hold?.reconcile(true);
+    }
     for (const { el, s, cap } of parts) {
       if (!cap) {
         if (!open) hideHost(el);

@@ -138,6 +138,7 @@ export function TextButton({
   "aria-label"?: string;
   "aria-expanded"?: boolean;
   "aria-keyshortcuts"?: string;
+  "data-ws-expand-anchor-toggle"?: string;
 }) {
   return (
     <button

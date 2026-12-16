@@ -4,7 +4,7 @@
  * Expanded, it shows the summary, the posted comments with their edits, the
  * skipped findings, and each Discuss note with the agent's reply.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   UrlLink,
   useRealtime,
@@ -14,6 +14,7 @@ import {
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import { useCollapsibleScrollAnchor } from "../collapsibleScrollAnchor.ts";
 import {
   ThreadMentionMarkdown,
   ThreadMentionText,
@@ -54,6 +55,8 @@ function dispositionTone(record: PrReviewHistory): string {
 
 export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
   const scope = usePortalScopeProps();
+  const cardRef = useRef<HTMLDivElement>(null);
+  useCollapsibleScrollAnchor(cardRef);
   const [expanded, setExpanded] = useState(false);
   const [edits, setEdits] = useState<Record<string, boolean>>({});
   const posted = record.findings.filter((f) => f.decision === "post");
@@ -65,6 +68,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
 
   return (
     <div
+      ref={cardRef}
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-pr-review-history=""
@@ -144,6 +148,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                         {canDiff ? (
                           <button
                             type="button"
+                            aria-expanded={showing}
                             onClick={() =>
                               setEdits((prev) => ({
                                 ...prev,

@@ -93,6 +93,7 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
   return (
     <section
       aria-labelledby={`ws-triage-source-${item.id}`}
+      data-ws-expand-anchor=""
       className="mt-5 max-w-[var(--ws-measure-prose)]"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -124,6 +125,8 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
       </div>
       {clampable ? (
         <TextButton
+          aria-expanded={expandedBody}
+          data-ws-expand-anchor-toggle=""
           onClick={() => setExpandedBody((open) => !open)}
           className="-ml-1 mt-1"
         >

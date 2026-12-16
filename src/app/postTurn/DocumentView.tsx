@@ -2221,6 +2221,7 @@ function FindingSectionView({
             {groups.length > 1 ? (
               <button
                 type="button"
+                aria-expanded={expandAll === true}
                 data-doc-findings-toggle-all=""
                 onClick={() => setExpandAll((prev) => !(prev === true))}
                 className="ws-t-control mb-1 ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

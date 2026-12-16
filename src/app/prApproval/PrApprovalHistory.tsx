@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import { useCollapsibleScrollAnchor } from "../collapsibleScrollAnchor.ts";
 import {
   ThreadMentionMarkdown,
   ThreadMentionText,
@@ -67,6 +68,8 @@ export function PrApprovalHistoryCard({
   record: PrApprovalHistory;
 }) {
   const scope = usePortalScopeProps();
+  const cardRef = useRef<HTMLDivElement>(null);
+  useCollapsibleScrollAnchor(cardRef);
   const [expanded, setExpanded] = useState(false);
   const [diffOpenByKey, setDiffOpenByKey] = useState<Record<string, boolean>>(
     {},
@@ -98,6 +101,7 @@ export function PrApprovalHistoryCard({
 
   return (
     <div
+      ref={cardRef}
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-pr-approval-history=""
@@ -243,6 +247,7 @@ export function PrApprovalHistoryCard({
                     {hasBodyDiff ? (
                       <button
                         type="button"
+                        aria-expanded={showingDiff}
                         onClick={() =>
                           setDiffOpenByKey((prev) => ({
                             ...prev,

@@ -32,40 +32,7 @@ import {
 } from "./question-presentation.tsx";
 import { shareJson } from "../structuralSharing.ts";
 import { questionChannel } from "../../domain/changes.ts";
-
-// BB's timeline pins layout changes to the bottom. A synthetic scroll session
-// lets its position keeper detach after the card grows; otherwise the disclosure
-// moves upward by the expanded height. Keep this scoped to the owning scroller
-// and only run it when the reader was at the bottom.
-function expandAtReadingPosition(card: HTMLElement, expand: () => void) {
-  const scroller = card.closest<HTMLElement>(".thread-scrollbar");
-  const atBottom =
-    scroller &&
-    scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 4;
-  if (!scroller || !atBottom) {
-    flushSync(expand);
-    return;
-  }
-  const top = card.getBoundingClientRect().top;
-  flushSync(expand);
-  const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-  const target = Math.max(
-    0,
-    Math.min(max, scroller.scrollTop + card.getBoundingClientRect().top - top),
-  );
-  if (max - target <= 4) return;
-  // With no room to move up, BB must first refresh its cached scroll extent.
-  // Otherwise avoid jumping to the new bottom, which can unmount virtual rows.
-  if (target < 5) {
-    scroller.scrollTop = max;
-    scroller.dispatchEvent(new Event("scroll"));
-  }
-  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
-  scroller.scrollTop = Math.max(0, target - 5);
-  scroller.dispatchEvent(new Event("scroll"));
-  scroller.scrollTop = target;
-  scroller.dispatchEvent(new Event("scroll"));
-}
+import { expandAtReadingPosition } from "../collapsibleScrollAnchor.ts";
 
 function unansweredLabel(status: QuestionHistory["status"]) {
   if (status === "dismissed") return "Dismissed without an answer or approval";
