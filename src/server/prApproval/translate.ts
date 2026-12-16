@@ -76,22 +76,6 @@ export function assertPrApprovalPayloadFits(payload: PrApprovalPayload): void {
   }
 }
 
-export function buildPrApprovalInteractionTitle(
-  payload: PrApprovalPayload,
-): string {
-  if (payload.pullRequests.length > 1) {
-    return `Review ${payload.pullRequests.length} pull requests`;
-  }
-  const [first] = payload.pullRequests;
-  if (!first) return "Pull request review";
-  if (first.action === "update") {
-    return first.number !== undefined
-      ? `Review PR #${first.number} update`
-      : "Review PR update";
-  }
-  return first.draft ? "Review draft PR" : "Review PR";
-}
-
 function buildInstruction(
   decision: PrApprovalResponse["decision"],
   edited: boolean,
@@ -204,40 +188,6 @@ export function buildPrApprovalToolResult(
     instruction: buildInstruction(response.decision, anyEdited, watchByDefault),
     submission: response,
   };
-}
-
-export function describePrApprovalSubmission(
-  payload: PrApprovalPayload,
-  result: PrApprovalToolResult,
-): { title: string; detail: string; payload: PrApprovalToolResult } {
-  const count = result.pullRequests.length;
-  const [first] = result.pullRequests;
-  let title: string;
-  if (result.decision === "changes_requested") {
-    title =
-      count === 1 && first
-        ? `Requested changes on PR: ${first.title}`
-        : `Requested changes on ${count} pull requests`;
-  } else if (count === 1 && first) {
-    title = result.edited
-      ? `Approved PR with edits: ${first.title}`
-      : `Approved PR: ${first.title}`;
-  } else {
-    title = result.edited
-      ? `Approved ${count} pull requests with edits`
-      : `Approved ${count} pull requests`;
-  }
-  const detailLines = result.pullRequests.map(
-    (pr) =>
-      `- ${pr.repository}${pr.number ? ` #${pr.number}` : ""} (${pr.head} into ${pr.base}): ${pr.title}`,
-  );
-  if (result.feedback) {
-    detailLines.push(`Feedback: ${result.feedback}`);
-  }
-  if (payload.summary) {
-    detailLines.unshift(payload.summary);
-  }
-  return { title, detail: detailLines.join("\n"), payload: result };
 }
 
 function formatPrBrief(pr: PrApprovalResultItem): string {

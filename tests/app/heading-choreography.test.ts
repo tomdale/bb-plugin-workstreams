@@ -10,7 +10,6 @@ import {
   reserveGap,
   featherCover,
   isChoreographed,
-  runway,
   shadowPaint,
   shadowStrength,
   shadowTuning,
@@ -160,11 +159,6 @@ it("turns Flip's lines edge-on, summary first, and hides them past 90 degrees", 
   const done = choreograph("flip", 1, layout);
   expect(done.expanded.title.opacity).toBe(0);
   expect(done.expanded.title.rotateX).toBe(-90);
-});
-
-it("scrolls over a runway that scales with the body size", () => {
-  expect(runway(14)).toBe(360);
-  expect(runway(16)).toBeCloseTo(411.43, 1);
 });
 
 it("fades the shadows on each transition's own tuning", () => {

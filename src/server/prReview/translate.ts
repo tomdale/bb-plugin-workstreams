@@ -8,12 +8,10 @@ import type {
   PrReviewCommentTarget,
   PrReviewSession,
   PrReviewPayload,
-  PrReviewTarget,
   PrReviewResponse,
   PrReviewToolResult,
   PrReviewResultFinding,
 } from "./contracts.ts";
-import { prReviewResultRecord } from "./history.ts";
 import {
   buildPrReviewGithubPlan,
   submittedReviewBody,
@@ -32,12 +30,6 @@ export function buildPrReviewPayload({
     pullRequest,
     findingCount: findings.length,
   };
-}
-export function buildPrReviewInteractionTitle(
-  pr: PrReviewTarget,
-  _findingCount: number,
-) {
-  return `Review comments for ${pr.repository}#${pr.number}`;
 }
 /** How the agent runs the approved GitHub plan. */
 function submitInstruction(
@@ -138,23 +130,6 @@ export function buildPrReviewToolResult(
     });
   }
   return result;
-}
-export function describePrReviewSubmission(
-  s: PrReviewSession,
-  response: PrReviewResponse,
-  watchByDefault = true,
-) {
-  const result = buildPrReviewToolResult(s, response, watchByDefault);
-  return {
-    title:
-      result.outcome === "submit"
-        ? "Approved review"
-        : result.outcome === "discuss"
-          ? "Requested discussion"
-          : "Review not approved",
-    detail: buildPrReviewInteractionTitle(s.pullRequest, s.findings.length),
-    payload: prReviewResultRecord(result, s),
-  };
 }
 
 function formatCommentTarget(target: PrReviewCommentTarget): string {

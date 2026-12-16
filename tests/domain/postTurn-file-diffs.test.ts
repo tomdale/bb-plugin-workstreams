@@ -5,7 +5,6 @@ import {
   extractEnhancedResponseDiffContext,
   extractRawRichTextFileRefs,
   extractRichTextCommitShas,
-  extractRichTextFileRefs,
   firstFileMentionIndices,
   normalizeWorkspaceFilePath,
   shortDiffFileLabels,
@@ -45,7 +44,7 @@ describe("normalizeWorkspaceFilePath", () => {
   });
 });
 
-describe("extractRichTextFileRefs and extractRichTextCommitShas", () => {
+describe("extractRawRichTextFileRefs and extractRichTextCommitShas", () => {
   it("extracts file spans and path-shaped code spans without duplicates", () => {
     const rich = [
       "See ",
@@ -62,10 +61,6 @@ describe("extractRichTextFileRefs and extractRichTextCommitShas", () => {
       { code: "npm test" },
     ];
     expect(extractRawRichTextFileRefs([rich])).toEqual([
-      "src/server/inference/presentation/prompt.ts",
-      "eval/enhanced-response-cases.ts",
-    ]);
-    expect(extractRichTextFileRefs([rich])).toEqual([
       "src/server/inference/presentation/prompt.ts",
       "eval/enhanced-response-cases.ts",
     ]);

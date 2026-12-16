@@ -13,7 +13,6 @@ import type {
   ReviewTriageToolResult,
 } from "./contracts.ts";
 import { buildReviewTriageGithubPlan } from "./github-builder.ts";
-import { reviewTriageResultRecord } from "./history.ts";
 
 export function buildReviewTriagePayload(
   session: ReviewTriageSession,
@@ -25,15 +24,6 @@ export function buildReviewTriagePayload(
     ...(session.pullRequest ? { pullRequest: session.pullRequest } : {}),
     itemCount: session.items.length,
   };
-}
-
-export function buildReviewTriageInteractionTitle(
-  session: Pick<ReviewTriageSession, "title" | "pullRequest">,
-): string {
-  if (session.pullRequest) {
-    return `${session.title} (${session.pullRequest.repository}#${session.pullRequest.number})`;
-  }
-  return session.title;
 }
 
 function emptyCounts(): ReviewTriageCounts {
@@ -218,23 +208,6 @@ export function buildReviewTriageToolResult(
             github?.hostname,
             watchByDefault,
           ),
-  };
-}
-
-export function describeReviewTriageSubmission(
-  session: ReviewTriageSession,
-  response: ReviewTriageResponse,
-) {
-  const result = buildReviewTriageToolResult(session, response);
-  return {
-    title:
-      result.outcome === "confirm"
-        ? "Confirmed triage"
-        : result.outcome === "discuss"
-          ? "Requested discussion"
-          : "Triage not confirmed",
-    detail: buildReviewTriageInteractionTitle(session),
-    payload: reviewTriageResultRecord(result, session),
   };
 }
 

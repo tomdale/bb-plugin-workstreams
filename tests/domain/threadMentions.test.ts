@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import {
-  exactThreadMention,
   hasThreadMention,
   parseExactThreadMention,
   splitInlineThreadMentions,
@@ -72,8 +71,7 @@ it("preserves optional #msg=<seq> message hashes on mentions", () => {
   expect(parseExactThreadMention("thr_aaaa1111bb")).toEqual({
     threadId: "thr_aaaa1111bb",
   });
-  expect(exactThreadMention("thr_aaaa1111bb")).toBe("thr_aaaa1111bb");
-  expect(exactThreadMention("thr_short")).toBeNull();
+  expect(parseExactThreadMention("thr_short")).toBeNull();
 });
 
 it("splits bare and code-wrapped inline thread mentions while preserving code and links", () => {

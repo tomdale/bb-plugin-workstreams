@@ -13,7 +13,6 @@ import {
   agedKind,
   holdInPlace,
   nextUpNextDeadline,
-  selectRecent,
   selectRecentWindow,
   selectUpNext,
 } from "../../src/domain/upNext.ts";
@@ -885,7 +884,7 @@ describe("selectUpNext", () => {
   });
 });
 
-describe("selectRecent", () => {
+describe("selectRecentWindow first page", () => {
   it("lists the newest top-level threads, the ones Up Next shows included", () => {
     const threads = [
       ...Array.from({ length: 8 }, (_, i) => t(`or${i}`, 100 - i)),
@@ -901,8 +900,12 @@ describe("selectRecent", () => {
     expect(ids(shown)).toEqual(["qu1", "or0", "or1", "or2", "or3"]);
     // Recents orders by activity alone: Up Next's rows keep their place here,
     // while a child stays under its parent and a snoozed thread stays out.
-    expect(ids(selectRecent(projection, 3))).toEqual(["or0", "or1", "or2"]);
-    expect(ids(selectRecent(projection, 20))).toEqual([
+    expect(ids(selectRecentWindow(projection, 3, 1).rows)).toEqual([
+      "or0",
+      "or1",
+      "or2",
+    ]);
+    expect(ids(selectRecentWindow(projection, 20, 1).rows)).toEqual([
       "or0",
       "or1",
       "or2",

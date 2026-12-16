@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { projectWorkstreams } from "../../src/domain/project.ts";
-import { selectRecent } from "../../src/domain/upNext.ts";
+import { selectRecentWindow } from "../../src/domain/upNext.ts";
 import {
   initialUpNextState,
   planSidebarUpNext,
@@ -38,7 +38,7 @@ function view(
     active,
     expanded,
   );
-  return { ...plan, recent: selectRecent(projection, 5) };
+  return { ...plan, recent: selectRecentWindow(projection, 5, 1).rows };
 }
 
 it.each([

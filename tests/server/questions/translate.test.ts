@@ -6,9 +6,7 @@ import {
   PreviewTooLargeError,
   assertInteractionPayloadFits,
   buildInteractionPayload,
-  buildInteractionTitle,
   buildToolResult,
-  describeAnswers,
   validateToolInput,
 } from "../../../src/server/questions/translate.ts";
 
@@ -333,29 +331,6 @@ describe("assertInteractionPayloadFits", () => {
   });
 });
 
-describe("buildInteractionTitle", () => {
-  it("uses the header for one question and a count for several", () => {
-    const single = buildInteractionPayload(
-      parseInput({
-        questions: [
-          { question: "Which DB?", header: "Database", options: twoOptions },
-        ],
-      }),
-    );
-    expect(buildInteractionTitle(single)).toBe("Database");
-
-    const multiple = buildInteractionPayload(
-      parseInput({
-        questions: [
-          { question: "Which DB?", header: "DB", options: twoOptions },
-          { question: "Which cache?", header: "Cache", options: twoOptions },
-        ],
-      }),
-    );
-    expect(buildInteractionTitle(multiple)).toBe("2 questions");
-  });
-});
-
 describe("buildToolResult", () => {
   const payload = buildInteractionPayload(
     parseInput({
@@ -471,10 +446,9 @@ describe("buildToolResult", () => {
     });
 
     expect(result.answers).toEqual({ "What should I inspect?": "" });
-    expect(describeAnswers(single, result)).toMatchObject({
-      title: "Answered What should I inspect? — Attachment",
-      detail: "- What should I inspect? — 1 attachment",
-    });
+    expect(
+      result.annotations?.["What should I inspect?"]?.attachments,
+    ).toHaveLength(1);
   });
 
   it("retains freeform attachments in the structured result", () => {

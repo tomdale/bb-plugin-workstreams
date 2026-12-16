@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ENHANCED_RESPONSE_LIMITS,
-  canonicalDocument,
   checkEnhancedResponseCompleteness,
   checksSummary,
   DOCUMENT_LIMITS,
@@ -312,22 +311,6 @@ describe("plan documents", () => {
       ].join("\n\n"),
     );
     expect(documentText(SETTINGS_PLAN)).not.toContain("copy fails");
-  });
-});
-
-describe("canonicalDocument", () => {
-  it("compares documents regardless of key order", () => {
-    const reordered = JSON.parse(
-      JSON.stringify(CORRECTION, (_, value) =>
-        value && typeof value === "object" && !Array.isArray(value)
-          ? Object.fromEntries(Object.entries(value).reverse())
-          : value,
-      ),
-    );
-    expect(canonicalDocument(reordered)).toBe(canonicalDocument(CORRECTION));
-    expect(canonicalDocument(DEPLOYED_CHANGE)).not.toBe(
-      canonicalDocument(CORRECTION),
-    );
   });
 });
 

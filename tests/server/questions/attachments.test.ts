@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  agentToolResult,
+  attachmentContentParts,
   copyAnswerAttachments,
 } from "../../../src/server/questions/attachments.ts";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -88,60 +88,39 @@ describe("question attachments", () => {
     ]);
   });
 
-  it("includes text attachment contents in the agent result", async () => {
+  it("includes text attachment contents in attachment content parts", async () => {
     const { bb } = createBb();
-    const result = await agentToolResult(bb, {
-      questions: [],
-      answers: { "What?": "" },
-      annotations: {
-        "What?": {
-          attachments: [
-            {
-              type: "localFile",
-              projectId: "project-target",
-              path: "target/notes.txt",
-              name: "notes.txt",
-              mimeType: "text/plain",
-              sizeBytes: 3,
-            },
-          ],
-        },
+    const parts = await attachmentContentParts(bb, [
+      {
+        type: "localFile",
+        projectId: "project-target",
+        path: "target/notes.txt",
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 3,
       },
-    });
+    ]);
 
-    if (typeof result === "string")
-      throw new Error("Expected structured result");
-    expect(result.content).toContainEqual({
+    expect(parts).toContainEqual({
       type: "text",
       text: `Attached file notes.txt:\nhello`,
     });
   });
 
-  it("includes pasted images in the agent result as image content", async () => {
+  it("includes pasted images as image content parts", async () => {
     const { bb } = createBb();
-    const result = await agentToolResult(bb, {
-      questions: [],
-      answers: { "What?": "" },
-      annotations: {
-        "What?": {
-          attachments: [
-            {
-              type: "localImage",
-              projectId: "project-target",
-              path: "target/screenshot.png",
-              name: "screenshot.png",
-              mimeType: "image/png",
-            },
-          ],
-        },
+    const parts = await attachmentContentParts(bb, [
+      {
+        type: "localImage",
+        projectId: "project-target",
+        path: "target/screenshot.png",
+        name: "screenshot.png",
+        mimeType: "image/png",
       },
-    });
+    ]);
 
-    expect(result).toEqual({
-      content: [
-        { type: "text", text: expect.stringContaining('"screenshot.png"') },
-        { type: "image", data: "AQID", mimeType: "image/png" },
-      ],
-    });
+    expect(parts).toEqual([
+      { type: "image", data: "AQID", mimeType: "image/png" },
+    ]);
   });
 });

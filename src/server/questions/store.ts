@@ -114,23 +114,8 @@ export const AWAITING_USER_RESULT_TEXT =
 
 export type OpenInteractionRequest = {
   threadId: string;
-  rendererId: string;
-  title: string;
   payload: PendingInteractionPayload;
   turnId: string | null;
-  timeoutMs: number;
-  presentation?: Parameters<
-    BbPluginApi["ui"]["requestInput"]
-  >[0]["presentation"];
-  describeSubmission?: Parameters<
-    BbPluginApi["ui"]["requestInput"]
-  >[0]["describeSubmission"];
-  /**
-   * Keep the durable row open and recoverable if opening the native
-   * interaction rejects immediately (used by PR reviews so saved decisions
-   * survive a transient transport failure).
-   */
-  keepOnOpenError?: boolean;
 };
 
 /** Events read back from the newest when checking whether a question's turn has passed. */
@@ -258,18 +243,6 @@ type PendingRecord = PendingRow & {
 export class QuestionStore {
   private live = new Set<string>();
   private disposed = false;
-  /**
-   * Questions whose native waiter this process cancelled because the user
-   * dismissed the card. The waiter's cancellation is not an explicit
-   * dismissal of the decision: the question stays open and recoverable.
-   */
-  private released = new Set<string>();
-  /**
-   * Questions whose native waiter this process cancelled because a newer turn
-   * or message superseded them. The tool call leaves the superseded outcome
-   * intact when that cancellation arrives.
-   */
-  private superseded = new Set<string>();
   constructor(
     private db: Database,
     private bb: BbPluginApi,
@@ -408,15 +381,12 @@ export class QuestionStore {
    * cleanly), avoids mid-turn popups before the enhanced response composes, and
    * survives plugin reloads without aborting tool calls.
    */
-  async openInteraction(request: OpenInteractionRequest): Promise<{
-    id: string;
-    settled: Awaited<ReturnType<BbPluginApi["ui"]["requestInput"]>> | null;
-  }> {
+  openInteraction(request: OpenInteractionRequest): string {
     const id = this.open(request.threadId, request.payload, request.turnId, {
       live: false,
     });
     this.onQuestionOpened?.(request.threadId, request.turnId);
-    return { id, settled: null };
+    return id;
   }
 
   /**
@@ -708,33 +678,10 @@ export class QuestionStore {
   private async release(threadId: string, id: string) {
     const interaction = await this.activeInteraction(threadId, id);
     if (!interaction) return;
-    this.released.add(id);
-    try {
-      await this.bb.sdk.threads.interactions.cancel({
-        threadId,
-        interactionId: interaction.id,
-      });
-    } catch (error) {
-      this.released.delete(id);
-      throw error;
-    }
-  }
-
-  /**
-   * Whether the question's waiter was cancelled by a dismissal; reading it
-   * clears the mark. The tool call that owned the waiter asks once its
-   * cancellation arrives.
-   */
-  takeRelease(id: string): boolean {
-    return this.released.delete(id);
-  }
-
-  /**
-   * Whether the question's waiter was cancelled because a newer turn or
-   * message superseded it; reading it clears the mark.
-   */
-  takeSuperseded(id: string): boolean {
-    return this.superseded.delete(id);
+    await this.bb.sdk.threads.interactions.cancel({
+      threadId,
+      interactionId: interaction.id,
+    });
   }
 
   private markSuperseded(
@@ -758,8 +705,6 @@ export class QuestionStore {
     if (!updated.changes) return null;
     this.closeReview(row.id, "superseded", keepSession);
     const wasLive = this.live.delete(row.id);
-    this.released.delete(row.id);
-    if (wasLive) this.superseded.add(row.id);
     return { id: row.id, wasLive };
   }
 
@@ -771,11 +716,8 @@ export class QuestionStore {
           threadId,
           interactionId: interaction.id,
         });
-      } else {
-        this.superseded.delete(id);
       }
     } catch (error) {
-      this.superseded.delete(id);
       this.bb.log.warn(
         `Cancelling superseded question ${id} failed: ${String(error)}`,
       );
@@ -968,8 +910,6 @@ export class QuestionStore {
     for (const { id, status } of rows) {
       if (status === "pending" || status === "sending") hadPending = true;
       this.live.delete(id);
-      this.released.delete(id);
-      this.superseded.delete(id);
     }
     this.db
       .prepare("DELETE FROM ws_question WHERE thread_id = ?")
@@ -1165,9 +1105,7 @@ export class QuestionStore {
 
   /** The question's waiter stopped; its card becomes recoverable. */
   interrupted(id: string) {
-    this.superseded.delete(id);
     this.live.delete(id);
-    this.released.delete(id);
     this.changedQuestion(id);
   }
 
@@ -1177,8 +1115,6 @@ export class QuestionStore {
     outcome: "answered" | "dismissed" | "superseded" | "unknown" = "unknown",
   ) {
     this.live.delete(id);
-    this.released.delete(id);
-    this.superseded.delete(id);
     const row = this.db
       .prepare("SELECT thread_id, status FROM ws_question WHERE id = ?")
       .get(id) as { thread_id: string; status: string } | undefined;

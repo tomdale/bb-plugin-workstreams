@@ -18,7 +18,7 @@ import {
 } from "../../src/app/goalHeading.ts";
 import {
   StickyGoalHeader,
-  useMessageScroller,
+  useAttachedScroller,
 } from "../../src/app/StickyGoalHeader.tsx";
 import { REDUCED_MOTION_QUERY } from "@/components/ui/hooks/use-media-query";
 import { parsePrefs, type Prefs } from "../../src/domain/prefs.ts";
@@ -133,7 +133,8 @@ const root = () => document.querySelector("[data-workstreams-sticky-goal]");
 const overlay = () => document.querySelector("[data-workstreams-goal-overlay]");
 
 function ScrollerProbe({ threadId }: { threadId: string | null }) {
-  const mount = useMessageScroller(threadId);
+  const attached = useAttachedScroller(threadId);
+  const mount = attached?.threadId === threadId ? attached : null;
   return <output data-testid="mounted-thread">{mount?.threadId ?? ""}</output>;
 }
 

@@ -5,25 +5,16 @@
  * card's place; see src/app/question/QuestionCard.tsx.
  */
 import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
-import {
-  ASK_USER_QUESTION_RENDERER_ID,
-  interactionResponseSchema,
-  toolInputSchema,
-} from "./contracts.ts";
+import { toolInputSchema } from "./contracts.ts";
 import { QUESTION_INSTRUCTIONS, TOOL_DESCRIPTION } from "./tool-definition.ts";
 import {
   assertInteractionPayloadFits,
   buildInteractionPayload,
-  buildInteractionTitle,
-  buildToolResult,
-  describeAnswers,
   validateToolInput,
 } from "./translate.ts";
 import { AWAITING_USER_RESULT_TEXT, type QuestionStore } from "./store.ts";
 
 export const TOOL_NAME = "AskUserQuestion";
-
-const QUESTION_TIMEOUT_MS = 60 * 60 * 1000;
 
 function errorResult(message: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
@@ -71,25 +62,10 @@ export function registerQuestionTool(
       }
 
       try {
-        await store.openInteraction({
+        store.openInteraction({
           threadId: ctx.threadId,
-          rendererId: ASK_USER_QUESTION_RENDERER_ID,
-          title: buildInteractionTitle(payload),
           payload,
           turnId,
-          timeoutMs: QUESTION_TIMEOUT_MS,
-          presentation: {
-            label: { pending: "Awaiting your answer", completed: "Answered" },
-            icon: { glyph: "MessageQuestion" },
-          },
-          describeSubmission: (value) => {
-            const parsed = interactionResponseSchema.safeParse(value);
-            if (!parsed.success) return {};
-            return describeAnswers(
-              payload,
-              buildToolResult(payload, parsed.data),
-            );
-          },
         });
       } catch (error) {
         return errorResult(

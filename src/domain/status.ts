@@ -118,24 +118,6 @@ export function needsYou(
   return isBlocked(work) || needsInput(thread, work);
 }
 
-/** Up Next also surfaces finished turns the user has not read. */
-export function needsAttention(
-  thread: {
-    readonly hasPendingInteraction: boolean;
-    readonly isUnread?: boolean;
-  },
-  work: WorkView,
-): boolean {
-  return (
-    needsYou(thread, work) ||
-    Boolean(
-      thread.isUnread &&
-      work.kind === "current" &&
-      work.analysis.state === "complete",
-    )
-  );
-}
-
 /**
  * How a thread's latest turn left things, as Up Next ranks it: blocked on the
  * user (most urgent), needing user input (a pending question/approval or a

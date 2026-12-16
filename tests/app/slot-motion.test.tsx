@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Up Next's slot motion (`useSlotList`). jsdom has no layout or Web
+// Up Next's slot motion (`useSpringList`). jsdom has no layout or Web
 // Animations, so these tests lend it `Element.prototype.animate`, which turns
 // motion on, give every slot a fixed contents height, and step fake timers,
 // frames, and `performance.now` together.
@@ -10,7 +10,7 @@ import {
   presenceProps,
   stepSpring,
   UP_NEXT_MOTION,
-  useSlotList,
+  useSpringList,
   type Spring,
 } from "../../src/app/sidebar/motion.ts";
 
@@ -30,7 +30,7 @@ function List({
   settleKey?: string;
   holdUntil?: () => number;
 }) {
-  const slots = useSlotList(
+  const slots = useSpringList(
     [...items.map((item) => ({ kind: "row" as const, item })), MORE],
     (entry) => (entry.kind === "row" ? entry.item.id : ":more"),
     {
@@ -171,7 +171,7 @@ describe("clipPathShowing", () => {
   });
 });
 
-describe("useSlotList", () => {
+describe("useSpringList", () => {
   it("waits out a burst of changes, then animates once to the newest", () => {
     const view = render(<List items={rows("a", "b")} />);
     view.rerender(<List items={rows("n1", "a", "b")} />);
@@ -375,7 +375,7 @@ describe("useSlotList", () => {
 
   it("holds Show more's count with the arrangement it counts", () => {
     function Counted({ count, ids }: { count: number; ids: string[] }) {
-      const slots = useSlotList(
+      const slots = useSpringList(
         [...ids.map((id) => ({ id, count: 0 })), { id: ":more", count }],
         (item) => item.id,
         { trimmed: new Set(), arranged: (item) => item.id === ":more" },
@@ -420,7 +420,7 @@ describe("useSlotList", () => {
   });
 });
 
-describe("useSlotList measurement", () => {
+describe("useSpringList measurement", () => {
   /** A ResizeObserver whose notifications the test delivers. */
   function observeResizes() {
     const observed = new Set<Element>();

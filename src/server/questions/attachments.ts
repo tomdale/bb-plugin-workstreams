@@ -1,8 +1,7 @@
-import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type {
   InteractionAttachment,
   InteractionResponse,
-  ToolResult,
 } from "./contracts.ts";
 
 export interface ReadableAttachment {
@@ -160,26 +159,4 @@ export async function attachmentContentParts(
       };
     }),
   );
-}
-
-/** Include pasted images as image content so the answering agent can inspect them. */
-export async function agentToolResult(
-  bb: BbPluginApi,
-  result: ToolResult,
-): Promise<PluginAgentToolResult> {
-  const attachments = Object.values(result.annotations ?? {}).flatMap(
-    (annotation) => annotation.attachments ?? [],
-  );
-  const content = await attachmentContentParts(bb, attachments);
-  return {
-    content: [
-      {
-        type: "text",
-        text: JSON.stringify({
-          ...result,
-        }),
-      },
-      ...content,
-    ],
-  };
 }

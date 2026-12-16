@@ -109,20 +109,10 @@ function detach(mount: Mount | null): void {
 }
 
 /**
- * Own the heading's gap for the native message column's lifetime.
- * Route selection hides a stale heading immediately; the outgoing gap stays
- * until BB saves its reading position and replaces the column.
- */
-export function useMessageScroller(threadId: string | null): Mount | null {
-  const attached = useAttachedScroller(threadId);
-  return attached?.threadId === threadId ? attached : null;
-}
-
-/**
  * The message column the heading is attached to, which during a thread switch
  * still belongs to the outgoing thread until BB replaces the column.
  */
-function useAttachedScroller(threadId: string | null): Mount | null {
+export function useAttachedScroller(threadId: string | null): Mount | null {
   const [mount, setMount] = useState<Mount | null>(null);
   const activeThread = useRef(threadId);
   const refresh = useRef<(() => void) | null>(null);

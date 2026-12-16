@@ -11,7 +11,6 @@ import {
   prReviewResponseSchema,
   PR_REVIEW_ADD_FINDING_TOOL_NAME,
   PR_REVIEW_APPROVAL_TOOL_NAME,
-  PR_REVIEW_RENDERER_ID,
   type PrReviewCode,
   type PrReviewFindingInput,
   type PrReviewSession,
@@ -25,12 +24,7 @@ import {
   PR_REVIEW_APPROVAL_INSTRUCTIONS,
   PR_REVIEW_APPROVAL_TOOL_DESCRIPTION,
 } from "./tool-definition.ts";
-import {
-  buildPrReviewInteractionTitle,
-  buildPrReviewPayload,
-  buildPrReviewToolResult,
-  describePrReviewSubmission,
-} from "./translate.ts";
+import { buildPrReviewPayload, buildPrReviewToolResult } from "./translate.ts";
 import type { PrReviewSessionStore } from "./session-store.ts";
 import {
   AWAITING_USER_RESULT_TEXT,
@@ -203,7 +197,6 @@ export function registerPrReviewTools({
   sessionStore,
   lookupContext,
   lookupCode,
-  watchByDefault,
 }: {
   bb: BbPluginApi;
   store: QuestionStore;
@@ -214,7 +207,6 @@ export function registerPrReviewTools({
     signal?: AbortSignal,
   ) => Promise<ReviewContext>;
   lookupCode?: CodeLookup;
-  watchByDefault?: () => boolean;
 }) {
   bb.agents.registerTool({
     name: PR_REVIEW_ADD_FINDING_TOOL_NAME,
@@ -335,32 +327,10 @@ export function registerPrReviewTools({
           threadId,
         });
         const payload = buildPrReviewPayload(session);
-        await store.openInteraction({
+        store.openInteraction({
           threadId,
-          rendererId: PR_REVIEW_RENDERER_ID,
-          title: buildPrReviewInteractionTitle(
-            input.pullRequest,
-            payload.findingCount,
-          ),
           payload,
           turnId: turn,
-          timeoutMs: 3600000,
-          keepOnOpenError: true,
-          describeSubmission: (value) => {
-            try {
-              const watch = watchByDefault?.() ?? true;
-              const { session, response } = parseReviewAnswer(
-                sessionStore,
-                threadId,
-                payload,
-                value,
-                watch,
-              );
-              return describePrReviewSubmission(session, response, watch);
-            } catch {
-              return {};
-            }
-          },
         });
         const text =
           checked.adjustments.length > 0

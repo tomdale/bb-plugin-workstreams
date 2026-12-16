@@ -3,14 +3,12 @@ import {
   interactionPayloadSchema,
   interactionResponseSchema,
   type InteractionPayload,
-  type InteractionResponse,
 } from "./contracts.ts";
 import { questionHistorySchema, type QuestionHistory } from "./history.ts";
 import {
   prApprovalPayloadSchema,
   prApprovalResponseSchema,
   type PrApprovalPayload,
-  type PrApprovalResponse,
 } from "../prApproval/contracts.ts";
 import {
   prApprovalHistorySchema,
@@ -20,7 +18,6 @@ import {
   prReviewPayloadSchema,
   prReviewResponseSchema,
   type PrReviewPayload,
-  type PrReviewResponse,
 } from "../prReview/contracts.ts";
 import {
   prReviewHistorySchema,
@@ -30,7 +27,6 @@ import {
   reviewTriagePayloadSchema,
   reviewTriageResponseSchema,
   type ReviewTriagePayload,
-  type ReviewTriageResponse,
 } from "../reviewTriage/contracts.ts";
 import {
   reviewTriageHistorySchema,
@@ -61,11 +57,6 @@ export const pendingInteractionResponseSchema = z.union([
   prApprovalResponseSchema,
   interactionResponseSchema,
 ]);
-export type PendingInteractionResponse =
-  | ReviewTriageResponse
-  | PrReviewResponse
-  | PrApprovalResponse
-  | InteractionResponse;
 
 export const pendingInteractionHistorySchema = z.union([
   reviewTriageHistorySchema,
@@ -94,12 +85,6 @@ export function isPrReviewPayload(
   return "kind" in payload && payload.kind === "pull-request-review";
 }
 
-export function isPrReviewResponse(
-  response: PendingInteractionResponse,
-): response is PrReviewResponse {
-  return "kind" in response && response.kind === "pull-request-review";
-}
-
 export function isPrReviewHistory(
   record: PendingInteractionHistory,
 ): record is PrReviewHistory {
@@ -110,12 +95,6 @@ export function isReviewTriagePayload(
   payload: PendingInteractionPayload,
 ): payload is ReviewTriagePayload {
   return "kind" in payload && payload.kind === "review-triage";
-}
-
-export function isReviewTriageResponse(
-  response: PendingInteractionResponse,
-): response is ReviewTriageResponse {
-  return "kind" in response && response.kind === "review-triage";
 }
 
 export function isReviewTriageHistory(

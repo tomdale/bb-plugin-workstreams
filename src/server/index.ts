@@ -27,7 +27,6 @@ import { WorkstreamChoice } from "./workstreamChoice.ts";
 import { isSubstantiveRequest, requestEvidence } from "./requests.ts";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 import { Suggestions } from "./suggestions.ts";
-import { linkSuggestionTraces } from "./suggestionTrace.ts";
 import { unanimousThreadProjects } from "../domain/workstreamProject.ts";
 import { Repair } from "./reclassification.ts";
 import { sectionMembers } from "./cleanup.ts";
@@ -1224,7 +1223,6 @@ export default async function plugin(bb: BbPluginApi) {
       return response.evidence;
     },
     (threadId, urls) => linkNamedPullRequests(threadId, urls, "approval"),
-    () => loadPrefs(db).pullRequests.watchByDefault,
   );
   const cachedReview = (pr: PrReviewTarget) =>
     pullRequestStore.findByUrl(reviewTarget(pr).url)?.item;
@@ -1324,7 +1322,6 @@ export default async function plugin(bb: BbPluginApi) {
     sessionStore: reviewSessions,
     lookupContext: readThreadReviewContext,
     lookupCode: readThreadReviewCode,
-    watchByDefault: () => loadPrefs(db).pullRequests.watchByDefault,
   });
   registerReviewTriageTool({
     bb,
@@ -1938,10 +1935,6 @@ export default async function plugin(bb: BbPluginApi) {
       triggerOrganizer(0);
     }),
   );
-  // Suggestions stored before they kept their call get the one behind them, so
-  // the debug UI works on what is already waiting.
-  const linked = linkSuggestionTraces(db, traces);
-  if (linked) bb.log.info(`Linked ${linked} suggestion(s) to their model call`);
   const repair = new Repair({
     db,
     sdk: () => bb.sdk,

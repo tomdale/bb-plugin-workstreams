@@ -867,11 +867,6 @@ const planDocumentSchema = z.strictObject({
   version: z.literal(DOCUMENT_VERSION),
   plan: planSchema,
 });
-const documentSchema = z.union([
-  enhancedResponseDocumentSchema,
-  blocksDocumentSchema,
-  planDocumentSchema,
-]);
 export type BlocksDocument = { version: 1; blocks: Block[] };
 export type PlanDocument = { version: 1; plan: Plan };
 export type EnhancedDocument =
@@ -2388,21 +2383,6 @@ export function summarizeIssues(issues: readonly DocumentIssue[]): string {
     .join("; ");
 }
 
-/** Serializes with sorted keys, so two equal documents compare equal. */
-export function canonicalDocument(value: unknown): string {
-  const sort = (input: unknown): unknown => {
-    if (Array.isArray(input)) return input.map(sort);
-    if (input && typeof input === "object")
-      return Object.fromEntries(
-        Object.keys(input)
-          .sort()
-          .map((key) => [key, sort((input as Record<string, unknown>)[key])]),
-      );
-    return input;
-  };
-  return JSON.stringify(sort(value));
-}
-
 /** How many checks reported each result, in a fixed order. */
 export function checkCounts(
   items: readonly CheckItem[],
@@ -3415,16 +3395,4 @@ export function checkEnhancedResponseCompleteness(
   }
 
   return null;
-}
-
-/**
- * The JSON Schema of a document, for a tool definition. The validator stays
- * the authority: the schema guides the model, and the bounds and content
- * rules above still apply to whatever it sends.
- */
-export function documentJsonSchema(): Record<string, unknown> {
-  return z.toJSONSchema(documentSchema, { unrepresentable: "any" }) as Record<
-    string,
-    unknown
-  >;
 }

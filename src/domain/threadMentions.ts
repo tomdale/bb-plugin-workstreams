@@ -32,11 +32,6 @@ export function parseExactThreadMention(
   return hash ? { threadId, hash } : { threadId };
 }
 
-/** The thread id when the whole trimmed string is a single thread reference. */
-export function exactThreadMention(text: string): string | null {
-  return parseExactThreadMention(text)?.threadId ?? null;
-}
-
 /**
  * Splits literal text around `@thread:<id>` mentions and bare `thr_<id>`
  * thread ids. The text itself is never interpreted as Markdown, so code spans

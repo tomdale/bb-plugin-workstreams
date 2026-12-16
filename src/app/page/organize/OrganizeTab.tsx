@@ -94,7 +94,7 @@ function useOrganizer(ws: Workstreams) {
   return { organizer, suggestions, setSuggestions, read, working };
 }
 
-export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
+export function OrganizeTab({ ws }: { ws: Workstreams }) {
   const { organizer, suggestions, setSuggestions, read } = useOrganizer(ws);
   const [decided, setDecided] = useState<ReadonlyMap<string, Decided>>(
     new Map(),
@@ -405,7 +405,7 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
           ) : null}
         </div>
       ) : null}
-      <WorkstreamTree ws={ws} query={query} />
+      <WorkstreamTree ws={ws} />
       <p className="mt-7 text-[11px] text-muted-foreground/70 max-md:pointer-coarse:hidden">
         <KeyChip inline>j</KeyChip> <KeyChip inline>k</KeyChip> move ·{" "}
         <KeyChip inline>a</KeyChip> accept · <KeyChip inline>d</KeyChip> decline

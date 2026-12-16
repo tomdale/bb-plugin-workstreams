@@ -140,7 +140,6 @@ export function collectClientContext(threadId?: string): FeedbackClientContext {
   const surfaceChecks: readonly [string, string][] = [
     ["sticky-goal-header", ".ws-goal-overlay"],
     ["recap-card", "[data-ws-recap-thread], [data-ws-composer-crown]"],
-    ["reply-block", "[data-ws-reply-block]"],
     ["post-turn-enhanced-response", "[data-ws-enhanced-response]"],
     ["question-card", "[data-ws-question-card]"],
     ["pr-approval-card", "[data-ws-pr-approval-card]"],

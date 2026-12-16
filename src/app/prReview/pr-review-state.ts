@@ -452,17 +452,6 @@ export function anchorRange(
   };
 }
 
-/** Whether GitHub accepts a line comment on every line the target spans. */
-export function isCommentableTarget(
-  target: Extract<PrReviewCommentTarget, { kind: "line" }>,
-  commentable: readonly number[],
-): boolean {
-  return (
-    commentable.includes(target.line) &&
-    commentable.includes(target.startLine ?? target.line)
-  );
-}
-
 /** The commentable line closest to `line`, preferring the earlier on a tie. */
 export function nearestCommentable(
   line: number,

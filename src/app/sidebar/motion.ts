@@ -3,12 +3,11 @@
  *
  * One shared `SpringScheduler` drives every animation in a single
  * `requestAnimationFrame` loop:
- * - `useSpringList` (and its Up Next alias `useSlotList`) animates slot
- *   heights, reorder travel, cross-over clip paths, and content fades.
- * - `useSpringCollapse` (and its fold alias `useFold`) animates collapsible
- *   folds, bands, and presence blocks from live content height, closing any
- *   associated flex gap in lockstep and re-targeting live if inner contents
- *   change size mid-flight.
+ * - `useSpringList` animates slot heights, reorder travel, cross-over clip
+ *   paths, and content fades.
+ * - `useSpringCollapse` animates collapsible folds, bands, and presence blocks
+ *   from live content height, closing any associated flex gap in lockstep and
+ *   re-targeting live if inner contents change size mid-flight.
  * - `useSpringMarginTop` animates a workstream group's own `margin-top` gap
  *   when the group above folds or unfolds, without mutating sibling DOM.
  * - `useSpringFlip` glides top-level sections when focus changes reorder them.
@@ -29,11 +28,8 @@ import {
   type RefObject,
 } from "react";
 
-/** Nominal settle window for a fold or presence transition, in milliseconds. */
-export const ENTER_MS = 260;
-
 /**
- * Up Next's motion parameters (see `useSpringList` / `useSlotList`). Every
+ * Up Next's motion parameters (see `useSpringList`). Every
  * slot height and travel runs on one critically damped spring at mass 1:
  * stiffness (2π/response)² and damping coefficient 4π·damping/response.
  * Travel time therefore does not depend on distance, and a change that lands
@@ -969,9 +965,6 @@ export function useSpringList<T>(
   }));
 }
 
-/** Alias preserving compatibility for Up Next callers (`Home` and tests). */
-export const useSlotList = useSpringList;
-
 /**
  * Holds a list's rearrangement while the pointer moves over it and for
  * `pointerIdleMs` after it stops, so rows never shift under a pointer that is
@@ -1345,14 +1338,6 @@ export function useSpringCollapse(
   return { ...nextState, ref };
 }
 
-/** Alias for fold call sites (`WorkstreamGroup`, `Bands`). */
-export function useFold(
-  open: boolean,
-  animate = true,
-): FoldState & { readonly ref: (element: HTMLElement | null) => void } {
-  return useSpringCollapse(open, { animate });
-}
-
 // ============================================================================
 // SpringMarginTop (replaces sibling-mutating useFoldGap)
 // ============================================================================
@@ -1622,9 +1607,6 @@ export function useSpringFlip(
 
   return capture;
 }
-
-/** Alias preserving compatibility for call sites importing `useFlip`. */
-export const useFlip = useSpringFlip;
 
 // ============================================================================
 // ScrollSpring (subtle active-thread reveal scroll)

@@ -5,10 +5,8 @@ import {
 } from "../../../src/server/prApproval/contracts.ts";
 import {
   assertPrApprovalPayloadFits,
-  buildPrApprovalInteractionTitle,
   buildPrApprovalPayload,
   buildPrApprovalToolResult,
-  describePrApprovalSubmission,
 } from "../../../src/server/prApproval/translate.ts";
 import {
   DELIVERED_PR_APPROVAL_PREFIX,
@@ -196,12 +194,6 @@ describe("prApproval contracts and translation", () => {
       false,
     );
     expect(unwatched.instruction).not.toContain("WatchPullRequest");
-
-    const description = describePrApprovalSubmission(payload, edited);
-    expect(description.title).toBe("Approved PR with edits: Polished title");
-    expect(description.detail).toContain(
-      "tomdale/bb-plugin-workstreams (tomdale/pr-card into main): Polished title",
-    );
   });
 
   it("builds change-request results and round-trips delivered history records", () => {
@@ -252,42 +244,7 @@ describe("prApproval contracts and translation", () => {
     );
   });
 
-  it("builds descriptive titles and enforces the payload byte budget", () => {
-    const single = buildPrApprovalPayload(
-      prApprovalToolInputSchema.parse({
-        pullRequests: [
-          {
-            repository: "tomdale/repo",
-            head: "a",
-            base: "main",
-            title: "One",
-            body: "",
-            draft: true,
-          },
-        ],
-      }),
-    );
-    expect(buildPrApprovalInteractionTitle(single)).toBe("Review draft PR");
-
-    const update = buildPrApprovalPayload(
-      prApprovalToolInputSchema.parse({
-        pullRequests: [
-          {
-            action: "update",
-            repository: "tomdale/repo",
-            head: "a",
-            base: "main",
-            number: 99,
-            title: "One",
-            body: "",
-          },
-        ],
-      }),
-    );
-    expect(buildPrApprovalInteractionTitle(update)).toBe(
-      "Review PR #99 update",
-    );
-
+  it("enforces the payload byte budget", () => {
     const stack = buildPrApprovalPayload(
       prApprovalToolInputSchema.parse({
         pullRequests: [
@@ -307,9 +264,6 @@ describe("prApproval contracts and translation", () => {
           },
         ],
       }),
-    );
-    expect(buildPrApprovalInteractionTitle(stack)).toBe(
-      "Review 2 pull requests",
     );
     expect(() => assertPrApprovalPayloadFits(stack)).toThrow(
       PreviewTooLargeError,

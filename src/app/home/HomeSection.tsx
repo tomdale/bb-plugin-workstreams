@@ -122,7 +122,7 @@ function HomeScreen({
         ...ws.upNextOptions,
         focused,
         groupSort,
-        showUpNext: ws.showForYou,
+        showUpNext: ws.showUpNext,
         showSnoozed: ws.showSnoozed,
         workstreams: ws.workstreams,
       }),
@@ -131,7 +131,7 @@ function HomeScreen({
       ws.upNextOptions,
       focused,
       groupSort,
-      ws.showForYou,
+      ws.showUpNext,
       ws.showSnoozed,
       ws.workstreams,
     ],
@@ -143,7 +143,7 @@ function HomeScreen({
   const settled = useSettled(prefs !== null && server.ready === true);
   const status = ws.status === "ready" && !settled ? "loading" : ws.status;
   const hasActiveTodos =
-    ws.showForYou && ws.todos.some((todo) => isTodoActive(todo, ws.now));
+    ws.showUpNext && ws.todos.some((todo) => isTodoActive(todo, ws.now));
   const mode = homeMode({
     placement,
     enabled: prefs?.sidebar.phoneHome ?? true,
@@ -181,7 +181,7 @@ function HomeScreen({
         </p>
       ) : (
         <>
-          {plan.upNext || (ws.showForYou && ws.todos.length > 0) ? (
+          {plan.upNext || (ws.showUpNext && ws.todos.length > 0) ? (
             <UpNextBlock
               rows={plan.upNext?.rows ?? []}
               more={plan.upNext?.more ?? []}

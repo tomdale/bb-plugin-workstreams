@@ -574,7 +574,7 @@ function ThreadList({
   const rowKey = (row: ThreadRow) => row.thread.id;
   const showMoreControl = showMore || moreCount > 0;
   const upNextItems = useMemo<UpNextItem[]>(() => {
-    if (!ws.showForYou) return [];
+    if (!ws.showUpNext) return [];
     return !mixedUpNext
       ? shownNeedsRows.map((row) => ({ kind: "row" as const, row }))
       : shownMixedItems.map((item) =>
@@ -587,7 +587,7 @@ function ThreadList({
                 priority: item.priority,
               },
         );
-  }, [ws.showForYou, mixedUpNext, shownNeedsRows, shownMixedItems]);
+  }, [ws.showUpNext, mixedUpNext, shownNeedsRows, shownMixedItems]);
   // Up Next's rows as drawn: a change in which rows show waits out its burst,
   // then every slot moves at once (see `useSpringList`). Show more / Show less
   // lives in the card's pinned footer so it stays reachable when Up Next

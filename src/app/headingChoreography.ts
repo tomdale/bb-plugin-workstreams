@@ -552,9 +552,6 @@ export function shadowBackground(
   return `linear-gradient(to bottom in oklab, var(--background) 0px, ${stops.join(", ")})`;
 }
 
-/** Scroll distance of the handoff at body size `base`, in px. */
-export const runway = (base: number) => (RUNWAY * base) / RUNWAY_BASE;
-
 /**
  * The reduced-motion pose: every line stays put and the expanded lines cross
  * to the minimized ones in place, each shadow following its line's opacity.

@@ -269,16 +269,6 @@ export class TraceStore {
     for (const link of links) insert.run(link.kind, link.ref, traceId);
   }
 
-  /** Links everything linked to `from` to `to` as well. */
-  copyLinks(from: TraceLink, to: TraceLink): void {
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO ws_trace_link (kind, ref, trace_id)
-         SELECT ?, ?, trace_id FROM ws_trace_link WHERE kind = ? AND ref = ?`,
-      )
-      .run(to.kind, to.ref, from.kind, from.ref);
-  }
-
   /**
    * Records what Workstreams did with a call's result. Each note merges into
    * the outcome, so later steps (a retitle after an analysis) add to it.

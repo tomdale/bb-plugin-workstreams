@@ -39,10 +39,6 @@ export function enhancedResponseOverhangMarginPx(
   return Math.min(maxMargin, Math.floor(fittingMargin));
 }
 
-export function canEnhancedResponseOverhang(host: HTMLElement): boolean {
-  return enhancedResponseOverhangMarginPx(host) !== null;
-}
-
 /**
  * Toggles `data-ws-enhanced-overhang` and widens `--ws-enhanced-margin` (up to 14rem)
  * on a `[data-ws-post-turn]` host whenever the thread scroller leaves enough

@@ -155,22 +155,6 @@ export function firstFileMentionIndices(
   });
 }
 
-/**
- * Extracts workspace-relative file paths referenced by `FileSpan`s or
- * path-shaped code spans in one or more `RichText` values.
- */
-export function extractRichTextFileRefs(
-  values: readonly (RichText | undefined)[],
-  workspaceRoot?: string | null,
-): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of extractRawRichTextFileRefs(values)) {
-    addUnique(out, seen, normalizeWorkspaceFilePath(raw, workspaceRoot));
-  }
-  return out;
-}
-
 function visitRichTextShas(
   value: RichText | undefined,
   out: string[],

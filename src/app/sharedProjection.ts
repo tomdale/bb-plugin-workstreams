@@ -146,7 +146,7 @@ function derive(
     pendingQuestions,
     order,
     snoozes,
-    todos = [],
+    todos,
   } = inputs;
   const threads = withPendingQuestions(inputs.threads, pendingQuestions).map(
     (thread) => {

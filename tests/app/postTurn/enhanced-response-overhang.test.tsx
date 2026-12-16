@@ -4,7 +4,6 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   enhancedResponseOverhangMarginPx,
-  canEnhancedResponseOverhang,
   useEnhancedResponseOverhang,
 } from "../../../src/app/postTurn/enhancedResponseOverhang.ts";
 
@@ -41,7 +40,6 @@ describe("enhancedResponseOverhang", () => {
     // 1920px viewport: left space = (756 + 8) - 320 = 444px -> caps at 14rem (224px).
     setRect(scroller, 320, 1600);
     setRect(host, 756, 728);
-    expect(canEnhancedResponseOverhang(host)).toBe(true);
     expect(enhancedResponseOverhangMarginPx(host)).toBe(224);
 
     // 1440px viewport without right rail: left space = (516 + 8) - 320 = 204px -> 204 - 32 = 172px.
@@ -57,19 +55,18 @@ describe("enhancedResponseOverhang", () => {
     // 1440px viewport with right rail open leaves 72px to the left (< 160px).
     setRect(scroller, 320, 1120);
     setRect(host, 384, 728);
-    expect(canEnhancedResponseOverhang(host)).toBe(false);
     expect(enhancedResponseOverhangMarginPx(host)).toBeNull();
 
     // Narrow host (<= 24rem = 384px) never overhangs even with wide left room.
     setRect(scroller, 0, 1400);
     setRect(host, 500, 384);
-    expect(canEnhancedResponseOverhang(host)).toBe(false);
+    expect(enhancedResponseOverhangMarginPx(host)).toBeNull();
 
     // Without a thread scroller (e.g. standalone or gallery), never overhangs.
     const orphan = document.createElement("div");
     document.body.appendChild(orphan);
     setRect(orphan, 500, 728);
-    expect(canEnhancedResponseOverhang(orphan)).toBe(false);
+    expect(enhancedResponseOverhangMarginPx(orphan)).toBeNull();
   });
 
   it("tracks scroller and page-wrapper resizes and clears the attribute when disabled", () => {

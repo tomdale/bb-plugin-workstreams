@@ -23,10 +23,6 @@ type Forest<T extends TreeThread> = {
   readonly threads: TreeNode<T>[];
   /** The top thread of each input thread's tree, keyed by thread id. */
   readonly rootOf: ReadonlyMap<string, T>;
-  /** Threads whose parent is not in the input; they render at the top. */
-  readonly orphanIds: readonly string[];
-  /** Threads that were only reachable through a parent cycle. */
-  readonly cycleIds: readonly string[];
 };
 
 type ForestOrder<T> = {
@@ -43,7 +39,6 @@ export function buildForest<T extends TreeThread>(
   const present = new Map(threads.map((thread) => [thread.id, thread]));
   const childrenOf = new Map<string, T[]>();
   const threadCandidates: T[] = [];
-  const orphanIds: string[] = [];
   for (const thread of present.values()) {
     const parentId = thread.parentThreadId ?? null;
     if (parentId && parentId !== thread.id && present.has(parentId)) {
@@ -51,7 +46,6 @@ export function buildForest<T extends TreeThread>(
       siblings.push(thread);
       childrenOf.set(parentId, siblings);
     } else {
-      if (parentId) orphanIds.push(thread.id);
       threadCandidates.push(thread);
     }
   }
@@ -73,16 +67,13 @@ export function buildForest<T extends TreeThread>(
   // Anything unvisited is only reachable through a cycle. Break each cycle at
   // its lowest id so repeated renders agree. Without a cycle every thread is
   // visited by now, and the sorted scan is skipped.
-  const cycleIds: string[] = [];
   if (visited.size < present.size)
     for (const thread of [...present.values()].sort(byId)) {
       if (visited.has(thread.id)) continue;
-      const root = grow(thread, 0, thread);
-      roots.push(root);
-      for (const node of flatten(root)) cycleIds.push(node.thread.id);
+      roots.push(grow(thread, 0, thread));
     }
   if (order.threads) roots.sort((a, b) => order.threads!(a.thread, b.thread));
-  return { threads: roots, rootOf, orphanIds, cycleIds };
+  return { threads: roots, rootOf };
 }
 
 /** Depth-first rows for rendering; parents precede their children. */

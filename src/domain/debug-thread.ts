@@ -175,10 +175,3 @@ export function debugThreadMessage(
     "\n\n… [debug brief truncated to fit the message limit; run `bb workstreams trace <id>` for full prompts]\n";
   return `${full.slice(0, DEBUG_THREAD_MESSAGE_MAX - suffix.length).trimEnd()}${suffix}`;
 }
-
-/** The trace ids a subject names, in order, without the absent ones. */
-export function debugTraceIds(calls: DebugCalls): string[] | null {
-  return "traceIds" in calls
-    ? calls.traceIds.filter((id): id is string => Boolean(id))
-    : null;
-}

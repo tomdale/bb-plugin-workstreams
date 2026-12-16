@@ -27,7 +27,7 @@ import { FocusIcon } from "../sidebar/FocusIcon.tsx";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
 import { completeTodoWithUndo, openTodoTarget } from "../todos/actions.ts";
 import { HIDDEN_NOW, HomeThreadRow } from "./HomeRow.tsx";
-import { presenceProps, useSlotList } from "../sidebar/motion.ts";
+import { presenceProps, useSpringList } from "../sidebar/motion.ts";
 import { counted } from "../../domain/plural.ts";
 
 /** One of Up Next's slots on Home: a thread row, a todo row, or Show more below them. */
@@ -52,7 +52,7 @@ const itemKey = (item: Item) =>
  * Up Next on Home: the rows `selectUpNext` chose, in the sidebar's Up
  * Next block, with Show more for the trimmed threads still unread or blocked on
  * the user. Each row names its workstream in the workstream's hue. Rows and
- * Show more move as in the sidebar (see `useSlotList`).
+ * Show more move as in the sidebar (see `useSpringList`).
  */
 export function UpNextBlock({
   rows: kept,
@@ -177,7 +177,7 @@ export function UpNextBlock({
     );
   }, [items, mixed, trimmed]);
   const visibleCount = items.filter((item) => item.kind !== "more").length;
-  const slots = useSlotList(items, itemKey, {
+  const slots = useSpringList(items, itemKey, {
     trimmed: hidden,
     edge: MORE_KEY,
     immediate: String(showMore),

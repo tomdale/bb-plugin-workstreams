@@ -71,12 +71,6 @@ import { UserError } from "./service.ts";
 import { boundedJson, type TraceStore } from "./trace.ts";
 import { promptHash, type UsageGate } from "./usage.ts";
 
-/** A recorded call without a workstream choice asks for none. */
-const withPlacement = (input: TurnEndInput): TurnEndInput => ({
-  ...input,
-  choice: input.choice ?? null,
-});
-
 export const MODEL_CALLS = {
   start: {
     prompt: (input: StartInput) => startPrompt(input),
@@ -84,10 +78,9 @@ export const MODEL_CALLS = {
     schema: (input: StartInput) => startSchema(input),
   },
   "turn-end": {
-    prompt: (input: TurnEndInput) => turnEndPrompt(withPlacement(input)),
-    parse: (text: string, input: TurnEndInput) =>
-      parseTurnEnd(text, withPlacement(input)),
-    schema: (input: TurnEndInput) => turnEndSchema(withPlacement(input)),
+    prompt: (input: TurnEndInput) => turnEndPrompt(input),
+    parse: (text: string, input: TurnEndInput) => parseTurnEnd(text, input),
+    schema: (input: TurnEndInput) => turnEndSchema(input),
   },
   "workstream-choice": {
     prompt: (input: WorkstreamChoiceInput) => workstreamChoicePrompt(input),
@@ -427,32 +420,6 @@ export class Inference {
   ): void {
     for (const id of [traceIds].flat())
       if (id) this.safely(() => this.deps.traces.link(id, links));
-  }
-
-  /** Trace ids linked to each ref of one kind, newest first. */
-  linked(
-    kind: TraceLink["kind"],
-    refs: readonly string[],
-  ): Map<string, string[]> {
-    return this.safely(() => this.deps.traces.idsFor(kind, refs)) ?? new Map();
-  }
-
-  /** Links every trace linked to `from` to `to` as well. */
-  copyLinks(from: TraceLink, to: TraceLink): void {
-    this.safely(() => this.deps.traces.copyLinks(from, to));
-  }
-
-  /** Source removal also removes retained prompts and their replay descendants. */
-  forgetTraces(
-    ids: readonly (string | null | undefined)[],
-    links: readonly TraceLink[] = [],
-  ): void {
-    this.safely(() =>
-      this.deps.traces.remove(
-        ids.filter((id): id is string => Boolean(id)),
-        links,
-      ),
-    );
   }
 
   /** Records what Workstreams did with a call's result (merged). */

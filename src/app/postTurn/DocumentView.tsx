@@ -154,14 +154,6 @@ const GIT_COMMIT_PATH =
 
 export { INLINE_LINK_CLASS };
 
-/**
- * Draws a thread mention. Kept as a standalone context for callers that supply
- * only thread chips; `DocumentInteractionsContext` carries the full set.
- */
-export const ThreadMention = createContext<
-  ((threadId: string, hash?: string) => ReactNode) | null
->(null);
-
 export type DocumentFileLinkProps = {
   file: string;
   label: string;
@@ -381,8 +373,7 @@ function splitBareUrls(text: string): (string | { url: string })[] {
 
 function ThreadChip({ threadId, hash }: { threadId: string; hash?: string }) {
   const interactions = useContext(DocumentInteractionsContext);
-  const fallbackMention = useContext(ThreadMention);
-  const mention = interactions?.thread ?? fallbackMention;
+  const mention = interactions?.thread ?? null;
   if (!mention) {
     return (
       <span

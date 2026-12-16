@@ -1,6 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
-  REVIEW_TRIAGE_RENDERER_ID,
   REVIEW_TRIAGE_TOOL_NAME,
   reviewTriageResponseSchema,
   reviewTriageToolInputSchema,
@@ -12,10 +11,8 @@ import {
   REVIEW_TRIAGE_TOOL_DESCRIPTION,
 } from "./tool-definition.ts";
 import {
-  buildReviewTriageInteractionTitle,
   buildReviewTriagePayload,
   buildReviewTriageToolResult,
-  describeReviewTriageSubmission,
 } from "./translate.ts";
 import type { ReviewTriageSessionStore } from "./session-store.ts";
 import {
@@ -70,27 +67,10 @@ export function registerReviewTriageTool({
         if (signal?.aborted) throw new Error("Review triage cancelled");
         session = sessionStore.prepare({ ...input, threadId });
         const payload = buildReviewTriagePayload(session);
-        await store.openInteraction({
+        store.openInteraction({
           threadId,
-          rendererId: REVIEW_TRIAGE_RENDERER_ID,
-          title: buildReviewTriageInteractionTitle(session),
           payload,
           turnId: turn,
-          timeoutMs: 3_600_000,
-          keepOnOpenError: true,
-          describeSubmission: (value) => {
-            try {
-              const { session: current, response } = parseReviewTriageAnswer(
-                sessionStore,
-                threadId,
-                payload,
-                value,
-              );
-              return describeReviewTriageSubmission(current, response);
-            } catch {
-              return {};
-            }
-          },
         });
         return {
           content: [{ type: "text" as const, text: AWAITING_USER_RESULT_TEXT }],

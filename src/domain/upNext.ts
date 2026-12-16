@@ -534,18 +534,6 @@ function recentCandidates<T extends WorkstreamThread>(
     .sort(byAttention);
 }
 
-/**
- * Recents: the most recently active threads at the top of their trees, newest
- * first. Nothing Up Next shows or holds leaves the list, so a thread can sit in
- * both bands; Recents orders by activity alone.
- */
-export function selectRecent<T extends WorkstreamThread>(
-  projection: Projection<T>,
-  limit: number,
-): Row<T>[] {
-  return recentCandidates(projection).slice(0, limit);
-}
-
 export type RecentWindow<T extends WorkstreamThread> = {
   /** Recent rows shown across `pages` batches of `pageSize`, newest first. */
   readonly rows: readonly Row<T>[];

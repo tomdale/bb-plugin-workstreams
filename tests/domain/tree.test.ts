@@ -24,7 +24,7 @@ describe("buildForest", () => {
     expect(forest.rootOf.get("d")?.id).toBe("a");
   });
 
-  it("promotes threads with missing parents to the top and reports them", () => {
+  it("promotes threads with missing parents to the top", () => {
     const forest = buildForest([
       thread("child", { parentThreadId: "archived-parent" }),
       thread("parent"),
@@ -33,7 +33,6 @@ describe("buildForest", () => {
       "child",
       "parent",
     ]);
-    expect(forest.orphanIds).toEqual(["child"]);
   });
 
   it("breaks cycles deterministically at the lowest id", () => {
@@ -44,7 +43,6 @@ describe("buildForest", () => {
     ]);
     expect(forest.threads.map((r) => r.thread.id)).toEqual(["x"]);
     expect(ids(forest)).toEqual(["x", "y", "z"]);
-    expect([...forest.cycleIds].sort()).toEqual(["x", "y", "z"]);
   });
 
   it("treats a self-parented thread as a top-level thread", () => {

@@ -184,7 +184,7 @@ export function WorkstreamsPage({
             {effectiveView.kind === "todos" ? (
               <TodosView ws={ws} focusId={effectiveView.focus} />
             ) : effectiveView.kind === "organize" ? (
-              <OrganizeTab ws={ws} query="" />
+              <OrganizeTab ws={ws} />
             ) : effectiveView.kind === "usage" ? (
               <Usage rpc={ws.rpc} />
             ) : (

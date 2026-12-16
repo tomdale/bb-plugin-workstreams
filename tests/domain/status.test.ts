@@ -5,7 +5,6 @@ import { recapInputSchema, toRecap } from "../../src/domain/recap.ts";
 import {
   isComplete,
   needsYou,
-  needsAttention,
   upNextKind,
   workView,
 } from "../../src/domain/status.ts";
@@ -92,22 +91,6 @@ describe("workView", () => {
     expect(workView(thread, stored, recap("complete", true))).not.toBe(first);
     expect(workView(thread, analysis("needs-input"), agent)).not.toBe(first);
     expect(reported).toHaveBeenCalledTimes(3);
-  });
-});
-
-describe("needsAttention", () => {
-  it("surfaces unread complete turns without treating them as decisions", () => {
-    const thread = { ...idle, hasPendingInteraction: false, isUnread: true };
-    const work = workView(thread, analysis("complete"));
-    expect(needsAttention(thread, work)).toBe(true);
-    expect(needsYou(thread, work)).toBe(false);
-    expect(needsAttention({ ...thread, isUnread: false }, work)).toBe(false);
-    expect(
-      needsAttention(
-        thread,
-        workView({ ...thread, status: "active" }, analysis("complete")),
-      ),
-    ).toBe(false);
   });
 });
 

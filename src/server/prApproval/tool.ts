@@ -5,9 +5,7 @@
  */
 import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
 import {
-  PR_APPROVAL_RENDERER_ID,
   PR_APPROVAL_TOOL_NAME,
-  prApprovalResponseSchema,
   prApprovalToolInputSchema,
   type PrApprovalCodeEvidence,
   type PrApprovalDraft,
@@ -20,18 +18,13 @@ import {
 } from "./tool-definition.ts";
 import {
   assertPrApprovalPayloadFits,
-  buildPrApprovalInteractionTitle,
   buildPrApprovalPayload,
-  buildPrApprovalToolResult,
-  describePrApprovalSubmission,
 } from "./translate.ts";
 import { MAX_INTERACTION_PAYLOAD_BYTES } from "../questions/translate.ts";
 import {
   AWAITING_USER_RESULT_TEXT,
   type QuestionStore,
 } from "../questions/store.ts";
-
-const PR_APPROVAL_TIMEOUT_MS = 60 * 60 * 1000;
 
 export type ExistingPrLookup = (
   pr: Pick<PrApprovalDraft, "repository" | "number" | "url">,
@@ -162,7 +155,6 @@ export function registerPrApprovalTool(
   lookupExisting?: ExistingPrLookup,
   lookupEvidence?: BranchEvidenceLookup,
   onUpdate?: UpdatedPrNotice,
-  watchByDefault?: () => boolean,
 ): void {
   bb.agents.registerTool({
     name: PR_APPROVAL_TOOL_NAME,
@@ -218,33 +210,10 @@ export function registerPrApprovalTool(
       }
 
       try {
-        await store.openInteraction({
+        store.openInteraction({
           threadId: ctx.threadId,
-          rendererId: PR_APPROVAL_RENDERER_ID,
-          title: buildPrApprovalInteractionTitle(payload),
           payload,
           turnId,
-          timeoutMs: PR_APPROVAL_TIMEOUT_MS,
-          presentation: {
-            label: {
-              pending: "Awaiting PR approval",
-              completed: "Reviewed",
-            },
-            icon: { glyph: "workstreams/pr-open" },
-          },
-          describeSubmission: (value) => {
-            const parsed = prApprovalResponseSchema.safeParse(value);
-            if (!parsed.success) return {};
-            return describePrApprovalSubmission(
-              payload,
-              buildPrApprovalToolResult(
-                payload,
-                parsed.data,
-                undefined,
-                watchByDefault?.() ?? true,
-              ),
-            );
-          },
         });
       } catch (error) {
         return errorResult(

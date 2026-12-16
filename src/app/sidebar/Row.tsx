@@ -52,8 +52,6 @@ import {
   type RowLocation,
 } from "./rows.ts";
 
-export { MAX_INDENT } from "./rowGeometry.ts";
-
 /**
  * The hover button after Archive: snooze with the default choice, or wake a
  * snoozed thread. The button draws its own name from the shared clock (see
