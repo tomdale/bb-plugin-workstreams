@@ -3442,9 +3442,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-finding-nested-row[data-interactive="true"]:hover {
     background: var(--ws-enhanced-row-hover);
   }
-  details[data-ws-closing] > summary [data-icon="ChevronRight"] {
-    rotate: 0deg;
-  }
   details[open]:not([data-ws-measure-closed]) > summary .ws-finding-glance,
   details[open]:not([data-ws-measure-closed]) > summary .ws-finding-flag {
     display: none;
@@ -3688,4 +3685,10 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
       padding-inline: var(--ws-pad-page-x-wide);
     }
   }
+}
+
+/* Unlayered so it overrides Tailwind v4's `@layer utilities` `group-open/*:rotate-90`
+   immediately when `<AnimatedDetails>` begins its closing height animation. */
+details[data-ws-closing] > summary [data-icon="ChevronRight"] {
+  rotate: 0deg;
 }

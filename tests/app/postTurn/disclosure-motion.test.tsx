@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { cleanup, fireEvent, render, act } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -175,18 +177,44 @@ describe("disclosureMotion", () => {
     expect(details.open).toBe(true);
     expect(details.hasAttribute("data-ws-closing")).toBe(true);
     const closeAnim = effects.find((e) => e.el === details)!;
-    // Close animations must stay active until React removes `open` so the
-    // element never flashes full height between `onfinish` and commit.
+    // Close animations and `data-ws-closing` must stay active until React
+    // removes `open` so neither full height nor `group-open/*:rotate-90`
+    // flashes between `onfinish` and commit.
     let openWhenCancelled: boolean | undefined;
     closeAnim.cancel.mockImplementation(() => {
       openWhenCancelled = details.open;
+    });
+    const removeAttr = vi.spyOn(details, "removeAttribute");
+    let openWhenClosingCleared: boolean | null = null;
+    removeAttr.mockImplementation(function (this: HTMLElement, name: string) {
+      if (name === "data-ws-closing") openWhenClosingCleared = details.open;
+      return HTMLElement.prototype.removeAttribute.call(this, name);
     });
     act(() => {
       closeAnim.onfinish?.();
     });
     expect(openWhenCancelled).toBe(false);
+    expect(openWhenClosingCleared).toBe(false);
     expect(details.open).toBe(false);
     expect(details.hasAttribute("data-ws-closing")).toBe(false);
+  });
+
+  it("places the closing chevron reset outside @layer components so it beats Tailwind utilities", () => {
+    const css = readFileSync(
+      resolve(__dirname, "../../../src/app/styles.css"),
+      "utf8",
+    );
+    const ruleIndex = css.indexOf(
+      'details[data-ws-closing] > summary [data-icon="ChevronRight"]',
+    );
+    expect(ruleIndex).toBeGreaterThan(-1);
+    // Count open/close braces before the rule: depth 0 means unlayered CSS.
+    let depth = 0;
+    for (let i = 0; i < ruleIndex; i += 1) {
+      if (css[i] === "{") depth += 1;
+      else if (css[i] === "}") depth -= 1;
+    }
+    expect(depth).toBe(0);
   });
 
   it("animates AnimatedCollapse open and keeps content mounted during close", () => {
