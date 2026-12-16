@@ -3,7 +3,8 @@
  *
  * - `ThreadWorkstreamCardRow`: shows the thread's assigned or classified
  *   workstream in the card's top row block (clicking opens the workstream's
- *   Overview; hovering reveals the Move to picker on non-fork threads).
+ *   Overview; hovering reveals the Move to picker on non-fork threads), with
+ *   compact Created and Updated relative timestamps directly below it.
  * - `ThreadSimilarThreadsCardSection`: foldable "Similar threads" section
  *   listing top-level threads linked by summary-embedding similarity, shared
  *   pull requests, or bidirectional `@thread:` references, capped with BB's
@@ -24,6 +25,7 @@ import {
   experimental_InfoList as InfoList,
   experimental_InfoSection as InfoSection,
   experimental_ThreadContextCardRow as ThreadContextCardRow,
+  experimental_useThread,
   useBbNavigate,
   useRealtime,
   useRpc,
@@ -31,7 +33,12 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { relativeAge, slotMarkFor } from "../../domain/presentation.ts";
+import { cn } from "@/lib/utils";
+import {
+  relativeAge,
+  relativeAgeLabel,
+  slotMarkFor,
+} from "../../domain/presentation.ts";
 import {
   SIMILAR_THREADS_LIMIT,
   type SimilarThreadItem,
@@ -45,7 +52,9 @@ import {
 } from "../../domain/workstreamColor.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
+import { Hint } from "../Hint.tsx";
 import { overviewSubPath } from "../page/overview/route.ts";
+import { hostProvides } from "../prReview/ui.tsx";
 import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
 import {
   useSharedServerStateSelector,
@@ -84,10 +93,121 @@ function useResolvedAssignment(threadId: string) {
   return { assignment, parentId };
 }
 
+function validTimestamp(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
+}
+
+function formatRelativePhrase(at: number, now: number): string {
+  const age = relativeAge(at, now);
+  return age === "now" ? "just now" : `${age} ago`;
+}
+
+/**
+ * Resolves creation and last-turn timestamps for both active sidebar threads
+ * and archived/unlisted threads (via `experimental_useThread`). Uses
+ * `latestAttentionAt` and `experimental_statusChangedAt` rather than
+ * `updatedAt`, which changes on reads, renames, and section moves.
+ */
+function useThreadTimestamps(threadId: string): {
+  createdAt: number;
+  updatedAt: number;
+} | null {
+  const sidebarThread = useSidebarThread(threadId);
+  const fetchedState = hostProvides("experimental_useThread")
+    ? // workstreams-allow-conditional-hook (session-constant host capability)
+      experimental_useThread(sidebarThread ? "" : threadId)
+    : null;
+  const thread =
+    sidebarThread ??
+    (fetchedState?.status === "ready" ? fetchedState.thread : undefined);
+  if (!thread) return null;
+  const createdAt = validTimestamp(thread.createdAt);
+  if (createdAt === null) return null;
+  const statusChangedAt =
+    "experimental_statusChangedAt" in thread
+      ? (validTimestamp(thread.experimental_statusChangedAt) ?? 0)
+      : 0;
+  const attentionAt = validTimestamp(thread.latestAttentionAt) ?? 0;
+  const lastTurnAt = Math.max(attentionAt, statusChangedAt);
+  return {
+    createdAt,
+    updatedAt: lastTurnAt > 0 ? lastTurnAt : createdAt,
+  };
+}
+
+function ThreadTimestampsMetadata({
+  createdAt,
+  updatedAt,
+  indented,
+}: {
+  createdAt: number;
+  updatedAt: number;
+  indented: boolean;
+}) {
+  const created = useClock((now) => formatRelativePhrase(createdAt, now));
+  const updated = useClock((now) => formatRelativePhrase(updatedAt, now));
+  const createdAria = useClock((now) => relativeAgeLabel(createdAt, now));
+  const updatedAria = useClock((now) => relativeAgeLabel(updatedAt, now));
+  const createdExact = useMemo(
+    () => new Date(createdAt).toLocaleString(),
+    [createdAt],
+  );
+  const updatedExact = useMemo(
+    () => new Date(updatedAt).toLocaleString(),
+    [updatedAt],
+  );
+  const createdIso = useMemo(
+    () => new Date(createdAt).toISOString(),
+    [createdAt],
+  );
+  const updatedIso = useMemo(
+    () => new Date(updatedAt).toISOString(),
+    [updatedAt],
+  );
+
+  return (
+    <div
+      data-ws-thread-timestamps=""
+      className={cn(
+        "flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pr-2 pb-1 text-[11px] leading-4 text-muted-foreground",
+        indented ? "pl-7.5" : "pl-2",
+      )}
+    >
+      <Hint label={`Created ${createdExact}`}>
+        <span>
+          Created{" "}
+          <time
+            dateTime={createdIso}
+            aria-label={createdAria}
+            className="tabular-nums"
+          >
+            {created}
+          </time>
+        </span>
+      </Hint>
+      <Hint label={`Updated ${updatedExact}`}>
+        <span>
+          Updated{" "}
+          <time
+            dateTime={updatedIso}
+            aria-label={updatedAria}
+            className="tabular-nums"
+          >
+            {updated}
+          </time>
+        </span>
+      </Hint>
+    </div>
+  );
+}
+
 function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
   const navigate = useBbNavigate();
   const tree = useSharedServerStateSelector((server) => server.tree);
   const { assignment, parentId } = useResolvedAssignment(threadId);
+  const timestamps = useThreadTimestamps(threadId);
   const workstreamId =
     assignment && assignment.status !== "none" ? assignment.workstreamId : null;
   const workstream = workstreamId
@@ -99,46 +219,61 @@ function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
       ? workstreamPath(workstreamId, tree.workstreams)
       : null);
 
-  if (!workstreamId || !label) return null;
+  const hasWorkstream = Boolean(workstreamId && label);
+  if (!hasWorkstream && !timestamps) return null;
 
-  const workstreamStyle = workstreamColorStyle(
-    colorForWorkstream(workstreamId, tree, workstreamId),
-  ) as CSSProperties;
+  const workstreamStyle =
+    hasWorkstream && workstreamId
+      ? (workstreamColorStyle(
+          colorForWorkstream(workstreamId, tree, workstreamId),
+        ) as CSSProperties)
+      : undefined;
   const prefixColor = workstream?.parentId
     ? colorForWorkstream(workstream.parentId, tree, workstream.parentId)
     : undefined;
 
   return (
-    <ThreadContextCardRow
-      icon={WORKSTREAM_ICON}
-      label={
-        <span
-          className="inline-flex max-w-full min-w-0"
-          style={workstreamStyle}
-        >
-          <WorkstreamName
-            name={label}
-            accent
-            prefixColor={prefixColor}
-            className="font-medium"
-          />
-        </span>
-      }
-      action={
-        parentId ? undefined : (
-          <ThreadWorkstream
-            key={threadId}
-            threadId={threadId}
-            inlineTrigger="icon"
-          />
-        )
-      }
-      onClick={() =>
-        navigate.toPluginPanel("home", {
-          subPath: overviewSubPath(workstreamId),
-        })
-      }
-    />
+    <>
+      {hasWorkstream && workstreamId && label ? (
+        <ThreadContextCardRow
+          icon={WORKSTREAM_ICON}
+          label={
+            <span
+              className="inline-flex max-w-full min-w-0"
+              style={workstreamStyle}
+            >
+              <WorkstreamName
+                name={label}
+                accent
+                prefixColor={prefixColor}
+                className="font-medium"
+              />
+            </span>
+          }
+          action={
+            parentId ? undefined : (
+              <ThreadWorkstream
+                key={threadId}
+                threadId={threadId}
+                inlineTrigger="icon"
+              />
+            )
+          }
+          onClick={() =>
+            navigate.toPluginPanel("home", {
+              subPath: overviewSubPath(workstreamId),
+            })
+          }
+        />
+      ) : null}
+      {timestamps ? (
+        <ThreadTimestampsMetadata
+          createdAt={timestamps.createdAt}
+          updatedAt={timestamps.updatedAt}
+          indented={hasWorkstream}
+        />
+      ) : null}
+    </>
   );
 }
 

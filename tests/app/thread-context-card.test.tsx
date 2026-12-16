@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type {
+  ExperimentalThreadState,
+  PluginSidebarThread,
+} from "@get-bb/plugin-sdk/app";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   cleanup,
@@ -60,6 +63,7 @@ function mountCard({
   threadId = "t1",
   showContextCard = true,
   threads = [],
+  fetchedThreads,
   assignments = { t1: assignment("t1", "ws1") },
   similarItems = [],
   onSimilarCall,
@@ -68,6 +72,7 @@ function mountCard({
   threadId?: string;
   showContextCard?: boolean;
   threads?: PluginSidebarThread[];
+  fetchedThreads?: Record<string, ExperimentalThreadState>;
   assignments?: Record<string, WorkstreamAssignment>;
   similarItems?:
     | SimilarThreadItem[]
@@ -99,6 +104,7 @@ function mountCard({
     {},
     {
       sidebarThreads: { threads },
+      ...(fetchedThreads ? { threads: fetchedThreads } : {}),
       rpc: {
         prefs: () => ({ prefs }),
         similarThreads: (input: { threadId: string }) => {
@@ -304,6 +310,9 @@ describe("Workstreams thread context card", () => {
     );
     await settle();
     expect(slot.queryByTestId("bb-thread-context-card-row")).toBeNull();
+    expect(
+      slot.container.querySelector("[data-ws-thread-timestamps]"),
+    ).toBeNull();
     expect(slot.queryByRole("region", { name: /Similar threads/ })).toBeNull();
 
     await slot.behavior.emitRealtime("prefs", {
@@ -313,6 +322,130 @@ describe("Workstreams thread context card", () => {
     });
     await slot.findByRole("region", { name: /Similar threads/ });
     expect(slot.getAllByTestId("bb-thread-context-card-row").length).toBe(2);
+    expect(
+      slot.container.querySelector("[data-ws-thread-timestamps]"),
+    ).not.toBeNull();
+  });
+
+  it("shows Created and Updated metadata below the workstream row using turn timestamps", async () => {
+    const createdAt = NOW - 3 * 86_400_000;
+    const latestAttentionAt = NOW - 5 * 60_000;
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", {
+          title: "Current task",
+          sectionId: "sec_ws1",
+          createdAt,
+          latestAttentionAt,
+          // Non-turn updates (read/rename/move) must not replace last turn age.
+          updatedAt: NOW - 10_000,
+        }),
+      ],
+    });
+
+    await slot.findByTestId("bb-thread-context-card-row");
+    const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
+    expect(meta).not.toBeNull();
+    expect(meta?.textContent).toBe("Created 3d agoUpdated 5m ago");
+    expect(meta?.className).toContain("pl-7.5");
+
+    const times = meta?.querySelectorAll("time");
+    expect(times?.length).toBe(2);
+    expect(times?.[0]?.getAttribute("dateTime")).toBe(
+      new Date(createdAt).toISOString(),
+    );
+    expect(times?.[0]?.getAttribute("aria-label")).toBe("3 days ago");
+    expect(times?.[1]?.getAttribute("dateTime")).toBe(
+      new Date(latestAttentionAt).toISOString(),
+    );
+    expect(times?.[1]?.getAttribute("aria-label")).toBe("5 minutes ago");
+  });
+
+  it("uses just now for sub-minute ages and picks up newer status transitions", async () => {
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", {
+          title: "Running task",
+          sectionId: "sec_ws1",
+          createdAt: NOW - 2 * 3_600_000,
+          latestAttentionAt: NOW - 45 * 60_000,
+          experimental_statusChangedAt: NOW - 20_000,
+        }),
+      ],
+    });
+
+    await slot.findByTestId("bb-thread-context-card-row");
+    const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
+    expect(meta?.textContent).toBe("Created 2h agoUpdated just now");
+  });
+
+  it("reads timestamps via experimental_useThread for archived threads outside the sidebar", async () => {
+    const createdAt = NOW - 6 * 86_400_000;
+    const latestAttentionAt = NOW - 2 * 86_400_000;
+    const slot = mountCard({
+      threadId: "t_arch",
+      assignments: { t_arch: assignment("t_arch", "ws1") },
+      threads: [],
+      fetchedThreads: {
+        t_arch: {
+          status: "ready",
+          thread: {
+            id: "t_arch",
+            projectId: "proj_1",
+            title: "Archived task",
+            titleFallback: null,
+            parentThreadId: null,
+            lifecycleOwnerThreadId: null,
+            parentNotifications: "auto",
+            sourceThreadId: null,
+            sectionId: "sec_ws1",
+            originKind: null,
+            originPluginId: null,
+            providerId: "pi",
+            status: "idle",
+            environmentId: null,
+            visibility: "visible",
+            pinnedAt: null,
+            archivedAt: NOW - 86_400_000,
+            deletedAt: null,
+            lastReadAt: latestAttentionAt,
+            latestAttentionAt,
+            createdAt,
+            updatedAt: NOW - 30_000,
+            runtime: { displayStatus: "idle", failure: null },
+          },
+        },
+      },
+    });
+
+    await slot.findByTestId("bb-thread-context-card-row");
+    const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
+    expect(meta?.textContent).toBe("Created 6d agoUpdated 2d ago");
+  });
+
+  it("renders unindented timestamps when no workstream is assigned", async () => {
+    const slot = mountCard({
+      assignments: { t1: assignment("t1", null) },
+      threads: [
+        sidebarThread("t1", {
+          title: "Unclassified",
+          sectionId: null,
+          createdAt: NOW - 25 * 60_000,
+          latestAttentionAt: NOW - 10 * 60_000,
+        }),
+      ],
+    });
+
+    await waitFor(() =>
+      expect(
+        slot.container.querySelector("[data-ws-thread-timestamps]"),
+      ).not.toBeNull(),
+    );
+    expect(slot.queryByTestId("bb-thread-context-card-row")).toBeNull();
+    const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
+    expect(meta?.textContent).toBe("Created 25m agoUpdated 10m ago");
+    expect(meta?.className).toContain("pl-2");
+    expect(meta?.className).not.toContain("pl-7.5");
   });
 
   it("shows inherited workstream row on child threads but omits Similar threads", async () => {

@@ -881,17 +881,19 @@ Stream Deck plugin gets that token from the `bb` CLI.
   to choose a workstream or switch back to **Automatic**. Child threads follow
   their parent and cannot be moved on their own.
 - **Thread context card:** On desktop panes that show BB's thread context card,
-  Workstreams adds the thread's assigned **Workstream** in the top row block and
-  a foldable **Similar threads** section below it when peer threads exist.
-  Selecting the workstream opens its **Overview**, and hovering reveals the
-  **Move to** picker on non-fork threads. **Similar threads** lists top-level
-  threads (active unsnoozed threads and recently archived threads) linked to the
-  current top-level thread by summary-embedding similarity, shared linked pull
-  requests, or explicit `@thread:<id>` references in either direction. Child
-  threads omit the **Similar threads** section. The list shows five rows
-  initially behind an expand toggle, and hovering or focusing a row opens its
-  thread popover. Turn off **Workstream and similar threads** under **Settings →
-  Workstreams → Threads → Context card** to hide both items.
+  Workstreams adds the thread's assigned **Workstream** in the top row block,
+  **Created** and **Updated** relative timestamps directly below it (tracking
+  creation and the last message or turn, with exact local times on hover), and a
+  foldable **Similar threads** section below when peer threads exist. Selecting
+  the workstream opens its **Overview**, and hovering reveals the **Move to**
+  picker on non-fork threads. **Similar threads** lists top-level threads
+  (active unsnoozed threads and recently archived threads) linked to the current
+  top-level thread by summary-embedding similarity, shared linked pull requests,
+  or explicit `@thread:<id>` references in either direction. Child threads omit
+  the **Similar threads** section. The list shows five rows initially behind an
+  expand toggle, and hovering or focusing a row opens its thread popover. Turn
+  off **Workstream and similar threads** under **Settings → Workstreams →
+  Threads → Context card** to hide both items.
 - **Thread header actions** (each on by default under **Settings → Workstreams →
   Threads → Action buttons**):
   - **Pin:** Icon button that pins or unpins the current thread in BB, using a
