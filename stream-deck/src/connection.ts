@@ -1,7 +1,7 @@
 /**
- * The plugin's one connection to Workstreams: Up Next arrives over the live
- * WebSocket, and key presses go out as POSTs. It connects while any key or
- * dial shows Up Next and closes when none does.
+ * The plugin's one connection to Workstreams: snapshots arrive over the live
+ * WebSocket, and key/dial actions go out as POSTs. It connects while any key
+ * or dial is on the deck and closes when none is.
  *
  * A dropped connection keeps the last snapshot on the keys for a few seconds
  * while it reconnects, so a Workstreams reload doesn't flash every key. A
@@ -24,6 +24,19 @@ import type { Notice } from "./render.ts";
 export type UpNextState =
   | { readonly status: "ready"; readonly snapshot: StreamDeckSnapshot }
   | { readonly status: Notice };
+
+export type ActionOutcome =
+  | { readonly ok: true; readonly data?: Record<string, unknown> }
+  | { readonly ok: false; readonly status?: number; readonly error?: string };
+
+export type SnoozeOutcome =
+  | {
+      readonly ok: true;
+      readonly label: string;
+      readonly until: number | null;
+      readonly events: boolean;
+    }
+  | { readonly ok: false; readonly error?: string };
 
 /** Where BB mounts Workstreams' HTTP routes. */
 const ROUTES = "/api/v1/plugins/workstreams/http";
@@ -112,23 +125,84 @@ export class UpNextConnection {
   }
 
   /** Opens a thread in BB; false when Workstreams didn't take the press. */
-  open(threadId: string): Promise<boolean> {
-    return this.command(STREAM_DECK_ROUTES.open, { threadId });
+  async open(threadId: string): Promise<boolean> {
+    const result = await this.command(
+      STREAM_DECK_ROUTES.open,
+      { threadId },
+      true,
+    );
+    return result.ok;
   }
 
   /** Has each BB app open its next Up Next thread. */
-  next(): Promise<boolean> {
-    return this.command(STREAM_DECK_ROUTES.next, {});
+  async next(): Promise<boolean> {
+    const result = await this.command(STREAM_DECK_ROUTES.next, {}, true);
+    return result.ok;
   }
 
-  private async command(path: string, body: object): Promise<boolean> {
+  /** Snoozes a thread using a preset (or default when omitted) without stealing focus. */
+  async snooze(
+    threadId: string,
+    options?: { readonly presetId?: string; readonly events?: boolean },
+  ): Promise<SnoozeOutcome> {
+    const result = await this.command(
+      STREAM_DECK_ROUTES.snooze,
+      {
+        threadId,
+        ...(options?.presetId !== undefined
+          ? { presetId: options.presetId }
+          : {}),
+        ...(options?.events !== undefined ? { events: options.events } : {}),
+      },
+      false,
+    );
+    if (!result.ok) return { ok: false, error: result.error };
+    const data = result.data ?? {};
+    return {
+      ok: true,
+      label: typeof data.label === "string" ? data.label : "Snoozed",
+      until: typeof data.until === "number" ? data.until : null,
+      events: Boolean(data.events),
+    };
+  }
+
+  /** Wakes a snoozed thread immediately without stealing focus. */
+  async unsnooze(threadId: string): Promise<boolean> {
+    const result = await this.command(
+      STREAM_DECK_ROUTES.unsnooze,
+      { threadId },
+      false,
+    );
+    return result.ok;
+  }
+
+  /** Archives an idle thread without stealing focus. */
+  archive(threadId: string): Promise<ActionOutcome> {
+    return this.command(STREAM_DECK_ROUTES.archive, { threadId }, false);
+  }
+
+  /** Restores a recently archived thread without stealing focus. */
+  async unarchive(threadId: string): Promise<boolean> {
+    const result = await this.command(
+      STREAM_DECK_ROUTES.unarchive,
+      { threadId },
+      false,
+    );
+    return result.ok;
+  }
+
+  private async command(
+    path: string,
+    body: object,
+    focusApp: boolean,
+  ): Promise<ActionOutcome> {
     for (let attempt = 0; attempt < 2; attempt++) {
       let found: Discovery;
       try {
         found = await this.found();
       } catch (error) {
         this.deps.log(`Can't send ${path}: ${String(error)}`);
-        return false;
+        return { ok: false, error: "Can't reach BB" };
       }
       let response: Response;
       try {
@@ -143,7 +217,7 @@ export class UpNextConnection {
         });
       } catch (error) {
         this.deps.log(`Sending ${path} failed: ${String(error)}`);
-        return false;
+        return { ok: false, error: "Request failed" };
       }
       if (
         refused(response.status) &&
@@ -153,14 +227,22 @@ export class UpNextConnection {
         this.discovery = null;
         continue;
       }
+      const parsed = (await response.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null;
       if (!response.ok) {
-        this.deps.log(`${path} answered ${response.status}`);
-        return false;
+        const message =
+          typeof parsed?.error === "string"
+            ? parsed.error
+            : `HTTP ${response.status}`;
+        this.deps.log(`${path} answered ${response.status}: ${message}`);
+        return { ok: false, status: response.status, error: message };
       }
-      if (found.app) this.deps.bringForward(found.app);
-      return true;
+      if (focusApp && found.app) this.deps.bringForward(found.app);
+      return { ok: true, data: parsed ?? undefined };
     }
-    return false;
+    return { ok: false, error: "Request failed" };
   }
 
   private found(): Promise<Discovery> {

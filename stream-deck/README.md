@@ -1,11 +1,11 @@
 # BB Workstreams for Stream Deck
 
-A Stream Deck plugin that shows the [Workstreams](../README.md) **Up Next** list
-on Stream Deck keys and a Stream Deck + dial, and opens its threads in BB. It is
-optional: Workstreams works the same without it.
+A Stream Deck plugin that puts the [Workstreams](../README.md) **Up Next**
+queue, live status counters, snooze and archive triage, and snoozed threads on
+Stream Deck keys and Stream Deck + dials. Workstreams works the same without it.
 
-It needs Stream Deck 7.1 or later on a Mac, and BB with the Workstreams plugin
-running on that Mac, or on a server its `bb` CLI is set up to reach.
+The plugin requires Stream Deck 7.1 or later on macOS, plus BB with the
+Workstreams plugin running on that Mac or on a server its `bb` CLI can reach.
 
 ## Install
 
@@ -19,62 +19,118 @@ npm run link           # links com.tomdale.bb-workstreams.sdPlugin into Stream D
 npm run restart
 ```
 
-Stream Deck then runs the plugin from this folder, so rebuild after pulling
-changes. To install a copy instead, `npm run pack` writes
-`dist/com.tomdale.bb-workstreams.streamDeckPlugin`; opening it installs the
-plugin into Stream Deck, and later builds here leave that copy unchanged.
+Stream Deck runs the linked plugin directly from this folder, so rebuild after
+pulling changes. To install a standalone copy, run `npm run pack` to write
+`dist/com.tomdale.bb-workstreams.streamDeckPlugin` and open it in Stream Deck.
 
 Then drag actions from the **BB Workstreams** category onto the deck.
 
-## Actions
+## Key actions
 
-- **Up Next thread** (key): one Up Next thread, chosen by its position in the
-  list. The key draws it like its sidebar row: the row's mark (a solid dot while
-  the thread is unread, a ring once read), the workstream in its color, and the
-  title, bold while unread. Positions past **Threads shown** continue with the
-  threads **Show N more** lists. Press the key to open the thread in BB. A key
-  placed without a position takes the first one no other key holds, so a row of
-  new keys lists Up Next in order; change it under **Position** in the key's
-  settings.
-- **Next Up Next thread** (key): shows how many Up Next threads are unread or
-  wait on you (Needs input, Blocked, or Ready for review), in amber while one
-  waits on you. Pressing it runs **Workstreams: next Up Next thread** in each
-  connected BB app, which opens the Up Next thread after the one that app has
-  open, wrapping to the top.
-- **Up Next** (Stream Deck + dial): the touch strip shows one thread and a dot
-  for each thread in Up Next. Turn the dial to move through the list, and press
-  it or tap the strip to open the thread. Left alone for 20 seconds, the dial
-  returns to the top.
+- **Up Next thread**: shows one Up Next thread by position, displaying its
+  sidebar mark, colored workstream name, and title. Unread threads show a solid
+  dot and a bold title, while read threads show a ring and regular text. Keys at
+  positions past **Threads shown** draw from the **Show N more** list. Press the
+  key to open the thread in BB. Newly placed keys pick the lowest free position
+  so a row of keys lists Up Next in order, and you can override that under
+  **Position** in the key settings.
+- **Next Up Next thread**: shows how many Up Next threads are unread or wait on
+  you (Needs input, Blocked, or Ready for review), colored red when one is
+  blocked and amber when one waits on you. Pressing the key runs **Workstreams:
+  next Up Next thread** in each connected BB app, opening the Up Next thread
+  after the one that app currently shows and wrapping to the top.
 
-Keys and the dial leave out the thread you have open in BB, so each one opens a
-different thread. Opening a thread from a key therefore moves the threads after
-it up one key. When a press opens a thread, the plugin brings the BB desktop app
-forward. A key that can't show Up Next says why: it can't reach BB, can't get
-the token, or BB has no Workstreams plugin running. After a dropped connection,
-keys keep the last Up Next for 10 seconds while the plugin reconnects.
+## Stream Deck + dials and touch strip
+
+Modular Encoder actions share a coordinated per-device state across the Stream
+Deck + touch strip. Each dial works on its own in any slot; when placed together
+on the same device, the **Queue Pulse** filter syncs with **Up Next**, scrubbing
+a thread on **Up Next** or **Snoozed** targets it on **Thread Triage** for 20
+seconds, and **Thread Triage** touch-hold undoes the latest snooze or archive
+made within the past 15 seconds.
+
+- **Queue Pulse** (suggested dial 1): shows live Blocked/Failed, Needs input,
+  Running, and Snoozed counters above a proportional urgency bar and the shared
+  filter pill (`All`, `On You`, or `Unread`).
+  - **Rotate**: cycles the shared Up Next filter across the deck.
+  - **Push + rotate**: resets the filter to `All` and clears active browse
+    selections.
+  - **Short push** or **tap upper strip**: opens the next Up Next thread in BB.
+  - **Long push**: opens the top urgent thread in Up Next.
+  - **Tap filter pill**: cycles the shared filter.
+  - **Touch hold**: resets the filter to `All` and clears browse selections.
+- **Up Next** (suggested dial 2): shows one thread with a workstream color
+  stripe, urgency mark, title, and urgency-colored position dots. Left alone for
+  20 seconds, it returns to the top of the list.
+  - **Rotate**: moves through the filtered Up Next list and targets the shown
+    thread on **Thread Triage**.
+  - **Push + rotate** or **tap top-right badge**: cycles `All`, `On You`, and
+    `Unread`.
+  - **Short push** or **tap center**: opens the shown thread in BB.
+  - **Tap left or right edge**: steps to the previous or next thread.
+  - **Long push** or **touch hold**: quick-snoozes the shown thread using your
+    default Workstreams snooze preset.
+- **Thread Triage** (suggested dial 3): acts on the thread selected on **Up
+  Next** or **Snoozed** during browsing, falling back to the thread currently
+  open in BB (or the top Up Next thread when no thread is open).
+  - **Rotate**: steps through your Workstreams snooze presets (plus **Unsnooze**
+    when targeting a snoozed thread) and **Archive**.
+  - **Push + rotate** or **tap the `+Events` pill**: toggles wake-on-events for
+    timed snooze presets.
+  - **Short push** or **tap strip**: snoozes with the shown preset, unsnoozes a
+    snoozed thread, or arms **Archive** for 3 seconds (push a second time to
+    archive; active running threads cannot be archived from a dial).
+  - **Long push**: runs **Snooze & Next** (snoozes and opens the next Up Next
+    thread), **Unsnooze & Open**, or archives immediately without the second
+    confirmation push.
+  - **Tap top header**: switches target between the open BB thread and the
+    dialed thread when both exist, or opens the target thread in BB.
+  - **Touch hold**: undoes the most recent snooze or archive made within 15
+    seconds.
+- **Snoozed** (suggested dial 4): lists snoozed threads ordered by soonest wake
+  time (`On update` last), showing the wake time badge, workstream, title, and
+  reason.
+  - **Rotate**: moves through snoozed threads and targets them on **Thread
+    Triage**.
+  - **Push + rotate**: jumps to the first or last snoozed thread.
+  - **Short push** or **touch hold**: wakes the shown thread back into Up Next.
+  - **Long push**: wakes the shown thread and opens it in BB.
+  - **Tap strip**: opens the snoozed thread in BB without waking it.
+
+Keys and the **Up Next** dial omit the thread currently open in BB so each
+button moves to a different thread; **Thread Triage** receives that open thread
+separately so you can snooze or archive it from the deck. Opening a thread or
+running Next brings the BB desktop app forward, while snoozing, unsnoozing,
+archiving, and undoing run without changing macOS window focus. If the plugin
+loses its connection, keys and dials hold the last snapshot for 10 seconds while
+reconnecting before showing an offline notice.
 
 ## Connection
 
-The plugin reads BB's server URL from `~/.bb/config.json` (or `$BB_DATA_DIR`),
-and Workstreams' token from `~/.bb/bin/bb plugin token workstreams`. After
-`bb plugin token workstreams --rotate`, it asks for the new token on its own.
-Every action's settings have **BB server** and **Token** fields, shared by all
-actions, for a server the CLI on this Mac doesn't point at; leave them empty to
-use what the plugin finds.
+The plugin reads BB's server URL from `~/.bb/config.json` (or `$BB_DATA_DIR`)
+and fetches Workstreams' token from `~/.bb/bin/bb plugin token workstreams`.
+After `bb plugin token workstreams --rotate`, the plugin asks the CLI for the
+new token once automatically. Every action exposes global **BB server** and
+**Token** settings for connecting to a server the local CLI does not point at;
+leave both empty to use automatic discovery.
 
 Workstreams serves these routes under
-`/api/v1/plugins/workstreams/http/stream-deck/`, each behind the token in the
-`x-bb-plugin-token` header:
+`/api/v1/plugins/workstreams/http/stream-deck/`, each authenticated with the
+token in the `x-bb-plugin-token` header:
 
-| Route         | Purpose                                                                   |
-| ------------- | ------------------------------------------------------------------------- |
-| `GET up-next` | The current Up Next snapshot.                                             |
-| `WS live`     | The snapshot when the socket opens, then each time Up Next changes.       |
-| `POST open`   | `{ "threadId": … }` opens that thread in the connected BB apps.           |
-| `POST next`   | Each connected BB app opens the thread after its open one in its Up Next. |
+| Route            | Purpose                                                                        |
+| ---------------- | ------------------------------------------------------------------------------ |
+| `GET up-next`    | Returns the current snapshot (Up Next, open thread, snoozes, presets, counts). |
+| `WS live`        | Workstreams sends the current snapshot on connect, then pushes each change.    |
+| `POST open`      | `{ "threadId": … }` opens that thread in connected BB apps.                    |
+| `POST next`      | Has each connected BB app open the next Up Next thread after its open thread.  |
+| `POST snooze`    | `{ "threadId": …, "presetId"?: …, "events"?: … }` snoozes with a preset.       |
+| `POST unsnooze`  | `{ "threadId": … }` wakes a snoozed thread immediately.                        |
+| `POST archive`   | `{ "threadId": … }` archives an idle open thread (returns 409 while active).   |
+| `POST unarchive` | `{ "threadId": … }` restores an archived thread.                               |
 
-[`src/domain/streamDeck.ts`](../src/domain/streamDeck.ts) defines the snapshot's
-format, and this plugin bundles that file.
+[`src/domain/streamDeck.ts`](../src/domain/streamDeck.ts) defines the snapshot
+wire format, and this plugin bundles that file.
 
 ## Development
 
@@ -82,11 +138,10 @@ format, and this plugin bundles that file.
 npm run typecheck
 npm test
 npm run build
-npm run validate   # checks the manifest and its files with Stream Deck's CLI
+npm run validate   # checks the manifest and assets with Stream Deck's CLI
 npm run watch      # rebuilds on change and restarts the linked plugin
 ```
 
-The plugin writes its logs to `com.tomdale.bb-workstreams.sdPlugin/logs/`.
-Stream Deck draws keys from SVG without a browser's text layout, so
-`src/render.ts` measures text with Helvetica Neue's glyph widths and breaks
-lines itself.
+The plugin writes logs to `com.tomdale.bb-workstreams.sdPlugin/logs/`. Because
+Stream Deck rasterizes SVG without browser text layout, `src/render.ts` measures
+text with Helvetica Neue glyph widths and wraps lines directly.

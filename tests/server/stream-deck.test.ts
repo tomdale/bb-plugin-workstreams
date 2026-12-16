@@ -176,7 +176,7 @@ describe("Stream Deck routes", () => {
     ]);
   });
 
-  it("leaves out the thread open in the BB app that reported last", async () => {
+  it("leaves out the thread open in the BB app that reported last, while exposing it as viewing", async () => {
     const w = await world({ upNext: { shown: 2 } });
     const view = (threadId: string | null) =>
       w.harness.behavior.callRpc("streamDeckViewing", { threadId });
@@ -185,10 +185,129 @@ describe("Stream Deck routes", () => {
     let snapshot = await upNext(w);
     expect(ids(snapshot.rows)).toEqual(["failed", "fresh"]);
     expect(ids(snapshot.more)).toEqual([]);
+    expect(snapshot.viewing).toMatchObject({
+      id: "ask",
+      title: "Choosing key layout",
+      snoozed: false,
+      running: false,
+    });
     await view(null);
     snapshot = await upNext(w);
     expect(ids(snapshot.rows)).toEqual(["ask", "failed"]);
     expect(ids(snapshot.more)).toEqual(["fresh"]);
+    expect(snapshot.viewing).toBeNull();
+  });
+
+  it("includes snoozed threads, user snooze presets, and live queue counts", async () => {
+    const w = await world();
+    const snapshot = await upNext(w);
+    expect(snapshot.snoozed.map((thread) => thread.id)).toEqual(["asleep"]);
+    expect(snapshot.snoozePresets.length).toBeGreaterThan(0);
+    expect(snapshot.defaultSnoozePresetId).toBeTruthy();
+    expect(snapshot.counts).toEqual({
+      blocked: 0,
+      needsInput: 1,
+      failed: 1,
+      unread: 3,
+      running: 1,
+      snoozed: 1,
+      total: 4,
+    });
+  });
+
+  it("snoozes and unsnoozes threads via Stream Deck routes using configured presets", async () => {
+    const w = await world();
+    const post = (path: string, body: unknown) =>
+      w.harness.behavior.fetchHttp("POST", path, {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const initial = await upNext(w);
+    const preset = initial.snoozePresets[0]!;
+    const snoozeRes = await post(STREAM_DECK_ROUTES.snooze, {
+      threadId: "fresh",
+      presetId: preset.id,
+      events: false,
+    });
+    expect(snoozeRes.status).toBe(200);
+    expect(await snoozeRes.json()).toMatchObject({
+      ok: true,
+      label: preset.label,
+    });
+
+    let after = await upNext(w);
+    expect(ids(after.rows)).not.toContain("fresh");
+    expect(after.snoozed.map((t) => t.id)).toContain("fresh");
+
+    const badPreset = await post(STREAM_DECK_ROUTES.snooze, {
+      threadId: "ask",
+      presetId: "does-not-exist",
+    });
+    expect(badPreset.status).toBe(400);
+
+    const unsnoozeRes = await post(STREAM_DECK_ROUTES.unsnooze, {
+      threadId: "fresh",
+    });
+    expect(unsnoozeRes.status).toBe(200);
+    expect(await unsnoozeRes.json()).toEqual({ ok: true, woke: true });
+
+    after = await upNext(w);
+    expect(ids(after.rows)).toContain("fresh");
+    expect(after.snoozed.map((t) => t.id)).not.toContain("fresh");
+  });
+
+  it("archives idle threads, refuses active ones, and restores via unarchive", async () => {
+    const w = await world();
+    const archived: string[] = [];
+    const unarchived: string[] = [];
+    w.harness.inspection.sdk.stub(
+      "threads.archive",
+      async ({ threadId }: { threadId: string }) => {
+        archived.push(threadId);
+        const target = w.threads.get(threadId);
+        if (target) target.archivedAt = Date.now();
+        return { ok: true };
+      },
+    );
+    w.harness.inspection.sdk.stub(
+      "threads.unarchive",
+      async ({ threadId }: { threadId: string }) => {
+        unarchived.push(threadId);
+        const target = w.threads.get(threadId);
+        if (target) target.archivedAt = null;
+        return { ok: true };
+      },
+    );
+    const post = (path: string, body: unknown) =>
+      w.harness.behavior.fetchHttp("POST", path, {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    // Running thread cannot be archived from a dial press.
+    const activeRes = await post(STREAM_DECK_ROUTES.archive, {
+      threadId: "running",
+    });
+    expect(activeRes.status).toBe(409);
+    expect(archived).toEqual([]);
+
+    const okRes = await post(STREAM_DECK_ROUTES.archive, {
+      threadId: "seen",
+    });
+    expect(okRes.status).toBe(200);
+    expect(archived).toEqual(["seen"]);
+
+    const restoreRes = await post(STREAM_DECK_ROUTES.unarchive, {
+      threadId: "seen",
+    });
+    expect(restoreRes.status).toBe(200);
+    expect(unarchived).toEqual(["seen"]);
+
+    const notArchived = await post(STREAM_DECK_ROUTES.unarchive, {
+      threadId: "seen",
+    });
+    expect(notArchived.status).toBe(404);
   });
 
   it("keeps to Threads shown, with the trimmed unread threads in more", async () => {
@@ -278,7 +397,7 @@ describe("Stream Deck routes", () => {
 
 describe("StreamDeckFeed", () => {
   const snapshot = (rows: string[]): StreamDeckSnapshot => ({
-    protocol: 2,
+    protocol: 3,
     rows: rows.map((id) => ({
       id,
       title: id,
@@ -288,6 +407,19 @@ describe("StreamDeckFeed", () => {
       onYou: false,
     })),
     more: [],
+    viewing: null,
+    snoozed: [],
+    snoozePresets: [],
+    defaultSnoozePresetId: null,
+    counts: {
+      blocked: 0,
+      needsInput: 0,
+      failed: 0,
+      unread: rows.length,
+      running: 0,
+      snoozed: 0,
+      total: rows.length,
+    },
   });
 
   it("reads once changes settle, at most once a second, and sends only what changed", async () => {

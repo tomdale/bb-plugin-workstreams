@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   isStreamDeckCommand,
   parseStreamDeckSnapshot,
+  STREAM_DECK_PROTOCOL,
 } from "../../src/domain/streamDeck.ts";
 import { workstreamColorHex } from "../../src/domain/workstreamColor.ts";
 
@@ -14,28 +15,81 @@ const thread = {
   onYou: true,
 };
 
+const baseSnapshot = {
+  protocol: STREAM_DECK_PROTOCOL,
+  rows: [thread],
+  more: [],
+  viewing: { ...thread, snoozed: false, running: false },
+  snoozed: [
+    {
+      id: "thr_s",
+      title: "Follow up next week",
+      workstream: null,
+      wake: "Tomorrow",
+      reason: "Waiting on review",
+    },
+  ],
+  snoozePresets: [
+    {
+      id: "1h",
+      label: "1 hour",
+      hint: "3:00 PM",
+      activity: false,
+      events: true,
+    },
+    {
+      id: "activity",
+      label: "On update",
+      hint: "",
+      activity: true,
+      events: true,
+    },
+  ],
+  defaultSnoozePresetId: "1h",
+  counts: {
+    blocked: 1,
+    needsInput: 0,
+    failed: 0,
+    unread: 0,
+    running: 0,
+    snoozed: 1,
+    total: 1,
+  },
+};
+
 it("reads a snapshot and refuses one this protocol doesn't describe", () => {
-  const snapshot = { protocol: 2, rows: [thread], more: [] };
-  expect(parseStreamDeckSnapshot(snapshot)).toEqual(snapshot);
+  expect(parseStreamDeckSnapshot(baseSnapshot)).toEqual(baseSnapshot);
   expect(
     parseStreamDeckSnapshot({
-      ...snapshot,
+      ...baseSnapshot,
+      viewing: null,
+      defaultSnoozePresetId: null,
       rows: [{ ...thread, workstream: null, mark: null }],
     }),
   ).not.toBeNull();
   for (const bad of [
     null,
     "rows",
-    { ...snapshot, protocol: 1 },
-    { ...snapshot, more: undefined },
-    { ...snapshot, rows: [{ ...thread, mark: "working" }] },
-    { ...snapshot, rows: [{ ...thread, title: 4 }] },
+    { ...baseSnapshot, protocol: 2 },
+    { ...baseSnapshot, more: undefined },
+    { ...baseSnapshot, rows: [{ ...thread, mark: "working" }] },
+    { ...baseSnapshot, rows: [{ ...thread, title: 4 }] },
     {
-      ...snapshot,
+      ...baseSnapshot,
       rows: [{ ...thread, workstream: { name: "x", color: "blue" } }],
     },
     // One bad thread would move every thread after it to another key.
-    { ...snapshot, rows: [thread, { id: "thr_2" }, thread] },
+    { ...baseSnapshot, rows: [thread, { id: "thr_2" }, thread] },
+    { ...baseSnapshot, viewing: { ...thread, snoozed: false } },
+    { ...baseSnapshot, snoozed: [{ id: "thr_s", title: "x" }] },
+    {
+      ...baseSnapshot,
+      snoozePresets: [
+        { id: "", label: "x", hint: "", activity: false, events: true },
+      ],
+    },
+    { ...baseSnapshot, counts: { ...baseSnapshot.counts, blocked: -1 } },
+    { ...baseSnapshot, counts: undefined },
   ])
     expect(parseStreamDeckSnapshot(bad)).toBeNull();
 });

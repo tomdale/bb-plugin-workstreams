@@ -98,7 +98,13 @@ import {
   publicSnoozes,
   saveSnoozePrefs,
 } from "./snooze.ts";
-import { isSnoozed, MAX_SNOOZE_MS } from "../domain/snooze.ts";
+import {
+  defaultPreset,
+  isSnoozed,
+  MAX_SNOOZE_MS,
+  presetLabel,
+  presetWhen,
+} from "../domain/snooze.ts";
 import { wakesOnEvents, type WakeEvent } from "../domain/wake.ts";
 import { workView } from "../domain/status.ts";
 import { SnoozeWaker } from "./snoozeWake.ts";
@@ -3890,32 +3896,68 @@ export default async function plugin(bb: BbPluginApi) {
       }),
   });
 
-  streamDeck = registerStreamDeck(bb, async () => {
-    const [threads, sections] = await Promise.all([
-      listActiveThreads(bb.sdk),
-      listSections(bb.sdk),
-    ]);
-    const groups = Object.fromEntries(workstreamStore.sectionBindings());
-    const workstreams = workstreamStore.list();
-    return {
-      threads,
-      sections,
-      analysis: analyzer.all(),
-      upNextSignals: upNextSignals.all(),
-      lastViewedAt,
-      recaps: recaps.forThreads(threads.map((thread) => thread.id)),
-      pendingQuestions: questions.pendingThreadIds(),
-      pendingQuestionKinds: questions.pendingKinds(),
-      order: loadOrder(db),
-      snoozes: snoozes.all(),
-      upNext: currentPrefs().upNext,
-      groups,
-      workstreams: { workstreams, layout: organizerInstance.layout() },
-      colors: workstreamColors.snapshot(workstreams, groups),
-      pullRequests: tracker.list(),
-      now: Date.now(),
-    };
-  });
+  streamDeck = registerStreamDeck(
+    bb,
+    async () => {
+      const [threads, sections] = await Promise.all([
+        listActiveThreads(bb.sdk),
+        listSections(bb.sdk),
+      ]);
+      const groups = Object.fromEntries(workstreamStore.sectionBindings());
+      const workstreams = workstreamStore.list();
+      return {
+        threads,
+        sections,
+        analysis: analyzer.all(),
+        upNextSignals: upNextSignals.all(),
+        lastViewedAt,
+        recaps: recaps.forThreads(threads.map((thread) => thread.id)),
+        pendingQuestions: questions.pendingThreadIds(),
+        pendingQuestionKinds: questions.pendingKinds(),
+        order: loadOrder(db),
+        snoozes: snoozes.all(),
+        snoozePrefs: snoozeControl.prefs(),
+        upNext: currentPrefs().upNext,
+        groups,
+        workstreams: { workstreams, layout: organizerInstance.layout() },
+        colors: workstreamColors.snapshot(workstreams, groups),
+        pullRequests: tracker.list(),
+        now: Date.now(),
+      };
+    },
+    {
+      snooze: async ({ threadId, presetId, events }) => {
+        const prefs = snoozeControl.prefs();
+        const preset = presetId
+          ? prefs.presets.find((item) => item.id === presetId)
+          : defaultPreset(prefs);
+        if (!preset)
+          throw new UserError("That snooze preset no longer exists.");
+        const now = Date.now();
+        const when = presetWhen(preset, now);
+        const effectiveEvents =
+          when.until === null
+            ? true
+            : events !== undefined
+              ? events
+              : when.events;
+        await snoozeControl.snooze({
+          threadIds: [threadId],
+          until: when.until,
+          events: effectiveEvents,
+        });
+        return {
+          label: presetLabel(preset),
+          until: when.until,
+          events: effectiveEvents,
+        };
+      },
+      unsnooze: async (threadId) => {
+        const woke = await snoozeControl.unsnooze([threadId]);
+        return { woke: woke.includes(threadId) };
+      },
+    },
+  );
 
   // Clients that stayed connected while the plugin restarted hold the old
   // process's snapshot; this signal's new epoch has them read all of it, and

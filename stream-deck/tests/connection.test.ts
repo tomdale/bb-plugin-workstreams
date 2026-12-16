@@ -9,7 +9,7 @@ import type { Discovery } from "../src/discovery.ts";
 const ROUTES = "/api/v1/plugins/workstreams/http/stream-deck";
 
 const snapshot = (id: string): StreamDeckSnapshot => ({
-  protocol: 2,
+  protocol: 3,
   rows: [
     {
       id,
@@ -21,6 +21,27 @@ const snapshot = (id: string): StreamDeckSnapshot => ({
     },
   ],
   more: [],
+  viewing: null,
+  snoozed: [],
+  snoozePresets: [
+    {
+      id: "1h",
+      label: "1 hour",
+      hint: "3:00 PM",
+      activity: false,
+      events: true,
+    },
+  ],
+  defaultSnoozePresetId: "1h",
+  counts: {
+    blocked: 0,
+    needsInput: 0,
+    failed: 0,
+    unread: 1,
+    running: 0,
+    snoozed: 0,
+    total: 1,
+  },
 });
 
 /** A stand-in for BB serving Workstreams' Stream Deck routes. */
@@ -38,9 +59,16 @@ async function fakeBb(token = "good") {
       token: request.headers["x-bb-plugin-token"],
     });
     const allowed = request.headers["x-bb-plugin-token"] === state.token;
-    response
-      .writeHead(allowed ? 200 : 401)
-      .end(JSON.stringify({ ok: allowed }));
+    const payload =
+      allowed && request.url === `${ROUTES}/snooze`
+        ? {
+            ok: true,
+            label: "1 hour",
+            until: Date.now() + 3_600_000,
+            events: true,
+          }
+        : { ok: allowed };
+    response.writeHead(allowed ? 200 : 401).end(JSON.stringify(payload));
   });
   server.on("upgrade", (request: IncomingMessage, socket, head) => {
     const status =
@@ -190,6 +218,32 @@ it("sends presses with the token and brings BB forward when they land", async ()
   bb.state.token = "rotated-away";
   expect(await deck.connection.next()).toBe(false);
   expect(deck.bringForward).toHaveBeenCalledTimes(2);
+});
+
+it("sends triage mutations without stealing OS window focus", async () => {
+  const bb = await fakeBb();
+  cleanups.push(bb.close);
+  const deck = connect(bb, ["good"], false, false);
+  const snoozed = await deck.connection.snooze("thr_1", {
+    presetId: "1h",
+    events: false,
+  });
+  expect(snoozed).toMatchObject({ ok: true, label: "1 hour" });
+  expect(await deck.connection.unsnooze("thr_1")).toBe(true);
+  expect(await deck.connection.archive("thr_1")).toMatchObject({ ok: true });
+  expect(await deck.connection.unarchive("thr_1")).toBe(true);
+  expect(
+    bb.posts.map((post) => ({ path: post.path, body: post.body })),
+  ).toEqual([
+    {
+      path: `${ROUTES}/snooze`,
+      body: { threadId: "thr_1", presetId: "1h", events: false },
+    },
+    { path: `${ROUTES}/unsnooze`, body: { threadId: "thr_1" } },
+    { path: `${ROUTES}/archive`, body: { threadId: "thr_1" } },
+    { path: `${ROUTES}/unarchive`, body: { threadId: "thr_1" } },
+  ]);
+  expect(deck.bringForward).not.toHaveBeenCalled();
 });
 
 it("disconnects when nothing shows Up Next", async () => {

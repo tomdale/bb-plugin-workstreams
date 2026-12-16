@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type {
   StreamDeckSnapshot,
+  StreamDeckSnoozedThread,
   StreamDeckThread,
 } from "../../src/domain/streamDeck.ts";
 import {
   dialStrip,
   nextKey,
   noticeKey,
+  pulseStrip,
+  snoozedStrip,
   textWidth,
   threadKey,
+  triageStrip,
   workstreamArea,
   wrap,
 } from "../src/render.ts";
@@ -28,7 +32,37 @@ const thread = (
 const snapshot = (
   rows: StreamDeckThread[],
   more: StreamDeckThread[] = [],
-): StreamDeckSnapshot => ({ protocol: 2, rows, more });
+  overrides: Partial<StreamDeckSnapshot> = {},
+): StreamDeckSnapshot => {
+  const all = [...rows, ...more];
+  return {
+    protocol: 3,
+    rows,
+    more,
+    viewing: null,
+    snoozed: [],
+    snoozePresets: [
+      {
+        id: "1h",
+        label: "1 hour",
+        hint: "3:30 PM",
+        activity: false,
+        events: true,
+      },
+    ],
+    defaultSnoozePresetId: "1h",
+    counts: {
+      blocked: all.filter((t) => t.mark === "blocked").length,
+      needsInput: all.filter((t) => t.mark === "needs-input").length,
+      failed: all.filter((t) => t.mark === "failed").length,
+      unread: all.filter((t) => t.unread).length,
+      running: 0,
+      snoozed: 0,
+      total: all.length,
+    },
+    ...overrides,
+  };
+};
 
 /** The text each `<text>` element draws, in order. */
 const texts = (svg: string) =>
@@ -108,20 +142,125 @@ it("counts Up Next threads that are unread or wait on you", () => {
   expect(texts(nextKey(null))).toEqual(["–", "Up Next"]);
 });
 
-it("marks the dial's place among the Up Next threads", () => {
-  const threads = [thread({ id: "a" }), thread({ id: "b", title: "Second" })];
-  const svg = dialStrip(threads, 1);
-  expect(texts(svg)).toEqual(["Workstreams Plugin", "Second"]);
-  expect(
-    texts(
-      dialStrip(
-        [thread({ workstream: { name: "bb: App", color: "#ffffff" } })],
-        0,
-      ),
-    )[0],
-  ).toBe("bb: App");
-  expect(svg.match(/<circle cx="[\d.]+" cy="91"/g)).toHaveLength(2);
-  expect(texts(dialStrip([], 0))).toEqual(["Nothing up next"]);
+describe("Stream Deck + touch strip renderers", () => {
+  it("marks the dial's place among the Up Next threads and supports filter badges and flashes", () => {
+    const threads = [thread({ id: "a" }), thread({ id: "b", title: "Second" })];
+    const svg = dialStrip(threads, 1);
+    expect(texts(svg)).toEqual(["Workstreams Plugin", "Second"]);
+    expect(
+      texts(
+        dialStrip(
+          [thread({ workstream: { name: "bb: App", color: "#ffffff" } })],
+          0,
+        ),
+      )[0],
+    ).toBe("bb: App");
+    expect(svg.match(/<circle cx="[\d.]+" cy="91"/g)).toHaveLength(2);
+    expect(texts(dialStrip([], 0))).toEqual(["Nothing up next"]);
+
+    const filteredEmpty = dialStrip([], 0, { filter: "on-you" });
+    expect(texts(filteredEmpty)).toEqual([
+      "ON YOU",
+      "No threads on you",
+      "Tap to show all",
+    ]);
+
+    const flashed = dialStrip(threads, 0, {
+      filter: "unread",
+      flash: { text: "Snoozed · 1 hour", tone: "ok" },
+    });
+    expect(texts(flashed)).toContain("UNREAD");
+    expect(texts(flashed)).toContain("Snoozed · 1 hour");
+  });
+
+  it("renders Queue Pulse with live status counters, urgency bar, and shared filter pill", () => {
+    const value = snapshot(
+      [
+        thread({ id: "b", mark: "blocked", onYou: true }),
+        thread({ id: "n", mark: "needs-input", onYou: true }),
+        thread({ id: "u", mark: null, onYou: false, unread: true }),
+      ],
+      [],
+      {
+        counts: {
+          blocked: 1,
+          needsInput: 1,
+          failed: 0,
+          unread: 3,
+          running: 2,
+          snoozed: 4,
+          total: 3,
+        },
+      },
+    );
+    const svg = pulseStrip(value, "on-you", 2);
+    expect(texts(svg)).toEqual([
+      "1",
+      "1",
+      "2",
+      "4",
+      "3",
+      "ON YOU · 2",
+      "Push: Next",
+    ]);
+    expect(svg).toContain('fill="#f85149"');
+    expect(svg).toContain('fill="#f5a524"');
+  });
+
+  it("renders Thread Triage with target pill, preset selector, events badge, and undo indicator", () => {
+    const svg = triageStrip({
+      target: {
+        badge: "OPEN",
+        title: "Fixing stream deck layout",
+        color: "#9ec5ff",
+        running: false,
+      },
+      choice: {
+        kind: "snooze",
+        label: "Tomorrow morning",
+        detail: "9 AM",
+        index: 1,
+        count: 4,
+        armedArchive: false,
+        eventsToggle: true,
+      },
+      hasUndo: true,
+      flash: null,
+    });
+    expect(texts(svg)).toContain("OPEN");
+    expect(texts(svg)).toContain("Tomorrow morning");
+    expect(texts(svg)).toContain("+Events");
+    expect(texts(svg)).toContain("Undo");
+    expect(svg.match(/<circle cx="[\d.]+" cy="90"/g)).toHaveLength(4);
+  });
+
+  it("renders Snoozed threads with wake badge, workstream, title, and reason", () => {
+    const items: StreamDeckSnoozedThread[] = [
+      {
+        id: "thr_s1",
+        title: "Check deploy logs",
+        workstream: { name: "bb: Workstreams", color: "#9ec5ff" },
+        wake: "Tomorrow",
+        reason: "Waiting for nightly build",
+      },
+      {
+        id: "thr_s2",
+        title: "Second snoozed",
+        workstream: null,
+        wake: "On update",
+        reason: null,
+      },
+    ];
+    const svg = snoozedStrip(items, 0);
+    expect(texts(svg)).toEqual([
+      "Tomorrow",
+      "1/2",
+      "Workstreams",
+      "Check deploy logs",
+      "Waiting for nightly build",
+    ]);
+    expect(texts(snoozedStrip([], 0))).toEqual(["No snoozed threads"]);
+  });
 });
 
 it("says why a key can't show Up Next", () => {

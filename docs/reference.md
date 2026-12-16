@@ -812,25 +812,33 @@ screen with:
 ### Stream Deck
 
 An optional Stream Deck plugin in [stream-deck/](../stream-deck/README.md) puts
-Up Next on Stream Deck keys and a Stream Deck + dial. You install it into Stream
-Deck 7.1 or later, on the Mac that runs BB, separately from Workstreams.
+Up Next, live queue counts, snooze and archive triage, and snoozed threads on
+Stream Deck keys and Stream Deck + dials. You install it into Stream Deck 7.1 or
+later on the Mac that runs BB, separately from Workstreams.
 
 - **Up Next thread** keys each show one Up Next thread by position, drawn like
-  its sidebar row: the row's mark, the workstream in its color, and the title.
-  Positions past **Threads shown** continue with the threads **Show N more**
-  lists. Pressing a key opens its thread in BB.
+  its sidebar row with the row mark, workstream color, and title. Positions past
+  **Threads shown** continue with the threads **Show N more** lists. Pressing a
+  key opens its thread in BB.
 - The **Next Up Next thread** key shows how many Up Next threads are unread or
   need your answer or review, and pressing it runs **Workstreams: next Up Next
   thread** in each connected BB app.
-- The **Up Next** dial shows one thread on the touch strip. Turning it moves
-  through Up Next, and pressing it opens the thread.
+- Four coordinated **Stream Deck + dials** use the touch strip, pushable rotary
+  encoders, push-and-rotate gestures, long presses, and touch-hold: **Queue
+  Pulse** (live Blocked, Needs input, Running, and Snoozed counts plus shared
+  `All` / `On You` / `Unread` filtering and Next), **Up Next** (scrub Up Next,
+  filter, open, or quick-snooze), **Thread Triage** (snooze with your configured
+  presets, toggle wake-on-events, archive idle threads with confirmation, or
+  touch-hold undo), and **Snoozed** (browse snoozed threads, peek, or wake).
 
-The keys rank threads with the sidebar's rules and your **Up Next** settings,
-and update as Up Next changes. They leave out the thread you have open in BB, so
-every key opens a different thread; with BB open on several devices, that is the
-thread open in the app you used last. They read it from Workstreams' Stream Deck
-routes, which require the plugin token (`bb plugin token workstreams`); the
-Stream Deck plugin gets that token from the `bb` CLI.
+Workstreams ranks threads for the keys and **Up Next** dial using the sidebar's
+rules and your **Up Next** settings, pushing updates over a live WebSocket as
+state changes. They omit the thread currently open in BB so each button moves to
+a different thread, while **Thread Triage** receives that open thread separately
+so you can snooze or archive it directly from the deck. With BB open on several
+devices, the open thread comes from the app you focused last. All Stream Deck
+routes require the plugin token (`bb plugin token workstreams`), which the
+plugin reads from the `bb` CLI.
 
 ### Thread view and header
 

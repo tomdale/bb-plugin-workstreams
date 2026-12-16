@@ -1,9 +1,9 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "BB Workstreams",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "Tom Dale",
-  "Description": "Shows Up Next from the Workstreams BB plugin and opens its threads in BB.",
+  "Description": "Shows Up Next, queue pulse, snooze/archive triage, and snoozed threads from the Workstreams BB plugin.",
   "UUID": "com.tomdale.bb-workstreams",
   "Category": "BB Workstreams",
   "CategoryIcon": "imgs/plugin/category",
@@ -47,19 +47,77 @@
       "States": [{ "Image": "imgs/actions/key" }]
     },
     {
-      "Name": "Up Next",
-      "UUID": "com.tomdale.bb-workstreams.dial",
-      "Icon": "imgs/actions/dial",
-      "Tooltip": "Turn to move through Up Next. Press or tap to open the thread in BB.",
+      "Name": "Queue Pulse",
+      "UUID": "com.tomdale.bb-workstreams.pulse",
+      "Icon": "imgs/actions/pulse",
+      "Tooltip": "Live queue counts and urgency bar. Turn to filter Up Next, push for Next, hold for top urgent.",
       "PropertyInspectorPath": "ui/connection.html",
       "Controllers": ["Encoder"],
       "UserTitleEnabled": false,
       "Encoder": {
         "layout": "layouts/up-next.json",
         "TriggerDescription": {
-          "Rotate": "Move through Up Next",
-          "Push": "Open in BB",
-          "Touch": "Open in BB"
+          "Rotate": "Filter Up Next (All / On You / Unread)",
+          "Push": "Next Up Next (hold: top urgent)",
+          "Touch": "Next Up Next (tap pill: filter)",
+          "LongTouch": "Reset filter to All"
+        }
+      },
+      "States": [{ "Image": "imgs/actions/key" }]
+    },
+    {
+      "Name": "Up Next",
+      "UUID": "com.tomdale.bb-workstreams.dial",
+      "Icon": "imgs/actions/dial",
+      "Tooltip": "Turn to scrub Up Next, push+turn to filter, push or tap to open, hold to quick-snooze.",
+      "PropertyInspectorPath": "ui/connection.html",
+      "Controllers": ["Encoder"],
+      "UserTitleEnabled": false,
+      "Encoder": {
+        "layout": "layouts/up-next.json",
+        "TriggerDescription": {
+          "Rotate": "Move through Up Next (push+turn: filter)",
+          "Push": "Open in BB (hold: quick-snooze)",
+          "Touch": "Open in BB (edges: step, badge: filter)",
+          "LongTouch": "Quick-snooze with default preset"
+        }
+      },
+      "States": [{ "Image": "imgs/actions/key" }]
+    },
+    {
+      "Name": "Thread Triage",
+      "UUID": "com.tomdale.bb-workstreams.triage",
+      "Icon": "imgs/actions/triage",
+      "Tooltip": "Snooze or archive the open or selected thread. Push+turn toggles wake-on-events; touch-hold undoes.",
+      "PropertyInspectorPath": "ui/connection.html",
+      "Controllers": ["Encoder"],
+      "UserTitleEnabled": false,
+      "Encoder": {
+        "layout": "layouts/up-next.json",
+        "TriggerDescription": {
+          "Rotate": "Pick snooze preset or Archive (push+turn: +Events)",
+          "Push": "Run action (hold: Snooze & Next / Archive)",
+          "Touch": "Run action (top: switch target)",
+          "LongTouch": "Undo last snooze or archive"
+        }
+      },
+      "States": [{ "Image": "imgs/actions/key" }]
+    },
+    {
+      "Name": "Snoozed",
+      "UUID": "com.tomdale.bb-workstreams.snoozed",
+      "Icon": "imgs/actions/snoozed",
+      "Tooltip": "Browse snoozed threads. Push to wake, hold to wake & open, tap to peek in BB.",
+      "PropertyInspectorPath": "ui/connection.html",
+      "Controllers": ["Encoder"],
+      "UserTitleEnabled": false,
+      "Encoder": {
+        "layout": "layouts/up-next.json",
+        "TriggerDescription": {
+          "Rotate": "Move through snoozed threads (push+turn: ends)",
+          "Push": "Unsnooze (hold: unsnooze & open)",
+          "Touch": "Open in BB without waking",
+          "LongTouch": "Unsnooze thread"
         }
       },
       "States": [{ "Image": "imgs/actions/key" }]
