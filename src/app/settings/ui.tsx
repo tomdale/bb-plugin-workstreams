@@ -89,7 +89,7 @@ export function SettingSwitch({
         size === "sm" ? "h-4 w-7" : "h-[18px] w-[32px]",
         checked
           ? "border-transparent bg-primary"
-          : "border-transparent bg-muted-foreground/35 dark:border-border dark:bg-input",
+          : "ws-switch-off border-transparent bg-muted-foreground/35",
       )}
     >
       <span
@@ -796,7 +796,7 @@ export function SegmentedControl<V extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "h-7 items-center rounded-md border border-border bg-muted/60 p-0.5 dark:bg-card",
+        "ws-segmented h-7 items-center rounded-md border border-border bg-muted/60 p-0.5",
         fullWidth ? "flex w-full" : "inline-flex",
       )}
     >
@@ -809,7 +809,7 @@ export function SegmentedControl<V extends string>({
               "relative flex h-full cursor-pointer items-center justify-center rounded px-2 text-xs whitespace-nowrap transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
               fullWidth ? "min-w-0 flex-1" : compact ? "min-w-12" : "min-w-16",
               selected
-                ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border/70 dark:bg-input/85 dark:ring-border"
+                ? "ws-segmented-active bg-background font-medium text-foreground shadow-sm ring-1 ring-border/70"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

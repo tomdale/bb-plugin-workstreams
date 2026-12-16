@@ -970,7 +970,7 @@ export function SidebarPreview({
                 : null;
 
   return (
-    <div className="relative overflow-hidden rounded-lg border border-border bg-sidebar dark:border-input/60">
+    <div className="ws-sidebar-preview-shell relative overflow-hidden rounded-lg border border-border bg-sidebar">
       <div
         ref={scrollRef}
         onScroll={syncScrollFade}

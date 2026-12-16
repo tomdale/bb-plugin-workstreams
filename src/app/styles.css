@@ -867,6 +867,20 @@ body:has([data-ws-suggestions])
 .ws-sidebar-preview-fade {
   background: linear-gradient(to top, var(--sidebar), transparent);
 }
+.dark .ws-sidebar-preview-shell {
+  border-color: color-mix(in oklab, var(--input) 65%, var(--border));
+}
+.dark .ws-switch-off {
+  background-color: var(--input);
+  border-color: var(--border);
+}
+.dark .ws-segmented {
+  background-color: var(--card);
+}
+.dark .ws-segmented-active {
+  background-color: color-mix(in oklab, var(--input) 72%, var(--card));
+  --tw-ring-color: var(--border);
+}
 /* Subtle enter/exit motion for Sidebar section count steppers when their
    section toggle switches on or off (GPU-composited opacity + transform only;
    decelerating enter, accelerating exit, interruptible mid-flight). */
