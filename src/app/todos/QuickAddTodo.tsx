@@ -23,6 +23,7 @@ import {
 } from "../../domain/todos.ts";
 import type { Workstream } from "../../domain/workstreams.ts";
 import { Hint } from "../Hint.tsx";
+import { InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { rowActionClass } from "../sidebar/HoverActions.tsx";
 import { dueDaysFromNow } from "./actions.ts";
@@ -213,11 +214,7 @@ export function QuickAddTodo({
               className="h-8 text-xs"
             />
           ) : null}
-          {error ? (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          ) : null}
+          {error ? <InlineError>{error}</InlineError> : null}
           <div className="flex items-center justify-end gap-1.5 pt-0.5">
             <Button
               type="button"

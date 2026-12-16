@@ -17,10 +17,13 @@ import { toast } from "sonner";
 import { shareJson } from "../../structuralSharing.ts";
 import { useUnscopedChanged } from "../../useChanged.ts";
 import { cn } from "@/lib/utils";
-import { menuSurfaceClass } from "../../primitives/menu.ts";
-import { KeyChip } from "../../primitives/KeyChip.tsx";
-import { SectionHeading } from "../../primitives/SectionHeading.tsx";
-import { StatusDot } from "../../primitives/StatusDot.tsx";
+import {
+  Badge,
+  KeyChip,
+  SectionHeading,
+  StatusDot,
+  menuSurfaceClass,
+} from "../../primitives/index.ts";
 import { Icon } from "@/components/ui/icon";
 import {
   Dialog,
@@ -544,9 +547,9 @@ function LedgerLine({ row }: { row: LedgerRow }) {
         ) : null}
         {row.after}
         {row.created ? (
-          <span className="ml-1.5 text-[11px] text-(--ws-complete-strong)">
+          <Badge tone="complete" size="xs" className="ml-1.5">
             new
-          </span>
+          </Badge>
         ) : null}
       </span>
     </>

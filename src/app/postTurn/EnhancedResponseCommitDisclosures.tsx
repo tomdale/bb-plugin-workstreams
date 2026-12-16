@@ -31,6 +31,7 @@ import {
   useCommitMetadata,
 } from "../commit/commitMetadata.ts";
 import { gitCommitContract } from "../commit/gitContract.ts";
+import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
 import { openThreadFilePreview } from "../commit/panel.ts";
 import {
   Disclosure,
@@ -44,30 +45,6 @@ import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
 import { UnifiedPatchView } from "./EnhancedResponseFileDiffs.tsx";
 
 const MAX_DISPLAY_FILES = 25;
-
-const CHANGE_BADGE: Record<
-  CommitFileChange["changeKind"],
-  { code: string; label: string; tone: string }
-> = {
-  added: {
-    code: "A",
-    label: "Added",
-    tone: "text-[color:var(--ws-complete-text)]",
-  },
-  modified: { code: "M", label: "Modified", tone: "text-muted-foreground" },
-  deleted: {
-    code: "D",
-    label: "Deleted",
-    tone: "text-[color:var(--ws-failed-text)]",
-  },
-  renamed: { code: "R", label: "Renamed", tone: "text-muted-foreground" },
-  copied: { code: "C", label: "Copied", tone: "text-muted-foreground" },
-  type_changed: {
-    code: "T",
-    label: "Type changed",
-    tone: "text-muted-foreground",
-  },
-};
 
 function isPlainPrimaryClick(event: {
   defaultPrevented: boolean;
@@ -112,7 +89,6 @@ function CommitExpandedFileRow({
   commitRef: string;
   isLocal: boolean;
 }) {
-  const badge = CHANGE_BADGE[file.changeKind];
   const displayPath = file.previousPath
     ? `${file.previousPath} → ${file.path}`
     : file.path;
@@ -138,12 +114,7 @@ function CommitExpandedFileRow({
           chevronClassName="size-3"
           className="flex min-w-0 flex-1 items-center gap-1.5"
         >
-          <span
-            aria-label={badge.label}
-            className={`w-3 shrink-0 text-center font-mono text-[11px] font-semibold ${badge.tone}`}
-          >
-            {badge.code}
-          </span>
+          <FileChangeBadge kind={file.changeKind} className="w-3" />
           <Hint label={displayPath}>
             <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
               {file.previousPath ? displayPath : shortPath}
@@ -154,20 +125,13 @@ function CommitExpandedFileRow({
           <span className="shrink-0 text-[11px] text-muted-foreground">
             bin
           </span>
-        ) : file.additions > 0 || file.deletions > 0 ? (
-          <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
-            {file.additions > 0 ? (
-              <span className="text-[color:var(--ws-complete-text)]">
-                +{file.additions}
-              </span>
-            ) : null}
-            {file.deletions > 0 ? (
-              <span className="text-[color:var(--ws-failed-text)]">
-                −{file.deletions}
-              </span>
-            ) : null}
-          </span>
-        ) : null}
+        ) : (
+          <Diffstat
+            additions={file.additions}
+            deletions={file.deletions}
+            className="flex gap-1 font-[family-name:inherit]"
+          />
+        )}
         {fileTarget && file.changeKind !== "deleted" ? (
           <Hint label="Open file at this commit" side="top">
             <FileLink
@@ -443,19 +407,12 @@ function ExpandedCommitPanel({
               {(stats?.filesChanged ?? files.length) === 1 ? "file" : "files"}{" "}
               changed
             </span>
-            {stats && (stats.additions > 0 || stats.deletions > 0) ? (
-              <span className="flex items-center gap-1.5">
-                {stats.additions > 0 ? (
-                  <span className="text-[color:var(--ws-complete-text)]">
-                    +{stats.additions}
-                  </span>
-                ) : null}
-                {stats.deletions > 0 ? (
-                  <span className="text-[color:var(--ws-failed-text)]">
-                    −{stats.deletions}
-                  </span>
-                ) : null}
-              </span>
+            {stats ? (
+              <Diffstat
+                additions={stats.additions}
+                deletions={stats.deletions}
+                className="flex font-[family-name:inherit]"
+              />
             ) : null}
           </div>
           <div>
@@ -567,15 +524,12 @@ function InlineCommitDisclosure({
                 {filesCount} {filesCount === 1 ? "file" : "files"}
               </span>
             ) : null}
-            {stats && stats.additions > 0 ? (
-              <span className="text-[color:var(--ws-complete-text)]">
-                +{stats.additions}
-              </span>
-            ) : null}
-            {stats && stats.deletions > 0 ? (
-              <span className="text-[color:var(--ws-failed-text)]">
-                −{stats.deletions}
-              </span>
+            {stats ? (
+              <Diffstat
+                additions={stats.additions}
+                deletions={stats.deletions}
+                className="font-[family-name:inherit]"
+              />
             ) : null}
           </span>
         ) : null}

@@ -60,10 +60,62 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       page.on("pageerror", (error) => errors.push(error.message));
       const pages: Record<string, string[]> = {
         "status-dot": ["State tones", "Sizes", "Workstream and hollow"],
-        "count-pill": ["Compact", "Roomy", "Wide count"],
-        "key-chip": ["Default", "Bright", "Inline"],
-        "section-heading": ["Title only", "With a count", "With an action"],
+        "count-pill": ["Compact", "Roomy", "Mono", "Wide count"],
+        "key-chip": ["Default", "Bright", "Inline", "Quiet", "Inverse"],
+        "section-heading": [
+          "Title only",
+          "With a count",
+          "With an action",
+          "Card title",
+          "Eyebrow and card title",
+        ],
         "menu-classes": ["Items", "Wider surface"],
+        badge: ["Tones", "Sizes", "Beside a title"],
+        callout: [
+          "Title and description",
+          "Tones",
+          "With actions",
+          "With an icon",
+          "Compact",
+          "Body content",
+        ],
+        "copy-button": [
+          "Ghost",
+          "Outline",
+          "Custom labels",
+          "Icon only",
+          "Disabled",
+        ],
+        "empty-state": [
+          "Centered",
+          "Inline",
+          "Dashed",
+          "With a description and action",
+          "Centered with an action",
+        ],
+        "loading-state": ["Inline", "Centered", "Custom label"],
+        "floating-restore-pill": [
+          "Bottom right",
+          "Tones",
+          "Labels",
+          "Announced error",
+        ],
+        "header-action-button": [
+          "Default",
+          "Active",
+          "Header actions",
+          "Split button",
+          "With a label",
+        ],
+        "inline-error": ["Inline", "Boxed", "Sizes"],
+        "time-hint": ["Relative time", "Hint side", "In a list"],
+        diffstat: [
+          "Additions and deletions",
+          "One side",
+          "Zero counts",
+          "Wide counts",
+        ],
+        "file-change-badge": ["Change kinds", "In a file list"],
       };
       for (const [id, variants] of Object.entries(pages)) {
         await page.goto(`${server.url}#${id}`);

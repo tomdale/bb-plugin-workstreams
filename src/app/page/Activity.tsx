@@ -31,7 +31,7 @@ import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
-import { Hint } from "../Hint.tsx";
+import { EmptyState, InlineError, TimeHint } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import {
   createActivityLoader,
@@ -84,18 +84,14 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
   // An entry's technical details and the calls behind it are the inspect
   // surface, which Activity's own model-call list does not depend on.
   const inspect = useDebugMode("inspect");
-  const time = useMemo(() => {
-    const date = new Date(entry.at);
-    const localized = date.toLocaleString();
-    return {
-      iso: date.toISOString(),
-      localized,
-      clock: date.toLocaleTimeString(undefined, {
+  const clock = useMemo(
+    () =>
+      new Date(entry.at).toLocaleTimeString(undefined, {
         hour: "2-digit",
         minute: "2-digit",
       }),
-    };
-  }, [entry.at]);
+    [entry.at],
+  );
   return (
     <li
       className={cn(
@@ -105,15 +101,11 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
         focused && "rounded-md bg-state-hover",
       )}
     >
-      <Hint label={time.localized}>
-        <time
-          className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
-          dateTime={time.iso}
-          aria-label={time.localized}
-        >
-          {time.clock}
-        </time>
-      </Hint>
+      <TimeHint
+        at={entry.at}
+        text={clock}
+        className="w-14 shrink-0 whitespace-nowrap text-[11px] text-muted-foreground"
+      />
       <div className="min-w-0 flex-1">
         <div className="break-words">
           <span className="mr-1.5 text-xs text-muted-foreground">
@@ -555,15 +547,11 @@ export function Activity({
           </div>
         </div>
       ) : null}
-      {error ? (
-        <p role="alert" className="mt-3 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError className="mt-3">{error}</InlineError> : null}
       {entries && items.length === 0 ? (
-        <p className="mt-10 text-center text-sm text-muted-foreground">
+        <EmptyState className="mt-2">
           {hasAnyVisibleActivity ? "No matching activity." : "No activity yet."}
-        </p>
+        </EmptyState>
       ) : null}
       {days.map(({ label, items: list }) => (
         <section key={label} className="mt-6">

@@ -102,28 +102,6 @@ export function Segmented<T extends string>({
   );
 }
 
-export function SectionHeading({
-  children,
-  className,
-  id,
-}: {
-  children: ReactNode;
-  className?: string;
-  id?: string;
-}) {
-  return (
-    <h4
-      id={id}
-      className={cn(
-        "m-0 text-[13px] font-semibold leading-[1.35] text-foreground",
-        className,
-      )}
-    >
-      {children}
-    </h4>
-  );
-}
-
 export function TextButton({
   children,
   onClick,
@@ -153,27 +131,6 @@ export function TextButton({
     >
       {children}
     </button>
-  );
-}
-
-/** Keyboard shortcut text inside a hint or button. */
-export function Keys({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <kbd
-      aria-hidden="true"
-      className={cn(
-        "ml-1.5 font-sans text-[11px] font-medium text-muted-foreground",
-        className,
-      )}
-    >
-      {children}
-    </kbd>
   );
 }
 

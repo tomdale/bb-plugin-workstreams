@@ -46,13 +46,8 @@ import {
   type AnchorMove,
   type FindingDraft,
 } from "./pr-review-state.ts";
-import {
-  Keys,
-  SectionHeading,
-  Segmented,
-  hostProvides,
-  type SegmentOption,
-} from "./ui.tsx";
+import { KeyChip, SectionHeading } from "../primitives/index.ts";
+import { Segmented, hostProvides, type SegmentOption } from "./ui.tsx";
 
 export type CommentView = "preview" | "markdown" | "edits" | "revision";
 
@@ -476,7 +471,7 @@ export function CommentEditor({
       label: "Write",
       hint: (
         <>
-          Edit the Markdown<Keys>E</Keys>
+          Edit the Markdown<KeyChip variant="quiet">E</KeyChip>
         </>
       ),
     },
@@ -485,7 +480,7 @@ export function CommentEditor({
       label: "Preview",
       hint: (
         <>
-          Preview<Keys>P</Keys>
+          Preview<KeyChip variant="quiet">P</KeyChip>
         </>
       ),
     },
@@ -509,7 +504,9 @@ export function CommentEditor({
   return (
     <div data-ws-pr-review-comment="">
       <div className="mb-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <SectionHeading id={headingId}>Comment</SectionHeading>
+        <SectionHeading variant="title" id={headingId}>
+          Comment
+        </SectionHeading>
         <Segmented<CommentView>
           label="Comment view"
           value={activeView}
@@ -561,8 +558,8 @@ export function CommentEditor({
               <Hint
                 label={
                   <>
-                    Earlier line<Keys>[</Keys>
-                    <Keys>Shift [ extends</Keys>
+                    Earlier line<KeyChip variant="quiet">[</KeyChip>
+                    <KeyChip variant="quiet">Shift [ extends</KeyChip>
                   </>
                 }
               >
@@ -586,8 +583,8 @@ export function CommentEditor({
               <Hint
                 label={
                   <>
-                    Later line<Keys>]</Keys>
-                    <Keys>Shift ] extends</Keys>
+                    Later line<KeyChip variant="quiet">]</KeyChip>
+                    <KeyChip variant="quiet">Shift ] extends</KeyChip>
                   </>
                 }
               >

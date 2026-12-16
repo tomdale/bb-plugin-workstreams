@@ -81,7 +81,7 @@ import {
 import type { PrWatchSummary, RpcContract } from "../../server/contract.ts";
 import { useReconnected } from "../useChanged.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
-import { Hint } from "../Hint.tsx";
+import { TimeHint } from "../primitives/index.ts";
 import {
   checkSummary,
   formatPrWatchEvents,
@@ -446,27 +446,6 @@ function capitalizeFirst(text: string): string {
   return text ? text[0]!.toUpperCase() + text.slice(1) : text;
 }
 
-function Timestamp({
-  at,
-  text,
-  className,
-}: {
-  at: number;
-  text: string;
-  className?: string;
-}) {
-  return (
-    <Hint label={new Date(at).toLocaleString()}>
-      <time
-        dateTime={new Date(at).toISOString()}
-        className={cn("tabular-nums", className)}
-      >
-        {text}
-      </time>
-    </Hint>
-  );
-}
-
 function WatchDetail({
   watch,
   now,
@@ -507,13 +486,13 @@ function WatchDetail({
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
         <span className={state.className}>{state.label}</span>
         {watch.status === "active" && watch.expiresAt !== null ? (
-          <Timestamp
+          <TimeHint
             at={watch.expiresAt}
             text={`Expires ${formatRelativeSchedule(watch.expiresAt, now)}`}
             className="shrink-0 text-[11px] leading-4 text-muted-foreground"
           />
         ) : watch.triggeredAt !== null ? (
-          <Timestamp
+          <TimeHint
             at={watch.triggeredAt}
             text={relativeAgeLabel(watch.triggeredAt, now)}
             className="shrink-0 text-[11px] leading-4 text-muted-foreground"
@@ -652,7 +631,7 @@ function PullRequestEntry({
               {pr.lastSuccessAt > 0 ? (
                 <span className="ws-debug-sub">
                   Last synced{" "}
-                  <Timestamp
+                  <TimeHint
                     at={pr.lastSuccessAt}
                     text={relativeAgeLabel(pr.lastSuccessAt, now)}
                   />
@@ -660,7 +639,7 @@ function PullRequestEntry({
               ) : null}
             </>
           ) : pr.lastSuccessAt > 0 ? (
-            <Timestamp
+            <TimeHint
               at={pr.lastSuccessAt}
               text={capitalizeFirst(relativeAgeLabel(pr.lastSuccessAt, now))}
             />
@@ -1236,7 +1215,7 @@ function SimilarThreadsDiagnostics({
               {THREAD_EMBEDDING_STATUS_LABEL[embedding.status]}
             </span>
             {embedding.embeddedAt !== null ? (
-              <Timestamp
+              <TimeHint
                 at={embedding.embeddedAt}
                 text={relativeAge(embedding.embeddedAt, now)}
                 className="shrink-0 text-[11px] leading-4 text-muted-foreground"

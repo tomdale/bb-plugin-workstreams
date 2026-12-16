@@ -3,6 +3,7 @@ import type { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract, RepairPreview } from "../../server/contract.ts";
 import { secondaryButton, primaryButton } from "./controls.ts";
 import { counted } from "../../domain/plural.ts";
+import { InlineError } from "../primitives/index.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 
 /** Explicit preview/apply keeps workstream tree repairs separate from editing workstreams. */
@@ -105,11 +106,7 @@ export function Repair({
       <p role="status" aria-live="polite" className="mt-2 text-xs">
         {message ?? ""}
       </p>
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError className="mt-2">{error}</InlineError> : null}
     </section>
   );
 }

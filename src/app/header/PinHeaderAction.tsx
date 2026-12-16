@@ -3,9 +3,8 @@ import {
   type PluginThreadHeaderActionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
-import { Hint } from "../Hint.tsx";
 import { usePrefs } from "../prefs.ts";
+import { HeaderActionButton } from "../primitives/index.ts";
 import { toggleThreadPin } from "../thread/pinAction.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 
@@ -29,25 +28,13 @@ export function PinHeaderAction({ threadId }: PluginThreadHeaderActionProps) {
   const label = pinned ? "Unpin" : "Pin";
 
   return (
-    <Hint label={label} side="bottom">
-      <button
-        type="button"
-        className={cn(
-          buttonClass,
-          pinned
-            ? "bg-foreground/[0.07] text-foreground hover:bg-foreground/[0.12]"
-            : "text-muted-foreground hover:bg-accent hover:text-foreground",
-        )}
-        aria-label={label}
-        aria-pressed={pinned}
-        onClick={() => toggleThreadPin(sdk, thread)}
-      >
-        <Icon name="Pin" className="size-4" />
-      </button>
-    </Hint>
+    <HeaderActionButton
+      label={label}
+      active={pinned}
+      aria-pressed={pinned}
+      onClick={() => toggleThreadPin(sdk, thread)}
+    >
+      <Icon name="Pin" className="size-4" />
+    </HeaderActionButton>
   );
 }
-
-/** Shared geometry with the Snooze and Archive header buttons. */
-const buttonClass =
-  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";

@@ -14,6 +14,7 @@ import type { UpNextFreshWindow } from "../../domain/upNext.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { takesThreads, type Workstream } from "../../domain/workstreams.ts";
 import { usePrefs } from "../prefs.ts";
+import { InlineError, LoadingState } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { SnoozeIcon } from "../snooze/icons.tsx";
 import { PullRequestWakeEvents } from "../snooze/SnoozeSettings.tsx";
@@ -167,7 +168,7 @@ export function SidebarSettings() {
   const [editedSection, setEditedSection] = useState<PreviewSectionEdit | null>(
     null,
   );
-  if (!prefs) return <Loading />;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
 
   const markEdited = (section: PreviewSectionId) =>
     setEditedSection((current) => ({
@@ -274,7 +275,7 @@ export function SidebarSettings() {
 
   return (
     <div className="space-y-4">
-      <SettingsSaveError error={error} />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       <div className="flex flex-col gap-10 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start @min-[44rem]/settings:justify-between">
         <div className="min-w-0 flex-1 @min-[44rem]/settings:max-w-sm">
           <div className="space-y-6">
@@ -430,7 +431,7 @@ export function SidebarSettings() {
  */
 export function UpNextSettings() {
   const { prefs, update, error } = useFeaturePrefs();
-  if (!prefs) return <Loading />;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
   const fillDescription = prefs.upNext.fill
     ? "Threads you have already read fill the rows left after the ones that need your answer or review."
     : "Skips threads you have read that don't need your answer or review.";
@@ -455,7 +456,7 @@ export function UpNextSettings() {
     : "Ranks every thread only by read state, status, and latest turn end.";
   return (
     <div className="space-y-4">
-      <SettingsSaveError error={error} />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       <SettingsGroup title="Rows & controls">
         <SectionRows>
           <SettingRow
@@ -693,7 +694,7 @@ export function ThreadsSettings({
 } = {}) {
   const { prefs, update, error } = useFeaturePrefs();
   const { status: projectStatus, projects } = experimental_useSidebarThreads();
-  if (!prefs) return <Loading />;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
 
   const minimizing = prefs.threads.headingScroll === "minimize";
   const transitionOption = TITLE_TRANSITIONS.find(
@@ -724,7 +725,7 @@ export function ThreadsSettings({
 
   return (
     <div className="space-y-4">
-      <SettingsSaveError error={error} />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       <SettingsGroup title="New threads">
         <SectionRows>
           <SettingRow
@@ -928,10 +929,10 @@ export function ThreadsSettings({
  */
 export function GitHubSettings() {
   const { prefs, update, error } = useFeaturePrefs();
-  if (!prefs) return <Loading />;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
   return (
     <div className="space-y-4">
-      <SettingsSaveError error={error} />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       <SettingsGroup title="Tracking & display">
         <SectionRows>
           <SettingRow
@@ -997,7 +998,7 @@ export function AdvancedSettings() {
       active = false;
     };
   }, [rpc]);
-  if (!prefs) return <Loading />;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
 
   const machineOptions = [
     { value: "", label: "Only connected machine" },
@@ -1033,7 +1034,7 @@ export function AdvancedSettings() {
 
   return (
     <div className="space-y-4">
-      <SettingsSaveError error={error} />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       <SettingsGroup title="Where models run">
         <SectionRows>
           {machines && machines.length > 1 ? (
@@ -1204,16 +1205,4 @@ export function AdvancedSettings() {
       </SettingsGroup>
     </div>
   );
-}
-
-export function SettingsSaveError({ error }: { error: string | null }) {
-  return error ? (
-    <p role="alert" className="text-sm text-destructive">
-      {error}
-    </p>
-  ) : null;
-}
-
-function Loading() {
-  return <p className="text-xs text-muted-foreground">Loading settings…</p>;
 }

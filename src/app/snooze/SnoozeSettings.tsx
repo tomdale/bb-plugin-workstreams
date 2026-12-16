@@ -43,6 +43,7 @@ import {
   type WakeEvent,
 } from "../../domain/wake.ts";
 import { Hint } from "../Hint.tsx";
+import { InlineError } from "../primitives/index.ts";
 import {
   CompactSettingRow,
   SectionRows,
@@ -273,9 +274,9 @@ export function SnoozeSettings({
             </p>
           </div>
           {error ? (
-            <p role="alert" className="py-2 text-sm text-destructive">
+            <InlineError size="sm" className="py-2">
               {error}
-            </p>
+            </InlineError>
           ) : null}
           <PresetDialog
             open={dialog.open}
@@ -429,11 +430,7 @@ export function PullRequestWakeEvents() {
           );
         }}
       />
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
     </div>
   );
 }

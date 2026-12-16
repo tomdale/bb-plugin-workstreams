@@ -25,6 +25,7 @@ import {
   RecapCardSettings,
   RecapSettings,
 } from "../recap/RecapSettings.tsx";
+import { InlineError, LoadingState } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import {
   PullRequestWakeEvents,
@@ -33,6 +34,7 @@ import {
 } from "../snooze/SnoozeSettings.tsx";
 import { useSpinner } from "../spinner.ts";
 import { useServerState } from "../useWorkstreams.ts";
+import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 import { pausedText, warningText } from "../usage/text.ts";
 import { StatusColorRows } from "./ColorSettings.tsx";
 import {
@@ -41,7 +43,6 @@ import {
   COUNT_VISIBILITY_OPTIONS,
   FRESH_WINDOW_OPTIONS,
   GitHubSettings,
-  SettingsSaveError,
   SidebarSettings,
   StyleSettings,
   TITLE_TRANSITIONS,
@@ -75,7 +76,6 @@ import {
   Stepper,
 } from "./ui.tsx";
 import {
-  SpendStatusBanner,
   UsageLimitsTable,
   UsageSettings,
   useSpendState,
@@ -599,8 +599,7 @@ function FilteredSettingsView({
       );
     }
     if (entry.id === "style.spinner") return <SpinnerSettings />;
-    if (!prefs)
-      return <p className="text-xs text-muted-foreground">Loading settings…</p>;
+    if (!prefs) return <LoadingState label="Loading settings…" />;
 
     switch (entry.id) {
       case "sidebar.showUpNext":
@@ -1270,7 +1269,7 @@ function FilteredSettingsView({
 
   return (
     <div className="space-y-4">
-      <SettingsSaveError error={error} />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       {!previewing && (
         <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
           <span role="status">

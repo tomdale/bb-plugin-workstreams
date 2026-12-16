@@ -150,7 +150,7 @@ export function SidebarTodoRow({
               {workstream ? (
                 <span
                   style={workstreamStyle}
-                  className="ws-workstream-color min-w-0 truncate opacity-85"
+                  className="ws-workstream-name min-w-0 truncate opacity-85"
                 >
                   {workstream.name}
                 </span>

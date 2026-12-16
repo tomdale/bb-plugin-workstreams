@@ -26,6 +26,7 @@ import {
   hasMergeConflicts,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
+import { Diffstat } from "../kits/code/index.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
 import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
@@ -301,10 +302,12 @@ function PullRequestPopoverBody({
                     {pr.changedFiles === 1 ? "file" : "files"}
                   </span>
                 ) : null}
-                <span className="flex items-center gap-1">
-                  <span>+{formatCount(pr.additions)}</span>
-                  <span>−{formatCount(pr.deletions)}</span>
-                </span>
+                <Diffstat
+                  additions={pr.additions}
+                  deletions={pr.deletions}
+                  showZero
+                  className="gap-1"
+                />
               </span>
             ) : null}
           </div>

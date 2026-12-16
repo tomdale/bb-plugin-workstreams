@@ -15,6 +15,7 @@ import type { Workstream } from "../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../domain/workstreams.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
+import { InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 
 /** A dialog field's select, as tall as its inputs. */
@@ -99,12 +100,9 @@ export function CreateWorkstreamDialog({
           </DialogHeader>
 
           {error ? (
-            <div
-              role="alert"
-              className="rounded bg-destructive/10 p-2 text-xs text-destructive"
-            >
+            <InlineError variant="boxed" className="m-0">
               {error}
-            </div>
+            </InlineError>
           ) : null}
 
           <div>
@@ -274,12 +272,9 @@ export function MergeWorkstreamDialog({
           </DialogHeader>
 
           {error ? (
-            <div
-              role="alert"
-              className="rounded bg-destructive/10 p-2 text-xs text-destructive"
-            >
+            <InlineError variant="boxed" className="m-0">
               {error}
-            </div>
+            </InlineError>
           ) : null}
 
           <div>

@@ -31,6 +31,7 @@ import {
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { FloatingRestorePill } from "../primitives/index.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   prReviewPayloadSchema,
@@ -127,39 +128,6 @@ export function usePrReviewSessionIo(threadId: string, session: string | null) {
     [rpc, threadId, session, publish],
   );
   return { rpc, loadCode, saveDraft };
-}
-
-function FloatingReviewButton({
-  label,
-  onClick,
-  error,
-}: {
-  label: string;
-  onClick: () => void;
-  error?: string | null;
-}) {
-  return (
-    <div className="relative mx-auto h-0 w-full max-w-4xl">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="absolute bottom-3 right-1 h-8 gap-2 rounded-full border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-md hover:bg-accent max-md:pointer-coarse:h-10" // slop-ok: 2 Matches QuestionCard and RecapCard restore pill
-        onClick={onClick}
-      >
-        <span
-          aria-hidden="true"
-          className="size-1.5 rounded-full bg-current text-(--ws-needs-input-text)"
-        />
-        {label}
-      </Button>
-      {error ? (
-        <p role="alert" className="sr-only">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
 }
 
 export interface PrReviewSurfaceProps {
@@ -296,7 +264,7 @@ export function PrReviewSurface({
   if (!session || !hasOpenSession) return null;
   if (isHidden) {
     return (
-      <FloatingReviewButton
+      <FloatingRestorePill
         label="Show PR review"
         onClick={() => setHidden(false)}
         error={error}
@@ -339,7 +307,7 @@ export function PrReviewSurface({
           timeline.target,
         )}
         {!timeline.inView ? (
-          <FloatingReviewButton
+          <FloatingRestorePill
             label="Jump to PR review"
             onClick={() => timeline.scrollToReview()}
           />

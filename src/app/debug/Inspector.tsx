@@ -11,7 +11,7 @@ import { ThreadTitle, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
-import { StatusDot } from "../primitives/StatusDot.tsx";
+import { Badge, CopyButton, StatusDot, TimeHint } from "../primitives/index.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import { TRACE_ICON } from "../workstream-icon.ts";
@@ -207,16 +207,9 @@ function InspectorBody({
 
 function StatusBadge({ status }: { status: TraceStatus }) {
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded px-1.5 text-[11px] font-medium",
-        status === "ok"
-          ? "bg-state-hover text-muted-foreground"
-          : "bg-destructive/15 text-destructive",
-      )}
-    >
+    <Badge tone={status === "ok" ? "complete" : "failed"}>
       {TRACE_STATUS_TITLE[status]}
-    </span>
+    </Badge>
   );
 }
 
@@ -260,14 +253,11 @@ function TraceList({
                   {TRACE_STATUS_TITLE[trace.status]}
                 </span>
               )}
-              <Hint label={new Date(trace.at).toLocaleString()}>
-                <time
-                  dateTime={new Date(trace.at).toISOString()}
-                  className="w-9 shrink-0 text-right tabular-nums text-muted-foreground"
-                >
-                  {relativeAge(trace.at, now)}
-                </time>
-              </Hint>
+              <TimeHint
+                at={trace.at}
+                text={relativeAge(trace.at, now)}
+                className="w-9 shrink-0 text-right text-muted-foreground"
+              />
             </button>
           </li>
         ))}
@@ -320,7 +310,6 @@ function TraceDetail({
   const [trace, setTrace] = useState<Trace | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
-  const [copied, setCopied] = useState(false);
   const load = useCallback(async () => {
     const result = await rpc.call("trace", { id });
     setTrace(result.trace);
@@ -356,15 +345,6 @@ function TraceDetail({
       setReplaying(false);
     }
   };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(json(trace));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch (cause) {
-      setError(message(cause));
-    }
-  };
   const threads = trace.links.filter((l) => l.kind === "thread");
   const usage = trace.usage;
 
@@ -377,18 +357,12 @@ function TraceDetail({
         <h3 className="text-sm font-medium">{TRACE_KIND_TITLE[trace.kind]}</h3>
         <StatusBadge status={trace.status} />
         <span className="flex-1" />
-        <button
-          type="button"
-          onClick={() => void copy()}
-          className={smallButton}
-        >
-          <Icon
-            name={copied ? "Check" : "Copy"}
-            aria-hidden
-            className="size-3.5"
-          />
-          {copied ? "Copied" : "Copy JSON"}
-        </button>
+        <CopyButton
+          variant="outline"
+          size="sm"
+          label="Copy JSON"
+          getText={() => json(trace)}
+        />
         {trace.kind !== "presentation" && trace.kind !== "up-next-signals" ? (
           <Hint label="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes.">
             <button
@@ -455,20 +429,20 @@ function TraceDetail({
 
       <div className="mt-4 flex flex-col gap-1">
         {trace.parsed !== null ? (
-          <Section
+          <InspectorSection
             title="Result"
             hint="The validated model response; application is recorded separately"
             open
           >
             <Code content={json(trace.parsed)} label="Result" />
-          </Section>
+          </InspectorSection>
         ) : null}
         {trace.outcome !== null ? (
-          <Section title="What Workstreams did" open>
+          <InspectorSection title="What Workstreams did" open>
             <Code content={json(trace.outcome)} label="What Workstreams did" />
-          </Section>
+          </InspectorSection>
         ) : null}
-        <Section
+        <InspectorSection
           title="Reasoning"
           hint="The model's own summary of its thinking"
           open
@@ -481,8 +455,8 @@ function TraceDetail({
               {trace.thinking || "off"}).
             </p>
           )}
-        </Section>
-        <Section
+        </InspectorSection>
+        <InspectorSection
           title="Raw response"
           hint={
             trace.stopReason ? `stop reason: ${trace.stopReason}` : undefined
@@ -494,8 +468,8 @@ function TraceDetail({
           ) : (
             <p className="text-xs text-muted-foreground">No response.</p>
           )}
-        </Section>
-        <Section
+        </InspectorSection>
+        <InspectorSection
           title="Prompt"
           hint={`${trace.prompt.length.toLocaleString()} characters`}
         >
@@ -504,17 +478,17 @@ function TraceDetail({
             {trace.thinking || "off"}
           </p>
           <Code content={trace.prompt} label="Prompt" />
-        </Section>
+        </InspectorSection>
         {trace.input !== null ? (
-          <Section
+          <InspectorSection
             title="Input"
             hint="What the prompt was built from, redacted"
           >
             <Code content={json(trace.input)} label="Input" />
-          </Section>
+          </InspectorSection>
         ) : null}
         {trace.replays.length ? (
-          <Section
+          <InspectorSection
             title="Replays"
             hint={`${trace.replays.length} run${trace.replays.length === 1 ? "" : "s"} of the same prompt`}
             open
@@ -529,7 +503,7 @@ function TraceDetail({
                 />
               ))}
             </ul>
-          </Section>
+          </InspectorSection>
         ) : null}
       </div>
     </article>
@@ -644,7 +618,7 @@ function Reasoning({ text }: { text: string }) {
   );
 }
 
-export function Section({
+function InspectorSection({
   title,
   hint,
   open = false,

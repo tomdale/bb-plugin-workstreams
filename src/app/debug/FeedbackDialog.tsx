@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import type { FeedbackScreenshot } from "../../domain/debug-feedback.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
+import { InlineError } from "../primitives/index.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { CROP_ICON } from "../workstream-icon.ts";
 import { useDebugMode } from "./debug.ts";
@@ -597,13 +598,9 @@ export function FeedbackDialog({
             </div>
 
             {target?.error ? (
-              <p role="alert" className="text-xs text-destructive">
-                {target.error}
-              </p>
+              <InlineError>{target.error}</InlineError>
             ) : error ? (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
+              <InlineError>{error}</InlineError>
             ) : (
               <p className="text-xs text-muted-foreground">
                 Includes thread state, recent traces, and workstream info.

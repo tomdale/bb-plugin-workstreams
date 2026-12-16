@@ -12,26 +12,21 @@ import type { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import {
   USAGE_RANGES,
-  type SpendState,
   type UsageGroup,
   type UsageRange,
   type UsageReport,
 } from "../../domain/usage.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import { EmptyState, InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { Breakdown } from "../usage/Breakdown.tsx";
 import { Flags } from "../usage/Flags.tsx";
 import { Limits } from "../usage/Limits.tsx";
 import { SpendChart } from "../usage/SpendChart.tsx";
+import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 import { UsageThreadLink } from "../usage/ThreadLink.tsx";
-import {
-  RANGE_LABEL,
-  pausedText,
-  retainedText,
-  totalsText,
-  warningText,
-} from "../usage/text.ts";
+import { RANGE_LABEL, retainedText, totalsText } from "../usage/text.ts";
 import { useUsageReport } from "../usage/useUsage.ts";
 import { ghostButton, secondaryButton } from "./controls.ts";
 
@@ -62,7 +57,7 @@ const threadName = (group: UsageGroup) => (
   />
 );
 
-function Section({
+function UsageSection({
   heading,
   children,
 }: {
@@ -77,50 +72,6 @@ function Section({
   );
 }
 
-/**
- * The limits' state above everything else: a pause with its reasons, when it
- * ends, and Resume; or the one line a reached warning gets.
- */
-function StateNotice({
-  state,
-  onResume,
-  resuming,
-}: {
-  state: SpendState;
-  onResume: () => void;
-  resuming: boolean;
-}) {
-  const paused = pausedText(state);
-  if (paused)
-    return (
-      <div
-        role="status"
-        className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-[13px]"
-      >
-        <div className="min-w-0">
-          <p className="m-0 font-medium">Model calls are paused</p>
-          <p className="m-0 text-muted-foreground">
-            {paused.reasons.join(" ")} {paused.ends}
-          </p>
-        </div>
-        <button
-          type="button"
-          className={secondaryButton}
-          disabled={resuming}
-          onClick={onResume}
-        >
-          Resume
-        </button>
-      </div>
-    );
-  const warning = warningText(state);
-  return warning ? (
-    <p role="status" className="mb-6 mt-0 text-[13px] text-(--warning-text)">
-      {warning}
-    </p>
-  ) : null;
-}
-
 function Report({
   report,
   onResume,
@@ -132,15 +83,19 @@ function Report({
 }) {
   const { totals } = report;
   const notice = (
-    <StateNotice state={report.state} onResume={onResume} resuming={resuming} />
+    <SpendStatusBanner
+      state={report.state}
+      onResume={onResume}
+      resuming={resuming}
+      compact
+      className="mb-6"
+    />
   );
   if (report.retainedSince === null)
     return (
       <>
         {notice}
-        <p className="mt-10 text-center text-sm text-muted-foreground">
-          No model calls recorded yet.
-        </p>
+        <EmptyState className="mt-2">No model calls recorded yet.</EmptyState>
       </>
     );
   const text = totalsText(totals);
@@ -181,13 +136,13 @@ function Report({
           ) : null}
         </>
       )}
-      <Section heading="Limits">
+      <UsageSection heading="Limits">
         <Limits state={report.state} windows={report.windows} />
-      </Section>
+      </UsageSection>
       {report.flags.length ? (
-        <Section heading="Flags">
+        <UsageSection heading="Flags">
           <Flags flags={report.flags} now={report.now} />
-        </Section>
+        </UsageSection>
       ) : null}
       {totals.calls > 0 ? (
         <div className="mt-8 flex flex-col gap-8">
@@ -228,12 +183,12 @@ export function Usage({
       />
       {error ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p role="alert" className="m-0 text-xs text-destructive">
+          <InlineError className="m-0">
             {report
               ? "Usage could not be refreshed."
               : "Usage could not be loaded."}{" "}
             {error}
-          </p>
+          </InlineError>
           <button
             type="button"
             className={report ? ghostButton : secondaryButton}

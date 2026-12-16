@@ -57,6 +57,7 @@ import {
 } from "../../domain/workstreamColor.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
+import { EmptyState, KeyChip } from "../primitives/index.ts";
 import { CheckSlot } from "../primitives/RadioMenuGroup.tsx";
 import {
   MENU_ITEM_CLASS,
@@ -702,6 +703,33 @@ export function ThreadSearchDialog({
     ? workstreamById.get(workstreamId)
     : undefined;
   const hasFilters = scope !== "all" || workstreamId !== null;
+  const emptyResults = (
+    <EmptyState
+      className="px-4 py-12 text-sm [&>div]:mt-2"
+      action={
+        hasFilters ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setScope("all");
+              setWorkstreamId(null);
+              inputRef.current?.focus();
+            }}
+          >
+            Clear filters
+          </Button>
+        ) : null
+      }
+    >
+      {trimmedQuery.length > 0
+        ? "No matching threads"
+        : scope === "archived"
+          ? "Type a query to search archived threads."
+          : "No recent threads match these filters."}
+    </EmptyState>
+  );
 
   const renderGroup = (
     heading: string,
@@ -961,27 +989,7 @@ export function ThreadSearchDialog({
             recentHits.length > 0 ? (
               renderGroup("Recent", recentHits, "recent", 0)
             ) : (
-              <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-                <p className="text-sm text-muted-foreground">
-                  {scope === "archived"
-                    ? "Type a query to search archived threads."
-                    : "No recent threads match these filters."}
-                </p>
-                {hasFilters ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setScope("all");
-                      setWorkstreamId(null);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                ) : null}
-              </div>
+              emptyResults
             )
           ) : flatEntries.length > 0 ? (
             <>
@@ -1003,25 +1011,7 @@ export function ThreadSearchDialog({
               <span>Searching threads…</span>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-              <p className="text-sm text-muted-foreground">
-                No matching threads
-              </p>
-              {hasFilters ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setScope("all");
-                    setWorkstreamId(null);
-                    inputRef.current?.focus();
-                  }}
-                >
-                  Clear filters
-                </Button>
-              ) : null}
-            </div>
+            emptyResults
           )}
         </div>
 
@@ -1050,21 +1040,33 @@ export function ThreadSearchDialog({
         <div className="flex items-center justify-between border-t border-border/60 px-3.5 py-1.5 text-xs text-muted-foreground max-md:pointer-coarse:hidden">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded-xs bg-muted px-1 py-0.5 font-sans text-[11px] leading-none">
+              <KeyChip
+                variant="quiet"
+                aria-hidden={false}
+                className="ml-0 rounded-xs bg-muted px-1 py-0.5 leading-none font-normal text-inherit"
+              >
                 ↑↓
-              </kbd>
+              </KeyChip>
               <span>Move</span>
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded-xs bg-muted px-1 py-0.5 font-sans text-[11px] leading-none">
+              <KeyChip
+                variant="quiet"
+                aria-hidden={false}
+                className="ml-0 rounded-xs bg-muted px-1 py-0.5 leading-none font-normal text-inherit"
+              >
                 ↵
-              </kbd>
+              </KeyChip>
               <span>Open</span>
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded-xs bg-muted px-1 py-0.5 font-sans text-[11px] leading-none">
+              <KeyChip
+                variant="quiet"
+                aria-hidden={false}
+                className="ml-0 rounded-xs bg-muted px-1 py-0.5 leading-none font-normal text-inherit"
+              >
                 Esc
-              </kbd>
+              </KeyChip>
               <span>Close</span>
             </span>
           </div>

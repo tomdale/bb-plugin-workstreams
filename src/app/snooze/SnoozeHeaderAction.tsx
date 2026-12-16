@@ -27,6 +27,10 @@ import { CustomSnoozeDialog } from "./CustomSnoozeDialog.tsx";
 import { SnoozeIcon } from "./icons.tsx";
 import { SnoozeMenuItems, snoozeMenuContentClass } from "./SnoozeMenuItems.tsx";
 import { Hint } from "../Hint.tsx";
+import {
+  HEADER_ACTION_BUTTON_CLASS,
+  HeaderActionButton,
+} from "../primitives/index.ts";
 
 /**
  * Header snooze controls by thread, so the command palette acts on the same
@@ -122,7 +126,7 @@ export function SnoozeHeaderAction({
       ) : isCompactViewport ? (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
-            className={cn(buttonClass, "w-7 rounded-md")}
+            className={cn(HEADER_ACTION_BUTTON_CLASS, "w-7")}
             aria-label="Snooze options"
           >
             <SnoozeIcon className="size-4" />
@@ -131,22 +135,22 @@ export function SnoozeHeaderAction({
         </DropdownMenu.Root>
       ) : (
         <div className="inline-flex items-center">
-          <Hint label={defaultTitle} side="bottom">
-            <button
-              type="button"
-              className={cn(buttonClass, "w-7 rounded-l-md")}
-              aria-label={defaultTitle}
-              onClick={snoozeDefault}
-            >
-              <SnoozeIcon className="size-4" />
-            </button>
-          </Hint>
+          <HeaderActionButton
+            label={defaultTitle}
+            className="rounded-r-none"
+            onClick={snoozeDefault}
+          >
+            <SnoozeIcon className="size-4" />
+          </HeaderActionButton>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <Hint label="More snooze options" side="bottom">
                 <button
                   type="button"
-                  className={cn(buttonClass, "w-4 rounded-r-md")}
+                  className={cn(
+                    HEADER_ACTION_BUTTON_CLASS,
+                    "w-4 rounded-l-none",
+                  )}
                   aria-label="Snooze options"
                 >
                   <Icon name="ChevronDown" className="size-3" />
@@ -165,6 +169,3 @@ export function SnoozeHeaderAction({
     </>
   );
 }
-
-const buttonClass =
-  "inline-flex h-7 cursor-pointer items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground";

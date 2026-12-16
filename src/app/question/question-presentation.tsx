@@ -1,6 +1,7 @@
 import { memo, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { KeyChip } from "../primitives/index.ts";
 import { hasThreadMention } from "../../domain/threadMentions.ts";
 import {
   ThreadMentionInlineMarkdown,
@@ -199,12 +200,9 @@ export function QuestionOptionRow({
         ) : null}
       </span>
       {shortcut ? (
-        <kbd
-          aria-hidden="true"
-          className="mt-0.5 shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground max-md:pointer-coarse:hidden"
-        >
+        <KeyChip variant="quiet" className="mt-0.5 ml-0 shrink-0 tabular-nums">
           {shortcut.label}
-        </kbd>
+        </KeyChip>
       ) : null}
     </Row>
   );

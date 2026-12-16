@@ -30,6 +30,7 @@ import {
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
+import { FloatingRestorePill, InlineError } from "../primitives/index.ts";
 import { interactionPayloadSchema } from "../../server/questions/contracts.ts";
 import { isPrReviewPayload } from "../../server/questions/pending-contracts.ts";
 import {
@@ -466,28 +467,11 @@ export function QuestionAnchor() {
             : null
         : null}
       {hasForm && isHidden && !isRunning && !isLegacyNativeReview ? (
-        // Like Show recap: a zero-height anchor whose button floats over the
-        // thread's bottom edge and takes no space of its own.
-        <div className="relative mx-auto h-0 w-full max-w-4xl">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="absolute bottom-3 right-1 h-8 gap-2 rounded-full border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-md hover:bg-accent max-md:pointer-coarse:h-10"
-            onClick={restoreHidden}
-          >
-            <span
-              aria-hidden="true"
-              className="size-1.5 rounded-full bg-current text-(--ws-needs-input-text)"
-            />
-            {restoreButtonLabel(formKind)}
-          </Button>
-          {error ? (
-            <p role="alert" className="sr-only">
-              {error}
-            </p>
-          ) : null}
-        </div>
+        <FloatingRestorePill
+          label={restoreButtonLabel(formKind)}
+          onClick={restoreHidden}
+          error={error}
+        />
       ) : null}
     </div>
   );
@@ -534,9 +518,7 @@ export function QuestionInteraction({
       .catch(() => setError("Couldn't dismiss the question."));
   };
   const alert = error ? (
-    <p role="alert" className="mt-2 text-xs text-(--ws-failed-text)">
-      {error}
-    </p>
+    <InlineError className="mt-2">{error}</InlineError>
   ) : null;
   const body = parsed.success ? (
     <>

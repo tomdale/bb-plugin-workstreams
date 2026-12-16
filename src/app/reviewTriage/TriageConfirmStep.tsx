@@ -6,7 +6,8 @@
  */
 import { cn } from "@/lib/utils";
 import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
-import { SectionHeading, TextButton } from "../prReview/ui.tsx";
+import { SectionHeading } from "../primitives/index.ts";
+import { TextButton } from "../prReview/ui.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import type {
   ReviewTriageSession,
@@ -120,7 +121,7 @@ export function TriageConfirmStep({
           aria-labelledby="ws-triage-confirm-discuss"
           className="space-y-2"
         >
-          <SectionHeading id="ws-triage-confirm-discuss">
+          <SectionHeading variant="title" id="ws-triage-confirm-discuss">
             Notes to send
           </SectionHeading>
           <ul className="m-0 list-none divide-y divide-border/70 p-0">
@@ -154,7 +155,7 @@ export function TriageConfirmStep({
           aria-labelledby="ws-triage-confirm-replies"
           className="space-y-2"
         >
-          <SectionHeading id="ws-triage-confirm-replies">
+          <SectionHeading variant="title" id="ws-triage-confirm-replies">
             Replies to post on GitHub
           </SectionHeading>
           <ul className="m-0 list-none divide-y divide-border/70 p-0">
@@ -215,7 +216,7 @@ export function TriageConfirmStep({
           aria-labelledby="ws-triage-confirm-fixes"
           className="space-y-2"
         >
-          <SectionHeading id="ws-triage-confirm-fixes">
+          <SectionHeading variant="title" id="ws-triage-confirm-fixes">
             Items to fix in code
           </SectionHeading>
           <ul className="m-0 list-none divide-y divide-border/70 p-0">
@@ -249,7 +250,7 @@ export function TriageConfirmStep({
           aria-labelledby="ws-triage-confirm-defer"
           className="space-y-2"
         >
-          <SectionHeading id="ws-triage-confirm-defer">
+          <SectionHeading variant="title" id="ws-triage-confirm-defer">
             Deferred as follow-ups
           </SectionHeading>
           <ul className="m-0 list-none divide-y divide-border/70 p-0">
@@ -276,7 +277,9 @@ export function TriageConfirmStep({
           aria-labelledby="ws-triage-confirm-skip"
           className="space-y-1.5"
         >
-          <SectionHeading id="ws-triage-confirm-skip">Skipped</SectionHeading>
+          <SectionHeading variant="title" id="ws-triage-confirm-skip">
+            Skipped
+          </SectionHeading>
           <ul className="m-0 list-none space-y-1 p-0">
             {skipped.map((item) => (
               <li key={item.id}>

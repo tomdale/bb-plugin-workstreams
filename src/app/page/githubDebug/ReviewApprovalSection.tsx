@@ -13,15 +13,15 @@ import {
   type PullRequestDebugReviewSession,
 } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
-import { DisclosureChevron } from "../../Disclosure.tsx";
 import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
 import {
-  DebugToneBadge,
-  ExternalPrLink,
-  JsonDisclosure,
-  ThreadLinkButton,
+  Badge,
+  DisclosureChevron,
+  EmptyState,
+  InlineError,
   TimeHint,
-} from "./shared.tsx";
+} from "../../primitives/index.ts";
+import { ExternalPrLink, JsonDisclosure, ThreadLinkButton } from "./shared.tsx";
 
 export function ReviewApprovalSection({
   reviewSessions,
@@ -104,11 +104,11 @@ export function ReviewApprovalSection({
           Pull request review sessions
         </h2>
         {visibleReviews.length === 0 ? (
-          <p className="py-5 text-xs text-muted-foreground">
+          <EmptyState variant="inline" className="py-5">
             {reviewSessions.length === 0
               ? "No pull request review sessions recorded."
               : "No review sessions match this filter."}
-          </p>
+          </EmptyState>
         ) : (
           <ul
             role="list"
@@ -132,11 +132,11 @@ export function ReviewApprovalSection({
           Pull request approval cards
         </h2>
         {visibleApprovals.length === 0 ? (
-          <p className="py-5 text-xs text-muted-foreground">
+          <EmptyState variant="inline" className="py-5">
             {approvalCards.length === 0
               ? "No pull request approval cards recorded."
               : "No approval cards match this filter."}
-          </p>
+          </EmptyState>
         ) : (
           <ul
             role="list"
@@ -196,9 +196,9 @@ function ReviewSessionRow({
         </button>
 
         <div className="w-28 shrink-0 pt-0.5">
-          <DebugToneBadge tone={reviewSessionStatusTone(session)}>
+          <Badge tone={reviewSessionStatusTone(session)}>
             {reviewSessionStatusLabel(session)}
-          </DebugToneBadge>
+          </Badge>
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -253,12 +253,9 @@ function ReviewSessionRow({
       {expanded ? (
         <div className="flex flex-col gap-3 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs">
           {session.submissionError ? (
-            <p
-              role="alert"
-              className="m-0 text-xs leading-4 text-(--ws-failed-text)"
-            >
+            <InlineError className="m-0 leading-4">
               Submission error: {session.submissionError}
-            </p>
+            </InlineError>
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -386,9 +383,9 @@ function ApprovalCardRow({
         </button>
 
         <div className="w-28 shrink-0 pt-0.5">
-          <DebugToneBadge tone={approvalCardStatusTone(card)}>
+          <Badge tone={approvalCardStatusTone(card)}>
             {approvalCardStatusLabel(card)}
-          </DebugToneBadge>
+          </Badge>
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

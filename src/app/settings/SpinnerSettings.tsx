@@ -20,6 +20,7 @@ import {
   type SpinnerTrack,
 } from "../../domain/spinner.ts";
 import { Hint } from "../Hint.tsx";
+import { InlineError } from "../primitives/index.ts";
 import { WorkingMark } from "../sidebar/StatusMark.tsx";
 import { useSetSpinner, useSpinner } from "../spinner.ts";
 import {
@@ -142,11 +143,7 @@ export function SpinnerSettings() {
           />
         ) : null}
       </div>
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError>{error}</InlineError> : null}
     </div>
   );
 }

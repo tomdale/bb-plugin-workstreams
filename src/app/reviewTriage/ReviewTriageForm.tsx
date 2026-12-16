@@ -45,12 +45,8 @@ import {
   startSubmitHold,
   useSubmitHold,
 } from "../prReview/submitHold.ts";
-import {
-  FOOTER_BUTTON_CLASS,
-  Keys,
-  SectionHeading,
-  Segmented,
-} from "../prReview/ui.tsx";
+import { KeyChip, SectionHeading } from "../primitives/index.ts";
+import { FOOTER_BUTTON_CLASS, Segmented } from "../prReview/ui.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { ReplyEditor, type ReplyView } from "./ReplyEditor.tsx";
 import { TriageConfirmStep } from "./TriageConfirmStep.tsx";
@@ -254,7 +250,7 @@ function DockedNoteComposer({
         </p>
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <SectionHeading>Note to the agent</SectionHeading>
+        <SectionHeading variant="title">Note to the agent</SectionHeading>
         {undecidedCount > 1 ? (
           <Segmented<TriageFeedbackScope>
             label="Note applies to"
@@ -306,7 +302,7 @@ function DockedNoteComposer({
             aria-keyshortcuts="Meta+Enter"
           >
             Save note
-            <Keys>⌘↩</Keys>
+            <KeyChip variant="quiet">⌘↩</KeyChip>
           </Button>
           <Button
             type="button"
@@ -1064,7 +1060,7 @@ export function ReviewTriageForm({
               onClick={() => move(-1)}
             >
               Prev
-              <Keys>K</Keys>
+              <KeyChip variant="quiet">K</KeyChip>
             </Button>
             <Button
               type="button"
@@ -1075,7 +1071,7 @@ export function ReviewTriageForm({
               onClick={() => move(1)}
             >
               Next
-              <Keys>J</Keys>
+              <KeyChip variant="quiet">J</KeyChip>
             </Button>
           </div>
 
@@ -1100,7 +1096,7 @@ export function ReviewTriageForm({
                   onClick={cancelHold}
                 >
                   Undo
-                  <Keys>Esc</Keys>
+                  <KeyChip variant="quiet">Esc</KeyChip>
                 </Button>
               </>
             ) : step.kind === "confirm" ? (
@@ -1114,7 +1110,9 @@ export function ReviewTriageForm({
                   onClick={startConfirm}
                 >
                   {confirmLabel(counts)}
-                  <Keys className="text-current opacity-70">⌘↩</Keys>
+                  <KeyChip variant="quiet" className="text-current opacity-70">
+                    ⌘↩
+                  </KeyChip>
                 </Button>
               </>
             ) : current && currentDraft ? (
@@ -1130,7 +1128,7 @@ export function ReviewTriageForm({
                   onClick={() => decide("skip", { advance: true })}
                 >
                   Skip
-                  <Keys>S</Keys>
+                  <KeyChip variant="quiet">S</KeyChip>
                 </Button>
                 {!currentWithdrawn ? (
                   <>
@@ -1148,7 +1146,7 @@ export function ReviewTriageForm({
                       onClick={openNote}
                     >
                       Discuss
-                      <Keys>D</Keys>
+                      <KeyChip variant="quiet">D</KeyChip>
                     </Button>
                     {(() => {
                       const deferPrimary =
@@ -1189,7 +1187,8 @@ export function ReviewTriageForm({
                             onClick={() => decide("defer", { advance: true })}
                           >
                             Defer
-                            <Keys
+                            <KeyChip
+                              variant="quiet"
                               className={
                                 deferPrimary
                                   ? "text-current opacity-70"
@@ -1197,7 +1196,7 @@ export function ReviewTriageForm({
                               }
                             >
                               {deferHint}
-                            </Keys>
+                            </KeyChip>
                           </Button>
                           <Button
                             type="button"
@@ -1222,7 +1221,8 @@ export function ReviewTriageForm({
                             onClick={() => decide("fix", { advance: true })}
                           >
                             Fix
-                            <Keys
+                            <KeyChip
+                              variant="quiet"
                               className={
                                 fixPrimary
                                   ? "text-current opacity-70"
@@ -1230,7 +1230,7 @@ export function ReviewTriageForm({
                               }
                             >
                               {fixHint}
-                            </Keys>
+                            </KeyChip>
                           </Button>
                           {allowReply ? (
                             <Button
@@ -1245,7 +1245,8 @@ export function ReviewTriageForm({
                               onClick={() => decide("reply", { advance: true })}
                             >
                               {currentReplyLabel}
-                              <Keys
+                              <KeyChip
+                                variant="quiet"
                                 className={
                                   replyPrimary
                                     ? "text-current opacity-70"
@@ -1253,7 +1254,7 @@ export function ReviewTriageForm({
                                 }
                               >
                                 {replyHint}
-                              </Keys>
+                              </KeyChip>
                             </Button>
                           ) : null}
                         </>
@@ -1343,7 +1344,7 @@ export function ReviewTriageForm({
           <Hint
             label={
               <>
-                Close<Keys>Esc</Keys>
+                Close<KeyChip variant="quiet">Esc</KeyChip>
               </>
             }
           >

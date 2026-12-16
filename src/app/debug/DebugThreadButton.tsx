@@ -28,6 +28,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
+import { InlineError } from "../primitives/index.ts";
 import {
   debugThreadMessage,
   debugThreadTitle,
@@ -286,9 +287,7 @@ export function DebugThreadButton({
               </div>
 
               {error ? (
-                <p role="alert" className="text-xs text-destructive">
-                  {error}
-                </p>
+                <InlineError>{error}</InlineError>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   Starts a background thread with the result and recorded model

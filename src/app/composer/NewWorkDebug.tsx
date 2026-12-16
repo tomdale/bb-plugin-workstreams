@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
+import { CopyButton } from "../primitives/index.ts";
 import type { StartInput } from "../../domain/start.ts";
 import type { Trace } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
@@ -95,19 +96,7 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
   const input = (trace?.input ?? null) as Partial<StartInput> | null;
   const notes = decision?.explanation?.notes ?? [];
   const failure = previewFailure(state.events);
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    const { events, ...dialog } = state;
-    try {
-      await navigator.clipboard.writeText(
-        json({ decision, trace, dialog, events }),
-      );
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard access can be denied; the section still shows the essentials.
-    }
-  };
+
   return (
     <details className="ws-new-work-debug group/debug mt-3 rounded-lg border border-dashed border-border">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
@@ -218,18 +207,18 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
             />
           ) : null}
           <Hint label="Copies the preview, model trace, composer state, and activity as JSON">
-            <button
-              type="button"
-              onClick={() => void copy()}
-              className={smallButton}
-            >
-              <Icon
-                name={copied ? "Check" : "Copy"}
-                aria-hidden
-                className="size-3.5"
+            <span className="inline-flex">
+              <CopyButton
+                variant="outline"
+                size="sm"
+                label="Copy diagnostics"
+                className={smallButton}
+                getText={() => {
+                  const { events, ...dialog } = state;
+                  return json({ decision, trace, dialog, events });
+                }}
               />
-              {copied ? "Copied" : "Copy diagnostics"}
-            </button>
+            </span>
           </Hint>
         </div>
       </div>

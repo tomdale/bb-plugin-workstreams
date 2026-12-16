@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { Diffstat } from "../kits/code/index.ts";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type { PrReviewTarget } from "../../server/prReview/contracts.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
@@ -171,12 +172,11 @@ export function PrBranchesAndStats({
         </span>
       ) : null}
       {diffstat ? (
-        <span className="shrink-0 tabular-nums">
-          <span className="text-(--ws-complete-text)">
-            +{diffstat.additions}
-          </span>{" "}
-          <span className="text-(--ws-failed-text)">−{diffstat.deletions}</span>
-        </span>
+        <Diffstat
+          additions={diffstat.additions}
+          deletions={diffstat.deletions}
+          showZero
+        />
       ) : null}
     </div>
   );
@@ -310,14 +310,11 @@ export function PrContextHeader({
             </span>
           ) : null}
           {ctx.diffstat ? (
-            <span className="shrink-0 tabular-nums">
-              <span className="text-(--ws-complete-text)">
-                +{ctx.diffstat.additions}
-              </span>{" "}
-              <span className="text-(--ws-failed-text)">
-                −{ctx.diffstat.deletions}
-              </span>
-            </span>
+            <Diffstat
+              additions={ctx.diffstat.additions}
+              deletions={ctx.diffstat.deletions}
+              showZero
+            />
           ) : null}
           {ctx.movedSha ? (
             <span className="shrink-0 font-medium text-(--ws-needs-input-text)">

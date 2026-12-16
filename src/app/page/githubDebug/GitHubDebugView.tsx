@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 import type { PullRequestDebugSnapshot } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
 import type { RpcContract } from "../../../server/contract.ts";
+import { CopyButton, InlineError, TimeHint } from "../../primitives/index.ts";
 import { ReviewApprovalSection } from "./ReviewApprovalSection.tsx";
 import { RuntimeContextSection } from "./RuntimeContextSection.tsx";
-import { TimeHint } from "./shared.tsx";
 import { TrackedPrSection } from "./TrackedPrSection.tsx";
 import { WatchesSection } from "./WatchesSection.tsx";
 
@@ -34,7 +34,6 @@ export function GitHubDebugView({ rpc }: { rpc: Rpc }) {
   const [section, setSection] = useState<SectionId>("tracked");
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => Date.now());
-  const [copied, setCopied] = useState(false);
   const [refreshingPrIds, setRefreshingPrIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -151,19 +150,6 @@ export function GitHubDebugView({ rpc }: { rpc: Rpc }) {
     [rpc, load],
   );
 
-  const onCopyJson = useCallback(async () => {
-    if (!snapshot) return;
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2));
-      setCopied(true);
-      setTimeout(() => {
-        if (mounted.current) setCopied(false);
-      }, 1500);
-    } catch (cause) {
-      setActionError(errorText(cause));
-    }
-  }, [snapshot]);
-
   const activeWatchesCount =
     snapshot?.watches.filter((w) => w.status === "active").length ?? 0;
   const activeReviewCount =
@@ -231,32 +217,25 @@ export function GitHubDebugView({ rpc }: { rpc: Rpc }) {
             ) : null}
             <span>{loading ? "Refreshing" : "Refresh"}</span>
           </button>
-          <button
-            type="button"
+          <CopyButton
+            variant="outline"
+            size="sm"
+            label="Copy JSON"
             disabled={!snapshot}
-            onClick={() => void onCopyJson()}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/70 px-2.5 text-xs text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
-          >
-            <Icon
-              name={copied ? "Check" : "Copy"}
-              aria-hidden
-              className="size-3.5"
-            />
-            <span>{copied ? "Copied" : "Copy JSON"}</span>
-          </button>
+            getText={() => JSON.stringify(snapshot, null, 2)}
+            className="rounded-md px-2.5 text-foreground"
+          />
         </div>
       </div>
 
       {error ? (
-        <p role="alert" className="m-0 text-xs text-(--ws-failed-text)">
+        <InlineError className="m-0">
           Couldn’t load GitHub diagnostics: {error}
-        </p>
+        </InlineError>
       ) : null}
 
       {actionError ? (
-        <p role="alert" className="m-0 text-xs text-(--ws-failed-text)">
-          {actionError}
-        </p>
+        <InlineError className="m-0">{actionError}</InlineError>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">

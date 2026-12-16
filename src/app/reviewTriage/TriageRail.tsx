@@ -11,7 +11,7 @@ import type {
   ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
 import { Hint } from "../Hint.tsx";
-import { Keys } from "../prReview/ui.tsx";
+import { KeyChip } from "../primitives/index.ts";
 import {
   DECISION_LABEL,
   SEVERITY_LABEL,
@@ -269,7 +269,7 @@ export const TriageList = memo(function TriageList({
             <Icon name="Check" className="size-3.5" aria-hidden />
             Confirm decisions
           </span>
-          <Keys>G</Keys>
+          <KeyChip variant="quiet">G</KeyChip>
         </button>
       </div>
     </nav>

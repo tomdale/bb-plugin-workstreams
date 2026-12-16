@@ -28,6 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Stack } from "../layout/index.ts";
+import { CopyButton } from "../primitives/index.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import {
   UrlLink,
@@ -540,34 +541,6 @@ const EnhancedResponsePullRequestChip = memo(
   },
 );
 
-function CodeCopyButton({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        void navigator.clipboard?.writeText(code).then(
-          () => setCopied(true),
-          () => {},
-        );
-      }}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
-      <Icon
-        name={copied ? "Check" : "Copy"}
-        aria-hidden
-        className="size-3 shrink-0"
-      />
-      {copied ? "Copied" : "Copy"}
-    </button>
-  );
-}
-
 type Answer = NonNullable<PlanControls["sending"]>;
 
 /**
@@ -864,7 +837,7 @@ function DocumentPanel({
           {chip ? <UrlChipLabel label={label} /> : label}
         </UrlLink>
       ),
-      copyCode: (code: string) => <CodeCopyButton code={code} />,
+      copyCode: (code: string) => <CopyButton variant="ghost" text={code} />,
       imageSrc: (file: string) =>
         enhancedResponseImageUrl(item.messageId, file),
       draftReply: threadId

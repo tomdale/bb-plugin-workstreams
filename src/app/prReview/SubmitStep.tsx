@@ -40,7 +40,8 @@ import {
   type FindingDraft,
   type ReviewCounts,
 } from "./pr-review-state.ts";
-import { SectionHeading, Segmented, TextButton } from "./ui.tsx";
+import { SectionHeading } from "../primitives/index.ts";
+import { Segmented, TextButton } from "./ui.tsx";
 
 export type SummaryView = "preview" | "markdown";
 
@@ -248,7 +249,11 @@ export function SubmitStep({
 
       <Split ratio="sidebar" stackAt="wide" gap="module">
         <section aria-labelledby="ws-pr-review-event">
-          <SectionHeading id="ws-pr-review-event" className="mb-1">
+          <SectionHeading
+            variant="title"
+            id="ws-pr-review-event"
+            className="mb-1"
+          >
             Review
           </SectionHeading>
           <div
@@ -407,7 +412,7 @@ export function SubmitStep({
         <div className="min-w-0 space-y-4">
           {pendingSummary ? (
             <section aria-labelledby="ws-pr-review-pending-summary">
-              <SectionHeading id="ws-pr-review-pending-summary">
+              <SectionHeading variant="title" id="ws-pr-review-pending-summary">
                 Pending review summary
               </SectionHeading>
               <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
@@ -423,7 +428,7 @@ export function SubmitStep({
           ) : null}
           {pending?.comments?.length ? (
             <section aria-labelledby="ws-pr-review-pending-drafts">
-              <SectionHeading id="ws-pr-review-pending-drafts">
+              <SectionHeading variant="title" id="ws-pr-review-pending-drafts">
                 In your pending review
               </SectionHeading>
               <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
@@ -455,7 +460,7 @@ export function SubmitStep({
           ) : null}
           <section aria-label="Review summary">
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <SectionHeading>Summary</SectionHeading>
+              <SectionHeading variant="title">Summary</SectionHeading>
               <Segmented<SummaryView>
                 label="Summary view"
                 value={summaryView}
@@ -514,7 +519,7 @@ export function SubmitStep({
           </section>
 
           <section aria-labelledby="ws-pr-review-posted">
-            <SectionHeading id="ws-pr-review-posted">
+            <SectionHeading variant="title" id="ws-pr-review-posted">
               {pending
                 ? posted.length > 0
                   ? "Approved comments"
@@ -581,6 +586,7 @@ export function SubmitStep({
           {skipped.length > 0 ? (
             <section aria-labelledby="ws-pr-review-skipped">
               <SectionHeading
+                variant="title"
                 id="ws-pr-review-skipped"
                 className="text-muted-foreground"
               >

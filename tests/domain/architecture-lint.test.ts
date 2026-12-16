@@ -229,6 +229,75 @@ function lintAppBoundarySource(file: string, rawSource: string): LintFinding[] {
   return findings;
 }
 
+const PRIMITIVE_ALLOWED_ROOT_APP =
+  /^src\/app\/(?:Disclosure|DraftTextarea|Hint|SelectField|clipboard|clock)\.(?:ts|tsx)$/;
+
+function lintUiLayerSource(file: string, rawSource: string): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+  const inLayout = file.startsWith("src/app/layout/");
+  const inPrimitives = file.startsWith("src/app/primitives/");
+  const inKits = file.startsWith("src/app/kits/");
+  if (!inLayout && !inPrimitives && !inKits) return findings;
+
+  for (const imp of parseModuleSpecifiers(source)) {
+    if (!imp.specifier.startsWith(".")) continue;
+    const target = resolveRelativeTarget(file, imp.specifier);
+
+    if (inLayout) {
+      if (
+        !target.startsWith("src/app/layout/") &&
+        !target.startsWith("src/app/theme/")
+      ) {
+        findings.push({
+          file,
+          line: imp.line,
+          rule: "src/app/layout/ must not import primitives, kits, or feature modules",
+          snippet: imp.specifier,
+        });
+      }
+      continue;
+    }
+
+    if (inPrimitives) {
+      const allowed =
+        target.startsWith("src/app/primitives/") ||
+        target.startsWith("src/app/layout/") ||
+        target.startsWith("src/app/theme/") ||
+        PRIMITIVE_ALLOWED_ROOT_APP.test(target);
+      if (!allowed) {
+        findings.push({
+          file,
+          line: imp.line,
+          rule: "src/app/primitives/ must stay domain-agnostic (no kits, domain, or feature imports)",
+          snippet: imp.specifier,
+        });
+      }
+      continue;
+    }
+
+    if (inKits) {
+      const allowed =
+        target.startsWith("src/app/kits/") ||
+        target.startsWith("src/app/primitives/") ||
+        target.startsWith("src/app/layout/") ||
+        target.startsWith("src/app/theme/") ||
+        target.startsWith("src/domain/") ||
+        PRIMITIVE_ALLOWED_ROOT_APP.test(target);
+      if (!allowed) {
+        findings.push({
+          file,
+          line: imp.line,
+          rule: "src/app/kits/ must not import feature folders directly",
+          snippet: imp.specifier,
+        });
+      }
+    }
+  }
+
+  return findings;
+}
+
 function lintServerBoundarySource(
   file: string,
   rawSource: string,
@@ -340,6 +409,22 @@ describe("architecture and subprocess lint", () => {
     expect(findings.map(formatFinding)).toEqual([]);
   });
 
+  it("enforces one-way UI component library layers (layout -> primitives -> kits)", () => {
+    const findings: LintFinding[] = [];
+    for (const dir of ["layout", "primitives", "kits"]) {
+      const fullDir = join(SRC_ROOT, "app", dir);
+      for (const full of walkTs(fullDir)) {
+        findings.push(
+          ...lintUiLayerSource(
+            relative(ROOT, full),
+            readFileSync(full, "utf8"),
+          ),
+        );
+      }
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
   it("keeps src/server/ headless and enforces safe sanitized subprocesses", () => {
     const findings: LintFinding[] = [];
     for (const full of walkTs(join(SRC_ROOT, "server"))) {
@@ -382,6 +467,23 @@ describe("architecture and subprocess lint", () => {
         ].join("\n"),
       ).map((f) => f.snippet),
     ).toEqual(["node:child_process", "better-sqlite3", "../server/db.ts"]);
+
+    expect(
+      lintUiLayerSource(
+        "src/app/primitives/Example.tsx",
+        [
+          'import { Row } from "../sidebar/Row.tsx";',
+          'import { Diffstat } from "../kits/code/Diffstat.tsx";',
+        ].join("\n"),
+      ).map((f) => f.snippet),
+    ).toEqual(["../sidebar/Row.tsx", "../kits/code/Diffstat.tsx"]);
+
+    expect(
+      lintUiLayerSource(
+        "src/app/layout/Example.tsx",
+        'import { Badge } from "../primitives/Badge.tsx";',
+      ).map((f) => f.snippet),
+    ).toEqual(["../primitives/Badge.tsx"]);
 
     expect(
       lintServerBoundarySource(

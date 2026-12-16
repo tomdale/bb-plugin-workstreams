@@ -3,10 +3,10 @@ import {
   type PluginThreadHeaderActionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { Hint } from "../Hint.tsx";
 import { requestArchive } from "../archive/actions.ts";
 import { useRegisterThreadPanel } from "../commit/panel.ts";
 import { usePrefs } from "../prefs.ts";
+import { HeaderActionButton } from "../primitives/index.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 
 /**
@@ -33,19 +33,11 @@ export function ArchiveHeaderAction({
   if (!prefs?.threads.showArchiveButton || !listed) return null;
 
   return (
-    <Hint label="Archive" side="bottom">
-      <button
-        type="button"
-        className={buttonClass}
-        aria-label="Archive"
-        onClick={() => void requestArchive(threadRequests, [threadId])}
-      >
-        <Icon name="Archive" className="size-4" />
-      </button>
-    </Hint>
+    <HeaderActionButton
+      label="Archive"
+      onClick={() => void requestArchive(threadRequests, [threadId])}
+    >
+      <Icon name="Archive" className="size-4" />
+    </HeaderActionButton>
   );
 }
-
-/** The face of the Snooze button's icon form, so the two sit as a pair. */
-const buttonClass =
-  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";

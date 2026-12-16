@@ -14,6 +14,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import { KeyChip } from "../primitives/index.ts";
 import { dotMark, relativeAge } from "../../domain/presentation.ts";
 import {
   workstreamColorStyle,
@@ -379,9 +380,12 @@ export function Row({
 
   const shortcutEl = shortcut ? (
     <span className="ws-row-aside pointer-events-none relative flex shrink-0 items-center text-[11px] tabular-nums text-muted-foreground/70">
-      <span className="rounded border border-border px-1 text-[10px]">
+      <KeyChip
+        inline
+        className="rounded font-[family-name:inherit] text-[10px]"
+      >
         {shortcut.label}
-      </span>
+      </KeyChip>
     </span>
   ) : null;
 

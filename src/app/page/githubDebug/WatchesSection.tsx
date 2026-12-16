@@ -14,20 +14,20 @@ import {
   type PullRequestDebugWatch,
 } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
-import { DisclosureChevron } from "../../Disclosure.tsx";
 import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
+import {
+  Badge,
+  DisclosureChevron,
+  EmptyState,
+  InlineError,
+  TimeHint,
+} from "../../primitives/index.ts";
 import {
   formatPrWatchEvents,
   PR_WATCH_EVENT_LABEL,
   prWatchAutoArchiveLabel,
 } from "../../pullRequests/model.ts";
-import {
-  DebugToneBadge,
-  ExternalPrLink,
-  JsonDisclosure,
-  ThreadLinkButton,
-  TimeHint,
-} from "./shared.tsx";
+import { ExternalPrLink, JsonDisclosure, ThreadLinkButton } from "./shared.tsx";
 
 type WatchFilter = "active" | "triggered" | "ended" | "all";
 
@@ -124,11 +124,11 @@ export function WatchesSection({
       </div>
 
       {visible.length === 0 ? (
-        <p className="py-8 text-center text-xs text-muted-foreground">
+        <EmptyState>
           {watches.length === 0
             ? "No pull request watches recorded."
             : "No pull request watches match this filter."}
-        </p>
+        </EmptyState>
       ) : (
         <ul
           role="list"
@@ -203,7 +203,7 @@ function WatchRow({
         </button>
 
         <div className="w-32 shrink-0 pt-0.5">
-          <DebugToneBadge tone={tone}>{label}</DebugToneBadge>
+          <Badge tone={tone}>{label}</Badge>
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -307,12 +307,9 @@ function WatchRow({
           data-ws-github-watch-detail={watch.id}
         >
           {watch.readError ? (
-            <p
-              role="alert"
-              className="m-0 text-xs leading-4 text-(--ws-failed-text)"
-            >
+            <InlineError className="m-0 leading-4">
               Pull request read error: {watch.readError}
-            </p>
+            </InlineError>
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">

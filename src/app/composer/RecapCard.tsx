@@ -13,6 +13,11 @@ import {
   useState,
 } from "react";
 import { cn } from "@/lib/utils";
+import {
+  FloatingRestorePill,
+  InlineError,
+  KeyChip,
+} from "../primitives/index.ts";
 import { menuSurfaceClass } from "../primitives/menu.ts";
 import { StatusDot } from "../primitives/StatusDot.tsx";
 import { Button } from "@/components/ui/button";
@@ -1262,12 +1267,13 @@ function ActionHint({
 /** The `⇧` a hint shows for the key that turns a pick into an edit. */
 function ShiftKey() {
   return (
-    <kbd
+    <KeyChip
+      inline
       aria-label="Shift"
-      className="inline-flex h-4 min-w-4 items-center justify-center rounded-[3px] border border-border px-0.5 font-sans text-[10px] leading-none"
+      className="inline-flex h-4 min-w-4 items-center justify-center rounded-[3px] px-0.5 text-[10px] leading-none"
     >
       ⇧
-    </kbd>
+    </KeyChip>
   );
 }
 
@@ -1551,16 +1557,15 @@ export const CardBody = memo(function CardBody({
             />
           ) : null}
           {archiveError ? (
-            <p
-              role="alert"
+            <InlineError
               className={cn(
-                "min-w-0 text-[11px] text-(--ws-failed-text)",
+                "min-w-0 text-[11px]",
                 PHONE_SECONDARY,
                 recap.next.length > 0 ? "ml-auto" : "mr-auto",
               )}
             >
               {archiveError}
-            </p>
+            </InlineError>
           ) : null}
           {showArchive && !compact ? (
             // Outline, so it offers the next step without outweighing the
@@ -1729,15 +1734,14 @@ const CrownBody = memo(function CrownBody({
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {archiveError ? (
-          <p
-            role="alert"
+          <InlineError
             className={cn(
-              "m-0 max-w-[14rem] truncate text-[11px] text-(--ws-failed-text)",
+              "m-0 max-w-[14rem] truncate text-[11px]",
               PHONE_SECONDARY,
             )}
           >
             {archiveError}
-          </p>
+          </InlineError>
         ) : null}
         {showArchive ? (
           <Hint label="Archive" side="top">
@@ -2526,27 +2530,12 @@ export function RecapCard() {
           </div>
         ) : null}
         {!frame && available && dismissed && recap ? (
-          // A zero-height anchor above the composer: the button floats over
-          // the thread's bottom edge, like the scroll-to-latest button, and
-          // takes no space of its own.
-          <div className="relative mx-auto h-0 w-full max-w-4xl" style={FIRST}>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="absolute bottom-3 right-1 h-8 gap-2 rounded-full border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-md hover:bg-accent max-md:pointer-coarse:h-10"
-              onClick={() => void restore(recap.id)}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 rounded-full bg-current",
-                  ACCENT[recap.state].text,
-                )}
-              />
-              Show recap
-            </Button>
-          </div>
+          <FloatingRestorePill
+            label="Show recap"
+            anchorStyle={FIRST}
+            toneClassName={ACCENT[recap.state].text}
+            onClick={() => void restore(recap.id)}
+          />
         ) : null}
       </div>
     </CommitScopeProvider>

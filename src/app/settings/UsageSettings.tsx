@@ -22,7 +22,8 @@ import {
 import type { RpcContract } from "../../server/contract.ts";
 import { usePrefs } from "../prefs.ts";
 import { formatCount } from "../usage/format.ts";
-import { pausedText, warningText } from "../usage/text.ts";
+import { InlineError, LoadingState } from "../primitives/index.ts";
+import { SpendStatusBanner } from "../usage/SpendStatusBanner.tsx";
 import {
   SectionRows,
   SettingRow,
@@ -129,63 +130,6 @@ export function useSpendState(enabled = true) {
 }
 
 export type SpendStateHandle = ReturnType<typeof useSpendState>;
-
-/** What is paused and why, with Resume; or the one line a reached warning gets. */
-export function SpendStatusBanner({
-  state,
-  onResume,
-  resuming,
-  onAdjustLimits,
-}: {
-  state: SpendState | null;
-  onResume: () => void;
-  resuming: boolean;
-  onAdjustLimits?: () => void;
-}) {
-  if (!state) return null;
-  const paused = pausedText(state);
-  if (paused)
-    return (
-      <div
-        role="status"
-        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm"
-      >
-        <div className="min-w-0">
-          <p className="font-medium text-foreground">Model calls are paused</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {paused.reasons.join(" ")} {paused.ends}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {onAdjustLimits ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onAdjustLimits}
-            >
-              Adjust limits
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={resuming}
-            onClick={onResume}
-          >
-            Resume
-          </Button>
-        </div>
-      </div>
-    );
-  const warning = warningText(state);
-  return warning ? (
-    <p role="status" className="text-xs text-(--warning-text)">
-      {warning}
-    </p>
-  ) : null;
-}
 
 function ThresholdField({
   label,
@@ -339,13 +283,9 @@ function LimitRow({
         {field("cap")}
       </div>
       {shown ? (
-        <p
-          id={errorId}
-          role="alert"
-          className="pb-1 text-right text-xs text-destructive"
-        >
+        <InlineError id={errorId} className="pb-1 text-right">
           {errors[shown]}
-        </p>
+        </InlineError>
       ) : null}
     </div>
   );
@@ -387,8 +327,7 @@ export function UsageSettings({
   const internalStatus = useSpendState(!spendState);
   const status = spendState ?? internalStatus;
   const [error, setError] = useState<string | null>(null);
-  if (!prefs)
-    return <p className="text-xs text-muted-foreground">Loading settings…</p>;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
   const update = (usage: Partial<Usage>) => {
     setError(null);
     // The status depends on the thresholds, so it is read again once they
@@ -407,9 +346,7 @@ export function UsageSettings({
         />
       ) : null}
       {(error ?? status.error) ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error ?? status.error}
-        </p>
+        <InlineError size="sm">{error ?? status.error}</InlineError>
       ) : null}
       <SettingsGroup
         title="Spend limits"

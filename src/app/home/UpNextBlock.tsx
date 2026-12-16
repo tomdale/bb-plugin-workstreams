@@ -20,6 +20,7 @@ import {
   type UpNextTodoItem,
 } from "../../domain/upNextTodos.ts";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
+import { CountPill } from "../primitives/index.ts";
 import { hasStatusMark } from "../sidebar/presentation.ts";
 import { FocusIcon } from "../sidebar/FocusIcon.tsx";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
@@ -176,10 +177,10 @@ export function UpNextBlock({
         <div className="ws-home-up-next-controls">
           <UpNextAdvanceSwitch className="mr-0" />
           {visibleCount > 1 ? (
-            <span className="ws-needs-count">
+            <CountPill variant="mono">
               <span aria-hidden="true">{visibleCount}</span>
               <span className="sr-only">, {counted(visibleCount, "item")}</span>
-            </span>
+            </CountPill>
           ) : null}
         </div>
       </div>

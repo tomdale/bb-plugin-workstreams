@@ -20,8 +20,14 @@ import {
   viewerRole,
 } from "../../../domain/pullRequests.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
-import { DisclosureChevron } from "../../Disclosure.tsx";
+import { Diffstat } from "../../kits/code/index.ts";
 import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
+import {
+  DisclosureChevron,
+  EmptyState,
+  InlineError,
+  TimeHint,
+} from "../../primitives/index.ts";
 import {
   autoMergeLabel,
   checkSummary,
@@ -31,12 +37,7 @@ import {
   statusHeading,
 } from "../../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../../workstream-icon.ts";
-import {
-  ExternalPrLink,
-  JsonDisclosure,
-  ThreadLinkButton,
-  TimeHint,
-} from "./shared.tsx";
+import { ExternalPrLink, JsonDisclosure, ThreadLinkButton } from "./shared.tsx";
 
 type TrackedFilter = "all" | "open" | "errors" | "paused" | "ended";
 
@@ -169,11 +170,11 @@ export function TrackedPrSection({
       </div>
 
       {visible.length === 0 ? (
-        <p className="py-8 text-center text-xs text-muted-foreground">
+        <EmptyState>
           {rows.length === 0
             ? "No pull requests are currently tracked."
             : "No tracked pull requests match this filter."}
-        </p>
+        </EmptyState>
       ) : (
         <ul
           role="list"
@@ -360,12 +361,9 @@ function TrackedPrRow({
           data-ws-github-pr-detail={item.id}
         >
           {item.error ? (
-            <p
-              role="alert"
-              className="m-0 text-xs leading-4 text-(--ws-failed-text)"
-            >
+            <InlineError className="m-0 leading-4">
               Latest read failed: {item.error}
-            </p>
+            </InlineError>
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -459,7 +457,12 @@ function TrackedPrRow({
                   {autoMergeLabel(item.autoMerge) ?? "Off"}
                 </KeyValueRow>
                 <KeyValueRow label="Diff">
-                  +{item.additions} -{item.deletions} across {item.changedFiles}{" "}
+                  <Diffstat
+                    additions={item.additions}
+                    deletions={item.deletions}
+                    showZero
+                  />{" "}
+                  across {item.changedFiles}{" "}
                   {item.changedFiles === 1 ? "file" : "files"}
                 </KeyValueRow>
               </KeyValueList>

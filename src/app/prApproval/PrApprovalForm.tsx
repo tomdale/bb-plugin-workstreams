@@ -22,6 +22,7 @@ import {
   type PrApprovalDraft,
   type PrApprovalResponse,
 } from "../../server/prApproval/contracts.ts";
+import { Diffstat } from "../kits/code/index.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
@@ -1062,14 +1063,11 @@ export function PrApprovalForm({
                     </span>
                   ) : null}
                   {currentPr.stats ? (
-                    <span className="tabular-nums">
-                      <span className="text-(--ws-complete-text)">
-                        +{currentPr.stats.additions}
-                      </span>{" "}
-                      <span className="text-(--ws-failed-text)">
-                        −{currentPr.stats.deletions}
-                      </span>
-                    </span>
+                    <Diffstat
+                      additions={currentPr.stats.additions}
+                      deletions={currentPr.stats.deletions}
+                      showZero
+                    />
                   ) : null}
                 </button>
               ) : (
@@ -1081,12 +1079,11 @@ export function PrApprovalForm({
                   {currentPr.stats ? (
                     <>
                       ,{" "}
-                      <span className="text-(--ws-complete-text)">
-                        +{currentPr.stats.additions}
-                      </span>{" "}
-                      <span className="text-(--ws-failed-text)">
-                        −{currentPr.stats.deletions}
-                      </span>
+                      <Diffstat
+                        additions={currentPr.stats.additions}
+                        deletions={currentPr.stats.deletions}
+                        showZero
+                      />
                     </>
                   ) : null}
                 </span>

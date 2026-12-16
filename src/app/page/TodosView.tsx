@@ -29,6 +29,7 @@ import {
 } from "../../domain/workstreamColor.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
 import { Hint } from "../Hint.tsx";
+import { Badge, EmptyState, InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
@@ -344,11 +345,7 @@ export function TodosView({
             {adding ? "Adding…" : "Add todo"}
           </Button>
         </div>
-        {addError ? (
-          <p role="alert" className="text-xs text-destructive">
-            {addError}
-          </p>
-        ) : null}
+        {addError ? <InlineError>{addError}</InlineError> : null}
       </form>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -413,13 +410,13 @@ export function TodosView({
       </div>
 
       {visibleTodos.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border/80 px-4 py-8 text-center text-xs text-muted-foreground">
+        <EmptyState variant="dashed">
           {statusFilter === "open"
             ? "No open todos match your filters. Critical and due todos surface automatically in Up Next."
             : statusFilter === "snoozed"
               ? "No snoozed todos."
               : "No completed todos yet."}
-        </div>
+        </EmptyState>
       ) : (
         <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/80 bg-card/30">
           {visibleTodos.map(({ todo, priority: todoPriority }) => {
@@ -485,13 +482,9 @@ export function TodosView({
                       <ThreadMentionText text={todo.title} />
                     </span>
                     {todo.priority === "critical" ? (
-                      <span className="rounded-sm bg-(--ws-blocked-surface) px-1.5 py-0.5 text-[11px] font-medium text-(--ws-blocked-text)">
-                        Critical
-                      </span>
+                      <Badge tone="blocked">Critical</Badge>
                     ) : todo.priority === "low" ? (
-                      <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                        Low
-                      </span>
+                      <Badge tone="muted">Low</Badge>
                     ) : null}
                     {todo.dueAt !== null && !isDone ? (
                       <span
@@ -529,7 +522,7 @@ export function TodosView({
                     {wsMeta ? (
                       <span
                         style={wsMeta.style}
-                        className="ws-workstream-color font-medium"
+                        className="ws-workstream-name font-medium"
                       >
                         {wsMeta.name}
                       </span>

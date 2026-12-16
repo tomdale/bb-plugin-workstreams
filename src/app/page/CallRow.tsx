@@ -11,7 +11,7 @@ import { InspectButton } from "../debug/InspectButton.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { modelCallSubject } from "../debug/subjects.ts";
 import { ActivityTerm } from "./ActivityTerm.tsx";
-import { Hint } from "../Hint.tsx";
+import { Badge, TimeHint } from "../primitives/index.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 
@@ -160,18 +160,14 @@ export const CallRow = memo(function CallRow({
   trace: TraceSummary;
 }) {
   const event = EVENT[trace.kind];
-  const time = useMemo(() => {
-    const date = new Date(trace.at);
-    const localized = date.toLocaleString();
-    return {
-      iso: date.toISOString(),
-      localized,
-      clock: date.toLocaleTimeString(undefined, {
+  const clock = useMemo(
+    () =>
+      new Date(trace.at).toLocaleTimeString(undefined, {
         hour: "2-digit",
         minute: "2-digit",
       }),
-    };
-  }, [trace.at]);
+    [trace.at],
+  );
   return (
     <li
       className={cn(
@@ -179,21 +175,17 @@ export const CallRow = memo(function CallRow({
         trace.status !== "ok" && "bg-destructive/5",
       )}
     >
-      <Hint label={time.localized}>
-        <time
-          className="w-14 shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground sm:w-18"
-          dateTime={time.iso}
-          aria-label={time.localized}
-        >
-          {time.clock}
-        </time>
-      </Hint>
+      <TimeHint
+        at={trace.at}
+        text={clock}
+        className="w-14 shrink-0 pt-0.5 text-xs text-muted-foreground sm:w-18"
+      />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-foreground">
           <ActivityTerm {...event} />
-          <span className="rounded border border-border px-1.5 py-0.5 text-[10px]">
+          <Badge tone="neutral" size="xs">
             Model
-          </span>
+          </Badge>
           {trace.replayOf ? (
             <ActivityTerm
               label="Replay"

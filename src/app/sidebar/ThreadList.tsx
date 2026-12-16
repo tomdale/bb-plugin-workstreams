@@ -71,6 +71,7 @@ import type { Todo, TodoUpNextPriority } from "../../domain/todos.ts";
 import { initialUpNextState, planSidebarUpNext } from "./upNextState.ts";
 import { publishSidebarUpNext } from "../upNext/sidebarOrder.ts";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
+import { KeyChip } from "../primitives/index.ts";
 import { QuickAddTodo } from "../todos/QuickAddTodo.tsx";
 import { snoozeTodoWithToast } from "../todos/actions.ts";
 import { SidebarTodoRow } from "./SidebarTodoRow.tsx";
@@ -1292,12 +1293,12 @@ function ThreadList({
         >
           <Icon name="Search" aria-hidden className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Search threads…</span>
-          <kbd
-            aria-hidden="true"
-            className="shrink-0 font-sans text-[11px] text-muted-foreground/80 max-md:pointer-coarse:hidden"
+          <KeyChip
+            variant="quiet"
+            className="ml-0 shrink-0 font-normal text-muted-foreground/80"
           >
             {searchShortcutLabel()}
-          </kbd>
+          </KeyChip>
         </button>
         <SpringCollapse
           open={showBand || showPinned}

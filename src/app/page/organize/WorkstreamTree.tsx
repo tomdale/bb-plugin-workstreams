@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { SectionHeading } from "../../primitives/SectionHeading.tsx";
+import { InlineError, SectionHeading } from "../../primitives/index.ts";
 import type { Workstream } from "../../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../../domain/workstreams.ts";
 import { workstreamPath } from "../../../domain/workstream-path.ts";
@@ -367,14 +367,7 @@ function EditWorkstreamDialog({
               {shownPath(workstream.id, workstreams)}
             </DialogDescription>
           </DialogHeader>
-          {error ? (
-            <p
-              role="alert"
-              className="rounded bg-destructive/10 p-2 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
+          {error ? <InlineError variant="boxed">{error}</InlineError> : null}
           <label className="block text-xs font-medium">
             Name
             <Input

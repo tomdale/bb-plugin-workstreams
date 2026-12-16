@@ -14,7 +14,7 @@ import {
   type ThemeColor,
 } from "../../domain/colors.ts";
 import { usePrefs } from "../prefs.ts";
-import { StatusDot } from "../primitives/StatusDot.tsx";
+import { InlineError, LoadingState, StatusDot } from "../primitives/index.ts";
 import {
   ColorPickerField,
   currentCssVarHex,
@@ -40,8 +40,7 @@ export function ColorSettings({
 } = {}) {
   const { prefs, save } = usePrefs();
   const [error, setError] = useState<string | null>(null);
-  if (!prefs)
-    return <p className="text-xs text-muted-foreground">Loading settings…</p>;
+  if (!prefs) return <LoadingState label="Loading settings…" />;
   const update = (colors: Partial<ColorPrefs>) => {
     setError(null);
     save({ colors }).catch((cause: unknown) =>
@@ -98,11 +97,7 @@ export function ColorSettings({
           <StatusColorRows colors={colors} onUpdate={update} />
         </SettingsDisclosure>
       </SectionRows>
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
     </div>
   );
 }

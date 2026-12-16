@@ -400,11 +400,6 @@ describe("PostTurnDocuments", () => {
   });
 
   it("draws file links, URL links, commit hashes, rows, and copyable code blocks interactively", async () => {
-    const writeText = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
     const target = row(T1);
     const presentations = vi.fn(async () => ({
       enabled: true,
@@ -541,7 +536,11 @@ describe("PostTurnDocuments", () => {
     )!;
     expect(codeCopy).not.toBeNull();
     fireEvent.click(codeCopy);
-    expect(writeText).toHaveBeenCalledWith("clean (64 sentences)");
+    await waitFor(() =>
+      expect(slot.inspection.experimental_clipboardWrites).toEqual([
+        { text: "clean (64 sentences)" },
+      ]),
+    );
   });
 
   it("renders GitHub commit URLs (inline, bare, and links block) as SHA chips", async () => {
@@ -1654,11 +1653,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
   });
 
   it("shows a 9-line faded peek with a Show all N lines toggle for long open code excerpts while copying full code", async () => {
-    const writeText = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
     const target = row(T1);
     const longLines = Array.from(
       { length: 24 },
@@ -1711,7 +1705,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       ],
     };
 
-    mount(() => [{ messageId: T1, document: brief }]);
+    const { slot } = mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
       expect(target.querySelectorAll("[data-doc-excerpt]").length).toBe(4),
     );
@@ -1738,7 +1732,11 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
     expect(copyBtn).not.toBeNull();
     fireEvent.click(copyBtn!);
-    expect(writeText).toHaveBeenCalledWith(longCode);
+    await waitFor(() =>
+      expect(slot.inspection.experimental_clipboardWrites).toEqual([
+        { text: longCode },
+      ]),
+    );
 
     // Expanding reveals all lines and later annotations, removes the fade, and flips the toggle.
     const toggle = longExcerpt.querySelector<HTMLButtonElement>(
@@ -1784,11 +1782,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
   });
 
   it("preserves single newlines in quote excerpts and copies clean multi-line text", async () => {
-    const writeText = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
     const target = row(T1);
     const brief = {
       version: 2,
@@ -1810,7 +1803,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         },
       ],
     };
-    mount(() => [{ messageId: T1, document: brief }]);
+    const { slot } = mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
       expect(
         target.querySelector('[data-doc-excerpt-format="quote"]'),
@@ -1836,15 +1829,19 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const copyButton = quoteExcerpt.querySelector<HTMLButtonElement>("button");
     expect(copyButton).not.toBeNull();
     fireEvent.click(copyButton!);
-    expect(writeText).toHaveBeenCalledWith(
-      [
-        "Quick status update:",
-        "• Shipped `retry()`",
-        "  • Backoff capped at 30s",
-        "• Watching metrics",
-        "",
-        "Ping me if anything looks off.",
-      ].join("\n"),
+    await waitFor(() =>
+      expect(slot.inspection.experimental_clipboardWrites).toEqual([
+        {
+          text: [
+            "Quick status update:",
+            "• Shipped `retry()`",
+            "  • Backoff capped at 30s",
+            "• Watching metrics",
+            "",
+            "Ping me if anything looks off.",
+          ].join("\n"),
+        },
+      ]),
     );
   });
 

@@ -1,48 +1,13 @@
 /**
  * Shared compact primitives for the GitHub & pull request debug view:
- * semantic tone badges, clickable thread and GitHub links, and raw JSON
- * disclosures.
+ * clickable thread and GitHub links, and raw JSON disclosures.
  */
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { DebugBadgeTone } from "../../../domain/pullRequestDebug.ts";
-import { DisclosureChevron } from "../../Disclosure.tsx";
-import { Hint } from "../../Hint.tsx";
+import { CopyButton, DisclosureChevron } from "../../primitives/index.ts";
 import { safeExternalUrl } from "../../pullRequests/model.ts";
 import { ThreadChip } from "../../thread/ThreadChip.tsx";
-
-const TONE_CLASS: Record<DebugBadgeTone, string> = {
-  complete:
-    "bg-(--ws-complete-surface) text-(--ws-complete-text) border-(--ws-complete-border)",
-  waiting:
-    "bg-(--ws-waiting-surface) text-(--ws-waiting-text) border-(--ws-waiting-border)",
-  needsInput:
-    "bg-(--ws-needs-input-surface) text-(--ws-needs-input-text) border-(--ws-needs-input-border)",
-  failed:
-    "bg-(--ws-failed-surface) text-(--ws-failed-text) border-(--ws-failed-border)",
-  muted: "bg-muted/50 text-muted-foreground border-border/70",
-};
-
-/** Single compact state badge styled from Workstreams semantic state tokens. */
-export function DebugToneBadge({
-  tone,
-  children,
-}: {
-  tone: DebugBadgeTone;
-  children: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded border px-1.5 text-[11px] font-medium leading-none whitespace-nowrap",
-        TONE_CLASS[tone],
-      )}
-    >
-      {children}
-    </span>
-  );
-}
 
 /** Interactive thread link pill with live/archived title and hover popover. */
 export function ThreadLinkButton({
@@ -87,11 +52,6 @@ export function ExternalPrLink({
   );
 }
 
-/** Exact local date-time string for tooltip hints on relative timestamps. */
-export function formatExactTime(ms: number): string {
-  return new Date(ms).toLocaleString();
-}
-
 /** Collapsible raw JSON block with a copy button for deep inspection. */
 export function JsonDisclosure({
   label,
@@ -101,17 +61,6 @@ export function JsonDisclosure({
   value: unknown;
 }) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(value, null, 2));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard may be unavailable in restricted contexts.
-    }
-  };
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5 border-t border-border/50 pt-2">
@@ -126,18 +75,10 @@ export function JsonDisclosure({
           <span>{label}</span>
         </button>
         {open ? (
-          <button
-            type="button"
-            onClick={() => void copy()}
-            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded border border-border/70 px-2 text-[11px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <Icon
-              name={copied ? "Check" : "Copy"}
-              aria-hidden
-              className="size-3"
-            />
-            <span>{copied ? "Copied" : "Copy"}</span>
-          </button>
+          <CopyButton
+            variant="outline"
+            getText={() => JSON.stringify(value, null, 2)}
+          />
         ) : null}
       </div>
       {open ? (
@@ -149,27 +90,5 @@ export function JsonDisclosure({
         </pre>
       ) : null}
     </div>
-  );
-}
-
-/** Relative time wrapped in a tooltip with the exact local timestamp. */
-export function TimeHint({
-  at,
-  text,
-  className,
-}: {
-  at: number;
-  text: string;
-  className?: string;
-}) {
-  return (
-    <Hint label={formatExactTime(at)}>
-      <time
-        dateTime={new Date(at).toISOString()}
-        className={cn("tabular-nums", className)}
-      >
-        {text}
-      </time>
-    </Hint>
   );
 }

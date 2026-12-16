@@ -47,6 +47,7 @@ import type {
   WorkstreamPlace,
 } from "../../domain/suggestion-change.ts";
 import { Hint } from "../Hint.tsx";
+import { KeyChip } from "../primitives/index.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
@@ -116,25 +117,6 @@ type Item =
   | { id: string; kind: "decided"; decided: Decided }
   /** Listed before; the tree has since outgrown it. */
   | { id: string; kind: "outdated"; headline: string; problem: string | null };
-
-/** A key on a button, as the design draws it. */
-function Key({ children, filled }: { children: string; filled?: boolean }) {
-  // A touch screen has no keys to press; the hint is for the keyboard.
-  if (useIsCompactViewport()) return null;
-  return (
-    <kbd
-      aria-hidden
-      className={cn(
-        "min-w-[18px] rounded px-1 text-center font-sans text-[11px] leading-4 font-medium ring-1 ring-inset",
-        filled
-          ? "text-background/70 ring-background/30"
-          : "text-muted-foreground ring-border",
-      )}
-    >
-      {children}
-    </kbd>
-  );
-}
 
 /**
  * Slides the highlight to the selected row, and sets it in place at once
@@ -745,7 +727,7 @@ export function SuggestionsReview({
           )}
         >
           Decline
-          <Key>D</Key>
+          {compact ? null : <KeyChip aria-hidden>D</KeyChip>}
         </Button>
         <Button
           ref={accept}
@@ -764,7 +746,7 @@ export function SuggestionsReview({
         >
           <Icon name="Check" className="!size-3.5" aria-hidden />
           Accept
-          <Key filled>A</Key>
+          {compact ? null : <KeyChip variant="inverse">A</KeyChip>}
         </Button>
       </div>
     );
@@ -1199,6 +1181,7 @@ function DecidedRow({
   latest: boolean;
   onUndo: () => void;
 }) {
+  const compact = useIsCompactViewport();
   const declined = decided.decision === "decline";
   return (
     <li
@@ -1234,7 +1217,7 @@ function DecidedRow({
           className="flex h-[18px] shrink-0 cursor-pointer items-center gap-1.5 rounded px-1 text-xs text-(--ws-automatic-text) hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           Undo
-          {latest ? <Key>U</Key> : null}
+          {latest && !compact ? <KeyChip aria-hidden>U</KeyChip> : null}
         </button>
       ) : null}
     </li>

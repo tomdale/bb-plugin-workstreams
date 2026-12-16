@@ -32,7 +32,8 @@ import type {
 } from "../../server/prReview/contracts.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { fileLines, lineRangeLabel } from "./pr-review-state.ts";
-import { Keys, Segmented, TextButton, hostProvides } from "./ui.tsx";
+import { KeyChip } from "../primitives/index.ts";
+import { Segmented, TextButton, hostProvides } from "./ui.tsx";
 
 export type CodeView = "diff" | "file";
 
@@ -827,7 +828,8 @@ export const FindingCode = memo(function FindingCode({
                 label: "File",
                 hint: (
                   <>
-                    Whole file at the reviewed head<Keys>O opens it</Keys>
+                    Whole file at the reviewed head
+                    <KeyChip variant="quiet">O opens it</KeyChip>
                   </>
                 ),
               },

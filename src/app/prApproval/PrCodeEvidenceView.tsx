@@ -4,37 +4,12 @@
  * against the actual branch changes.
  */
 import { memo } from "react";
-import { cn } from "@/lib/utils";
-import type {
-  PrApprovalDraft,
-  PrFileStatus,
-} from "../../server/prApproval/contracts.ts";
-
-const STATUS_BADGE: Record<
-  PrFileStatus,
-  { letter: string; label: string; className: string }
-> = {
-  added: {
-    letter: "A",
-    label: "Added",
-    className: "text-(--ws-complete-text)",
-  },
-  modified: {
-    letter: "M",
-    label: "Modified",
-    className: "text-(--ws-needs-input-text)",
-  },
-  deleted: {
-    letter: "D",
-    label: "Deleted",
-    className: "text-(--ws-failed-text)",
-  },
-  renamed: {
-    letter: "R",
-    label: "Renamed",
-    className: "text-muted-foreground",
-  },
-};
+import type { PrApprovalDraft } from "../../server/prApproval/contracts.ts";
+import {
+  Diffstat,
+  FILE_CHANGE_META,
+  FileChangeBadge,
+} from "../kits/code/index.ts";
 
 export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
   pr,
@@ -90,56 +65,53 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
                 </span>
               ) : null}
               {stats ? (
-                <span>
-                  <span className="text-(--ws-complete-text)">
-                    +{stats.additions}
-                  </span>{" "}
-                  <span className="text-(--ws-failed-text)">
-                    −{stats.deletions}
-                  </span>
-                </span>
+                <Diffstat
+                  additions={stats.additions}
+                  deletions={stats.deletions}
+                  showZero
+                />
               ) : null}
             </span>
           </div>
           <ul className="m-0 list-none space-y-1 p-0">
             {files.map((file) => {
-              const mark = file.status ? STATUS_BADGE[file.status] : null;
+              const kind =
+                file.status && Object.hasOwn(FILE_CHANGE_META, file.status)
+                  ? file.status
+                  : null;
               return (
                 <li
                   key={file.path}
                   className="flex items-baseline gap-2 text-[12.5px] leading-[1.4]"
                 >
-                  {mark ? (
-                    <span
-                      className={cn(
-                        "w-3 shrink-0 text-center text-[11.5px] font-semibold",
-                        mark.className,
-                      )}
-                    >
-                      <span aria-hidden="true">{mark.letter}</span>
-                      <span className="sr-only">{mark.label}</span>
-                    </span>
+                  {kind ? (
+                    <FileChangeBadge
+                      kind={kind}
+                      className={
+                        kind === "modified"
+                          ? "w-3 text-[11.5px] text-(--ws-needs-input-text)"
+                          : "w-3 text-[11.5px]"
+                      }
+                    />
                   ) : null}
                   <code className="min-w-0 flex-1 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
                     {file.path}
                   </code>
-                  {file.additions !== undefined ||
+                  {file.additions !== undefined &&
                   file.deletions !== undefined ? (
-                    <span className="shrink-0 text-xs tabular-nums">
-                      {file.additions !== undefined ? (
-                        <span className="text-(--ws-complete-text)">
-                          +{file.additions}
-                        </span>
-                      ) : null}
-                      {file.additions !== undefined &&
-                      file.deletions !== undefined
-                        ? " "
-                        : null}
-                      {file.deletions !== undefined ? (
-                        <span className="text-(--ws-failed-text)">
-                          −{file.deletions}
-                        </span>
-                      ) : null}
+                    <Diffstat
+                      additions={file.additions}
+                      deletions={file.deletions}
+                      showZero
+                      className="text-xs"
+                    />
+                  ) : file.additions !== undefined ? (
+                    <span className="shrink-0 text-xs tabular-nums text-(--ws-complete-text)">
+                      +{file.additions}
+                    </span>
+                  ) : file.deletions !== undefined ? (
+                    <span className="shrink-0 text-xs tabular-nums text-(--ws-failed-text)">
+                      −{file.deletions}
                     </span>
                   ) : null}
                 </li>
@@ -155,12 +127,11 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
             {stats.filesChanged} {stats.filesChanged === 1 ? "file" : "files"}{" "}
             changed
           </span>
-          <span className="tabular-nums">
-            <span className="text-(--ws-complete-text)">
-              +{stats.additions}
-            </span>{" "}
-            <span className="text-(--ws-failed-text)">−{stats.deletions}</span>
-          </span>
+          <Diffstat
+            additions={stats.additions}
+            deletions={stats.deletions}
+            showZero
+          />
         </div>
       ) : null}
     </div>

@@ -46,7 +46,8 @@ import {
   type FeedbackScope,
   type FindingDraft,
 } from "./pr-review-state.ts";
-import { Keys, SectionHeading, Segmented, hostProvides } from "./ui.tsx";
+import { KeyChip, SectionHeading } from "../primitives/index.ts";
+import { Segmented, hostProvides } from "./ui.tsx";
 
 const PROSE_CLASS =
   "text-[13px] leading-[1.5] text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
@@ -181,7 +182,7 @@ function NoteDrawer({
           aria-keyshortcuts="Meta+Enter"
         >
           Save note
-          <Keys>⌘↩</Keys>
+          <KeyChip variant="quiet">⌘↩</KeyChip>
         </Button>
         <Button
           type="button"
@@ -307,7 +308,7 @@ const FindingNarrative = memo(function FindingNarrative({
   return (
     <>
       <section aria-labelledby={`ws-pr-review-trace-${finding.id}`}>
-        <SectionHeading id={`ws-pr-review-trace-${finding.id}`}>
+        <SectionHeading variant="title" id={`ws-pr-review-trace-${finding.id}`}>
           What happens
         </SectionHeading>
         <ol className={cn("m-0 mt-1 list-none space-y-0.5 p-0", PROSE_CLASS)}>
@@ -324,7 +325,7 @@ const FindingNarrative = memo(function FindingNarrative({
       </section>
 
       <section aria-labelledby={`ws-pr-review-why-${finding.id}`}>
-        <SectionHeading id={`ws-pr-review-why-${finding.id}`}>
+        <SectionHeading variant="title" id={`ws-pr-review-why-${finding.id}`}>
           Why it matters
         </SectionHeading>
         <div className={cn("mt-1", PROSE_CLASS)}>
@@ -380,14 +381,14 @@ const FindingNarrative = memo(function FindingNarrative({
         >
           {finding.lastUserNote ? (
             <div>
-              <SectionHeading>Your note</SectionHeading>
+              <SectionHeading variant="title">Your note</SectionHeading>
               <p className="m-0 mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
                 <ThreadMentionText text={finding.lastUserNote} />
               </p>
             </div>
           ) : null}
           <div>
-            <SectionHeading>Agent's reply</SectionHeading>
+            <SectionHeading variant="title">Agent's reply</SectionHeading>
             <div className={cn("mt-0.5", PROSE_CLASS)}>
               <InlineMarkdown content={finding.reply} />
             </div>

@@ -40,7 +40,7 @@ import {
   SnoozeMenuItems,
   snoozeMenuContentClass,
 } from "../../snooze/SnoozeMenuItems.tsx";
-import { KeyChip } from "../../primitives/KeyChip.tsx";
+import { Badge, KeyChip } from "../../primitives/index.ts";
 import { MentionText } from "../../sidebar/MentionText.tsx";
 import { ThreadChip } from "../../thread/ThreadChip.tsx";
 import { ThreadMentionText } from "../../thread/ThreadMentionMarkdown.tsx";
@@ -357,9 +357,9 @@ export const SuggestionCard = memo(function SuggestionCard({
             <h3 className="text-[11px] font-medium text-muted-foreground">
               {move.to}
               {move.created ? (
-                <span className="ml-1.5 font-normal text-muted-foreground/70">
+                <Badge tone="muted" size="xs" className="ml-1.5">
                   new
-                </span>
+                </Badge>
               ) : null}
             </h3>
             <ul className="mt-0.5 grid gap-0.5">

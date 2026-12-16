@@ -186,6 +186,7 @@ it("writes nothing and shows no fields before the preferences load", async () =>
 
 it("shows what is paused with Resume, which resumes", async () => {
   const { slot } = await mount({ state: PAUSED });
+  await waitFor(() => expect(slot.queryByText("Loading settings…")).toBeNull());
   const status = await slot.findByRole("status");
   expect(status.textContent).toContain("Model calls are paused");
   expect(status.textContent).toContain(
@@ -202,6 +203,7 @@ it("names a reached warning in one line, without Resume", async () => {
   const { slot } = await mount({
     state: stateFor({ day: { cost: 12, calls: 300, unmetered: 0 } }),
   });
+  await waitFor(() => expect(slot.queryByText("Loading settings…")).toBeNull());
   const status = await slot.findByRole("status");
   expect(status.textContent).toBe(
     "Today's spend reached the $10.00 warning. Calls pause at $30.00.",

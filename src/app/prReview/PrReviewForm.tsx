@@ -35,6 +35,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { KeyChip } from "../primitives/index.ts";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type {
   PrReviewCode,
@@ -103,7 +104,7 @@ import {
   startSubmitHold,
   useSubmitHold,
 } from "./submitHold.ts";
-import { FOOTER_BUTTON_CLASS, Keys, TextButton } from "./ui.tsx";
+import { FOOTER_BUTTON_CLASS, TextButton } from "./ui.tsx";
 
 /** Seconds the reviewer has to undo a submission. */
 export const UNDO_SECONDS = 5;
@@ -1402,7 +1403,7 @@ export function PrReviewForm({
             <Hint
               label={
                 <>
-                  Skip this finding<Keys>S</Keys>
+                  Skip this finding<KeyChip variant="quiet">S</KeyChip>
                 </>
               }
             >
@@ -1426,7 +1427,8 @@ export function PrReviewForm({
             <Hint
               label={
                 <>
-                  Ask the agent about this finding<Keys>D</Keys>
+                  Ask the agent about this finding
+                  <KeyChip variant="quiet">D</KeyChip>
                 </>
               }
             >
@@ -1451,7 +1453,8 @@ export function PrReviewForm({
               label={
                 approveReason ?? (
                   <>
-                    Approve and go to the next finding<Keys>A</Keys>
+                    Approve and go to the next finding
+                    <KeyChip variant="quiet">A</KeyChip>
                   </>
                 )
               }
@@ -1784,7 +1787,7 @@ export function PrReviewForm({
             <Hint
               label={
                 <>
-                  Close<Keys>Esc</Keys>
+                  Close<KeyChip variant="quiet">Esc</KeyChip>
                 </>
               }
             >

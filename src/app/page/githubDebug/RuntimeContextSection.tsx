@@ -9,12 +9,8 @@ import {
 } from "../../../domain/pullRequestDebug.ts";
 import { relativeAge } from "../../../domain/presentation.ts";
 import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
-import {
-  DebugToneBadge,
-  ExternalPrLink,
-  ThreadLinkButton,
-  TimeHint,
-} from "./shared.tsx";
+import { Badge, EmptyState, TimeHint } from "../../primitives/index.ts";
+import { ExternalPrLink, ThreadLinkButton } from "./shared.tsx";
 
 export function RuntimeContextSection({
   snapshot,
@@ -169,9 +165,7 @@ export function RuntimeContextSection({
           Machines
         </h2>
         {hosts.length === 0 ? (
-          <p className="py-3 text-xs text-muted-foreground">
-            No machines reported.
-          </p>
+          <EmptyState variant="inline">No machines reported.</EmptyState>
         ) : (
           <ul
             role="list"
@@ -184,11 +178,9 @@ export function RuntimeContextSection({
                 data-ws-github-host-row={host.hostId}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <DebugToneBadge
-                    tone={host.availableForReads ? "complete" : "failed"}
-                  >
+                  <Badge tone={host.availableForReads ? "complete" : "failed"}>
                     {host.availableForReads ? "Ready" : "Unavailable"}
-                  </DebugToneBadge>
+                  </Badge>
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate font-medium text-foreground">
                       {host.name ?? host.hostId}
@@ -236,11 +228,11 @@ export function RuntimeContextSection({
           </p>
         ) : null}
         {cacheEntries.length === 0 ? (
-          <p className="py-3 text-xs text-muted-foreground">
+          <EmptyState variant="inline">
             {snapshot.githubContextCache.length === 0
               ? "GitHub context cache is empty."
               : "No cache entries match this filter."}
-          </p>
+          </EmptyState>
         ) : (
           <ul
             role="list"
@@ -259,13 +251,13 @@ export function RuntimeContextSection({
                 >
                   <div className="flex min-w-0 items-start gap-2.5">
                     <div className="w-20 shrink-0 pt-0.5">
-                      <DebugToneBadge
+                      <Badge
                         tone={entry.outcome === "found" ? "complete" : "failed"}
                       >
                         {entry.outcome === "found"
                           ? "Found"
                           : (entry.failure ?? "Failed")}
-                      </DebugToneBadge>
+                      </Badge>
                     </div>
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -309,9 +301,9 @@ export function RuntimeContextSection({
             Waiting recap PR coverage
           </h2>
           {waitingCoverage.length === 0 ? (
-            <p className="py-3 text-xs text-muted-foreground">
+            <EmptyState variant="inline">
               No active Waiting recaps with linked pull requests or watches.
-            </p>
+            </EmptyState>
           ) : (
             <ul
               role="list"
@@ -328,7 +320,7 @@ export function RuntimeContextSection({
                       threadId={row.threadId}
                       className="font-medium"
                     />
-                    <DebugToneBadge
+                    <Badge
                       tone={
                         row.waitingCancelled
                           ? "muted"
@@ -342,7 +334,7 @@ export function RuntimeContextSection({
                         : row.watchesCover
                           ? "Covered by watches"
                           : "Timer active"}
-                    </DebugToneBadge>
+                    </Badge>
                   </div>
                   <p className="m-0 truncate text-[11px] text-muted-foreground">
                     {row.headline}
@@ -378,9 +370,9 @@ export function RuntimeContextSection({
             Snooze PR wake checks
           </h2>
           {snoozeChecks.length === 0 ? (
-            <p className="py-3 text-xs text-muted-foreground">
+            <EmptyState variant="inline">
               No snoozed threads waiting on pull request events.
-            </p>
+            </EmptyState>
           ) : (
             <ul
               role="list"

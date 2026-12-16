@@ -9,7 +9,8 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
-import { SectionHeading, Segmented, TextButton } from "../prReview/ui.tsx";
+import { SectionHeading } from "../primitives/index.ts";
+import { Segmented, TextButton } from "../prReview/ui.tsx";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import {
@@ -96,7 +97,9 @@ export function ReplyEditor({
     <div data-ws-triage-reply-editor="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <SectionHeading id={headingId}>Draft reply</SectionHeading>
+          <SectionHeading variant="title" id={headingId}>
+            Draft reply
+          </SectionHeading>
           {edited ? (
             <TextButton disabled={disabled} onClick={handleReset}>
               Reset

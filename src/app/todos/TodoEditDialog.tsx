@@ -24,6 +24,7 @@ import {
 } from "../../domain/todos.ts";
 import type { Workstream } from "../../domain/workstreams.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
+import { InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { toDateInputValue } from "./actions.ts";
 
@@ -236,11 +237,7 @@ export function TodoEditDialog({
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
-          {error ? (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          ) : null}
+          {error ? <InlineError>{error}</InlineError> : null}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel

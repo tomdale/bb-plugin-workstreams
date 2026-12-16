@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import { FindingCode, type CodeView } from "../prReview/FindingCode.tsx";
-import { SectionHeading, TextButton, hostProvides } from "../prReview/ui.tsx";
+import { SectionHeading } from "../primitives/index.ts";
+import { TextButton, hostProvides } from "../prReview/ui.tsx";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import {
@@ -195,7 +196,7 @@ const AssessmentColumn = memo(function AssessmentColumn({
   return (
     <div className="min-w-0 space-y-6">
       <section aria-labelledby={`ws-triage-assessment-${item.id}`}>
-        <SectionHeading id={`ws-triage-assessment-${item.id}`}>
+        <SectionHeading variant="title" id={`ws-triage-assessment-${item.id}`}>
           Agent's assessment
         </SectionHeading>
         <div className={cn("mt-2", PROSE_CLASS)}>
@@ -230,14 +231,14 @@ const AssessmentColumn = memo(function AssessmentColumn({
         >
           {item.lastUserNote ? (
             <div>
-              <SectionHeading>Your note</SectionHeading>
+              <SectionHeading variant="title">Your note</SectionHeading>
               <p className="m-0 mt-2 whitespace-pre-wrap text-[13px] leading-[1.55] text-muted-foreground [overflow-wrap:anywhere]">
                 <ThreadMentionText text={item.lastUserNote} />
               </p>
             </div>
           ) : null}
           <div>
-            <SectionHeading>Agent's reply</SectionHeading>
+            <SectionHeading variant="title">Agent's reply</SectionHeading>
             <div className={cn("mt-2", PROSE_CLASS)}>
               <InlineMarkdown content={item.discussionReply} />
             </div>

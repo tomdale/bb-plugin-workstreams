@@ -22,7 +22,7 @@ import {
 import * as Popover from "@radix-ui/react-popover";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
-import type { CommitFileChange } from "../../domain/commit.ts";
+import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
 import { shortDiffFileLabels } from "../../domain/postTurn/fileDiffs.ts";
 import { Hint } from "../Hint.tsx";
 import { useClock } from "../clock.ts";
@@ -38,30 +38,6 @@ import {
 const OPEN_DELAY_MS = 160;
 const CLOSE_DELAY_MS = 140;
 const MAX_POPOVER_FILES = 4;
-
-const CHANGE_BADGE: Record<
-  CommitFileChange["changeKind"],
-  { code: string; label: string; tone: string }
-> = {
-  added: {
-    code: "A",
-    label: "Added",
-    tone: "text-[color:var(--ws-complete-text)]",
-  },
-  modified: { code: "M", label: "Modified", tone: "text-muted-foreground" },
-  deleted: {
-    code: "D",
-    label: "Deleted",
-    tone: "text-[color:var(--ws-failed-text)]",
-  },
-  renamed: { code: "R", label: "Renamed", tone: "text-muted-foreground" },
-  copied: { code: "C", label: "Copied", tone: "text-muted-foreground" },
-  type_changed: {
-    code: "T",
-    label: "Type changed",
-    tone: "text-muted-foreground",
-  },
-};
 
 const isMouse = (event: { pointerType: string }) =>
   event.pointerType === "mouse";
@@ -293,37 +269,26 @@ function ShaPopoverBody({
                 <span>
                   {totalFiles} {totalFiles === 1 ? "file" : "files"} changed
                 </span>
-                {stats && (stats.additions > 0 || stats.deletions > 0) ? (
-                  <span className="flex shrink-0 items-center gap-1.5">
-                    {stats.additions > 0 ? (
-                      <span className="text-[color:var(--ws-complete-text)]">
-                        +{stats.additions}
-                      </span>
-                    ) : null}
-                    {stats.deletions > 0 ? (
-                      <span className="text-[color:var(--ws-failed-text)]">
-                        −{stats.deletions}
-                      </span>
-                    ) : null}
-                  </span>
+                {stats ? (
+                  <Diffstat
+                    additions={stats.additions}
+                    deletions={stats.deletions}
+                  />
                 ) : null}
               </div>
               {shownFiles.length > 0 ? (
                 <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
                   {shownFiles.map((file) => {
-                    const badge = CHANGE_BADGE[file.changeKind];
                     const shortPath = fileLabels.get(file.path) ?? file.path;
                     return (
                       <li
                         key={file.path}
                         className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4"
                       >
-                        <span
-                          aria-label={badge.label}
-                          className={`w-3 shrink-0 text-center font-mono font-semibold ${badge.tone}`}
-                        >
-                          {badge.code}
-                        </span>
+                        <FileChangeBadge
+                          kind={file.changeKind}
+                          className="w-3"
+                        />
                         <Hint label={file.path}>
                           <span className="min-w-0 flex-1 truncate font-mono text-foreground/85">
                             {shortPath}
@@ -333,20 +298,13 @@ function ShaPopoverBody({
                           <span className="shrink-0 text-muted-foreground">
                             bin
                           </span>
-                        ) : file.additions > 0 || file.deletions > 0 ? (
-                          <span className="flex shrink-0 items-center gap-1 tabular-nums">
-                            {file.additions > 0 ? (
-                              <span className="text-[color:var(--ws-complete-text)]">
-                                +{file.additions}
-                              </span>
-                            ) : null}
-                            {file.deletions > 0 ? (
-                              <span className="text-[color:var(--ws-failed-text)]">
-                                −{file.deletions}
-                              </span>
-                            ) : null}
-                          </span>
-                        ) : null}
+                        ) : (
+                          <Diffstat
+                            additions={file.additions}
+                            deletions={file.deletions}
+                            className="gap-1"
+                          />
+                        )}
                       </li>
                     );
                   })}

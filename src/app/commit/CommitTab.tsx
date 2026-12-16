@@ -28,6 +28,7 @@ import {
   splitUnifiedDiff,
   type CommitMetadata,
 } from "../../domain/commit.ts";
+import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   Disclosure,
@@ -41,30 +42,6 @@ import { HOME_COMMIT_TAB, THREAD_COMMIT_TAB, openCommitTab } from "./panel.ts";
 
 /** Auto-expand every file diff when a commit touches this many files or fewer. */
 const AUTO_EXPAND_LIMIT = 10;
-
-const CHANGE_BADGE: Record<
-  GitCommitFile["changeKind"],
-  { code: string; label: string; tone: string }
-> = {
-  added: {
-    code: "A",
-    label: "Added",
-    tone: "text-[color:var(--ws-complete-text)]",
-  },
-  modified: { code: "M", label: "Modified", tone: "text-muted-foreground" },
-  deleted: {
-    code: "D",
-    label: "Deleted",
-    tone: "text-[color:var(--ws-failed-text)]",
-  },
-  renamed: { code: "R", label: "Renamed", tone: "text-muted-foreground" },
-  copied: { code: "C", label: "Copied", tone: "text-muted-foreground" },
-  type_changed: {
-    code: "T",
-    label: "Type changed",
-    tone: "text-muted-foreground",
-  },
-};
 
 function formatCommitDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -135,7 +112,6 @@ function FileRow({
   loadingFullDiff: boolean;
   onLoadDiff: () => void;
 }) {
-  const badge = CHANGE_BADGE[file.changeKind];
   const displayPath = file.previousPath
     ? `${file.previousPath} → ${file.path}`
     : file.path;
@@ -145,33 +121,14 @@ function FileRow({
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex min-h-8 items-center gap-1.5 bg-muted/35 px-2.5 py-1.5">
           <DisclosureTrigger className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span
-              aria-label={badge.label}
-              className={cn(
-                "w-3 shrink-0 text-center font-mono text-[11px] font-semibold",
-                badge.tone,
-              )}
-            >
-              {badge.code}
-            </span>
+            <FileChangeBadge kind={file.changeKind} className="w-3" />
             <Hint label={displayPath}>
               <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground">
                 {displayPath}
               </span>
             </Hint>
           </DisclosureTrigger>
-          <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
-            {file.additions > 0 ? (
-              <span className="text-[color:var(--ws-complete-text)]">
-                +{file.additions}
-              </span>
-            ) : null}
-            {file.deletions > 0 ? (
-              <span className="text-[color:var(--ws-failed-text)]">
-                -{file.deletions}
-              </span>
-            ) : null}
-          </span>
+          <Diffstat additions={file.additions} deletions={file.deletions} />
           {file.changeKind !== "deleted" ? (
             <Hint label="Open file at this commit" side="left">
               <FileLink
@@ -527,16 +484,11 @@ function CommitView({
                 <span>
                   {files.length} {files.length === 1 ? "file" : "files"} changed
                 </span>
-                {totals.additions > 0 ? (
-                  <span className="font-mono text-[11px] text-[color:var(--ws-complete-text)]">
-                    +{totals.additions}
-                  </span>
-                ) : null}
-                {totals.deletions > 0 ? (
-                  <span className="font-mono text-[11px] text-[color:var(--ws-failed-text)]">
-                    -{totals.deletions}
-                  </span>
-                ) : null}
+                <Diffstat
+                  additions={totals.additions}
+                  deletions={totals.deletions}
+                  className="gap-2"
+                />
               </div>
               <div className="flex items-center gap-1.5">
                 {files.length > 1 ? (

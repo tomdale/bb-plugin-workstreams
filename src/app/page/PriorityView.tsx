@@ -10,7 +10,7 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { DisclosureChevron } from "../Disclosure.tsx";
+import { DisclosureChevron, EmptyState } from "../primitives/index.ts";
 import { relativeAge } from "../../domain/presentation.ts";
 import { UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
 import { upNextFocus } from "../../domain/upNextNavigation.ts";
@@ -381,9 +381,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
       ) : null}
 
       {visibleRows.length === 0 ? (
-        <p className="py-8 text-center text-xs text-muted-foreground">
-          No active threads match this filter.
-        </p>
+        <EmptyState>No active threads match this filter.</EmptyState>
       ) : (
         <ul
           role="list"
@@ -496,7 +494,7 @@ function PriorityThreadRow({
               {workstreamPath ? (
                 <span
                   style={wsStyle}
-                  className="shrink-0 truncate text-[11px] leading-4 text-muted-foreground"
+                  className="ws-workstream-name shrink-0 truncate text-[11px] leading-4"
                 >
                   {workstreamPath}
                 </span>
@@ -660,7 +658,7 @@ function PriorityThreadRow({
                 <button
                   type="button"
                   onClick={onOpen}
-                  className="ws-debug-action-btn"
+                  className="inline-flex h-6 cursor-pointer items-center justify-center rounded border border-border/70 px-2 text-[11px] font-medium text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ws-debug-action-btn"
                 >
                   Open thread
                 </button>

@@ -29,7 +29,8 @@ import {
 } from "../../../components/ui/radio-group.tsx";
 import { useClock } from "../clock.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
-import { Hint } from "../Hint.tsx";
+import { Diffstat } from "../kits/code/index.ts";
+import { TimeHint } from "../primitives/index.ts";
 import { ImageLightbox } from "./ImageLightbox.tsx";
 import {
   AnimatedCollapse,
@@ -3723,22 +3724,12 @@ function ExcerptModule({
           {totalCodeLines.toLocaleString("en-US")} lines
         </span>
       ) : null}
-      {collapsed &&
-      diffStats &&
-      (diffStats.additions > 0 || diffStats.deletions > 0) ? (
-        <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums">
-          {diffStats.additions > 0 ? (
-            <span className="text-(--ws-complete-text)">
-              +{diffStats.additions}
-            </span>
-          ) : null}
-          {diffStats.deletions > 0 ? (
-            <span className="text-(--ws-failed-text)">
-              {"\u2212"}
-              {diffStats.deletions}
-            </span>
-          ) : null}
-        </span>
+      {collapsed && diffStats ? (
+        <Diffstat
+          additions={diffStats.additions}
+          deletions={diffStats.deletions}
+          className="flex gap-1 font-[family-name:inherit] font-medium"
+        />
       ) : null}
       {sourceFile ? (
         <span
@@ -4993,16 +4984,21 @@ function PullRequestModule({
                   data-ghpr-diffstat=""
                   className="ws-t-label flex shrink-0 items-baseline gap-2 tabular-nums"
                 >
-                  {mod.additions !== undefined ? (
-                    <span className="ws-ghpr-diff-add font-medium">
-                      +{mod.additions.toLocaleString("en-US")}
-                    </span>
-                  ) : null}
-                  {mod.deletions !== undefined ? (
-                    <span className="ws-ghpr-diff-del font-medium">
-                      −{mod.deletions.toLocaleString("en-US")}
-                    </span>
-                  ) : null}
+                  {mod.additions === 0 && mod.deletions === undefined ? (
+                    <span className="ws-ghpr-diff-add font-medium">+0</span>
+                  ) : mod.deletions === 0 && mod.additions === undefined ? (
+                    <span className="ws-ghpr-diff-del font-medium">−0</span>
+                  ) : (
+                    <Diffstat
+                      additions={mod.additions ?? 0}
+                      deletions={mod.deletions ?? 0}
+                      showZero={
+                        mod.additions !== undefined &&
+                        mod.deletions !== undefined
+                      }
+                      className="items-baseline gap-2 font-[family-name:inherit] text-[length:inherit] font-medium"
+                    />
+                  )}
                   {mod.changedFiles !== undefined ? (
                     <span className="text-muted-foreground">
                       {mod.changedFiles.toLocaleString("en-US")}{" "}
@@ -5317,18 +5313,16 @@ export function formatDocumentExactTime(at: number): string {
 function DocumentTimestamp({ createdAt }: { createdAt: number }) {
   const relative = useClock((now) => formatDocumentAge(createdAt, now));
   const exact = useMemo(() => formatDocumentExactTime(createdAt), [createdAt]);
-  const iso = useMemo(() => new Date(createdAt).toISOString(), [createdAt]);
   return (
-    <Hint label={exact} side="top">
-      <time
-        data-doc-timestamp=""
-        dateTime={iso}
-        aria-label={`Generated ${relative}, ${exact}`}
-        className="shrink-0 cursor-default whitespace-nowrap text-[11px] leading-4 font-normal tabular-nums text-muted-foreground transition-colors hover:text-foreground"
-      >
-        {relative}
-      </time>
-    </Hint>
+    <TimeHint
+      at={createdAt}
+      text={relative}
+      label={exact}
+      side="top"
+      data-doc-timestamp=""
+      aria-label={`Generated ${relative}, ${exact}`}
+      className="shrink-0 cursor-default whitespace-nowrap text-[11px] leading-4 font-normal text-muted-foreground transition-colors hover:text-foreground"
+    />
   );
 }
 

@@ -15,6 +15,7 @@ import {
   type WorkstreamAssignment,
   type Workstream,
 } from "../../domain/workstreams.ts";
+import { EmptyState, InlineError } from "../primitives/index.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { Hint } from "../Hint.tsx";
@@ -207,12 +208,9 @@ function WorkstreamPicker({
       </button>
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-md bg-destructive/10 p-2 text-xs text-destructive"
-        >
+        <InlineError variant="boxed" className="text-destructive">
           {error}
-        </div>
+        </InlineError>
       ) : null}
 
       <Input
@@ -226,9 +224,7 @@ function WorkstreamPicker({
 
       <div className="max-h-52 divide-y divide-border/60 overflow-y-auto rounded-md border border-border">
         {options.length === 0 ? (
-          <div className="p-3 text-center text-xs text-muted-foreground">
-            No matching workstreams.
-          </div>
+          <EmptyState className="p-3">No matching workstreams.</EmptyState>
         ) : (
           options.map((workstream) => {
             const isChosen =

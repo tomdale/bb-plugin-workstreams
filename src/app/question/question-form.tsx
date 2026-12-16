@@ -23,6 +23,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { InlineError } from "../primitives/index.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { MentionText } from "../sidebar/MentionText.tsx";
@@ -630,9 +631,9 @@ function QuestionInputBlock({
             </ul>
           ) : null}
           {attachmentError ? (
-            <p role="alert" className="px-3 pb-2 text-xs text-destructive">
+            <InlineError className="px-3 pb-2 text-destructive">
               {attachmentError}
-            </p>
+            </InlineError>
           ) : null}
           <div className="flex items-center justify-between gap-3 border-t border-border/70 px-2 py-1">
             <div className="flex min-w-0 items-center gap-2">
@@ -1203,12 +1204,9 @@ export function QuestionForm({
         </Button>
         {error ? (
           <Hint label={error}>
-            <p
-              role="alert"
-              className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-            >
+            <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
               {error}
-            </p>
+            </InlineError>
           </Hint>
         ) : null}
         <div className="flex items-center gap-2">

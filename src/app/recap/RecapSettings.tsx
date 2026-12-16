@@ -6,6 +6,7 @@ import {
   type RecapPrefs,
 } from "../../domain/recapPrefs.ts";
 import { Hint } from "../Hint.tsx";
+import { InlineError } from "../primitives/index.ts";
 import { useRecapPrefs } from "./prefs.ts";
 import { RecapPreview } from "./RecapPreview.tsx";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
@@ -105,9 +106,7 @@ export function EnhancedResponsesRow({
         </>
       )}
       {!onError && localError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {localError}
-        </p>
+        <InlineError size="sm">{localError}</InlineError>
       ) : null}
     </div>
   );
@@ -202,9 +201,7 @@ export function RecapCardSettings({
         </div>
       ) : null}
       {!onError && localError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {localError}
-        </p>
+        <InlineError size="sm">{localError}</InlineError>
       ) : null}
     </div>
   );
@@ -215,11 +212,7 @@ export function RecapSettings() {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="space-y-4">
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
       <SettingsGroup title="Recap card">
         <SectionRows>
           <RecapCardSettings onError={setError} />

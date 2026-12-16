@@ -21,7 +21,7 @@ import {
   type FindingDraft,
   type ReviewStep,
 } from "./pr-review-state.ts";
-import { Keys } from "./ui.tsx";
+import { KeyChip } from "../primitives/index.ts";
 
 type Mark = "post" | "skip" | "discuss" | "undecided";
 
@@ -182,7 +182,7 @@ export const FindingRail = memo(function FindingRail({
         <Hint
           label={
             <>
-              Submit review<Keys>G</Keys>
+              Submit review<KeyChip variant="quiet">G</KeyChip>
             </>
           }
         >
