@@ -160,7 +160,9 @@ describe("Workstreams thread context card", () => {
     });
 
     const row = await slot.findByTestId("bb-thread-context-card-row");
-    expect(row.getAttribute("data-icon")).toBe("workstreams/workstream");
+    const icon = row.querySelector('[data-icon="workstreams/workstream"]');
+    expect(icon).not.toBeNull();
+    expect(icon?.className).toContain("ws-workstream-name");
     expect(row.textContent).toContain("bb");
     expect(row.textContent).toContain("Workstreams");
     await settle();
@@ -347,7 +349,8 @@ describe("Workstreams thread context card", () => {
     const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
     expect(meta).not.toBeNull();
     expect(meta?.textContent).toBe("Created 3d agoUpdated 5m ago");
-    expect(meta?.className).toContain("pl-7.5");
+    expect(meta?.className).toContain("px-2");
+    expect(meta?.className).not.toContain("pl-7.5");
 
     const times = meta?.querySelectorAll("time");
     expect(times?.length).toBe(2);
@@ -444,7 +447,7 @@ describe("Workstreams thread context card", () => {
     expect(slot.queryByTestId("bb-thread-context-card-row")).toBeNull();
     const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
     expect(meta?.textContent).toBe("Created 25m agoUpdated 10m ago");
-    expect(meta?.className).toContain("pl-2");
+    expect(meta?.className).toContain("px-2");
     expect(meta?.className).not.toContain("pl-7.5");
   });
 

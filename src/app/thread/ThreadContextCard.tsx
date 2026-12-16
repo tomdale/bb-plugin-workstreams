@@ -33,7 +33,6 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import {
   relativeAge,
   relativeAgeLabel,
@@ -140,11 +139,9 @@ function useThreadTimestamps(threadId: string): {
 function ThreadTimestampsMetadata({
   createdAt,
   updatedAt,
-  indented,
 }: {
   createdAt: number;
   updatedAt: number;
-  indented: boolean;
 }) {
   const created = useClock((now) => formatRelativePhrase(createdAt, now));
   const updated = useClock((now) => formatRelativePhrase(updatedAt, now));
@@ -170,10 +167,7 @@ function ThreadTimestampsMetadata({
   return (
     <div
       data-ws-thread-timestamps=""
-      className={cn(
-        "flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pr-2 pb-1 text-[11px] leading-4 text-muted-foreground",
-        indented ? "pl-7.5" : "pl-2",
-      )}
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-2 pb-1 text-[11px] leading-4 text-muted-foreground"
     >
       <Hint label={`Created ${createdExact}`}>
         <span>
@@ -236,12 +230,16 @@ function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
     <>
       {hasWorkstream && workstreamId && label ? (
         <ThreadContextCardRow
-          icon={WORKSTREAM_ICON}
           label={
             <span
-              className="inline-flex max-w-full min-w-0"
+              className="inline-flex max-w-full min-w-0 items-center gap-1"
               style={workstreamStyle}
             >
+              <Icon
+                name={WORKSTREAM_ICON}
+                aria-hidden
+                className="ws-workstream-name size-3.5 shrink-0"
+              />
               <WorkstreamName
                 name={label}
                 accent
@@ -270,7 +268,6 @@ function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
         <ThreadTimestampsMetadata
           createdAt={timestamps.createdAt}
           updatedAt={timestamps.updatedAt}
-          indented={hasWorkstream}
         />
       ) : null}
     </>
