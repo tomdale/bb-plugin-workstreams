@@ -846,6 +846,44 @@ it("updates the live Thread preview for title bar actions, row hover actions, he
   ).toBe("scrolled");
 });
 
+it("plays the selected Title transition in ThreadHeaderPreview and hides Play on Float", async () => {
+  const slot = await mount("threads");
+  const preview = await slot.findByRole("region", { name: "Thread preview" });
+  const box = () => preview.querySelector("[data-thread-preview]")!;
+  const playButton = within(preview).getByRole("button", {
+    name: "Play transition",
+  });
+
+  // Clicking Play starts playback locally without writing prefs.
+  const callsBeforePlay = slot.inspection.rpcCalls.length;
+  fireEvent.click(playButton);
+  expect(box().getAttribute("data-transition-playing")).toBe("true");
+  expect(slot.inspection.rpcCalls).toHaveLength(callsBeforePlay);
+
+  // Choosing Cascade updates the active transition style and renders letter spans.
+  fireEvent.click(slot.getByRole("button", { name: /Transition and motion/i }));
+  fireEvent.click(
+    await slot.findByRole("button", { name: "Title transition" }),
+  );
+  fireEvent.click(await screen.findByRole("option", { name: /^Cascade/ }));
+  await waitFor(() =>
+    expect(box().getAttribute("data-heading-transition")).toBe("cascade"),
+  );
+
+  // Switching to Float hides the Play trigger.
+  fireEvent.click(
+    within(slot.getByRole("radiogroup", { name: "Title on scroll" })).getByRole(
+      "radio",
+      { name: "Float" },
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      within(preview).queryByRole("button", { name: "Play transition" }),
+    ).toBeNull(),
+  );
+});
+
 it("unifies PR watching, sidebar PR badges, and PR snooze wake events inside GitHubSettings", async () => {
   const slot = await mount("github");
   const watch = await slot.findByRole("switch", {

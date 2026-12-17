@@ -718,6 +718,7 @@ export function ThreadsSettings({
   const { status: projectStatus, projects } = experimental_useSidebarThreads();
   const [previewScroll, setPreviewScroll] =
     useState<ThreadPreviewScrollState>("scrolled");
+  const [playSignal, setPlaySignal] = useState(0);
   if (!prefs) return <LoadingState label="Loading settings…" />;
 
   const minimizing = prefs.threads.headingScroll === "minimize";
@@ -837,6 +838,7 @@ export function ThreadsSettings({
         threads={prefs.threads}
         scrollState={previewScroll}
         onScrollStateChange={setPreviewScroll}
+        playSignal={playSignal}
       />
 
       <FieldGroup title="Heading">
@@ -898,9 +900,11 @@ export function ThreadsSettings({
                     label="Title transition"
                     value={prefs.threads.headingTransition}
                     options={TITLE_TRANSITIONS}
-                    onChange={(headingTransition) =>
-                      update({ threads: { headingTransition } })
-                    }
+                    onChange={(headingTransition) => {
+                      setPreviewScroll("scrolled");
+                      setPlaySignal((count) => count + 1);
+                      update({ threads: { headingTransition } });
+                    }}
                   />
                 }
               />
