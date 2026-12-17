@@ -53,15 +53,20 @@ export function canAnimateDisclosures(): boolean {
 }
 
 /**
- * Fades in a collapsed summary preview restored once a disclosure finishes
- * closing, using the same timing curve as `AnimatedDetails`.
+ * Fades in a collapsed summary preview as a disclosure closes or settles,
+ * using a gentle `ease` ramp so text and badges never pop in abruptly.
  */
-export function fadeInDisclosurePreview(element: HTMLElement | null): void {
-  if (!element || !canAnimateDisclosures()) return;
+export function fadeInDisclosurePreview(
+  element: HTMLElement | null,
+  { delay = 0 }: { delay?: number } = {},
+): Animation | null {
+  if (!element || !canAnimateDisclosures()) return null;
   const calm = prefersReducedMotion();
-  element.animate([{ opacity: 0 }, { opacity: 1 }], {
-    duration: calm ? REDUCED_MS : 140,
-    easing: calm ? "linear" : EASE_OUT,
+  return element.animate([{ opacity: 0 }, { opacity: 1 }], {
+    duration: calm ? REDUCED_MS : 190,
+    delay: calm ? 0 : delay,
+    easing: calm ? "linear" : "ease",
+    fill: !calm && delay > 0 ? "backwards" : "none",
   });
 }
 
@@ -490,6 +495,7 @@ export function AnimatedCollapse({
   children,
   getCloseHeight,
   getOpenFromHeight,
+  onCloseStart,
   onCloseComplete,
 }: {
   open: boolean;
@@ -499,6 +505,12 @@ export function AnimatedCollapse({
   getCloseHeight?: () => number;
   /** Optional starting height (px) when opening after sibling UI shrinks. */
   getOpenFromHeight?: () => number;
+  /** Called synchronously before paint when a close animation starts. */
+  onCloseStart?: (info: {
+    duration: number;
+    targetHeight: number;
+    calm: boolean;
+  }) => void;
   /** Called in the same batch as unmounting when a close animation finishes. */
   onCloseComplete?: () => void;
 }) {
@@ -522,12 +534,14 @@ export function AnimatedCollapse({
   const callbacksRef = useRef({
     getCloseHeight,
     getOpenFromHeight,
+    onCloseStart,
     onCloseComplete,
   });
   useLayoutEffect(() => {
     callbacksRef.current = {
       getCloseHeight,
       getOpenFromHeight,
+      onCloseStart,
       onCloseComplete,
     };
   });
@@ -620,7 +634,9 @@ export function AnimatedCollapse({
       cancelRunning();
       const animations: Animation[] = [];
 
+      let closeDuration: number;
       if (calm || delta < 1) {
+        closeDuration = REDUCED_MS;
         animations.push(
           el.animate([{ opacity: fromOpacity }, { opacity: 0 }], {
             duration: REDUCED_MS,
@@ -629,24 +645,30 @@ export function AnimatedCollapse({
           }),
         );
       } else {
-        const duration = disclosureCloseMs(delta);
+        closeDuration = disclosureCloseMs(delta);
         animations.push(
           el.animate(
             [
               { height: px(fromHeight), overflow: "clip" },
               { height: px(toHeight), overflow: "clip" },
             ],
-            { duration, easing: EASE_IN_OUT, fill: "forwards" },
+            { duration: closeDuration, easing: EASE_IN_OUT, fill: "forwards" },
           ),
         );
         animations.push(
           el.animate([{ opacity: fromOpacity }, { opacity: 0 }], {
-            duration: Math.max(100, Math.round(duration * 0.7)),
+            duration: Math.max(100, Math.round(closeDuration * 0.7)),
             easing: "linear",
             fill: "forwards",
           }),
         );
       }
+
+      callbacksRef.current.onCloseStart?.({
+        duration: closeDuration,
+        targetHeight: toHeight,
+        calm,
+      });
 
       const token = { kind: "close" as const, animations };
       runningRef.current = token;

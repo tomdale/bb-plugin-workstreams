@@ -328,6 +328,7 @@ describe("disclosureMotion", () => {
       },
     );
 
+    const onCloseStart = vi.fn();
     const onCloseComplete = vi.fn();
     function Harness() {
       const [open, setOpen] = useState(true);
@@ -340,6 +341,7 @@ describe("disclosureMotion", () => {
             open={open}
             getCloseHeight={() => 20}
             getOpenFromHeight={() => 20}
+            onCloseStart={onCloseStart}
             onCloseComplete={onCloseComplete}
           >
             <div data-testid="panel">Panel body</div>
@@ -351,6 +353,11 @@ describe("disclosureMotion", () => {
     const view = render(<Harness />);
     fireEvent.click(view.getByRole("button", { name: "Toggle" }));
     expect(effects[0]?.frames.map((f) => f.height)).toEqual(["180px", "20px"]);
+    expect(onCloseStart).toHaveBeenCalledWith({
+      duration: disclosureCloseMs(160),
+      targetHeight: 20,
+      calm: false,
+    });
     expect(onCloseComplete).not.toHaveBeenCalled();
 
     act(() => {

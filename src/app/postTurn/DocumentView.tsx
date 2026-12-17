@@ -4858,6 +4858,8 @@ function PullRequestModule({
   const cardRef = useRef<HTMLElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const collapsedSummaryRef = useRef<HTMLSpanElement | null>(null);
+  const summaryAnimRef = useRef<Animation | null>(null);
+  const inlineSummaryRevealedRef = useRef(false);
   const closedHeaderHeightRef = useRef<number | null>(null);
   const prevClosingRef = useRef(false);
 
@@ -4875,11 +4877,31 @@ function PullRequestModule({
     setExpanded(false);
   }
 
+  const cancelSummaryAnim = useCallback(() => {
+    const anim = summaryAnimRef.current;
+    if (anim) {
+      summaryAnimRef.current = null;
+      anim.cancel();
+    }
+    cardRef.current?.removeAttribute("data-ghpr-inline-reveal");
+    inlineSummaryRevealedRef.current = false;
+  }, []);
+
+  useLayoutEffect(() => cancelSummaryAnim, [cancelSummaryAnim]);
+
   useLayoutEffect(() => {
     const wasClosing = prevClosingRef.current;
     prevClosingRef.current = closing;
     if (wasClosing && !closing && collapsed) {
-      fadeInDisclosurePreview(collapsedSummaryRef.current);
+      cardRef.current?.removeAttribute("data-ghpr-inline-reveal");
+      if (inlineSummaryRevealedRef.current) {
+        inlineSummaryRevealedRef.current = false;
+      } else {
+        summaryAnimRef.current?.cancel();
+        summaryAnimRef.current = fadeInDisclosurePreview(
+          collapsedSummaryRef.current,
+        );
+      }
     }
   }, [closing, collapsed]);
 
@@ -4893,6 +4915,33 @@ function PullRequestModule({
     card.removeAttribute("data-ghpr-measure-closed");
     return Math.max(0, closedHeaderHeight - openHeaderHeight);
   }, []);
+
+  const handleCloseStart = useCallback(
+    ({
+      duration,
+      targetHeight,
+      calm,
+    }: {
+      duration: number;
+      targetHeight: number;
+      calm: boolean;
+    }) => {
+      cancelSummaryAnim();
+      // When the collapsed summary fits on the existing header line without
+      // adding height, cross-fade it in across the second half of the body
+      // collapse so it arrives as part of the same motion instead of popping
+      // in after the card stops moving.
+      if (targetHeight < 1 && !calm) {
+        cardRef.current?.setAttribute("data-ghpr-inline-reveal", "");
+        inlineSummaryRevealedRef.current = true;
+        summaryAnimRef.current = fadeInDisclosurePreview(
+          collapsedSummaryRef.current,
+          { delay: Math.round(duration * 0.45) },
+        );
+      }
+    },
+    [cancelSummaryAnim],
+  );
 
   const getOpenFromHeight = useCallback(() => {
     const prevHeaderHeight = closedHeaderHeightRef.current;
@@ -4911,11 +4960,13 @@ function PullRequestModule({
 
   const toggleCollapsed = () => {
     if (collapsed) {
+      cancelSummaryAnim();
       closedHeaderHeightRef.current =
         headerRef.current?.getBoundingClientRect().height ?? null;
       setClosing(false);
       setCollapsed(false);
     } else {
+      cancelSummaryAnim();
       closedHeaderHeightRef.current = null;
       setClosing(canAnimateDisclosures());
       setCollapsed(true);
@@ -5028,6 +5079,7 @@ function PullRequestModule({
         open={!collapsed}
         getCloseHeight={getCloseHeight}
         getOpenFromHeight={getOpenFromHeight}
+        onCloseStart={handleCloseStart}
         onCloseComplete={handleCloseComplete}
       >
         <div id={contentId} data-ghpr-content="">

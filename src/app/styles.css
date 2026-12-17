@@ -3089,7 +3089,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-ghpr-collapsed-summary {
     display: flex;
   }
-  .ws-ghpr-card[data-ghpr-closing]:not([data-ghpr-measure-closed])
+  .ws-ghpr-card[data-ghpr-closing]:not([data-ghpr-inline-reveal]):not(
+      [data-ghpr-measure-closed]
+    )
     .ws-ghpr-collapsed-summary {
     display: none;
   }

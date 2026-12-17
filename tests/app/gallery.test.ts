@@ -2166,34 +2166,40 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "[data-ghpr-collapse-toggle]",
         )!;
         const heights: number[] = [];
-        const closingSummaryDisplays: string[] = [];
+        const summaryOpacities: number[] = [];
         let running = true;
         const tick = () => {
           heights.push(section.getBoundingClientRect().height);
           const summary = section.querySelector<HTMLElement>(
             "[data-ghpr-collapsed-summary]",
           );
-          if (section.hasAttribute("data-ghpr-closing") && summary) {
-            closingSummaryDisplays.push(getComputedStyle(summary).display);
+          if (summary) {
+            const style = getComputedStyle(summary);
+            summaryOpacities.push(
+              style.display === "none" ? 0 : Number(style.opacity),
+            );
           }
           if (running) requestAnimationFrame(tick);
         };
         heights.push(section.getBoundingClientRect().height);
         requestAnimationFrame(tick);
         toggle.click();
-        await new Promise((r) => setTimeout(r, 450));
+        await new Promise((r) => setTimeout(r, 520));
         running = false;
         const settledSummary = section.querySelector<HTMLElement>(
           "[data-ghpr-collapsed-summary]",
         );
         return {
           heights,
+          summaryOpacities,
           collapsed: section.hasAttribute("data-doc-pull-request-collapsed"),
           closing: section.hasAttribute("data-ghpr-closing"),
           contentMounted: section.querySelector("[data-ghpr-content]") !== null,
-          closingSummaryDisplays: [...new Set(closingSummaryDisplays)],
           settledSummaryDisplay: settledSummary
             ? getComputedStyle(settledSummary).display
+            : null,
+          settledSummaryOpacity: settledSummary
+            ? Number(getComputedStyle(settledSummary).opacity)
             : null,
         };
       });
@@ -2201,8 +2207,14 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(prHeights.collapsed).toBe(true);
       expect(prHeights.closing).toBe(false);
       expect(prHeights.contentMounted).toBe(false);
-      expect(prHeights.closingSummaryDisplays).toEqual(["none"]);
       expect(prHeights.settledSummaryDisplay).toBe("flex");
+      expect(prHeights.settledSummaryOpacity).toBe(1);
+      // Inline summary starts hidden while the body begins collapsing and fades
+      // in smoothly across multiple frames instead of popping from 0 to 1.
+      expect(prHeights.summaryOpacities[0]).toBe(0);
+      expect(
+        prHeights.summaryOpacities.some((op) => op > 0.05 && op < 0.9),
+      ).toBe(true);
       expect(prHeights.heights[0]!).toBeGreaterThan(
         prHeights.heights.at(-1)! + 50,
       );
