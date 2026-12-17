@@ -5,6 +5,7 @@ import type {
 } from "@get-bb/plugin-sdk/app";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -478,6 +479,158 @@ describe("Workstreams thread context card", () => {
     } finally {
       scrollHeightSpy.mockRestore();
       clientHeightSpy.mockRestore();
+    }
+  });
+
+  it("animates goal height on expand and collapse, deferring line-clamp until collapse finishes", async () => {
+    const animateCalls: Array<{
+      keyframes: Keyframe[];
+      options: KeyframeAnimationOptions;
+      animation: {
+        playState: AnimationPlayState;
+        onfinish: (() => void) | null;
+        cancel: ReturnType<typeof vi.fn>;
+      };
+    }> = [];
+    let currentAnimatedHeight: number | null = null;
+    const origAnimate = Element.prototype.animate;
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      writable: true,
+      value(
+        keyframes: Keyframe[],
+        options: KeyframeAnimationOptions = {},
+      ): Animation {
+        const animation = {
+          playState: "running" as AnimationPlayState,
+          onfinish: null as (() => void) | null,
+          cancel: vi.fn(() => {
+            animation.playState = "idle";
+            currentAnimatedHeight = null;
+          }),
+        };
+        animateCalls.push({ keyframes, options, animation });
+        return animation as unknown as Animation;
+      },
+    });
+
+    const scrollHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-ws-thread-goal-text") ? 80 : 0;
+      });
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.hasAttribute("data-ws-thread-goal-text")) return 0;
+        return this.classList.contains("line-clamp-3") ? 48 : 80;
+      });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        let height = 0;
+        if (this.hasAttribute("data-ws-thread-goal-clip")) {
+          const inner = this.querySelector("[data-ws-thread-goal-text]");
+          height =
+            currentAnimatedHeight ??
+            (inner?.classList.contains("line-clamp-3") ? 48 : 80);
+        } else if (this.hasAttribute("data-ws-thread-goal-text")) {
+          height = this.classList.contains("line-clamp-3") ? 48 : 80;
+        }
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 250,
+          bottom: height,
+          width: 250,
+          height,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+
+    try {
+      const slot = mountCard({
+        threads: [
+          sidebarThread("t1", {
+            title: "Current task",
+            sectionId: "sec_ws1",
+          }),
+        ],
+        analysis: {
+          t1: {
+            goal: "Animate expanding and collapsing long thread goals cleanly in the context card without jumping or leaving blank space.",
+          },
+        },
+      });
+
+      await slot.findByTestId("bb-thread-context-card-row");
+      const goal = slot.container.querySelector<HTMLElement>(
+        "[data-ws-thread-goal]",
+      )!;
+      const goalText = slot.container.querySelector<HTMLElement>(
+        "[data-ws-thread-goal-text]",
+      )!;
+
+      // Expand: removes line-clamp immediately and animates 48px -> 80px.
+      fireEvent.click(goal);
+      expect(goal.getAttribute("aria-expanded")).toBe("true");
+      expect(goalText.className).not.toContain("line-clamp-3");
+      expect(animateCalls).toHaveLength(1);
+      expect(animateCalls[0]!.keyframes).toEqual([
+        { height: "48px", overflow: "clip" },
+        { height: "80px", overflow: "clip" },
+      ]);
+      act(() => {
+        animateCalls[0]!.animation.playState = "finished";
+        animateCalls[0]!.animation.onfinish?.();
+      });
+
+      // Collapse: animates 80px -> 48px while keeping line-clamp-3 off until finish.
+      fireEvent.click(goal);
+      expect(goal.getAttribute("aria-expanded")).toBe("false");
+      expect(goalText.className).not.toContain("line-clamp-3");
+      expect(animateCalls).toHaveLength(2);
+      expect(animateCalls[1]!.keyframes).toEqual([
+        { height: "80px", overflow: "clip" },
+        { height: "48px", overflow: "clip" },
+      ]);
+      expect(animateCalls[1]!.options.fill).toBe("forwards");
+
+      // Mid-flight reversal while closing at 62px: retargets 62px -> 80px.
+      currentAnimatedHeight = 62;
+      fireEvent.click(goal);
+      expect(animateCalls[1]!.animation.cancel).toHaveBeenCalledTimes(1);
+      expect(animateCalls).toHaveLength(3);
+      expect(animateCalls[2]!.keyframes).toEqual([
+        { height: "62px", overflow: "clip" },
+        { height: "80px", overflow: "clip" },
+      ]);
+      act(() => {
+        animateCalls[2]!.animation.playState = "finished";
+        animateCalls[2]!.animation.onfinish?.();
+      });
+
+      // Full collapse to finish: re-applies line-clamp-3 and releases forwards lock.
+      fireEvent.click(goal);
+      expect(animateCalls).toHaveLength(4);
+      expect(goalText.className).not.toContain("line-clamp-3");
+      act(() => {
+        animateCalls[3]!.animation.playState = "finished";
+        animateCalls[3]!.animation.onfinish?.();
+      });
+      expect(goalText.className).toContain("line-clamp-3");
+      expect(animateCalls[3]!.animation.cancel).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(Element.prototype, "animate", {
+        configurable: true,
+        writable: true,
+        value: origAnimate,
+      });
+      scrollHeightSpy.mockRestore();
+      clientHeightSpy.mockRestore();
+      rectSpy.mockRestore();
     }
   });
 
