@@ -408,7 +408,7 @@ function QuestionExample() {
       </div>
 
       <Section title="Question types">
-        <Stage>
+        <Stage flush>
           <Variants minWidth="20rem">
             {formVariants.map((variant) => (
               <Variant
@@ -441,7 +441,7 @@ function QuestionExample() {
         title="History"
         description="The record left in the thread once the question is answered or dismissed."
       >
-        <Stage sources={["src/app/question/QuestionHistory.tsx"]}>
+        <Stage flush sources={["src/app/question/QuestionHistory.tsx"]}>
           <Variants minWidth="20rem">
             {historyVariants.map((variant) => (
               <Variant key={variant.status} label={variant.label}>

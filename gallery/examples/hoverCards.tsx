@@ -21,6 +21,7 @@ import {
   Section,
   Stage,
   Variant,
+  VariantTable,
   Variants,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
@@ -197,7 +198,7 @@ function HoverCardsExample() {
       <div className="gallery-section">
         <Stage
           size="lg"
-          align="center"
+          flush
           label="Interactive hover triggers"
           sources={[
             "src/app/pullRequests/PullRequestPopover.tsx",
@@ -206,64 +207,81 @@ function HoverCardsExample() {
           ]}
           source={hoverCardsSource}
         >
-          <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
-            {prCards.slice(0, 3).map(({ pr, watch }) => {
-              const shape = pullRequestShape(pr.status);
-              const tone = pullRequestTone(pr);
-              return (
-                <PullRequestPopover
-                  key={pr.id}
-                  pr={pr}
-                  watch={watch}
-                  shape={shape}
-                  tone={tone}
-                >
-                  {(trigger) => (
-                    <button
-                      type="button"
-                      data-tone={tone}
-                      aria-describedby={trigger["aria-describedby"]}
-                      className="ws-enhanced-pr-chip ws-pr-toned cursor-pointer"
-                      onClick={() => {
-                        trigger.close();
-                        record(`Opened PR #${pr.number}`);
-                      }}
-                      onPointerEnter={trigger.onPointerEnter}
-                      onPointerLeave={trigger.onPointerLeave}
-                      onFocus={trigger.onFocus}
-                      onBlur={trigger.onBlur}
-                      onKeyDown={trigger.onKeyDown}
+          <VariantTable
+            labelHeader="Trigger"
+            noteHeader="Popover content"
+            rows={[
+              ...prCards.slice(0, 3).map(({ label, pr, watch }) => {
+                const shape = pullRequestShape(pr.status);
+                const tone = pullRequestTone(pr);
+                return {
+                  label: `PR · ${label}`,
+                  specimen: (
+                    <PullRequestPopover
+                      pr={pr}
+                      watch={watch}
+                      shape={shape}
+                      tone={tone}
                     >
-                      <span className="ws-enhanced-pr-icon" aria-hidden="true">
-                        <Icon
-                          name={PULL_REQUEST_ICON[shape]}
-                          className="size-3"
-                        />
-                      </span>
-                      <span className="ws-enhanced-pr-repo">flag-router</span>
-                      <span className="ws-enhanced-pr-num">#{pr.number}</span>
-                    </button>
-                  )}
-                </PullRequestPopover>
-              );
-            })}
-            {threadCards.slice(0, 3).map((item) => (
-              <ThreadChip
-                key={item.id}
-                threadId={item.id}
-                preview={{
-                  title: item.title,
-                  status: item.tone === "muted" ? null : item.tone,
-                  tone: item.tone,
-                  statusLabel: item.statusLabel,
-                  workstreamName: item.workstreamName,
-                  hasDraft: item.hasDraft,
-                  popover: item.preview,
-                  onClick: () => record(`Opened thread: ${item.title}`),
-                }}
-              />
-            ))}
-          </div>
+                      {(trigger) => (
+                        <button
+                          type="button"
+                          data-tone={tone}
+                          aria-describedby={trigger["aria-describedby"]}
+                          className="ws-enhanced-pr-chip ws-pr-toned cursor-pointer"
+                          onClick={() => {
+                            trigger.close();
+                            record(`Opened PR #${pr.number}`);
+                          }}
+                          onPointerEnter={trigger.onPointerEnter}
+                          onPointerLeave={trigger.onPointerLeave}
+                          onFocus={trigger.onFocus}
+                          onBlur={trigger.onBlur}
+                          onKeyDown={trigger.onKeyDown}
+                        >
+                          <span
+                            className="ws-enhanced-pr-icon"
+                            aria-hidden="true"
+                          >
+                            <Icon
+                              name={PULL_REQUEST_ICON[shape]}
+                              className="size-3"
+                            />
+                          </span>
+                          <span className="ws-enhanced-pr-repo">
+                            flag-router
+                          </span>
+                          <span className="ws-enhanced-pr-num">
+                            #{pr.number}
+                          </span>
+                        </button>
+                      )}
+                    </PullRequestPopover>
+                  ),
+                  note: "Hover or focus to open PullRequestPopover",
+                };
+              }),
+              ...threadCards.slice(0, 3).map((item) => ({
+                label: `Thread · ${item.label}`,
+                specimen: (
+                  <ThreadChip
+                    threadId={item.id}
+                    preview={{
+                      title: item.title,
+                      status: item.tone === "muted" ? null : item.tone,
+                      tone: item.tone,
+                      statusLabel: item.statusLabel,
+                      workstreamName: item.workstreamName,
+                      hasDraft: item.hasDraft,
+                      popover: item.preview,
+                      onClick: () => record(`Opened thread: ${item.title}`),
+                    }}
+                  />
+                ),
+                note: "Hover or focus to open ThreadPopover",
+              })),
+            ]}
+          />
         </Stage>
         <GalleryActivity entries={log} />
       </div>
@@ -272,7 +290,7 @@ function HoverCardsExample() {
         title="Pull request popovers"
         description="The live PullRequestPopoverBody rendered at rest across PR readiness, conflict, draft, merged, and watch states."
       >
-        <Stage sources={["src/app/pullRequests/PullRequestPopover.tsx"]}>
+        <Stage flush sources={["src/app/pullRequests/PullRequestPopover.tsx"]}>
           <Variants minWidth="20rem">
             {prCards.map(({ label, pr, watch, others }) => (
               <Variant key={label} label={label}>
@@ -295,7 +313,7 @@ function HoverCardsExample() {
         title="Thread popovers"
         description="The live ThreadPopoverBody rendered at rest across blocked, ready-for-review, snoozed, and needs-input states."
       >
-        <Stage sources={["src/app/thread/ThreadPopover.tsx"]}>
+        <Stage flush sources={["src/app/thread/ThreadPopover.tsx"]}>
           <Variants minWidth="20rem">
             {threadCards.map((item) => (
               <Variant key={item.id} label={item.label}>

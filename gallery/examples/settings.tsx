@@ -293,7 +293,7 @@ function SettingsExample() {
       </div>
 
       <Section title="Layouts and states">
-        <Stage>
+        <Stage flush>
           <Variants minWidth="18rem">
             {layouts.map(({ value, label }) => (
               <Variant key={value} label={label}>

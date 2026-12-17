@@ -382,7 +382,7 @@ function PrApprovalExample() {
         title="History"
         description="The record left in the thread once the card is answered or dismissed."
       >
-        <Stage sources={["src/app/prApproval/PrApprovalHistory.tsx"]}>
+        <Stage flush sources={["src/app/prApproval/PrApprovalHistory.tsx"]}>
           <Variants minWidth="18rem">
             <Variant label="Approved">
               <PrApprovalHistoryCard record={historySample("approved")} />

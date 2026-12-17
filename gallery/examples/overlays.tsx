@@ -405,6 +405,7 @@ function OverlaysExample() {
         description="Hover or focus swaps a row's age for its actions. Workstream headers use the compact size."
       >
         <Stage
+          flush
           sources={[
             "src/app/sidebar/HoverActions.tsx",
             "src/app/snooze/SnoozeMenuItems.tsx",
@@ -429,18 +430,18 @@ function OverlaysExample() {
         title="Dialogs and popovers"
         description="The open states at rest, without a click."
       >
-        <Stage>
+        <Stage flush>
           <Variants minWidth="18rem">
-            <Variant label="Dialog, open">
+            <Variant label="Dialog, open" note="Ready to submit">
               <StaticDialog />
             </Variant>
-            <Variant label="Dialog, save rejected">
+            <Variant label="Dialog, save rejected" note="Inline error">
               <StaticDialog error="Couldn’t save the name. Try again." />
             </Variant>
-            <Variant label="Dialog, saving">
+            <Variant label="Dialog, saving" note="Pending mutation">
               <StaticDialog busy />
             </Variant>
-            <Variant label="Popover, open">
+            <Variant label="Popover, open" note="Anchored options">
               <div className="w-64 max-w-full space-y-3 rounded-md border bg-popover p-3 text-popover-foreground shadow-md">
                 <p className="text-sm font-medium">Options</p>
                 <Button type="button" size="sm" variant="outline">

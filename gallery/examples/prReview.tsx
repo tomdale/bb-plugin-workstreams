@@ -674,7 +674,7 @@ function PrReviewExample() {
         title="History"
         description="The record left in the thread after a submission or a discuss round."
       >
-        <Stage sources={["src/app/prReview/PrReviewHistory.tsx"]}>
+        <Stage flush sources={["src/app/prReview/PrReviewHistory.tsx"]}>
           <Variants minWidth="18rem">
             <Variant label="Submitted">
               <PrReviewHistoryCard record={historySubmitted} />

@@ -541,6 +541,7 @@ function ColorsExampleInner({
         description="A group takes a family hue and its children step from it. Accent tints follow the hue on any element marked data-ws-accented."
       >
         <Stage
+          flush
           sources={[
             "src/domain/workstreamColor.ts",
             "src/app/WorkstreamName.tsx",
@@ -584,6 +585,7 @@ function ColorsExampleInner({
         description="The question card and recap card with the colors above applied."
       >
         <Stage
+          flush
           sources={[
             "src/app/question/question-form.tsx",
             "src/app/composer/RecapCard.tsx",
@@ -625,7 +627,7 @@ function ColorsExampleInner({
             </Variant>
             {RECAP_STATES.map((state) => (
               <Variant key={state} label={RECAP_STATE_LABEL[state]}>
-                <div className="gallery-trim w-full">
+                <div className="gallery-trim w-full rounded-lg bg-background">
                   <RecapCardPreview recap={recapFor(state)} layout="full" />
                 </div>
               </Variant>

@@ -89,7 +89,13 @@ import {
   workstreamColorHex,
   workstreamColorStyle,
 } from "../../src/domain/workstreamColor";
-import { Section, Stage, Variant } from "../ExampleFrame";
+import {
+  Section,
+  Stage,
+  Variant,
+  VariantTable,
+  Variants,
+} from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 const PRIMITIVES = "src/app/primitives/";
@@ -139,10 +145,11 @@ function PrimitivePage({
   /** The folder `file` is in, for a component outside the primitives. */
   dir?: string;
   source: string;
-  lead: { label: string; content: ReactNode };
+  lead: { label: string; flush?: boolean; content: ReactNode };
   sections: readonly {
     label: string;
     description?: string;
+    flush?: boolean;
     content: ReactNode;
   }[];
 }) {
@@ -151,7 +158,8 @@ function PrimitivePage({
       <div className="gallery-section">
         <Stage
           size="lg"
-          align="center"
+          align={lead.flush ? "start" : "center"}
+          flush={lead.flush}
           label={lead.label}
           sources={[`${dir}${file}`]}
           source={source}
@@ -167,7 +175,10 @@ function PrimitivePage({
           title={section.label}
           description={section.description}
         >
-          <Stage align="center">
+          <Stage
+            align={section.flush ? "start" : "center"}
+            flush={section.flush}
+          >
             <Variant label={section.label} hideLabel>
               {section.content}
             </Variant>
@@ -198,55 +209,75 @@ function StatusDotExample() {
 <StatusDot size="md" hollow />`}
       lead={{
         label: "State tones",
+        flush: true,
         content: (
-          <Row spaced>
-            {dotTones.map(({ label, tone }) => (
-              <span key={label} className="flex items-center gap-2">
-                <StatusDot tone={tone} />
-                {label}
-              </span>
-            ))}
-          </Row>
+          <VariantTable
+            rows={dotTones.map(({ label, tone }) => ({
+              label,
+              specimen: <StatusDot tone={tone} />,
+            }))}
+          />
         ),
       }}
       sections={[
         {
           label: "Sizes",
           description: "xs, sm, and md: 6, 7, and 8 pixels.",
+          flush: true,
           content: (
-            <Row spaced>
-              {(["xs", "sm", "md"] as const).map((size) => (
-                <span key={size} className="flex items-center gap-2">
-                  <StatusDot size={size} tone="bg-(--ws-complete)" />
-                  {size}
-                </span>
-              ))}
-            </Row>
+            <VariantTable
+              rows={(
+                [
+                  { size: "xs", px: "6px" },
+                  { size: "sm", px: "7px" },
+                  { size: "md", px: "8px" },
+                ] as const
+              ).map(({ size, px }) => ({
+                label: size,
+                specimen: <StatusDot size={size} tone="bg-(--ws-complete)" />,
+                note: px,
+              }))}
+            />
           ),
         },
         {
           label: "Workstream and hollow",
           description:
             "Home's group heads: the workstream's hue, or a ring that holds its place.",
+          flush: true,
           content: (
-            <Row spaced>
-              <span className="flex items-center gap-2">
-                <StatusDot
-                  size="md"
-                  workstream
-                  style={
-                    workstreamColorStyle(
-                      allocateFamilyColor([]),
-                    ) as CSSProperties
-                  }
-                />
-                Release tools
-              </span>
-              <span className="flex items-center gap-2">
-                <StatusDot size="md" hollow />
-                Unfiled
-              </span>
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Workstream",
+                  specimen: (
+                    <span className="flex items-center gap-2 text-sm">
+                      <StatusDot
+                        size="md"
+                        workstream
+                        style={
+                          workstreamColorStyle(
+                            allocateFamilyColor([]),
+                          ) as CSSProperties
+                        }
+                      />
+                      Release tools
+                    </span>
+                  ),
+                  note: "Filled with the workstream family hue",
+                },
+                {
+                  label: "Hollow",
+                  specimen: (
+                    <span className="flex items-center gap-2 text-sm">
+                      <StatusDot size="md" hollow />
+                      Unfiled
+                    </span>
+                  ),
+                  note: "Placeholder ring when a thread has no workstream",
+                },
+              ]}
+            />
           ),
         },
       ]}
@@ -284,21 +315,40 @@ function CountPillExample() {
         {
           label: "Wide count",
           description: "Two digits in the compact and roomy sizes.",
+          flush: true,
           content: (
-            <Row>
-              <CountPill>12</CountPill>
-              <CountPill size="roomy">12</CountPill>
-            </Row>
+            <VariantTable
+              rows={[
+                { label: "Compact", specimen: <CountPill>12</CountPill> },
+                {
+                  label: "Roomy",
+                  specimen: <CountPill size="roomy">12</CountPill>,
+                },
+              ]}
+            />
           ),
         },
         {
           label: "Mono",
           description: "The squared monospace counter on Home's Up Next head.",
+          flush: true,
           content: (
-            <Row>
-              Up Next <CountPill variant="mono">2</CountPill>
-              <CountPill variant="mono">12</CountPill>
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Single digit",
+                  specimen: (
+                    <span className="flex items-center gap-2 text-sm">
+                      Up Next <CountPill variant="mono">2</CountPill>
+                    </span>
+                  ),
+                },
+                {
+                  label: "Two digits",
+                  specimen: <CountPill variant="mono">12</CountPill>,
+                },
+              ]}
+            />
           ),
         },
       ]}
@@ -319,12 +369,36 @@ function KeyChipExample() {
 <Button>Accept <KeyChip variant="inverse">A</KeyChip></Button>`}
       lead={{
         label: "Default",
+        flush: true,
         content: (
-          <Row>
-            Undo <KeyChip>U</KeyChip>
-            Send <KeyChip>↵</KeyChip>
-            Cancel <KeyChip>Esc</KeyChip>
-          </Row>
+          <VariantTable
+            rows={[
+              {
+                label: "Single letter",
+                specimen: (
+                  <span className="flex items-center gap-2 text-sm">
+                    Undo <KeyChip>U</KeyChip>
+                  </span>
+                ),
+              },
+              {
+                label: "Glyph",
+                specimen: (
+                  <span className="flex items-center gap-2 text-sm">
+                    Send <KeyChip>↵</KeyChip>
+                  </span>
+                ),
+              },
+              {
+                label: "Named key",
+                specimen: (
+                  <span className="flex items-center gap-2 text-sm">
+                    Cancel <KeyChip>Esc</KeyChip>
+                  </span>
+                ),
+              },
+            ]}
+          />
         ),
       }}
       sections={[
@@ -351,38 +425,66 @@ function KeyChipExample() {
           label: "Quiet",
           description:
             "A borderless shortcut inside a button's label. The button names the action, so the key is hidden from assistive technology.",
+          flush: true,
           content: (
-            <Row>
-              <Button type="button" size="sm" variant="ghost">
-                Prev
-                <KeyChip variant="quiet">K</KeyChip>
-              </Button>
-              <Button type="button" size="sm" variant="ghost">
-                Next
-                <KeyChip variant="quiet">J</KeyChip>
-              </Button>
-              <Button type="button" size="sm" variant="outline">
-                Save note
-                <KeyChip variant="quiet">⌘↩</KeyChip>
-              </Button>
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Ghost button",
+                  specimen: (
+                    <>
+                      <Button type="button" size="sm" variant="ghost">
+                        Prev
+                        <KeyChip variant="quiet">K</KeyChip>
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost">
+                        Next
+                        <KeyChip variant="quiet">J</KeyChip>
+                      </Button>
+                    </>
+                  ),
+                },
+                {
+                  label: "Outline button",
+                  specimen: (
+                    <Button type="button" size="sm" variant="outline">
+                      Save note
+                      <KeyChip variant="quiet">⌘↩</KeyChip>
+                    </Button>
+                  ),
+                },
+              ]}
+            />
           ),
         },
         {
           label: "Inverse",
           description:
             "A translucent key that takes the color of a filled button's text.",
+          flush: true,
           content: (
-            <Row>
-              <Button type="button" size="sm">
-                Accept
-                <KeyChip variant="inverse">A</KeyChip>
-              </Button>
-              <Button type="button" size="sm" variant="destructive">
-                Discard
-                <KeyChip variant="inverse">D</KeyChip>
-              </Button>
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Primary button",
+                  specimen: (
+                    <Button type="button" size="sm">
+                      Accept
+                      <KeyChip variant="inverse">A</KeyChip>
+                    </Button>
+                  ),
+                },
+                {
+                  label: "Destructive button",
+                  specimen: (
+                    <Button type="button" size="sm" variant="destructive">
+                      Discard
+                      <KeyChip variant="inverse">D</KeyChip>
+                    </Button>
+                  ),
+                },
+              ]}
+            />
           ),
         },
       ]}
@@ -635,32 +737,43 @@ function BadgeExample() {
 <Badge tone="complete" size="xs">new</Badge>`}
       lead={{
         label: "Tones",
+        flush: true,
         content: (
-          <Row>
-            {badgeTones.map(({ tone, label }) => (
-              <Badge key={tone} tone={tone}>
-                {label}
-              </Badge>
-            ))}
-          </Row>
+          <VariantTable
+            rows={badgeTones.map(({ tone, label }) => ({
+              label,
+              specimen: <Badge tone={tone}>{label}</Badge>,
+              note: `tone="${tone}"`,
+            }))}
+          />
         ),
       }}
       sections={[
         {
           label: "Sizes",
           description: "xs then sm: 16 and 20 pixels tall.",
+          flush: true,
           content: (
-            <div className="flex flex-col gap-3">
-              {(["xs", "sm"] as const).map((size) => (
-                <Row key={size}>
-                  {badgeTones.map(({ tone, label }) => (
-                    <Badge key={tone} tone={tone} size={size}>
-                      {label}
-                    </Badge>
-                  ))}
-                </Row>
-              ))}
-            </div>
+            <VariantTable
+              rows={(
+                [
+                  { size: "xs", px: "16px tall" },
+                  { size: "sm", px: "20px tall" },
+                ] as const
+              ).map(({ size, px }) => ({
+                label: size,
+                specimen: (
+                  <>
+                    {badgeTones.map(({ tone, label }) => (
+                      <Badge key={tone} tone={tone} size={size}>
+                        {label}
+                      </Badge>
+                    ))}
+                  </>
+                ),
+                note: px,
+              }))}
+            />
           ),
         },
         {
@@ -751,19 +864,22 @@ function CalloutExample() {
         {
           label: "Tones",
           description: "Neutral, info, warning, destructive, and complete.",
+          flush: true,
           content: (
-            <Block>
-              <div className="flex flex-col gap-3">
-                {calloutTones.map(({ tone, title, description }) => (
-                  <Callout
-                    key={tone}
-                    tone={tone}
-                    title={title}
-                    description={description}
-                  />
-                ))}
-              </div>
-            </Block>
+            <VariantTable
+              rows={calloutTones.map(({ tone, title, description }) => ({
+                label: tone[0]!.toUpperCase() + tone.slice(1),
+                specimen: (
+                  <Block>
+                    <Callout
+                      tone={tone}
+                      title={title}
+                      description={description}
+                    />
+                  </Block>
+                ),
+              }))}
+            />
           ),
         },
         {
@@ -818,25 +934,40 @@ function CalloutExample() {
           label: "Compact",
           description:
             "Tighter padding and smaller type, for a sidebar or a row.",
+          flush: true,
           content: (
-            <Block>
-              <div className="flex flex-col gap-3">
-                <Callout
-                  compact
-                  tone="destructive"
-                  title="Model calls are paused"
-                  description="Calls resume at midnight."
-                  actions={
-                    <Button type="button" variant="outline" size="sm">
-                      Resume
-                    </Button>
-                  }
-                />
-                <Callout compact tone="info">
-                  Each thread is checked against the current categories.
-                </Callout>
-              </div>
-            </Block>
+            <VariantTable
+              rows={[
+                {
+                  label: "Destructive + action",
+                  specimen: (
+                    <Block>
+                      <Callout
+                        compact
+                        tone="destructive"
+                        title="Model calls are paused"
+                        description="Calls resume at midnight."
+                        actions={
+                          <Button type="button" variant="outline" size="sm">
+                            Resume
+                          </Button>
+                        }
+                      />
+                    </Block>
+                  ),
+                },
+                {
+                  label: "Info, body only",
+                  specimen: (
+                    <Block>
+                      <Callout compact tone="info">
+                        Each thread is checked against the current categories.
+                      </Callout>
+                    </Block>
+                  ),
+                },
+              ]}
+            />
           ),
         },
         {
@@ -891,32 +1022,60 @@ function CopyButtonExample() {
         {
           label: "Outline",
           description: "Sizes xs and sm: 24 and 28 pixels tall.",
+          flush: true,
           content: (
-            <Row>
-              <CopyButton variant="outline" text={COMMIT_SHA} />
-              <CopyButton variant="outline" size="sm" text={COMMIT_SHA} />
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "xs",
+                  specimen: <CopyButton variant="outline" text={COMMIT_SHA} />,
+                  note: "24px tall",
+                },
+                {
+                  label: "sm",
+                  specimen: (
+                    <CopyButton variant="outline" size="sm" text={COMMIT_SHA} />
+                  ),
+                  note: "28px tall",
+                },
+              ]}
+            />
           ),
         },
         {
           label: "Custom labels",
           description:
             "`getText` builds the copied text when the button is pressed.",
+          flush: true,
           content: (
-            <Row>
-              <CopyButton
-                label="Copy hash"
-                copiedLabel="Hash copied"
-                text={COMMIT_SHA}
-              />
-              <CopyButton
-                variant="outline"
-                size="sm"
-                label="Copy JSON"
-                copiedLabel="JSON copied"
-                getText={() => JSON.stringify({ commit: COMMIT_SHA }, null, 2)}
-              />
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Ghost, custom label",
+                  specimen: (
+                    <CopyButton
+                      label="Copy hash"
+                      copiedLabel="Hash copied"
+                      text={COMMIT_SHA}
+                    />
+                  ),
+                },
+                {
+                  label: "Outline, lazy getText",
+                  specimen: (
+                    <CopyButton
+                      variant="outline"
+                      size="sm"
+                      label="Copy JSON"
+                      copiedLabel="JSON copied"
+                      getText={() =>
+                        JSON.stringify({ commit: COMMIT_SHA }, null, 2)
+                      }
+                    />
+                  ),
+                },
+              ]}
+            />
           ),
         },
         {
@@ -1168,32 +1327,38 @@ function FloatingRestorePillExample() {
           label: "Tones",
           description:
             "The dot takes the state color of the card the pill restores.",
+          flush: true,
           content: (
-            <div className="flex flex-wrap justify-center gap-3">
+            <Variants minWidth="14rem">
               {pillTones.map(({ label, toneClassName }) => (
-                <PaneFrame key={label} caption={label}>
-                  <FloatingRestorePill
-                    label="Show recap"
-                    toneClassName={toneClassName}
-                    onClick={() => {}}
-                  />
-                </PaneFrame>
+                <Variant key={label} label={label}>
+                  <PaneFrame>
+                    <FloatingRestorePill
+                      label="Show recap"
+                      toneClassName={toneClassName}
+                      onClick={() => {}}
+                    />
+                  </PaneFrame>
+                </Variant>
               ))}
-            </div>
+            </Variants>
           ),
         },
         {
           label: "Labels",
+          flush: true,
           content: (
-            <div className="flex flex-wrap justify-center gap-3">
+            <Variants minWidth="14rem">
               {["Show question", "Show PR review", "Jump to PR review"].map(
                 (label) => (
-                  <PaneFrame key={label}>
-                    <FloatingRestorePill label={label} onClick={() => {}} />
-                  </PaneFrame>
+                  <Variant key={label} label={label}>
+                    <PaneFrame>
+                      <FloatingRestorePill label={label} onClick={() => {}} />
+                    </PaneFrame>
+                  </Variant>
                 ),
               )}
-            </div>
+            </Variants>
           ),
         },
         {
@@ -1361,19 +1526,40 @@ function InlineErrorExample() {
         {
           label: "Sizes",
           description: "xs then sm, inline and boxed.",
+          flush: true,
           content: (
-            <Block>
-              <div className="flex flex-col gap-3">
-                <InlineError size="xs">{ERROR_TEXT}</InlineError>
-                <InlineError size="sm">{ERROR_TEXT}</InlineError>
-                <InlineError variant="boxed" size="xs">
-                  {ERROR_TEXT}
-                </InlineError>
-                <InlineError variant="boxed" size="sm">
-                  {ERROR_TEXT}
-                </InlineError>
-              </div>
-            </Block>
+            <VariantTable
+              rows={[
+                {
+                  label: "Inline · xs",
+                  specimen: <InlineError size="xs">{ERROR_TEXT}</InlineError>,
+                },
+                {
+                  label: "Inline · sm",
+                  specimen: <InlineError size="sm">{ERROR_TEXT}</InlineError>,
+                },
+                {
+                  label: "Boxed · xs",
+                  specimen: (
+                    <Block>
+                      <InlineError variant="boxed" size="xs">
+                        {ERROR_TEXT}
+                      </InlineError>
+                    </Block>
+                  ),
+                },
+                {
+                  label: "Boxed · sm",
+                  specimen: (
+                    <Block>
+                      <InlineError variant="boxed" size="sm">
+                        {ERROR_TEXT}
+                      </InlineError>
+                    </Block>
+                  ),
+                },
+              ]}
+            />
           ),
         },
       ]}
@@ -1428,20 +1614,24 @@ function TimeHintExample() {
           label: "Hint side",
           description:
             "Hover or focus a time for its exact date; the hint opens above unless `side` moves it.",
+          flush: true,
           content: (
-            <Row spaced>
-              {(["top", "bottom", "left", "right"] as const).map((side) => (
-                <span key={side} className="flex items-center gap-2">
-                  {side}
-                  <TimeHint
-                    at={timeRows[1]!.at}
-                    text={timeRows[1]!.text}
-                    side={side}
-                    className="text-muted-foreground"
-                  />
-                </span>
-              ))}
-            </Row>
+            <VariantTable
+              rows={(["top", "bottom", "left", "right"] as const).map(
+                (side) => ({
+                  label: side,
+                  specimen: (
+                    <TimeHint
+                      at={timeRows[1]!.at}
+                      text={timeRows[1]!.text}
+                      side={side}
+                      className="text-muted-foreground"
+                    />
+                  ),
+                  note: `side="${side}"`,
+                }),
+              )}
+            />
           ),
         },
         {
@@ -1487,29 +1677,44 @@ function DiffstatExample() {
         {
           label: "One side",
           description: "A count of zero is left out.",
+          flush: true,
           content: (
-            <Row spaced>
-              <span className="flex items-center gap-2">
-                Additions only
-                <Diffstat additions={12} deletions={0} />
-              </span>
-              <span className="flex items-center gap-2">
-                Deletions only
-                <Diffstat additions={0} deletions={7} />
-              </span>
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Additions only",
+                  specimen: <Diffstat additions={12} deletions={0} />,
+                },
+                {
+                  label: "Deletions only",
+                  specimen: <Diffstat additions={0} deletions={7} />,
+                },
+              ]}
+            />
           ),
         },
         {
           label: "Zero counts",
           description:
             "`showZero` keeps both counts. Without it, a file with no changed lines draws nothing.",
+          flush: true,
           content: (
-            <Row spaced>
-              <Diffstat additions={0} deletions={0} showZero />
-              <Diffstat additions={5} deletions={0} showZero />
-              <Diffstat additions={0} deletions={9} showZero />
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Both zero",
+                  specimen: <Diffstat additions={0} deletions={0} showZero />,
+                },
+                {
+                  label: "Zero deletions",
+                  specimen: <Diffstat additions={5} deletions={0} showZero />,
+                },
+                {
+                  label: "Zero additions",
+                  specimen: <Diffstat additions={0} deletions={9} showZero />,
+                },
+              ]}
+            />
           ),
         },
         {
@@ -1579,15 +1784,15 @@ import { FileChangeBadge } from "../src/app/kits/code/FileChangeBadge";
 </li>`}
       lead={{
         label: "Change kinds",
+        flush: true,
         content: (
-          <Row spaced>
-            {changeKinds.map((kind) => (
-              <span key={kind} className="flex items-center gap-2">
-                <FileChangeBadge kind={kind} />
-                {FILE_CHANGE_META[kind].label}
-              </span>
-            ))}
-          </Row>
+          <VariantTable
+            rows={changeKinds.map((kind) => ({
+              label: FILE_CHANGE_META[kind].label,
+              specimen: <FileChangeBadge kind={kind} />,
+              note: `kind="${kind}"`,
+            }))}
+          />
         ),
       }}
       sections={[
@@ -1651,55 +1856,91 @@ const [on, setOn] = useState(true);
         {
           label: "Sizes",
           description: "Track heights of 14, 16, and 18 pixels.",
+          flush: true,
           content: (
-            <Row spaced>
-              {(["xs", "sm", "md"] as const).map((size) => (
-                <span key={size} className="flex items-center gap-2">
+            <VariantTable
+              rows={(
+                [
+                  { size: "xs", px: "14px track" },
+                  { size: "sm", px: "16px track" },
+                  { size: "md", px: "18px track" },
+                ] as const
+              ).map(({ size, px }) => ({
+                label: size,
+                specimen: (
                   <LiveSwitch label={`Size ${size}`} size={size} initial />
-                  {size}
-                </span>
-              ))}
-            </Row>
+                ),
+                note: px,
+              }))}
+            />
           ),
         },
         {
           label: "Tones",
           description:
             "`needs-input` marks a switch that controls something waiting on you.",
+          flush: true,
           content: (
-            <Row spaced>
-              {(["primary", "needs-input"] as const).map((tone) => (
-                <span key={tone} className="flex items-center gap-2">
+            <VariantTable
+              rows={(["primary", "needs-input"] as const).map((tone) => ({
+                label: tone,
+                specimen: (
                   <LiveSwitch label={`Tone ${tone}`} tone={tone} initial />
-                  {tone}
-                </span>
-              ))}
-            </Row>
+                ),
+              }))}
+            />
           ),
         },
         {
           label: "Inline labeled",
           description:
             "A `visibleLabel` puts the text inside the button, so the whole label toggles it.",
+          flush: true,
           content: (
-            <Row spaced>
-              <LiveSwitch label="Auto" visibleLabel="Auto" size="xs" initial />
-              <LiveSwitch
-                label="Needs you only"
-                visibleLabel="Needs you only"
-                size="xs"
-                tone="needs-input"
-              />
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Primary",
+                  specimen: (
+                    <LiveSwitch
+                      label="Auto"
+                      visibleLabel="Auto"
+                      size="xs"
+                      initial
+                    />
+                  ),
+                },
+                {
+                  label: "Needs input",
+                  specimen: (
+                    <LiveSwitch
+                      label="Needs you only"
+                      visibleLabel="Needs you only"
+                      size="xs"
+                      tone="needs-input"
+                    />
+                  ),
+                },
+              ]}
+            />
           ),
         },
         {
           label: "Disabled",
+          flush: true,
           content: (
-            <Row spaced>
-              <LiveSwitch label="Locked on" disabled initial />
-              <LiveSwitch label="Locked off" disabled />
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Locked on",
+                  specimen: <LiveSwitch label="Locked on" disabled initial />,
+                },
+                {
+                  label: "Locked off",
+                  specimen: <LiveSwitch label="Locked off" disabled />,
+                },
+              ]}
+            />
           ),
         },
       ]}
@@ -2025,86 +2266,118 @@ function ActionButtonExample() {
 <TextButton onClick={toggle}>Show details</TextButton>`}
       lead={{
         label: "Action button variants",
+        flush: true,
         content: (
-          <div className="flex flex-col items-center gap-3">
-            <Row>
-              {actionVariants.map((variant) => (
-                <ActionButton
-                  key={variant}
-                  variant={variant}
-                  onClick={() => setPressed(variant)}
-                >
-                  {variant}
-                </ActionButton>
-              ))}
-            </Row>
-            <p className="m-0 text-xs text-muted-foreground">
+          <>
+            <VariantTable
+              rows={actionVariants.map((variant) => ({
+                label: variant,
+                specimen: (
+                  <ActionButton
+                    variant={variant}
+                    onClick={() => setPressed(variant)}
+                  >
+                    {variant}
+                  </ActionButton>
+                ),
+              }))}
+            />
+            <p className="m-0 border-t border-border/50 bg-background px-0 py-2 text-xs text-muted-foreground">
               Pressed: {pressed}
             </p>
-          </div>
+          </>
         ),
       }}
       sections={[
         {
           label: "Sizes",
           description: "Heights of 24, 28, 32, and 36 pixels.",
+          flush: true,
           content: (
-            <Row>
-              {(["xs", "sm", "md", "lg"] as const).map((size) => (
-                <ActionButton
-                  key={size}
-                  size={size}
-                  onClick={() => setPressed(`size ${size}`)}
-                >
-                  {size}
-                </ActionButton>
-              ))}
-            </Row>
+            <VariantTable
+              rows={(
+                [
+                  { size: "xs", px: "24px" },
+                  { size: "sm", px: "28px" },
+                  { size: "md", px: "32px" },
+                  { size: "lg", px: "36px" },
+                ] as const
+              ).map(({ size, px }) => ({
+                label: size,
+                specimen: (
+                  <ActionButton
+                    size={size}
+                    onClick={() => setPressed(`size ${size}`)}
+                  >
+                    {size}
+                  </ActionButton>
+                ),
+                note: px,
+              }))}
+            />
           ),
         },
         {
           label: "Icon buttons",
           description:
             "The label names the button and is the hint; `corner` suits a card's corner.",
+          flush: true,
           content: (
-            <Row>
-              {(["ghost", "outline", "subtle", "corner"] as const).map(
-                (variant) => (
-                  <IconButton
-                    key={variant}
-                    label={`Archive, ${variant}`}
-                    variant={variant}
-                    size="sm"
-                    onClick={() => setPressed(`icon ${variant}`)}
-                  >
-                    <Icon name="Archive" className="size-4" />
-                  </IconButton>
+            <VariantTable
+              rows={[
+                ...(["ghost", "outline", "subtle", "corner"] as const).map(
+                  (variant) => ({
+                    label: `Variant · ${variant}`,
+                    specimen: (
+                      <IconButton
+                        label={`Archive, ${variant}`}
+                        variant={variant}
+                        size="sm"
+                        onClick={() => setPressed(`icon ${variant}`)}
+                      >
+                        <Icon name="Archive" className="size-4" />
+                      </IconButton>
+                    ),
+                  }),
                 ),
-              )}
-              {(["xs", "sm", "md"] as const).map((size) => (
-                <IconButton
-                  key={size}
-                  label={`Pin, size ${size}`}
-                  variant="outline"
-                  size={size}
-                  onClick={() => setPressed(`icon size ${size}`)}
-                >
-                  <Icon name="Pin" className="size-4" />
-                </IconButton>
-              ))}
-            </Row>
+                ...(["xs", "sm", "md"] as const).map((size) => ({
+                  label: `Size · ${size}`,
+                  specimen: (
+                    <IconButton
+                      label={`Pin, size ${size}`}
+                      variant="outline"
+                      size={size}
+                      onClick={() => setPressed(`icon size ${size}`)}
+                    >
+                      <Icon name="Pin" className="size-4" />
+                    </IconButton>
+                  ),
+                })),
+              ]}
+            />
           ),
         },
         {
           label: "Text button",
           description: "A quiet underlined action inside a line of text.",
+          flush: true,
           content: (
-            <Row>
-              <TextButton onClick={() => setPressed("text button")}>
-                Show details
-              </TextButton>
-              <TextButton disabled>Unavailable</TextButton>
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Enabled",
+                  specimen: (
+                    <TextButton onClick={() => setPressed("text button")}>
+                      Show details
+                    </TextButton>
+                  ),
+                },
+                {
+                  label: "Disabled",
+                  specimen: <TextButton disabled>Unavailable</TextButton>,
+                },
+              ]}
+            />
           ),
         },
       ]}
@@ -2887,39 +3160,52 @@ function ChipExample() {
 <Chip inline className="overflow-hidden text-ellipsis">A long label</Chip>`}
       lead={{
         label: "Inline chips with semantic tones",
+        flush: true,
         content: (
-          <Row>
-            <Chip>Untoned</Chip>
-            {chipTones.map(({ label, color }) => (
-              <Chip
-                key={label}
-                toneColor={color}
-                icon={<Icon name="Check" aria-hidden />}
-              >
-                {label}
-              </Chip>
-            ))}
-          </Row>
+          <VariantTable
+            rows={[
+              { label: "Untoned", specimen: <Chip>Untoned</Chip> },
+              ...chipTones.map(({ label, color }) => ({
+                label,
+                specimen: (
+                  <Chip
+                    toneColor={color}
+                    icon={<Icon name="Check" aria-hidden />}
+                  >
+                    {label}
+                  </Chip>
+                ),
+              })),
+            ]}
+          />
         ),
       }}
       sections={[
         {
           label: "Bar variant",
           description: "A 26 pixel chip for a header or toolbar.",
+          flush: true,
           content: (
-            <Row>
-              <Chip variant="bar">Untoned</Chip>
-              {chipTones.map(({ label, color }) => (
-                <Chip
-                  key={label}
-                  variant="bar"
-                  toneColor={color}
-                  icon={<Icon name="Check" aria-hidden />}
-                >
-                  {label}
-                </Chip>
-              ))}
-            </Row>
+            <VariantTable
+              rows={[
+                {
+                  label: "Untoned",
+                  specimen: <Chip variant="bar">Untoned</Chip>,
+                },
+                ...chipTones.map(({ label, color }) => ({
+                  label,
+                  specimen: (
+                    <Chip
+                      variant="bar"
+                      toneColor={color}
+                      icon={<Icon name="Check" aria-hidden />}
+                    >
+                      {label}
+                    </Chip>
+                  ),
+                })),
+              ]}
+            />
           ),
         },
         {
@@ -3112,12 +3398,21 @@ function DrawerExample() {
         {
           label: "Widths md, lg, and xl",
           description: "Maximum widths of 480, 640, and 760 pixels.",
+          flush: true,
           content: (
-            <Row>
-              {(["md", "lg", "xl"] as const).map((width) => (
-                <DrawerSpecimen key={width} width={width} />
-              ))}
-            </Row>
+            <VariantTable
+              rows={(
+                [
+                  { width: "md", px: "480px max" },
+                  { width: "lg", px: "640px max" },
+                  { width: "xl", px: "760px max" },
+                ] as const
+              ).map(({ width, px }) => ({
+                label: width,
+                specimen: <DrawerSpecimen width={width} />,
+                note: px,
+              }))}
+            />
           ),
         },
       ]}
@@ -3339,11 +3634,20 @@ function MenuTriggerExample() {
 </DropdownMenu.Root>`}
       lead={{
         label: "Sizes xs and sm",
+        flush: true,
         content: (
-          <Row>
-            <MenuTrigger label="More actions, xs" size="xs" />
-            <MenuTrigger label="More actions, sm" size="sm" />
-          </Row>
+          <VariantTable
+            rows={[
+              {
+                label: "xs",
+                specimen: <MenuTrigger label="More actions, xs" size="xs" />,
+              },
+              {
+                label: "sm",
+                specimen: <MenuTrigger label="More actions, sm" size="sm" />,
+              },
+            ]}
+          />
         ),
       }}
       sections={[

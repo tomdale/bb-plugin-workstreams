@@ -22,6 +22,7 @@ import {
   Segmented,
   Stage,
   Variant,
+  VariantTable,
   Variants,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
@@ -346,28 +347,48 @@ function SidebarExample() {
         title="Status marks"
         description="Leading slot glyphs across thread states. Unread dots draw solid; read dots draw as hollow rings."
       >
-        <Stage sources={["src/app/sidebar/StatusMark.tsx"]}>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs text-foreground">
-            {slotMarks.map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-2">
-                <span className="inline-flex size-4 items-center justify-center">
-                  <StatusMark mark={item.mark} isUnread={item.unread} />
-                </span>
-                <span>{item.label}</span>
-              </span>
-            ))}
-            <span className="inline-flex items-center gap-2">
-              <FocusIcon
-                filled={false}
-                className="size-3.5 text-muted-foreground"
-              />
-              <span>Focus (off)</span>
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <FocusIcon filled className="size-3.5 text-foreground" />
-              <span>Focus (on)</span>
-            </span>
-          </div>
+        <Stage flush sources={["src/app/sidebar/StatusMark.tsx"]}>
+          <VariantTable
+            rows={[
+              ...slotMarks.map((item) => ({
+                label: item.label,
+                specimen: (
+                  <span className="inline-flex size-4 items-center justify-center">
+                    <StatusMark mark={item.mark} isUnread={item.unread} />
+                  </span>
+                ),
+                note:
+                  item.mark.kind === "working"
+                    ? "Spinner while the agent turn runs"
+                    : item.mark.kind === "waiting"
+                      ? "Pulsing indicator during background checks or watches"
+                      : item.mark.kind === "blocked"
+                        ? "Requires external or user intervention to continue"
+                        : item.mark.kind === "failed"
+                          ? "Last turn exited with an error"
+                          : item.unread
+                            ? "Solid dot for unread updates"
+                            : "Hollow ring after the thread has been opened",
+              })),
+              {
+                label: "Focus (off)",
+                specimen: (
+                  <FocusIcon
+                    filled={false}
+                    className="size-3.5 text-muted-foreground"
+                  />
+                ),
+                note: "Available on hover to narrow the sidebar to one workstream",
+              },
+              {
+                label: "Focus (on)",
+                specimen: (
+                  <FocusIcon filled className="size-3.5 text-foreground" />
+                ),
+                note: "Workstream currently pinned as the active sidebar filter",
+              },
+            ]}
+          />
         </Stage>
       </Section>
 
@@ -375,7 +396,7 @@ function SidebarExample() {
         title="Row pull request badges"
         description="Hover or focus any badge to open the shared PullRequestPopover; click to open on GitHub."
       >
-        <Stage sources={["src/app/sidebar/RowPullRequestBadge.tsx"]}>
+        <Stage flush sources={["src/app/sidebar/RowPullRequestBadge.tsx"]}>
           <Variants minWidth="12rem">
             {prBadges.map(({ label, prs }) => {
               const badge = threadPullRequestBadge(prs);

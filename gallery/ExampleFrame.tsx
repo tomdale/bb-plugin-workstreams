@@ -115,6 +115,7 @@ export function Stage({
   source,
   size = "md",
   align = "start",
+  flush = false,
   children,
 }: {
   /** Names the specimen region for assistive technology. */
@@ -129,6 +130,8 @@ export function Stage({
   size?: "md" | "lg";
   /** `center` centers a specimen narrower than the canvas. */
   align?: "start" | "center";
+  /** Removes outer canvas padding so ruled grids and specimen tables span edge to edge. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   const width = useContext(WidthContext);
@@ -136,7 +139,7 @@ export function Stage({
   const sourceId = useId();
   const hasFooter = sources.length > 0 || source !== undefined;
   return (
-    // slop-ok: 1 User-requested frame separates live specimens from gallery chrome
+    // slop-ok: 1 User-requested diagonal hatch mat separates live specimens from gallery chrome
     <div className="gallery-stage" data-size={size}>
       {controls && (
         <div
@@ -152,6 +155,7 @@ export function Stage({
         className="gallery-stage-canvas"
         data-gallery-preview-width={width}
         data-align={align}
+        data-flush={flush || undefined}
       >
         <div
           className="gallery-specimen-container"
@@ -421,7 +425,7 @@ export function GalleryActivity({ entries }: { entries: readonly string[] }) {
   );
 }
 
-/** Lays preset variants side by side; each `Variant` is one labeled specimen. */
+/** Lays preset variants side by side in a ruled specimen grid; each `Variant` is one labeled cell. */
 export function Variants({
   minWidth = "22rem",
   children,
@@ -431,13 +435,15 @@ export function Variants({
   children: ReactNode;
 }) {
   return (
-    <div
-      className="gallery-variants"
-      style={{
-        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minWidth}), 1fr))`,
-      }}
-    >
-      {children}
+    <div className="gallery-variants-frame">
+      <div
+        className="gallery-variants"
+        style={{
+          gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minWidth}), 1fr))`,
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -451,7 +457,7 @@ export function Variant({
 }: {
   /** Names the specimen; shown above it unless `hideLabel` is set. */
   label: string;
-  /** For a specimen that already shows its label, such as a status word. */
+  /** For a single-specimen wrapper whose section heading already names it. */
   hideLabel?: boolean;
   /** What to look for, when the difference is easy to miss. */
   note?: string;
@@ -472,7 +478,60 @@ export function Variant({
           {note && <p>{note}</p>}
         </div>
       )}
-      {children}
+      <div className="gallery-variant-body">{children}</div>
+    </div>
+  );
+}
+
+export interface VariantTableRow {
+  /** Distinct name for this variant, shown in the leading label column. */
+  label: string;
+  /** Live component specimen, mounted on the diagonal hatch mat column. */
+  specimen: ReactNode;
+  /** Optional short explanation of when this variant appears or how it differs. */
+  note?: ReactNode;
+}
+
+/**
+ * Lays compact or inline component variants in a structured table so every
+ * variant has an explicit label beside a hatched specimen cell.
+ */
+export function VariantTable({
+  rows,
+  labelHeader = "Variant",
+  specimenHeader = "Specimen",
+  noteHeader = "Notes",
+}: {
+  rows: readonly VariantTableRow[];
+  labelHeader?: string;
+  specimenHeader?: string;
+  noteHeader?: string;
+}) {
+  const hasNotes = rows.some((row) => row.note !== undefined);
+  return (
+    <div className="gallery-variant-table-wrap">
+      <table className="gallery-variant-table">
+        <thead>
+          <tr>
+            <th scope="col">{labelHeader}</th>
+            <th scope="col">{specimenHeader}</th>
+            {hasNotes && <th scope="col">{noteHeader}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.label}>
+              <th scope="row">{row.label}</th>
+              <td className="gallery-variant-table-specimen">
+                <div className="gallery-variant-table-cell">{row.specimen}</div>
+              </td>
+              {hasNotes && (
+                <td className="gallery-variant-table-note">{row.note ?? ""}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

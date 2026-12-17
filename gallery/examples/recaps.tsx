@@ -323,7 +323,7 @@ function RecapFrame({
 }) {
   return (
     <div
-      className="gallery-trim"
+      className="gallery-trim rounded-lg bg-background"
       style={{ width: "100%", maxWidth, minWidth: 0, overflowX: "clip" }}
     >
       {children}
@@ -434,30 +434,30 @@ function RecapPage() {
       </div>
 
       <Section title="States">
-        <Stage>
+        <Stage flush>
           <Variants minWidth="20rem">
-            <Variant label="Ready for review" hideLabel>
+            <Variant label="Ready for review">
               <RecapSpecimen
                 preset="review"
                 state="complete"
                 onAction={recordVariant}
               />
             </Variant>
-            <Variant label="Complete" hideLabel>
+            <Variant label="Complete">
               <RecapSpecimen
                 preset="summary"
                 state="complete"
                 onAction={recordVariant}
               />
             </Variant>
-            <Variant label="Waiting" hideLabel>
+            <Variant label="Waiting">
               <RecapSpecimen
                 preset="summary"
                 state="waiting"
                 onAction={recordVariant}
               />
             </Variant>
-            <Variant label="Blocked" hideLabel>
+            <Variant label="Blocked">
               <RecapSpecimen
                 preset="summary"
                 state="blocked"
@@ -470,7 +470,7 @@ function RecapPage() {
       </Section>
 
       <Section title="Layouts">
-        <Stage>
+        <Stage flush>
           <Variants minWidth="20rem">
             <Variant label={full!.label} note={full!.description}>
               <RecapSpecimen
@@ -493,7 +493,7 @@ function RecapPage() {
       </Section>
 
       <Section title="Content">
-        <Stage>
+        <Stage flush>
           <Variants minWidth="20rem">
             <Variant label="Goal only">
               <RecapSpecimen
@@ -528,7 +528,7 @@ function RecapPage() {
       </Section>
 
       <Section title="Actions and agents">
-        <Stage>
+        <Stage flush>
           <Variants minWidth="20rem">
             <Variant label="Multiple next actions">
               <RecapSpecimen

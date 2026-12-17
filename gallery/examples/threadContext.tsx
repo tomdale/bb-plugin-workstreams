@@ -9,6 +9,7 @@ import {
   Section,
   Stage,
   Variant,
+  VariantTable,
   Variants,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
@@ -97,19 +98,20 @@ function ThreadContextExample() {
       <div className="gallery-section">
         <Stage
           size="lg"
+          flush
           label="Thread workstream controls"
           sources={["src/app/thread/ThreadWorkstream.tsx"]}
           source={threadContextSource}
         >
           <Variants minWidth="13rem">
-            <Variant label="Automatic">
+            <Variant label="Automatic" note="Assigned by organizer">
               <WorkstreamButton
                 label="Core Storage › Caching"
                 isAutomatic
                 onClick={() => record("Opened workstream picker (Automatic)")}
               />
             </Variant>
-            <Variant label="Moved manually">
+            <Variant label="Moved manually" note="Pinned by user">
               <WorkstreamButton
                 label="Workstreams: Gallery"
                 isAutomatic={false}
@@ -117,7 +119,7 @@ function ThreadContextExample() {
                 onClick={() => record("Opened workstream picker (Manual)")}
               />
             </Variant>
-            <Variant label="Inherited">
+            <Variant label="Inherited" note="Copied from parent thread">
               <WorkstreamButton
                 label="Release Tools"
                 isAutomatic
@@ -125,7 +127,7 @@ function ThreadContextExample() {
                 onClick={() => record("Opened workstream picker (Inherited)")}
               />
             </Variant>
-            <Variant label="Fork (read-only)">
+            <Variant label="Fork (read-only)" note="Follows source thread">
               <WorkstreamButton
                 label="Core Storage › Caching"
                 isAutomatic
@@ -133,10 +135,10 @@ function ThreadContextExample() {
                 disabled
               />
             </Variant>
-            <Variant label="Classifying">
+            <Variant label="Classifying" note="Analysis running">
               <WorkstreamButton label={null} isAutomatic isClassifying />
             </Variant>
-            <Variant label="No workstream">
+            <Variant label="No workstream" note="Unfiled thread">
               <WorkstreamButton
                 label={null}
                 isAutomatic={false}
@@ -154,29 +156,46 @@ function ThreadContextExample() {
         title="Thread reference chips"
         description="Inline thread chips across all status tones. Hover or focus any chip to inspect its live ThreadPopover."
       >
-        <Stage sources={["src/app/thread/ThreadChip.tsx"]}>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {threadChipStates.map((item) => (
-              <ThreadChip
-                key={item.id}
-                threadId={item.id}
-                inline
-                preview={{
-                  title: item.title,
-                  status: item.status,
-                  workstreamName: item.workstream,
-                  popover: {
-                    workstreamColor: { hue: item.hue, level: 0 },
-                    projectName: "flag-router",
-                    age: "14m ago",
-                    linkedPrs:
-                      item.status === "complete" ? [samplePrApproved] : [],
-                  },
-                  onClick: () => record(`Opened thread chip: ${item.title}`),
-                }}
-              />
-            ))}
-          </div>
+        <Stage flush sources={["src/app/thread/ThreadChip.tsx"]}>
+          <VariantTable
+            rows={threadChipStates.map((item) => ({
+              label:
+                item.status === "working"
+                  ? "Working"
+                  : item.status === "needs-input"
+                    ? "Needs input"
+                    : item.status === "blocked"
+                      ? "Blocked"
+                      : item.status === "complete"
+                        ? "Complete"
+                        : item.status === "waiting"
+                          ? "Waiting"
+                          : item.status === "failed"
+                            ? "Failed"
+                            : "Archived / neutral",
+              specimen: (
+                <ThreadChip
+                  threadId={item.id}
+                  inline
+                  preview={{
+                    title: item.title,
+                    status: item.status,
+                    workstreamName: item.workstream,
+                    popover: {
+                      workstreamColor: { hue: item.hue, level: 0 },
+                      projectName: "flag-router",
+                      age: "14m ago",
+                      linkedPrs:
+                        item.status === "complete" ? [samplePrApproved] : [],
+                    },
+                    onClick: () => record(`Opened thread chip: ${item.title}`),
+                  }}
+                />
+              ),
+              note: item.workstream,
+            }))}
+            noteHeader="Workstream"
+          />
         </Stage>
       </Section>
 
