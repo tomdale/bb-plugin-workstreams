@@ -206,11 +206,7 @@ describe("extractDocumentPullRequests", () => {
               {
                 type: "paragraph",
                 text: [
-                  "Land ",
-                  {
-                    label: "acme/billing#482",
-                    url: "https://github.com/acme/billing/pull/482",
-                  },
+                  { bold: "Merge https://github.com/acme/billing/pull/482" },
                   " first.",
                 ],
               },
@@ -220,10 +216,8 @@ describe("extractDocumentPullRequests", () => {
                   {
                     text: "Follow up on web UI",
                     detail: [
-                      "Rebase ",
                       {
-                        label: "acme/web#42",
-                        url: "https://github.com/acme/web/pull/42",
+                        italic: "Rebase https://github.com/acme/web/pull/42",
                       },
                       " after API deploys.",
                     ],

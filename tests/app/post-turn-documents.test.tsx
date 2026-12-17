@@ -931,7 +931,12 @@ describe("plan documents", () => {
               },
               {
                 type: "paragraph",
-                text: "Verify backfill idempotency before switching reads.",
+                text: [
+                  { bold: "Guardrail:" },
+                  " verify backfill ",
+                  { italic: "idempotency" },
+                  " before switching reads.",
+                ],
               },
             ],
           },
@@ -972,10 +977,11 @@ describe("plan documents", () => {
     );
     expect(firstItem.querySelectorAll("p").length).toBe(2);
     expect(firstItem.querySelector("code")?.textContent).toBe("ws_setting");
-    expect(
-      step0.querySelector('[data-doc-path="plan.steps[0].blocks[1]"]')
-        ?.textContent,
-    ).toContain("Verify backfill idempotency");
+    const paraBlock = step0.querySelector(
+      '[data-doc-path="plan.steps[0].blocks[1]"]',
+    )!;
+    expect(paraBlock.querySelector("strong")?.textContent).toBe("Guardrail:");
+    expect(paraBlock.querySelector("em")?.textContent).toBe("idempotency");
     const list1 = target.querySelector(
       '[data-doc-path="plan.steps[1].blocks[0]"]',
     )!;

@@ -11,14 +11,72 @@ import {
 } from "../../src/server/inference/presentation/prompt.ts";
 
 describe("parseInlineMarkdown", () => {
-  it("returns plain strings untouched when no code or link syntax appears", () => {
+  it("returns plain strings untouched when no inline formatting syntax appears", () => {
     expect(parseInlineMarkdown("All checks passed.")).toBe(
       "All checks passed.",
     );
-    expect(parseInlineMarkdown("Keep **bold** and *italics* literal.")).toBe(
-      "Keep **bold** and *italics* literal.",
+    expect(
+      parseInlineMarkdown(
+        "Keep ~~strike~~, snake_case_name, __dunder__, 2 * 3 * 4, model-alpha* and API_KEY*, foo*bar*baz, and src/**/a/**/b literal.",
+      ),
+    ).toBe(
+      "Keep ~~strike~~, snake_case_name, __dunder__, 2 * 3 * 4, model-alpha* and API_KEY*, foo*bar*baz, and src/**/a/**/b literal.",
     );
     expect(parseInlineMarkdown("")).toBe("");
+  });
+
+  it("parses safe bold and italic spans without breaking code, links, globs, or math", () => {
+    expect(parseInlineMarkdown("Keep **bold** and *italics* crisp.")).toEqual([
+      "Keep ",
+      { bold: "bold" },
+      " and ",
+      { italic: "italics" },
+      " crisp.",
+    ]);
+    expect(
+      parseInlineMarkdown(
+        "*(High priority)*, (*nested parens*), and **Note:** see `foo.ts`.",
+      ),
+    ).toEqual([
+      { italic: "(High priority)" },
+      ", (",
+      { italic: "nested parens" },
+      "), and ",
+      { bold: "Note:" },
+      " see ",
+      { code: "foo.ts" },
+      ".",
+    ]);
+    expect(
+      parseInlineMarkdown("**Disable `exporter.ts` first** before release."),
+    ).toEqual([
+      { bold: "Disable " },
+      { code: "exporter.ts" },
+      { bold: " first" },
+      " before release.",
+    ]);
+    expect(
+      parseInlineMarkdown(
+        "**Keep `a**b` literal** and *see [docs](https://example.com)*.",
+      ),
+    ).toEqual([
+      { bold: "Keep " },
+      { code: "a**b" },
+      { bold: " literal" },
+      " and ",
+      { italic: "see " },
+      { url: "https://example.com", label: "docs" },
+      ".",
+    ]);
+    expect(
+      parseInlineMarkdown("Unclosed **bold and *italic* still works"),
+    ).toEqual(["Unclosed **bold and ", { italic: "italic" }, " still works"]);
+    expect(
+      parseInlineMarkdown("Unclosed *italic and **bold** still works"),
+    ).toEqual(["Unclosed *italic and ", { bold: "bold" }, " still works"]);
+    expect(parseInlineMarkdown("**across\nlines** and ***triple***")).toBe(
+      "**across\nlines** and ***triple***",
+    );
   });
 
   it("parses inline code spans including multi-backtick spans and angle brackets", () => {
@@ -103,6 +161,9 @@ describe("parseInlineCode", () => {
     ]);
     expect(parseInlineCode("Unclosed `tick stays literal")).toEqual([
       "Unclosed `tick stays literal",
+    ]);
+    expect(parseInlineCode("Keep **bold** and *italic* literal")).toEqual([
+      "Keep **bold** and *italic* literal",
     ]);
   });
 });
@@ -900,7 +961,7 @@ describe("normalizePresentationOutput", () => {
                 },
                 {
                   type: "paragraph",
-                  text: "Confirm retention settings with the org owner.",
+                  text: "**Note:** confirm *historical* retention in acme/api#42.",
                 },
                 { type: "paragraph", text: "   " },
               ],
@@ -961,7 +1022,17 @@ describe("normalizePresentationOutput", () => {
       },
       {
         type: "paragraph",
-        text: "Confirm retention settings with the org owner.",
+        text: [
+          { bold: "Note:" },
+          " confirm ",
+          { italic: "historical" },
+          " retention in ",
+          {
+            url: "https://github.com/acme/api/pull/42",
+            label: "acme/api#42",
+          },
+          ".",
+        ],
       },
     ]);
     expect(second?.detail).toBeUndefined();

@@ -67,7 +67,13 @@ function visitRichTextFiles(
 ) {
   if (!value || typeof value === "string") return;
   for (const span of value) {
-    if (typeof span === "string" || "url" in span) continue;
+    if (
+      typeof span === "string" ||
+      "url" in span ||
+      "bold" in span ||
+      "italic" in span
+    )
+      continue;
     if ("file" in span) {
       addUnique(
         out,
@@ -87,7 +93,13 @@ function visitRichTextFiles(
 function rawFileSpanCandidate(
   span: Exclude<RichText, string>[number],
 ): string | null {
-  if (typeof span === "string" || "url" in span) return null;
+  if (
+    typeof span === "string" ||
+    "url" in span ||
+    "bold" in span ||
+    "italic" in span
+  )
+    return null;
   if ("file" in span) {
     const trimmed = span.file.trim();
     return trimmed && !URL_SCHEME.test(trimmed) ? trimmed : null;
@@ -172,8 +184,14 @@ function visitRichTextShas(
     return;
   }
   for (const span of value) {
-    if (typeof span === "string") {
-      for (const part of splitCommitHashes(span)) {
+    if (typeof span === "string" || "bold" in span || "italic" in span) {
+      const text =
+        typeof span === "string"
+          ? span
+          : "bold" in span
+            ? span.bold
+            : span.italic;
+      for (const part of splitCommitHashes(text)) {
         if (typeof part !== "string") addSha(part.sha);
       }
       continue;
@@ -597,8 +615,14 @@ function visitRichTextCommitRefs(
     return;
   }
   for (const span of value) {
-    if (typeof span === "string") {
-      scanPlainTextCommitRefs(span, out);
+    if (typeof span === "string" || "bold" in span || "italic" in span) {
+      const text =
+        typeof span === "string"
+          ? span
+          : "bold" in span
+            ? span.bold
+            : span.italic;
+      scanPlainTextCommitRefs(text, out);
       continue;
     }
     if ("code" in span) {

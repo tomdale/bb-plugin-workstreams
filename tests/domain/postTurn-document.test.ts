@@ -287,7 +287,12 @@ describe("plan documents", () => {
             },
             {
               type: "paragraph",
-              text: "Leave reads unchanged until backfill completes.",
+              text: [
+                { bold: "Rollback:" },
+                " leave reads unchanged until ",
+                { italic: "backfill" },
+                " completes.",
+              ],
             },
           ],
         },
@@ -318,12 +323,25 @@ describe("plan documents", () => {
         "     Add `ws_setting` migration.",
         "   - Mirror writes for one release",
         "",
-        "   Leave reads unchanged until backfill completes.",
+        "   **Rollback:** leave reads unchanged until *backfill* completes.",
         "2. Run verification",
         "   1. Start two writers",
         "   2. Confirm zero lost updates",
       ].join("\n"),
     );
+
+    expect(
+      paths(
+        plan({
+          steps: [
+            {
+              title: "Step",
+              detail: [{ bold: "<b>bad</b>" }, { italic: "<i>bad</i>" }],
+            },
+          ],
+        }),
+      ),
+    ).toEqual(["plan.steps[0].detail[0]", "plan.steps[0].detail[1]"]);
 
     expect(paths(plan({ steps: [{ title: "Step", blocks: [] }] }))).toEqual([
       "plan.steps[0].blocks",

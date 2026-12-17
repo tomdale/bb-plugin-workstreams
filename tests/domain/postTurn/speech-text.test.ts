@@ -233,7 +233,12 @@ describe("documentSpeechText", () => {
               },
               {
                 type: "paragraph",
-                text: "Fall back cleanly when Read Aloud is absent.",
+                text: [
+                  { bold: "Fallback:" },
+                  " skip playback when ",
+                  { italic: "Read Aloud" },
+                  " is absent.",
+                ],
               },
             ],
           },
@@ -247,7 +252,7 @@ describe("documentSpeechText", () => {
 
     const spoken = documentSpeechText(planDoc);
     expect(spoken).toBe(
-      "Plan: Bridge Read Aloud. Coordinate playback between both plugins. Step 1: Expose frontend bridge. Register on window with a Symbol key. Attach play hook. Expose speakDocument on the shared slot. Fall back cleanly when Read Aloud is absent. Step 2: Add button to briefs. Risks. Reload order between plugins. Notes. Scope: Two repositories.",
+      "Plan: Bridge Read Aloud. Coordinate playback between both plugins. Step 1: Expose frontend bridge. Register on window with a Symbol key. Attach play hook. Expose speakDocument on the shared slot. Fallback: skip playback when Read Aloud is absent. Step 2: Add button to briefs. Risks. Reload order between plugins. Notes. Scope: Two repositories.",
     );
     expect(spoken).not.toContain("Looks good");
   });

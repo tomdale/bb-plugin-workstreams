@@ -546,6 +546,18 @@ function Rich({
               <Literal text={span} preserveNewlines={preserveNewlines} />
             </span>
           );
+        if ("bold" in span)
+          return (
+            <strong key={i} className="font-semibold text-foreground">
+              <Literal text={span.bold} preserveNewlines={preserveNewlines} />
+            </strong>
+          );
+        if ("italic" in span)
+          return (
+            <em key={i} className="italic">
+              <Literal text={span.italic} preserveNewlines={preserveNewlines} />
+            </em>
+          );
         if ("code" in span) {
           const parsedThread = parseExactThreadMention(span.code);
           if (parsedThread)

@@ -54,6 +54,8 @@ function richTextWithTargets(value: RichText): string {
     .map((span) => {
       if (typeof span === "string") return span;
       if ("code" in span) return span.code;
+      if ("bold" in span) return span.bold;
+      if ("italic" in span) return span.italic;
       if ("url" in span) return `${span.label} ${span.url}`;
       return `${span.label ?? span.file} ${span.file}`;
     })

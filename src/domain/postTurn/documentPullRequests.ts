@@ -55,6 +55,8 @@ export function extractDocumentPullRequests(
     }
     for (const span of value) {
       if (typeof span === "string") addText(span);
+      else if ("bold" in span) addText(span.bold);
+      else if ("italic" in span) addText(span.italic);
       else if ("code" in span) addText(span.code);
       else if ("url" in span) addUrl(span.url);
     }

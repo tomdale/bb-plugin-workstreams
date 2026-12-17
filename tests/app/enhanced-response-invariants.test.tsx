@@ -406,7 +406,16 @@ describe("Enhanced response component text-rendering invariants", () => {
             title: RICH_TOKENS,
             detail: MULTI_PARA_TOKENS,
             blocks: [
-              { type: "paragraph", text: MULTI_PARA_TOKENS },
+              {
+                type: "paragraph",
+                text: [
+                  { bold: `Bold @thread:${THREAD_ID} ${COMMIT_SHA}` },
+                  " ",
+                  { italic: `Italic ${PR_REF}` },
+                  "\n\n",
+                  ...RICH_TOKENS,
+                ],
+              },
               {
                 type: "list",
                 items: [{ text: RICH_TOKENS, detail: MULTI_PARA_TOKENS }],
@@ -424,11 +433,19 @@ describe("Enhanced response component text-rendering invariants", () => {
         .querySelector('[data-doc-path="plan.summary"]')
         ?.querySelectorAll("p").length,
     ).toBe(2);
+    const stepParaBlock = container.querySelector(
+      '[data-doc-path="plan.steps[0].blocks[0]"]',
+    )!;
+    expect(stepParaBlock.querySelectorAll("p").length).toBe(2);
     expect(
-      container
-        .querySelector('[data-doc-path="plan.steps[0].blocks[0]"]')
-        ?.querySelectorAll("p").length,
-    ).toBe(2);
+      stepParaBlock.querySelector("strong [data-test-thread-pill]"),
+    ).not.toBeNull();
+    expect(
+      stepParaBlock.querySelector("strong [data-test-sha]"),
+    ).not.toBeNull();
+    expect(
+      stepParaBlock.querySelector("em [data-test-pr-pill]"),
+    ).not.toBeNull();
     assertInlineContract(
       container.querySelector('[data-doc-path="plan.steps[0].blocks[1]"]')!,
     );

@@ -3,9 +3,9 @@
  * normalizer. The model reads a finished turn (user prompt, RecapCard when
  * reported for the same turn, and raw assistant response) and composes one
  * composable enhanced response (`version: 2`, `kind: "brief"`) or approval Plan in a
- * single structured-output call using safe inline Markdown (`code` and
- * `[label](target)` only). It does not continue the task, and the JSON input
- * is data, not instructions.
+ * single structured-output call using safe inline Markdown (`code`,
+ * `[label](target)`, `**bold**`, and `*italic*` only). It does not continue
+ * the task, and the JSON input is data, not instructions.
  */
 import {
   DEFAULT_FINDING_LABEL,
@@ -191,7 +191,7 @@ Inline formatting in text fields:
 - Use \`code\` for identifiers, commands, flags, values, and literal angle-bracket tokens inside \`prose\`, \`rows\`, \`list\`, expanded finding \`detail\`/\`action\`, \`discussion\`, or \`excerpt\`.
 - Keep the resting surface in plain English: put NO backtick code spans and NO raw \`file:line\` paths in \`verdictHeadline\`, finding \`summary\`, or finding \`glance\`. Write \`comparison\` cells and \`caveat\` text in plain English too: keep raw internal flags, boolean formulas, code symbols, and storage field names out of table cells and caveats (unless the table or caveat explicitly compares API, CLI, or config names), moving exact formulas, thresholds, and field names into collapsed finding \`detail\` or \`discussion.items\`, and clickable paths into finding \`sources\`.
 - Use [short label](path) or [short label](path#L10-L20) for inline file links, and [short label](https://...) for web links. Wrap paths containing spaces in angle brackets: [My report](</Users/me/My report.pdf>).
-- Only \`code\` and [label](target) are parsed; do not use bold (**...**), italics, headings, or HTML.
+- Only \`code\`, [label](target), **bold**, and *italic* are parsed; do not use headings, blockquotes, strikethrough, or HTML. Use **bold** and *italic* sparingly for light emphasis inside prose, plan steps, and expanded details (never in \`verdictHeadline\`, finding \`summary\`/\`glance\`, or section titles, and never to replace structured list lead-ins).
 - Only link real paths explicitly present in \`response\`. Never link a directory path, never guess a directory prefix for a bare filename, and never link relative paths from another thread's repo. Inside \`workspaceRoot\`, use workspace-relative paths; outside it, use the exact absolute path. Never print \`workspaceRoot\` in prose.
 - Write @thread:<id> in plain text (drawn as a clickable thread chip) and 7+ lowercase hex commit hashes in plain text (drawn as shortened commit links).
 - Write every GitHub pull request reference using the canonical link \`[owner/repo#number](https://github.com/owner/repo/pull/number)\` (using each PR's exact \`ref\` and \`url\` from \`linkedPullRequests\` or \`response\`, drawn as a clickable PR chip). Never write bare \`PR #123\`, \`PR 123\`, \`#123\`, \`repo#123\`, bare PR URLs, or a redundant "PR" immediately before the link.
@@ -1169,6 +1169,21 @@ function parseRichTextWithPrs(
       canonicalizePlainChunk(span, scope, out);
       continue;
     }
+    if ("bold" in span || "italic" in span) {
+      const style = "bold" in span ? "bold" : "italic";
+      const text = "bold" in span ? span.bold : span.italic;
+      const styledOut: TextSpan[] = [];
+      canonicalizePlainChunk(text, scope, styledOut);
+      for (const part of styledOut) {
+        if (typeof part === "string") {
+          if (part.trim().length === 0) out.push(part);
+          else out.push(style === "bold" ? { bold: part } : { italic: part });
+        } else {
+          out.push(part);
+        }
+      }
+      continue;
+    }
     if ("url" in span) {
       const normalized = normalizePrUrlLabel(span.url, span.label);
       out.push({
@@ -1211,9 +1226,13 @@ function clipRichText(value: RichText, maxChars: number): RichText {
     const label =
       "code" in span
         ? span.code
-        : "url" in span
-          ? span.label
-          : (span.label ?? span.file);
+        : "bold" in span
+          ? span.bold
+          : "italic" in span
+            ? span.italic
+            : "url" in span
+              ? span.label
+              : (span.label ?? span.file);
     if (label.length <= remaining) {
       out.push(span);
       remaining -= label.length;

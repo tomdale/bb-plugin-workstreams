@@ -61,21 +61,31 @@ function cleanLiteral(value: string): string {
   );
 }
 
+function speakTextSpanChunk(chunk: string): string {
+  return replaceThreadMentionsForSpeech(
+    chunk.replace(BARE_URL, (raw) => {
+      const clean = raw.replace(TRAILING_PUNCT, "");
+      const trailing = raw.slice(clean.length);
+      const pr = parseExactPullRequestReferenceUrl(clean);
+      return pr ? `pull request ${pr.number}${trailing}` : trailing;
+    }),
+  );
+}
+
 function richSpeech(text: RichText): string {
   if (typeof text === "string") return cleanLiteral(text);
   const parts: string[] = [];
   for (const span of text) {
     if (typeof span === "string") {
-      parts.push(
-        replaceThreadMentionsForSpeech(
-          span.replace(BARE_URL, (raw) => {
-            const clean = raw.replace(TRAILING_PUNCT, "");
-            const trailing = raw.slice(clean.length);
-            const pr = parseExactPullRequestReferenceUrl(clean);
-            return pr ? `pull request ${pr.number}${trailing}` : trailing;
-          }),
-        ),
-      );
+      parts.push(speakTextSpanChunk(span));
+      continue;
+    }
+    if ("bold" in span) {
+      parts.push(speakTextSpanChunk(span.bold));
+      continue;
+    }
+    if ("italic" in span) {
+      parts.push(speakTextSpanChunk(span.italic));
       continue;
     }
     if ("code" in span) {

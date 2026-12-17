@@ -1,11 +1,12 @@
 /**
  * Safe inline Markdown parser for newly composed enhanced documents.
  *
- * Parses only inline code spans (`` `code` ``) and links (`[label](target)`)
- * into the typed `RichText` span AST (`TextSpan[]`). Everything else remains
- * literal text: no HTML, bold, italics, images, or headings are interpreted.
- * Parsed links still pass through `validateDocument`, which enforces URL
- * schemes, non-directory file targets, line bounds, and length limits.
+ * Parses inline code spans (`` `code` ``), links (`[label](target)`), bold
+ * (`**bold**`), and italic (`*italic*`) into the flat, typed `RichText` span
+ * AST (`TextSpan[]`). Everything else remains literal text: no HTML, images,
+ * strikethrough, underscore emphasis, or headings are interpreted. Parsed
+ * links still pass through `validateDocument`, which enforces URL schemes,
+ * non-directory file targets, line bounds, and length limits.
  */
 import type { RichText, TextSpan } from "./document.ts";
 
@@ -136,12 +137,98 @@ export function parseInlineCode(input: string): InlineCodeSpan[] {
   return spans;
 }
 
-/**
- * Converts a string containing `` `code` `` and `[label](target)` into a
- * canonical `RichText` value (a plain string when no spans are present, or an
- * array of `TextSpan`s).
- */
-export function parseInlineMarkdown(input: string): RichText {
+const ITALIC_BOUNDARY_BEFORE = /[\s([{'".,;:/\-—–]/;
+const ITALIC_BOUNDARY_AFTER = /[\s)\]}'".,;:!?/\-—–]/;
+
+function isSpaceOrTab(ch: string | undefined): boolean {
+  return ch === " " || ch === "\t";
+}
+
+function scanLinkSpan(
+  input: string,
+  start: number,
+): { span: TextSpan; end: number } | null {
+  const n = input.length;
+  let j = start + 1;
+  let bracketDepth = 1;
+  while (j < n && bracketDepth > 0 && input[j] !== "\n") {
+    if (input[j] === "[") bracketDepth++;
+    else if (input[j] === "]") bracketDepth--;
+    j++;
+  }
+  if (bracketDepth !== 0 || input[j] !== "(") return null;
+  const label = input.slice(start + 1, j - 1);
+  let k = j + 1;
+  let closeParen = -1;
+  if (input[k] === "<") {
+    const gt = input.indexOf(">", k + 1);
+    if (gt !== -1 && input[gt + 1] === ")") closeParen = gt + 1;
+  } else {
+    let parenDepth = 1;
+    while (k < n && parenDepth > 0 && input[k] !== "\n") {
+      if (input[k] === "(") parenDepth++;
+      else if (input[k] === ")") parenDepth--;
+      if (parenDepth > 0) k++;
+    }
+    if (parenDepth === 0) closeParen = k;
+  }
+  if (closeParen === -1) return null;
+  const span = parseLinkTarget(label, input.slice(j + 1, closeParen));
+  return span ? { span, end: closeParen + 1 } : null;
+}
+
+function findEmphasisClose(
+  input: string,
+  from: number,
+  delim: "**" | "*",
+): number {
+  const n = input.length;
+  const dLen = delim.length;
+  let i = from;
+  while (i < n) {
+    const ch = input[i]!;
+    if (ch === "\n" || ch === "\r") return -1;
+    if (ch === "`") {
+      i = scanCodeSpan(input, i).end;
+      continue;
+    }
+    if (ch === "[") {
+      const link = scanLinkSpan(input, i);
+      if (link) {
+        i = link.end;
+        continue;
+      }
+    }
+    if (ch === "*") {
+      if (dLen === 2) {
+        if (input[i + 1] === "*" && input[i + 2] !== "*") {
+          const prev = input[i - 1];
+          if (prev && !isSpaceOrTab(prev) && prev !== "*") return i;
+        }
+        while (i < n && input[i] === "*") i++;
+        continue;
+      }
+      if (input[i + 1] === "*") {
+        while (i < n && input[i] === "*") i++;
+        continue;
+      }
+      const prev = input[i - 1];
+      const after = input[i + 1];
+      if (
+        prev &&
+        !isSpaceOrTab(prev) &&
+        prev !== "*" &&
+        (!after || ITALIC_BOUNDARY_AFTER.test(after))
+      ) {
+        return i;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+
+function parseInlineSpans(input: string, allowEmphasis: boolean): TextSpan[] {
   const spans: TextSpan[] = [];
   let literal = "";
   const flush = () => {
@@ -166,44 +253,76 @@ export function parseInlineMarkdown(input: string): RichText {
       continue;
     }
     if (ch === "[") {
-      let j = i + 1;
-      let bracketDepth = 1;
-      while (j < n && bracketDepth > 0 && input[j] !== "\n") {
-        if (input[j] === "[") bracketDepth++;
-        else if (input[j] === "]") bracketDepth--;
-        j++;
+      const link = scanLinkSpan(input, i);
+      if (link) {
+        flush();
+        spans.push(link.span);
+        i = link.end;
+        continue;
       }
-      if (bracketDepth === 0 && input[j] === "(") {
-        const label = input.slice(i + 1, j - 1);
-        let k = j + 1;
-        let closeParen = -1;
-        if (input[k] === "<") {
-          const gt = input.indexOf(">", k + 1);
-          if (gt !== -1 && input[gt + 1] === ")") closeParen = gt + 1;
-        } else {
-          let parenDepth = 1;
-          while (k < n && parenDepth > 0 && input[k] !== "\n") {
-            if (input[k] === "(") parenDepth++;
-            else if (input[k] === ")") parenDepth--;
-            if (parenDepth > 0) k++;
-          }
-          if (parenDepth === 0) closeParen = k;
-        }
-        if (closeParen !== -1) {
-          const span = parseLinkTarget(label, input.slice(j + 1, closeParen));
-          if (span) {
+    }
+    if (allowEmphasis && ch === "*") {
+      // Runs of 3+ asterisks stay literal so we never emit partial syntax.
+      if (input[i + 1] === "*" && input[i + 2] === "*") {
+        let j = i;
+        while (j < n && input[j] === "*") j++;
+        literal += input.slice(i, j);
+        i = j;
+        continue;
+      }
+      const isBold = input[i + 1] === "*";
+      const dLen = isBold ? 2 : 1;
+      const prev = i > 0 ? input[i - 1] : undefined;
+      const next = input[i + dLen];
+      const validOpen =
+        next !== undefined &&
+        next !== "\n" &&
+        next !== "\r" &&
+        next !== "*" &&
+        !isSpaceOrTab(next) &&
+        (isBold
+          ? !(prev === "/" && next === "/")
+          : !prev || ITALIC_BOUNDARY_BEFORE.test(prev));
+      if (validOpen) {
+        const close = findEmphasisClose(input, i + dLen, isBold ? "**" : "*");
+        if (close > i + dLen) {
+          const inner = input.slice(i + dLen, close);
+          if (inner.trim().length > 0) {
             flush();
-            spans.push(span);
-            i = closeParen + 1;
+            const innerSpans = parseInlineSpans(inner, false);
+            for (const part of innerSpans) {
+              if (typeof part === "string") {
+                if (part.trim().length === 0) spans.push(part);
+                else spans.push(isBold ? { bold: part } : { italic: part });
+              } else {
+                spans.push(part);
+              }
+            }
+            i = close + dLen;
             continue;
           }
         }
+      }
+      if (isBold) {
+        literal += "**";
+        i += 2;
+        continue;
       }
     }
     literal += ch;
     i++;
   }
   flush();
+  return spans;
+}
+
+/**
+ * Converts a string containing `` `code` ``, `[label](target)`, `**bold**`,
+ * and `*italic*` into a canonical `RichText` value (a plain string when no
+ * spans are present, or an array of `TextSpan`s).
+ */
+export function parseInlineMarkdown(input: string): RichText {
+  const spans = parseInlineSpans(input, true);
   if (spans.length === 0) return "";
   if (spans.length === 1 && typeof spans[0] === "string") return spans[0];
   return spans;

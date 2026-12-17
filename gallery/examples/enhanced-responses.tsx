@@ -2309,7 +2309,12 @@ const rolloutPlan: PlanDocument = {
           },
           {
             type: "paragraph",
-            text: "Keep read behavior untouched in this step so the migration can ship behind a low-risk commit.",
+            text: [
+              { bold: "Rollback guarantee:" },
+              " keep read behavior untouched in this step so the migration can ship behind a ",
+              { italic: "low-risk" },
+              " commit.",
+            ],
           },
         ],
       },

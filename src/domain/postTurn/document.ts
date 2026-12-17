@@ -222,6 +222,12 @@ const lineNumber = z.number().int().min(1).max(10_000_000);
 /** A literal code span: drawn in the code face, copied inside backticks. */
 const codeSpan = z.strictObject({ code: z.string().min(1) });
 
+/** A bold inline emphasis span (`**...**`). */
+const boldSpan = z.strictObject({ bold: z.string().min(1) });
+
+/** An italic inline emphasis span (`*...*`). */
+const italicSpan = z.strictObject({ italic: z.string().min(1) });
+
 /**
  * An inline file link: opens BB's file preview (workspace-relative or host
  * absolute path, with optional line range). When `label` is omitted, the
@@ -242,15 +248,26 @@ const urlSpan = z.strictObject({
 });
 export type UrlSpan = z.infer<typeof urlSpan>;
 
-export type TextSpan = string | { code: string } | FileSpan | UrlSpan;
+export type TextSpan =
+  | string
+  | { code: string }
+  | { bold: string }
+  | { italic: string }
+  | FileSpan
+  | UrlSpan;
 
 /**
- * Text with optional code, file-link, and URL spans. Plain strings are literal
- * text: backticks, asterisks, and angle brackets render as typed.
+ * Text with optional code, bold, italic, file-link, and URL spans. Plain
+ * strings are literal text: backticks, asterisks, and angle brackets render as
+ * typed.
  */
 const richText = z.union([
   z.string(),
-  z.array(z.union([z.string(), codeSpan, fileSpan, urlSpan])).min(1),
+  z
+    .array(
+      z.union([z.string(), codeSpan, boldSpan, italicSpan, fileSpan, urlSpan]),
+    )
+    .min(1),
 ]);
 export type RichText = z.infer<typeof richText>;
 
@@ -964,6 +981,8 @@ export function plainText(text: RichText): string {
     .map((span) => {
       if (typeof span === "string") return span;
       if ("code" in span) return span.code;
+      if ("bold" in span) return span.bold;
+      if ("italic" in span) return span.italic;
       if ("url" in span) return span.label;
       return span.label ?? fileDisplayLabel(span.file, span.line, span.endLine);
     })
@@ -1116,6 +1135,16 @@ export function validateDocument(candidate: unknown): DocumentValidation {
         return;
       }
       if ("code" in span) return;
+      if ("bold" in span || "italic" in span) {
+        const inner = "bold" in span ? span.bold : span.italic;
+        const match = HTML_TAG.exec(inner);
+        if (match)
+          add(
+            at,
+            `HTML is not rendered (found "${match[0]}"). Put literal markup in a code span.`,
+          );
+        return;
+      }
       if ("url" in span) {
         checkUrlTarget(span.url, at);
         checkPlainLabel(span.label, `${at}.label`, DOCUMENT_LIMITS.title);
@@ -2546,6 +2575,8 @@ function richMarkdown(text: RichText): string {
         return span.code.includes("`")
           ? `\`\` ${span.code} \`\``
           : `\`${span.code}\``;
+      if ("bold" in span) return `**${span.bold}**`;
+      if ("italic" in span) return `*${span.italic}*`;
       if ("url" in span) return `[${span.label}](${span.url})`;
       const label =
         span.label ?? fileDisplayLabel(span.file, span.line, span.endLine);

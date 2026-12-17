@@ -66,9 +66,13 @@ describe("extractRawRichTextFileRefs and extractRichTextCommitShas", () => {
     ]);
   });
 
-  it("extracts commit SHAs from plain text, code spans, and GitHub commit URLs", () => {
+  it("extracts commit SHAs from plain text, emphasis spans, code spans, and GitHub commit URLs", () => {
     const rich = [
       "Merged b66a2cde and ",
+      { bold: "reverted 1234abcd" },
+      " and ",
+      { italic: "cherry-picked 9f8e7d6c" },
+      " and ",
       { code: "860d8e99" },
       " (see ",
       {
@@ -79,9 +83,12 @@ describe("extractRawRichTextFileRefs and extractRichTextCommitShas", () => {
     ];
     expect(extractRichTextCommitShas([rich])).toEqual([
       "b66a2cde",
+      "1234abcd",
+      "9f8e7d6c",
       "860d8e99",
       "51bef54a",
     ]);
+    expect(extractRawRichTextFileRefs([rich])).toEqual([]);
   });
 });
 
