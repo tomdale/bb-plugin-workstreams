@@ -793,36 +793,159 @@ describe("normalizePresentationOutput", () => {
     ]);
 
     const schema = presentationOutputSchema() as {
-      $defs: {
-        findingBlock: {
-          anyOf?: Array<{ properties?: { type?: { const?: string } } }>;
-        };
-        proseBlock: {
-          anyOf?: Array<{ properties?: { type?: { const?: string } } }>;
-        };
-        plan: {
-          properties?: {
-            steps?: {
-              items?: { required?: string[] };
-            };
-          };
-        };
-      };
+      $defs: Record<string, Record<string, unknown>>;
     };
-    const variantTypes = schema.$defs.findingBlock.anyOf?.map(
-      (variant) => variant.properties?.type?.const,
-    );
-    expect(variantTypes).toEqual(["list", "rows", "paragraph", "excerpt"]);
-    const proseBlockVariantTypes = schema.$defs.proseBlock.anyOf?.map(
-      (variant) => variant.properties?.type?.const,
-    );
-    expect(proseBlockVariantTypes).toEqual(["paragraph", "list"]);
-    expect(schema.$defs.plan.properties?.steps?.items?.required).toEqual([
-      "title",
-      "detail",
-      "blocks",
+    const resolveVariant = (variant: Record<string, unknown>) => {
+      if (typeof variant.$ref === "string") {
+        const name = variant.$ref.replace(/^#\/\$defs\//, "");
+        return schema.$defs[name]!;
+      }
+      return variant;
+    };
+    const variantKeys = (list: unknown) =>
+      (list as Array<Record<string, unknown>>).map((entry) => {
+        const resolved = resolveVariant(entry);
+        const props = resolved.properties as
+          Record<string, { const?: string }> | undefined;
+        const type = props?.type?.const;
+        const format = props?.format?.const;
+        return format ? `${type}:${format}` : type;
+      });
+    expect(variantKeys(schema.$defs.findingBlock!.anyOf)).toEqual([
+      "list",
+      "rows",
+      "paragraph",
+      "excerpt:quote",
+      "excerpt:code",
+      "excerpt:diff",
     ]);
+    expect(variantKeys(schema.$defs.proseBlock!.anyOf)).toEqual([
+      "paragraph",
+      "list",
+    ]);
+    const planSteps = (
+      schema.$defs.plan!.properties as {
+        steps: { items: { required: string[] } };
+      }
+    ).steps;
+    expect(planSteps.items.required).toEqual(["title", "detail", "blocks"]);
     expect(PRESENTATION_SYSTEM_PROMPT).toContain('type: "rows"');
+  });
+
+  it("exposes discriminated excerpt variants and satisfies strict JSON Schema invariants", () => {
+    const schema = presentationOutputSchema() as Record<string, unknown>;
+    const defs = schema.$defs as Record<string, Record<string, unknown>>;
+
+    // Excerpt variants require only the fields relevant to their format.
+    const quoteReq = defs.excerptQuote!.required as string[];
+    const codeReq = defs.excerptCode!.required as string[];
+    const diffReq = defs.excerptDiff!.required as string[];
+    expect(quoteReq).toContain("paragraphs");
+    for (const dead of [
+      "language",
+      "codeRef",
+      "startLine",
+      "endLine",
+      "code",
+      "before",
+      "after",
+      "annotations",
+    ]) {
+      expect(quoteReq).not.toContain(dead);
+    }
+    expect(codeReq).toContain("code");
+    expect(codeReq).toContain("codeRef");
+    for (const dead of ["before", "after", "paragraphs"]) {
+      expect(codeReq).not.toContain(dead);
+    }
+    expect(diffReq).toContain("before");
+    expect(diffReq).toContain("after");
+    expect(diffReq).not.toContain("paragraphs");
+
+    // Walk the entire schema to enforce strict-mode invariants and zero dead $defs.
+    const referencedDefs = new Set<string>();
+    const visit = (node: unknown, stack: Set<string>) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item, stack);
+        return;
+      }
+      const obj = node as Record<string, unknown>;
+      if (typeof obj.$ref === "string") {
+        expect(Object.keys(obj)).toEqual(["$ref"]);
+        const match = /^#\/\$defs\/([A-Za-z0-9_]+)$/.exec(obj.$ref);
+        expect(match).not.toBeNull();
+        const defName = match![1]!;
+        expect(defs[defName]).toBeDefined();
+        expect(stack.has(defName)).toBe(false);
+        referencedDefs.add(defName);
+        const nextStack = new Set(stack);
+        nextStack.add(defName);
+        visit(defs[defName], nextStack);
+        return;
+      }
+      if (obj.type === "object") {
+        expect(obj.additionalProperties).toBe(false);
+        const props = Object.keys(
+          (obj.properties as Record<string, unknown>) ?? {},
+        );
+        const req = (obj.required as string[]) ?? [];
+        expect([...req].sort()).toEqual([...props].sort());
+      }
+      for (const [key, value] of Object.entries(obj)) {
+        if (key === "$defs") continue;
+        visit(value, stack);
+      }
+    };
+    visit(schema, new Set());
+    expect([...referencedDefs].sort()).toEqual(Object.keys(defs).sort());
+
+    // Slim discriminated wire envelopes normalize and validate without unused sentinel fields.
+    const normalized = normalizePresentationOutput({
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "Draft ready",
+        verdictHeadline: "Slack reply and code snippet ready for review",
+        lead: "",
+        leadPoints: [],
+        modules: [
+          {
+            type: "excerpt",
+            format: "quote",
+            label: "Draft Slack reply",
+            paragraphs: ["Looks good — shipping after CI finishes."],
+            sourceFile: "",
+            sourceLine: 0,
+            sourceEndLine: 0,
+            sourceUrl: "",
+            sourceLabel: "",
+            collapsed: false,
+          },
+          {
+            type: "excerpt",
+            format: "code",
+            label: "Retry guard",
+            language: "ts",
+            codeRef: "",
+            startLine: 10,
+            endLine: 12,
+            code: "if (generation !== current) return;",
+            annotations: [],
+            sourceFile: "src/app/debug/FeedbackDialog.tsx",
+            sourceLine: 10,
+            sourceEndLine: 12,
+            sourceUrl: "",
+            sourceLabel: "FeedbackDialog.tsx:10-12",
+            collapsed: false,
+          },
+        ],
+      },
+    });
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const valid = validateDocument(normalized.candidate);
+    expect(valid.ok).toBe(true);
   });
 
   it("normalizes plan step blocks with inline Markdown, PR chips, and ordered numbering cleanup", () => {

@@ -231,6 +231,166 @@ A step-by-step plan proposed for user approval before any work starts takes \`ki
 
 Schema conventions: use "" to omit optional strings (including \`codeRef\` when providing inline \`code\`, or \`code\` when using \`codeRef\`), 0 to omit line/startLine/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt or pull_request starts expanded, and [] to omit optional arrays.`;
 
+const LIST_ITEM_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["text", "detail"],
+  properties: {
+    text: { type: "string" },
+    detail: { type: "string" },
+  },
+} as const;
+
+const ROW_ITEM_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["label", "text", "detail"],
+  properties: {
+    label: { type: "string" },
+    text: { type: "string" },
+    detail: { type: "string" },
+  },
+} as const;
+
+const SOURCE_LOCATION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["file", "line", "endLine", "url", "label"],
+  properties: {
+    file: { type: "string" },
+    line: { type: "integer" },
+    endLine: { type: "integer" },
+    url: { type: "string" },
+    label: { type: "string" },
+  },
+} as const;
+
+const EXCERPT_ANNOTATION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["line", "endLine", "tone", "text"],
+  properties: {
+    line: { type: "integer" },
+    endLine: { type: "integer" },
+    tone: {
+      type: "string",
+      enum: ["info", "warning", "bug", "win"],
+    },
+    text: { type: "string" },
+  },
+} as const;
+
+const EXCERPT_SOURCE_REQUIRED = [
+  "sourceFile",
+  "sourceLine",
+  "sourceEndLine",
+  "sourceUrl",
+  "sourceLabel",
+  "collapsed",
+] as const;
+
+const EXCERPT_SOURCE_PROPERTIES = {
+  sourceFile: { type: "string" },
+  sourceLine: { type: "integer" },
+  sourceEndLine: { type: "integer" },
+  sourceUrl: { type: "string" },
+  sourceLabel: { type: "string" },
+  collapsed: { type: "boolean" },
+} as const;
+
+const EXCERPT_QUOTE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "type",
+    "format",
+    "label",
+    "paragraphs",
+    ...EXCERPT_SOURCE_REQUIRED,
+  ],
+  properties: {
+    type: { type: "string", const: "excerpt" },
+    format: { type: "string", const: "quote" },
+    label: { type: "string" },
+    paragraphs: { type: "array", items: { type: "string" } },
+    ...EXCERPT_SOURCE_PROPERTIES,
+  },
+} as const;
+
+const EXCERPT_CODE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "type",
+    "format",
+    "label",
+    "language",
+    "codeRef",
+    "startLine",
+    "endLine",
+    "code",
+    "annotations",
+    ...EXCERPT_SOURCE_REQUIRED,
+  ],
+  properties: {
+    type: { type: "string", const: "excerpt" },
+    format: { type: "string", const: "code" },
+    label: { type: "string" },
+    language: { type: "string" },
+    codeRef: { type: "string" },
+    startLine: { type: "integer" },
+    endLine: { type: "integer" },
+    code: { type: "string" },
+    annotations: {
+      type: "array",
+      items: { $ref: "#/$defs/excerptAnnotation" },
+    },
+    ...EXCERPT_SOURCE_PROPERTIES,
+  },
+} as const;
+
+const EXCERPT_DIFF_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "type",
+    "format",
+    "label",
+    "language",
+    "codeRef",
+    "startLine",
+    "endLine",
+    "code",
+    "before",
+    "after",
+    "annotations",
+    ...EXCERPT_SOURCE_REQUIRED,
+  ],
+  properties: {
+    type: { type: "string", const: "excerpt" },
+    format: { type: "string", const: "diff" },
+    label: { type: "string" },
+    language: { type: "string" },
+    codeRef: { type: "string" },
+    startLine: { type: "integer" },
+    endLine: { type: "integer" },
+    code: { type: "string" },
+    before: { type: "string" },
+    after: { type: "string" },
+    annotations: {
+      type: "array",
+      items: { $ref: "#/$defs/excerptAnnotation" },
+    },
+    ...EXCERPT_SOURCE_PROPERTIES,
+  },
+} as const;
+
+const EXCERPT_VARIANT_REFS = [
+  { $ref: "#/$defs/excerptQuote" },
+  { $ref: "#/$defs/excerptCode" },
+  { $ref: "#/$defs/excerptDiff" },
+] as const;
+
 const ENHANCED_RESPONSE_MODULE_VARIANTS = [
   {
     type: "object",
@@ -254,16 +414,7 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       title: { type: "string" },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["label", "text", "detail"],
-          properties: {
-            label: { type: "string" },
-            text: { type: "string" },
-            detail: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/rowItem" },
       },
     },
   },
@@ -277,15 +428,7 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       ordered: { type: "boolean" },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["text", "detail"],
-          properties: {
-            text: { type: "string" },
-            detail: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/listItem" },
       },
     },
   },
@@ -454,16 +597,7 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       paragraphs: { type: "array", items: { type: "string" } },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["label", "text", "detail"],
-          properties: {
-            label: { type: "string" },
-            text: { type: "string" },
-            detail: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/rowItem" },
       },
     },
   },
@@ -502,66 +636,7 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       },
     },
   },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: [
-      "type",
-      "format",
-      "label",
-      "language",
-      "codeRef",
-      "startLine",
-      "endLine",
-      "code",
-      "before",
-      "after",
-      "paragraphs",
-      "annotations",
-      "sourceFile",
-      "sourceLine",
-      "sourceEndLine",
-      "sourceUrl",
-      "sourceLabel",
-      "collapsed",
-    ],
-    properties: {
-      type: { type: "string", const: "excerpt" },
-      format: { type: "string", enum: ["code", "diff", "quote"] },
-      label: { type: "string" },
-      language: { type: "string" },
-      codeRef: { type: "string" },
-      startLine: { type: "integer" },
-      endLine: { type: "integer" },
-      code: { type: "string" },
-      before: { type: "string" },
-      after: { type: "string" },
-      paragraphs: { type: "array", items: { type: "string" } },
-      annotations: {
-        type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["line", "endLine", "tone", "text"],
-          properties: {
-            line: { type: "integer" },
-            endLine: { type: "integer" },
-            tone: {
-              type: "string",
-              enum: ["info", "warning", "bug", "win"],
-            },
-            text: { type: "string" },
-          },
-        },
-      },
-      sourceFile: { type: "string" },
-      sourceLine: { type: "integer" },
-      sourceEndLine: { type: "integer" },
-      sourceUrl: { type: "string" },
-      sourceLabel: { type: "string" },
-      collapsed: { type: "boolean" },
-    },
-  },
+  ...EXCERPT_VARIANT_REFS,
   {
     type: "object",
     additionalProperties: false,
@@ -582,18 +657,7 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       title: { type: "string" },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["label", "file", "line", "endLine", "url"],
-          properties: {
-            label: { type: "string" },
-            file: { type: "string" },
-            line: { type: "integer" },
-            endLine: { type: "integer" },
-            url: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/sourceLocation" },
       },
     },
   },
@@ -777,15 +841,7 @@ const FINDING_BLOCK_VARIANTS = [
       ordered: { type: "boolean" },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["text", "detail"],
-          properties: {
-            text: { type: "string" },
-            detail: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/listItem" },
       },
     },
   },
@@ -798,16 +854,7 @@ const FINDING_BLOCK_VARIANTS = [
       title: { type: "string" },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["label", "text", "detail"],
-          properties: {
-            label: { type: "string" },
-            text: { type: "string" },
-            detail: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/rowItem" },
       },
     },
   },
@@ -821,66 +868,7 @@ const FINDING_BLOCK_VARIANTS = [
       text: { type: "string" },
     },
   },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: [
-      "type",
-      "format",
-      "label",
-      "language",
-      "codeRef",
-      "startLine",
-      "endLine",
-      "code",
-      "before",
-      "after",
-      "paragraphs",
-      "annotations",
-      "sourceFile",
-      "sourceLine",
-      "sourceEndLine",
-      "sourceUrl",
-      "sourceLabel",
-      "collapsed",
-    ],
-    properties: {
-      type: { type: "string", const: "excerpt" },
-      format: { type: "string", enum: ["code", "diff", "quote"] },
-      label: { type: "string" },
-      language: { type: "string" },
-      codeRef: { type: "string" },
-      startLine: { type: "integer" },
-      endLine: { type: "integer" },
-      code: { type: "string" },
-      before: { type: "string" },
-      after: { type: "string" },
-      paragraphs: { type: "array", items: { type: "string" } },
-      annotations: {
-        type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["line", "endLine", "tone", "text"],
-          properties: {
-            line: { type: "integer" },
-            endLine: { type: "integer" },
-            tone: {
-              type: "string",
-              enum: ["info", "warning", "bug", "win"],
-            },
-            text: { type: "string" },
-          },
-        },
-      },
-      sourceFile: { type: "string" },
-      sourceLine: { type: "integer" },
-      sourceEndLine: { type: "integer" },
-      sourceUrl: { type: "string" },
-      sourceLabel: { type: "string" },
-      collapsed: { type: "boolean" },
-    },
-  },
+  ...EXCERPT_VARIANT_REFS,
 ] as const;
 
 const FINDING_BLOCK_SCHEMA = {
@@ -919,18 +907,7 @@ const FINDING_ITEM_SCHEMA = {
     action: { type: "string" },
     sources: {
       type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["file", "line", "endLine", "url", "label"],
-        properties: {
-          file: { type: "string" },
-          line: { type: "integer" },
-          endLine: { type: "integer" },
-          url: { type: "string" },
-          label: { type: "string" },
-        },
-      },
+      items: { $ref: "#/$defs/sourceLocation" },
     },
     verificationFlag: { type: "string" },
     verificationNote: { type: "string" },
@@ -958,15 +935,7 @@ const PROSE_BLOCK_VARIANTS = [
       ordered: { type: "boolean" },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["text", "detail"],
-          properties: {
-            text: { type: "string" },
-            detail: { type: "string" },
-          },
-        },
+        items: { $ref: "#/$defs/listItem" },
       },
     },
   },
@@ -992,6 +961,13 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
   $defs: {
     brief: ENHANCED_RESPONSE_SCHEMA,
     plan: PLAN_SCHEMA,
+    listItem: LIST_ITEM_SCHEMA,
+    rowItem: ROW_ITEM_SCHEMA,
+    sourceLocation: SOURCE_LOCATION_SCHEMA,
+    excerptAnnotation: EXCERPT_ANNOTATION_SCHEMA,
+    excerptQuote: EXCERPT_QUOTE_SCHEMA,
+    excerptCode: EXCERPT_CODE_SCHEMA,
+    excerptDiff: EXCERPT_DIFF_SCHEMA,
     proseBlock: PROSE_BLOCK_SCHEMA,
     findingItem: FINDING_ITEM_SCHEMA,
     findingBlock: FINDING_BLOCK_SCHEMA,

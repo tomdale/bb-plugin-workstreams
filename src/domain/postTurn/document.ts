@@ -674,14 +674,6 @@ const enhancedResponseModuleSchema = z.discriminatedUnion("type", [
 export type EnhancedResponseModule = z.infer<
   typeof enhancedResponseModuleSchema
 >;
-export type ProseEnhancedResponseModule = Extract<
-  EnhancedResponseModule,
-  { type: "prose" }
->;
-export type DecisionsEnhancedResponseModule = Extract<
-  EnhancedResponseModule,
-  { type: "decisions" }
->;
 export type SlackEnhancedResponseModule = Extract<
   EnhancedResponseModule,
   { type: "slack" }
@@ -2027,7 +2019,7 @@ export function summarizeIssues(issues: readonly DocumentIssue[]): string {
 }
 
 /** How many checks reported each result, in a fixed order. */
-export function checkCounts(
+function checkCounts(
   items: readonly CheckItem[],
 ): Partial<Record<CheckResult, number>> {
   const counts: Partial<Record<CheckResult, number>> = {};
@@ -2037,7 +2029,7 @@ export function checkCounts(
 }
 
 /** Test totals summed across checks; only counts some check reported. */
-export function testTotals(items: readonly CheckItem[]): {
+function testTotals(items: readonly CheckItem[]): {
   passed?: number;
   failed?: number;
   skipped?: number;
