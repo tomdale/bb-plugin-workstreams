@@ -132,6 +132,7 @@ export function ThreadPopover({
       align="start"
       allowPen={false}
       describeAnchor={false}
+      contentClassName="ws-thread-popover"
       content={() => (
         <ThreadPopoverBody
           threadId={threadId}
@@ -467,74 +468,79 @@ export function ThreadPopoverBody({
           </div>
         ) : null}
 
-        <p
-          className={cn(
-            "ws-pr-popover-title m-0 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]",
-            hasTopLine && (workstreamName && categoryName ? "mt-1.5" : "mt-1"),
-          )}
-        >
-          {thread ? <ThreadTitle threadId={threadId} /> : title}
-        </p>
-
-        {snoozeWake ? (
-          <p className="ws-pr-popover-wrap m-0 mt-1.5 font-medium text-foreground">
-            {snoozeWake}
-          </p>
-        ) : null}
-
-        {snoozeReason ? (
-          <p className="ws-pr-popover-wrap m-0 mt-1 text-muted-foreground">
-            {snoozeReason}
-          </p>
-        ) : null}
-
-        {summary && summary !== snoozeReason ? (
+        <div className="ws-thread-pop-flow">
           <p
             className={cn(
-              "ws-pr-popover-wrap m-0 mt-1.5 line-clamp-4 [overflow-wrap:anywhere] [text-wrap:pretty]",
-              snoozeWake ? "text-muted-foreground" : "text-foreground",
+              "ws-pr-popover-title m-0 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]",
+              hasTopLine &&
+                (workstreamName && categoryName ? "mt-1.5" : "mt-1"),
             )}
           >
-            <MentionText text={summary} />
+            {thread ? <ThreadTitle threadId={threadId} /> : title}
           </p>
-        ) : null}
 
-        {unblockSteps.length > 0 ? (
-          <>
-            <p className="m-0 mt-2 font-medium text-foreground">Needs you to</p>
-            <ol className="ws-thread-pop-steps" data-ws-unblock-steps="">
-              {unblockSteps.map((step, index) => (
-                <li key={index}>
-                  <span className="ws-thread-pop-step-num" aria-hidden="true">
-                    {index + 1}.
-                  </span>
-                  <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
-                    <MentionText text={step} />
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : null}
+          {snoozeWake ? (
+            <p className="ws-pr-popover-wrap m-0 mt-1.5 font-medium text-foreground">
+              {snoozeWake}
+            </p>
+          ) : null}
 
-        {distinctGoal ? (
-          <p className="ws-pr-popover-wrap m-0 mt-1.5 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-            <span className="mr-1 font-medium text-foreground">Goal</span>
-            <MentionText text={distinctGoal} />
-          </p>
-        ) : null}
+          {snoozeReason ? (
+            <p className="ws-pr-popover-wrap m-0 mt-1 text-muted-foreground">
+              {snoozeReason}
+            </p>
+          ) : null}
 
-        {hasDraft ? (
-          <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
-            <Icon name="Edit" aria-hidden className="size-3 shrink-0" />
-            <span>Unsent draft</span>
-          </div>
-        ) : null}
+          {summary && summary !== snoozeReason ? (
+            <p
+              className={cn(
+                "ws-pr-popover-wrap m-0 mt-1.5 line-clamp-4 [overflow-wrap:anywhere] [text-wrap:pretty]",
+                snoozeWake ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              <MentionText text={summary} />
+            </p>
+          ) : null}
+
+          {unblockSteps.length > 0 ? (
+            <>
+              <p className="m-0 mt-2 font-medium text-foreground">
+                Needs you to
+              </p>
+              <ol className="ws-thread-pop-steps" data-ws-unblock-steps="">
+                {unblockSteps.map((step, index) => (
+                  <li key={index}>
+                    <span className="ws-thread-pop-step-num" aria-hidden="true">
+                      {index + 1}.
+                    </span>
+                    <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
+                      <MentionText text={step} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : null}
+
+          {distinctGoal ? (
+            <p className="ws-pr-popover-wrap m-0 mt-1.5 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
+              <span className="mr-1 font-medium text-foreground">Goal</span>
+              <MentionText text={distinctGoal} />
+            </p>
+          ) : null}
+
+          {hasDraft ? (
+            <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
+              <Icon name="Edit" aria-hidden className="size-3 shrink-0" />
+              <span>Unsent draft</span>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {visiblePrs.length > 0 ? (
         <div
-          className="ws-pr-popover-section ws-thread-pop-prs px-3.5 py-2"
+          className="ws-pr-popover-section ws-thread-pop-prs ws-thread-pop-flow px-3.5 py-2"
           data-ws-linked-prs=""
         >
           {visiblePrs.map((item) => {
@@ -578,7 +584,7 @@ export function ThreadPopoverBody({
 
       {showFooter ? (
         <div
-          className="ws-pr-popover-section flex items-center justify-between gap-3 px-3.5 py-2"
+          className="ws-pr-popover-section ws-thread-pop-flow flex items-center justify-between gap-3 px-3.5 py-2"
           data-ws-thread-popover-footer=""
         >
           {effectiveStatusLabel ? (
@@ -695,7 +701,7 @@ function ThreadUpNextReasonSection({
 
   return (
     <div
-      className="ws-pr-popover-section flex flex-col gap-1 px-3.5 py-2.5"
+      className="ws-pr-popover-section ws-thread-pop-flow flex flex-col gap-1 px-3.5 py-2.5"
       data-ws-up-next-reason=""
     >
       <div className="flex items-baseline justify-between gap-3">

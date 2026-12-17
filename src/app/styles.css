@@ -1084,14 +1084,14 @@ button.ws-sha-chip:focus-visible,
 .ws-thread-pop-category {
   color: color-mix(
     in oklab,
-    var(--ws-color-light, var(--muted-foreground)) 50%,
+    var(--ws-color-light, var(--muted-foreground)) 42%,
     var(--foreground)
   );
 }
 .dark .ws-thread-pop-category {
   color: color-mix(
     in oklab,
-    var(--ws-color-dark, var(--muted-foreground)) 68%,
+    var(--ws-color-dark, var(--muted-foreground)) 58%,
     var(--popover)
   );
 }
@@ -1245,6 +1245,18 @@ button.ws-sha-chip[data-copied]:hover {
     0 2px 6px color-mix(in oklab, black 12%, transparent);
   outline: none;
   animation: ws-pr-popover-in 110ms ease-out;
+}
+/* Thread popovers keep the 20.5rem compact floor for typical rows and flex up
+   to 26rem only when the workstream header needs more room; wrapping body
+   blocks use .ws-thread-pop-flow so multi-line prose never forces max width. */
+.ws-thread-popover {
+  width: max-content;
+  min-width: min(20.5rem, calc(100vw - 1.5rem));
+  max-width: min(26rem, calc(100vw - 1.5rem));
+}
+.ws-thread-pop-flow {
+  width: 0;
+  min-width: 100%;
 }
 .ws-pr-popover-title {
   font-size: var(--ws-t-body-size, 0.8125rem);

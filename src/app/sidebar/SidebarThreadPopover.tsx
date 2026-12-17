@@ -326,7 +326,7 @@ export function SidebarThreadPopover({
             align="start"
             sideOffset={8}
             collisionPadding={10}
-            className="ws-pr-popover"
+            className="ws-pr-popover ws-thread-popover"
             onPointerEnter={controller.cancelPendingClose}
             onPointerLeave={(event) => {
               if (isHoverPointer(event))
