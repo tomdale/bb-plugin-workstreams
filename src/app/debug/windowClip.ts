@@ -328,17 +328,69 @@ function freezeStickyElement(original: Element, clone: HTMLElement): void {
   clone.style.right = "auto";
 }
 
+function rewriteShadowHostSelectors(
+  cssText: string,
+  hostSelector: string,
+): string {
+  return cssText
+    .replace(/:host-context\(([^)]+)\)/g, `$1 ${hostSelector}`)
+    .replace(/:host\(([^)]+)\)/g, `${hostSelector}$1`)
+    .replace(/:host(?![a-zA-Z0-9_-])/g, hostSelector);
+}
+
+async function collectShadowStyles(
+  shadowRoot: ShadowRoot,
+  hostSelector: string,
+  cache: Map<string, string | null>,
+): Promise<string> {
+  const chunks: string[] = [];
+  const baseHref = window.location.href;
+  const adopted = Array.isArray(shadowRoot.adoptedStyleSheets)
+    ? shadowRoot.adoptedStyleSheets
+    : [];
+  for (const sheet of adopted) {
+    try {
+      const sheetText = Array.from(sheet.cssRules)
+        .map((rule) => rule.cssText)
+        .join("\n");
+      if (sheetText) {
+        chunks.push(
+          rewriteShadowHostSelectors(
+            await inlineCssUrls(sheetText, baseHref, cache),
+            hostSelector,
+          ),
+        );
+      }
+    } catch {
+      continue;
+    }
+  }
+  for (const styleEl of Array.from(shadowRoot.querySelectorAll("style"))) {
+    const text = styleEl.textContent?.trim();
+    if (!text) continue;
+    chunks.push(
+      rewriteShadowHostSelectors(
+        await inlineCssUrls(text, baseHref, cache),
+        hostSelector,
+      ),
+    );
+  }
+  return chunks.join("\n");
+}
+
 async function cloneNodeWithLiveState(
   root: HTMLElement,
   cache: Map<string, string | null>,
-): Promise<HTMLElement> {
+): Promise<{ cloned: HTMLElement; shadowCss: string }> {
   const cloned = root.cloneNode(true) as HTMLElement;
   const imageTasks: Promise<void>[] = [];
+  const shadowStyleTasks: Promise<string>[] = [];
   const scrollPairs: [Element, HTMLElement][] = [];
   const stickyPairs: [Element, HTMLElement][] = [];
+  let shadowHostCounter = 0;
 
   const walk = (
-    orig: Element,
+    orig: Element | ShadowRoot,
     copy: Element,
     inScrolled: boolean,
     inSticky: boolean,
@@ -399,6 +451,38 @@ async function cloneNodeWithLiveState(
         }
       }
 
+      // Flatten open Shadow DOM trees (e.g. `<diffs-container>` in PR review
+      // and SourceCode viewers) into light DOM and hoist their shadow styles so
+      // SVG `<foreignObject>` renders them faithfully.
+      if (origChild.shadowRoot) {
+        const hostId = String(++shadowHostCounter);
+        copyChild.setAttribute("data-ws-shadow-host", hostId);
+        shadowStyleTasks.push(
+          collectShadowStyles(
+            origChild.shadowRoot,
+            `[data-ws-shadow-host="${hostId}"]`,
+            cache,
+          ),
+        );
+        const lightNodes = Array.from(copyChild.childNodes);
+        copyChild.replaceChildren();
+        for (const node of Array.from(origChild.shadowRoot.childNodes)) {
+          copyChild.appendChild(node.cloneNode(true));
+        }
+        // Project light-DOM children into default `<slot>` if present.
+        const defaultSlot = copyChild.querySelector("slot:not([name])");
+        if (defaultSlot && lightNodes.length > 0) {
+          defaultSlot.replaceWith(...lightNodes);
+        }
+        walk(
+          origChild.shadowRoot,
+          copyChild,
+          inScrolled || scrolled,
+          scrolled ? false : inSticky || sticky,
+        );
+        continue;
+      }
+
       walk(
         origChild,
         copyChild,
@@ -409,7 +493,10 @@ async function cloneNodeWithLiveState(
   };
 
   walk(root, cloned, false, false);
-  await Promise.all(imageTasks);
+  const [, shadowCssChunks] = await Promise.all([
+    Promise.all(imageTasks),
+    Promise.all(shadowStyleTasks),
+  ]);
 
   // Preserve inner scroll offsets deepest-first so nested scrollers wrap cleanly.
   for (let i = scrollPairs.length - 1; i >= 0; i--) {
@@ -424,7 +511,10 @@ async function cloneNodeWithLiveState(
     freezeStickyElement(orig, copy);
   }
 
-  return cloned;
+  return {
+    cloned,
+    shadowCss: shadowCssChunks.filter(Boolean).join("\n"),
+  };
 }
 
 function loadSvgImage(svgMarkup: string): Promise<HTMLImageElement> {
@@ -472,7 +562,7 @@ export async function captureWindowRegion(
     : viewportHeight;
 
   const assetCache = new Map<string, string | null>();
-  const [cssText, clonedBody] = await Promise.all([
+  const [cssText, { cloned: clonedBody, shadowCss }] = await Promise.all([
     collectStylesheets(assetCache),
     cloneNodeWithLiveState(document.body, assetCache),
   ]);
@@ -505,7 +595,13 @@ export async function captureWindowRegion(
   );
   // Disable enter animations inside the static SVG image so open modals and
   // popovers with `animate-in fade-in-0` render visibly instead of at t=0.
-  styleEl.textContent = `${cssText}\n*, *::before, *::after { animation: none !important; transition: none !important; }`;
+  styleEl.textContent = [
+    cssText,
+    shadowCss,
+    "*, *::before, *::after { animation: none !important; transition: none !important; }",
+  ]
+    .filter(Boolean)
+    .join("\n");
   const headEl = document.createElementNS(
     "http://www.w3.org/1999/xhtml",
     "head",

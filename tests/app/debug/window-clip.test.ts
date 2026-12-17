@@ -136,4 +136,51 @@ describe("captureWindowRegion", () => {
     expect(loadedSvg).toContain("top: 0px");
     expect(loadedSvg).toContain("left: 0px");
   });
+
+  it("flattens open Shadow DOM trees and hoists :host styles so diff viewers render in clips", async () => {
+    Object.defineProperty(window, "innerWidth", {
+      value: 1440,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 900,
+      configurable: true,
+    });
+
+    const host = document.createElement("diffs-container");
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>:host { display: block; color: red; } pre { font-family: monospace; }</style><pre>const key = tenantId;</pre>`;
+    document.body.appendChild(host);
+
+    let loadedSvg = "";
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(value: string) {
+        loadedSvg = decodeURIComponent(
+          value.replace(/^data:image\/svg\+xml;charset=utf-8,/, ""),
+        );
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:shadow-preview");
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillStyle: "",
+      fillRect: vi.fn(),
+      scale: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => {
+      cb(new Blob(["png"], { type: "image/png" }));
+    });
+
+    await captureWindowRegion(null);
+
+    expect(loadedSvg).toContain('data-ws-shadow-host="1"');
+    expect(loadedSvg).toContain(
+      '[data-ws-shadow-host="1"] { display: block; color: red; }',
+    );
+    expect(loadedSvg).toContain("const key = tenantId;");
+  });
 });
