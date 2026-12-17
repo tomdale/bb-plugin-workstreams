@@ -817,14 +817,14 @@ describe("small groups", () => {
       0,
     );
 
-    // Quality follows Prompting (neither has inline parent -> other boundary -> 9px gap)
-    expect(parseFloat((quality as HTMLElement).style.marginTop)).toBe(9);
+    // Quality follows Prompting (neither has inline parent -> other boundary -> 14px gap)
+    expect(parseFloat((quality as HTMLElement).style.marginTop)).toBe(14);
 
     // Studio: App follows Quality (diff owner -> inline boundary -> 22px gap)
     expect(parseFloat((studioApp as HTMLElement).style.marginTop)).toBe(22);
 
-    // Studio › Workstreams follows Studio › App (same parent "Studio" -> 9px gap)
-    expect(parseFloat((studioWs as HTMLElement).style.marginTop)).toBe(9);
+    // Studio › Workstreams follows Studio › App (same parent "Studio" -> 14px gap)
+    expect(parseFloat((studioWs as HTMLElement).style.marginTop)).toBe(14);
 
     // Tools: CLI follows Studio: Workstreams (different parent -> inline boundary -> 22px gap)
     expect(parseFloat((toolsCli as HTMLElement).style.marginTop)).toBe(22);

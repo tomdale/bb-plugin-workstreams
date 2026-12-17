@@ -13,7 +13,7 @@ describe("workstreamGap", () => {
       name: "Studio › Workstreams",
       label: "Studio › Workstreams",
     };
-    expect(workstreamGap(app, workstreams, false)).toBe(9);
+    expect(workstreamGap(app, workstreams, false)).toBe(14);
     expect(workstreamGap(app, workstreams, true)).toBe(0);
   });
 
@@ -27,7 +27,7 @@ describe("workstreamGap", () => {
   it("spaces standalone workstreams without an owner like siblings", () => {
     const prompting = { id: "sec_prompting", name: "Prompting" };
     const quality = { id: "sec_quality", name: "Quality" };
-    expect(workstreamGap(prompting, quality, false)).toBe(9);
+    expect(workstreamGap(prompting, quality, false)).toBe(14);
     expect(workstreamGap(prompting, quality, true)).toBe(0);
   });
 

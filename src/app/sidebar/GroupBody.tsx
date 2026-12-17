@@ -193,6 +193,7 @@ export function CategorizedTrees({
           // the rows' own padding (see `.ws-row`).
           className="ws-category-heading list-none"
           style={{
+            ...color,
             marginTop:
               index === 0
                 ? SIDEBAR_GEOMETRY.category.firstTopGap
@@ -203,7 +204,7 @@ export function CategorizedTrees({
           }}
         >
           <h4
-            className="ws-text-category ws-category-label m-0 truncate"
+            className="ws-text-category ws-category-label m-0 min-w-0 truncate"
             style={color}
           >
             {label ? (

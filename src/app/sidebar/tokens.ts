@@ -16,12 +16,12 @@ export const SIDEBAR_GEOMETRY = {
   category: {
     height: 14,
     firstTopGap: 4,
-    /** Top margin for subsequent categories: 4px catGap + 9px categoryBetween = 13px. */
-    betweenGap: 13,
-    afterGap: 3,
+    /** Top margin for subsequent categories: 4px catGap + 4px categoryBetween = 8px. */
+    betweenGap: 8,
+    afterGap: 2,
   },
   gaps: {
-    item: 9,
+    item: 14,
     /** Between two sidebar sections, above the later heading's own margin. */
     betweenSections: 12,
     inlineBoundary: 22,

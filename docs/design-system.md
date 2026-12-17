@@ -125,8 +125,8 @@ The host font remains the default. Workstreams uses small, legible type for
 dense navigation and reserves larger type for the question, goal, or answer that
 should lead the reader.
 
-Existing role examples—not a global scale—include 13px sidebar rows, 12px
-category labels and sidebar card titles, 11px uppercase sidebar section
+Existing role examples (not a global scale) include 13px sidebar rows, 12px
+sidebar card titles, 11px category labels and uppercase sidebar section
 headings, a 15px semibold plugin-page heading, and a 20px question prompt that
 grows to 22px on coarse-pointer phone layouts. Recap and question cards use
 local type roles and container-aware sizing. Preserve those component-specific

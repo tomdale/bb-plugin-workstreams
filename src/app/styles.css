@@ -1769,9 +1769,38 @@ button.ws-sha-chip[data-copied]:hover {
   font-weight: 450;
 }
 .ws-text-category {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.2;
+}
+/* Category headings render as internal sub-dividers inside a workstream: a
+   quiet label followed by a faint workstream-tinted hairline that collapses
+   away when a long category name truncates. */
+.ws-category-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+.ws-category-heading::after {
+  content: "";
+  flex: 1;
+  min-width: 0;
+  height: 1px;
+  background: color-mix(
+    in oklab,
+    var(--ws-color-light, oklch(46% 0.16 var(--ws-hue, 250))) 16%,
+    var(--border)
+  );
+  opacity: 0.7;
+}
+.dark .ws-category-heading::after {
+  background: color-mix(
+    in oklab,
+    var(--ws-color-dark, oklch(79% 0.13 var(--ws-hue, 250))) 18%,
+    var(--border)
+  );
+  opacity: 0.75;
 }
 /* Weight comes from the row (semibold while unread) and line height
    from its geometry (`rowGeometry`). */
@@ -1816,13 +1845,14 @@ button.ws-sha-chip[data-copied]:hover {
     var(--ws-color-dark, oklch(79% 0.13 var(--ws-hue, 250)))
   );
 }
-/* A category label wears its workstream's color at the name's own strength.
-   The share is written out because the sidebar playground reads it as the
-   default of its strength control. */
+/* A category label draws in a subdued tint of its workstream's color, quieter
+   than the workstream header while staying distinct from neutral read thread
+   titles. The share is written out because the sidebar playground reads it as
+   the default of its strength control. */
 .ws-category-label {
   color: color-mix(
     in oklab,
-    var(--ws-color-light, oklch(46% 0.16 var(--ws-hue, 250))) 100%,
+    var(--ws-color-light, oklch(46% 0.16 var(--ws-hue, 250))) 35%,
     var(--muted-foreground)
   );
 }
@@ -1832,7 +1862,7 @@ button.ws-sha-chip[data-copied]:hover {
 .dark .ws-category-label {
   color: color-mix(
     in oklab,
-    var(--ws-color-dark, oklch(79% 0.13 var(--ws-hue, 250))) 100%,
+    var(--ws-color-dark, oklch(79% 0.13 var(--ws-hue, 250))) 35%,
     var(--muted-foreground)
   );
 }

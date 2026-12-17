@@ -28,17 +28,19 @@ describe.skipIf(browserUnavailable)(
   { timeout: 30_000 },
   () => {
     browserTest(
-      "colors workstream names and category labels alike while leaving status and thread titles neutral",
+      "subdues category labels under their workstream's hue while leaving status and thread titles neutral",
       async ({ page }) => {
         await page.setContent(`<style>${styles}</style>
-          <div style="--ws-hue: 47; --ws-color-light: oklch(42% .1 47); --ws-color-dark: oklch(75% .1 47); --muted-foreground: rgb(130, 130, 130); color: rgb(130, 130, 130)">
+          <div style="--ws-hue: 47; --ws-color-light: oklch(42% .1 47); --ws-color-dark: oklch(75% .1 47); --muted-foreground: rgb(130, 130, 130); --border: rgb(60, 60, 60); color: rgb(130, 130, 130)">
             <span class="ws-mark ws-mark-draft"></span>
             <span class="ws-mark ws-spin ws-spin-dots"></span>
             <span style="--ws-color-light: oklch(58% .12 200); --ws-color-dark: oklch(72% .12 200)">
               <span class="ws-text-prefix">Prefix</span>
             </span>
             <span class="ws-workstream-name">Workstream</span>
-            <h4 class="ws-category-label">Category</h4>
+            <li class="ws-category-heading" style="width: 240px; list-style: none;">
+              <h4 class="ws-text-category ws-category-label" style="margin: 0">Category</h4>
+            </li>
             <span class="thread-title">Thread title</span>
           </div>`);
         for (const dark of [false, true]) {
@@ -46,31 +48,45 @@ describe.skipIf(browserUnavailable)(
             (dark) => document.documentElement.classList.toggle("dark", dark),
             dark,
           );
-          const colors = await page.evaluate(() => ({
-            status: [...document.querySelectorAll(".ws-mark")].map(
-              (el) => getComputedStyle(el).backgroundColor,
-            ),
-            category: getComputedStyle(
-              document.querySelector(".ws-category-label")!,
-            ).color,
-            prefix: getComputedStyle(document.querySelector(".ws-text-prefix")!)
-              .color,
-            name: getComputedStyle(
-              document.querySelector(".ws-workstream-name")!,
-            ).color,
-            title: getComputedStyle(document.querySelector(".thread-title")!)
-              .color,
-          }));
+          const colors = await page.evaluate(() => {
+            const heading = document.querySelector(".ws-category-heading")!;
+            const rule = getComputedStyle(heading, "::after");
+            return {
+              status: [...document.querySelectorAll(".ws-mark")].map(
+                (el) => getComputedStyle(el).backgroundColor,
+              ),
+              category: getComputedStyle(
+                document.querySelector(".ws-category-label")!,
+              ).color,
+              categorySize: getComputedStyle(
+                document.querySelector(".ws-category-label")!,
+              ).fontSize,
+              categoryRuleHeight: rule.height,
+              categoryRuleWidth: Number.parseFloat(rule.width),
+              prefix: getComputedStyle(
+                document.querySelector(".ws-text-prefix")!,
+              ).color,
+              name: getComputedStyle(
+                document.querySelector(".ws-workstream-name")!,
+              ).color,
+              title: getComputedStyle(document.querySelector(".thread-title")!)
+                .color,
+            };
+          });
           expect(colors.status).toEqual([
             "rgba(0, 0, 0, 0)",
             "rgba(0, 0, 0, 0)",
           ]);
-          // A category label has its workstream name's color. `color-mix`
-          // serializes as oklab, so compare its chroma and hue to the name's.
+          // A category label keeps its workstream's hue at a subdued 35%
+          // strength (chroma ~0.035 vs the name's 0.1), paired with a 1px
+          // trailing hairline inside the workstream.
           const category = oklab(colors.category)!;
           expect(category.alpha).toBe(1);
-          expect(category.chroma).toBeCloseTo(0.1, 2);
+          expect(category.chroma).toBeCloseTo(0.035, 2);
           expect(category.hue).toBeCloseTo(47, 0);
+          expect(colors.categorySize).toBe("11px");
+          expect(colors.categoryRuleHeight).toBe("1px");
+          expect(colors.categoryRuleWidth).toBeGreaterThan(20);
           expect(colors.prefix).not.toBe(colors.name);
           // The group in a "Group › Workstream" name wears its own hue,
           // dimmed, rather than the workstream's, so every workstream in
