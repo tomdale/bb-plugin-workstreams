@@ -16,11 +16,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { RpcContract } from "../../server/contract.ts";
-import {
-  parseDueInput,
-  safeTodoUrl,
-  type TodoPriority,
-} from "../../domain/todos.ts";
+import { safeTodoUrl, type TodoPriority } from "../../domain/todos.ts";
 import type { Workstream } from "../../domain/workstreams.ts";
 import { Hint } from "../Hint.tsx";
 import { InlineError } from "../primitives/index.ts";
@@ -219,5 +215,3 @@ export function QuickAddTodo({
     </Popover>
   );
 }
-
-export { parseDueInput };

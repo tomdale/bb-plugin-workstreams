@@ -21,7 +21,7 @@
  * a toggle below the focused ones. Focused workstreams are stored as
  * `focused`. Up Next never moves the open thread's row out from under
  * the user. Its rows open and close their slots on a spring, and a re-ranked
- * row travels to its new slot (see `useSlotList`); other overlay rows open
+ * row travels to its new slot (see `useSpringList`); other overlay rows open
  * and close their height over a fixed duration (see `motion.ts`).
  *
  * Pinned lists the threads the user pinned, in BB's pin order, directly under
@@ -1050,7 +1050,6 @@ function ThreadList({
               moreRef={recentMoreRef}
               lessRef={recentLessRef}
               paddingLeft={recentControlInset}
-              toneClass="text-muted-foreground hover:text-foreground"
               onMore={() => {
                 if (
                   recent.remaining <= recent.nextCount &&
@@ -1442,7 +1441,6 @@ function ThreadList({
                 nextCount={archivedWindow.nextCount}
                 expanded={archivedWindow.expanded}
                 paddingLeft={archivedControlInset}
-                toneClass="text-muted-foreground hover:text-foreground"
                 onMore={() => setArchivedPages((pages) => pages + 1)}
                 onLess={() => setArchivedPages(1)}
               />
@@ -1501,7 +1499,6 @@ function ThreadList({
                 nextCount={snoozedWindow.nextCount}
                 expanded={snoozedWindow.expanded}
                 paddingLeft={snoozedControlInset}
-                toneClass="text-muted-foreground hover:text-foreground"
                 onMore={() => setSnoozedPages((pages) => pages + 1)}
                 onLess={() => setSnoozedPages(1)}
               />

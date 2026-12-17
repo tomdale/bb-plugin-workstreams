@@ -356,10 +356,7 @@ export class NewWork {
   /** A preview was cut off while no banner showed the draft. */
   private previewInterrupted = false;
 
-  constructor(
-    private deps: NewWorkDeps,
-    choice?: Pick<NewWorkState, "identity" | "decision">,
-  ) {
+  constructor(private deps: NewWorkDeps) {
     this.state = {
       text: "",
       identity: null,
@@ -373,7 +370,6 @@ export class NewWork {
       error: null,
       errors: 0,
       events: [],
-      ...choice,
     };
     this.viewState = this.viewSnapshotFromState();
     this.queueIdentityReport();

@@ -598,9 +598,6 @@ function WaitingCountdown({
     </div>
   );
 }
-/** A solid dot: work still in progress. */
-const ACTIVE = "M8 5.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 1 0 0-4.5Z";
-
 /** Where the turn's result stands, above the goal. */
 function StateLine({
   recap,
@@ -661,55 +658,20 @@ function Row({
   );
 }
 
-/**
- * Progress items: solid dots for work still in progress, then checks for
- * finished results, both in the state's accent text color. A working recap
- * with a single shown item reads as plain text.
- */
-function Results({
-  active = [],
-  done,
-  accent,
-}: {
-  active?: RecapItem[];
-  done: RecapItem[];
-  accent: string;
-}) {
+/** Completed results, each marked with a check in the state's accent color. */
+function Results({ done, accent }: { done: RecapItem[]; accent: string }) {
   const body = useBodyClass();
-  const items = [
-    ...active.map((item) => ({ item, path: ACTIVE, label: "In progress" })),
-    ...done.map((item) => ({ item, path: CHECK, label: "Done" })),
-  ];
-  if (active.length > 0 && items.length === 1) {
-    const item = items[0]!.item;
-    return typeof item === "string" ? (
-      <p
-        data-progress="active"
-        className={`m-0 min-w-0 ${body} text-foreground`}
-      >
-        <RecapText text={item} />
-      </p>
-    ) : (
-      <div data-progress="active" className={`min-w-0 ${body} text-foreground`}>
-        <ItemText item={item} />
-      </div>
-    );
-  }
   return (
     <ul className="m-0 list-none space-y-0.5 p-0">
-      {items.map((item, index) => (
+      {done.map((item, index) => (
         <li
           key={index}
-          data-progress={item.path === ACTIVE ? "active" : "done"}
+          data-progress="done"
           className={`${MARK_ROW_CLASS} ${body} text-foreground`}
         >
-          <Glyph
-            path={item.path}
-            filled={item.path === ACTIVE}
-            className={cn(MARK_CLASS, accent)}
-          />
-          <span className="sr-only">{item.label}: </span>
-          <ItemText item={item.item} />
+          <Glyph path={CHECK} className={cn(MARK_CLASS, accent)} />
+          <span className="sr-only">Done: </span>
+          <ItemText item={item} />
         </li>
       ))}
     </ul>
@@ -2001,7 +1963,7 @@ export function RecapCard() {
   // submitting declines the recap; `sending` defers Archive while a turn is
   // running without permanently declining the recap that turn just produced.
   const continuing = !isEmpty || attachmentCount > 0 || isSubmitting;
-  const sending = useContinuing({ drafting: false, isSubmitting, isRunning });
+  const sending = useContinuing({ isSubmitting, isRunning });
   const {
     recap,
     dismissed,

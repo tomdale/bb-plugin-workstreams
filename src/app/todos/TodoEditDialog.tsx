@@ -22,7 +22,7 @@ import {
   type Todo,
   type TodoPriority,
 } from "../../domain/todos.ts";
-import type { Workstream } from "../../domain/workstreams.ts";
+import { takesThreads, type Workstream } from "../../domain/workstreams.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { FormField, InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
@@ -80,7 +80,7 @@ export function TodoEditDialog({
   const workstreamOptions = [
     { value: "", label: "No workstream" },
     ...workstreams
-      .filter((w) => !workstreams.some((child) => child.parentId === w.id))
+      .filter((w) => takesThreads(w.id, workstreams))
       .map((w) => ({ value: w.id, label: w.name }))
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];

@@ -2,7 +2,13 @@
  * The Usage page's data: the report for the chosen range, kept current, and
  * the light status behind the Page menu's mark.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useRealtime, type useRpc } from "@get-bb/plugin-sdk/app";
 import {
   USAGE_RANGES,
@@ -82,7 +88,9 @@ export function useUsageReport(rpc: Rpc) {
   useRealtime("usage", () => void load());
 
   const loadRef = useRef(load);
-  loadRef.current = load;
+  useLayoutEffect(() => {
+    loadRef.current = load;
+  });
 
   const setRange = useCallback((next: UsageRange) => {
     storeRange(next);

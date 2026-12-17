@@ -897,7 +897,9 @@ function DocumentPanel({
                         className="size-3.5 shrink-0"
                       />
                     ),
-                    onClick: () => copy(documentText(item.document)),
+                    onClick: () => {
+                      void copy(documentText(item.document));
+                    },
                   }}
                 />
               </DocumentInteractionsContext.Provider>

@@ -216,7 +216,6 @@ export function UpNextBlock({
               <li
                 key={slot.key}
                 ref={slot.ref}
-                className="ws-home-more-slot"
                 {...presenceProps(slot.leaving ? "leave" : "idle")}
               >
                 <PaginationControls

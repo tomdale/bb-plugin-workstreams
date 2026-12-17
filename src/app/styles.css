@@ -1210,7 +1210,6 @@ body:has([data-ws-suggestions])
 a.ws-chip,
 button.ws-chip,
 a.ws-thread-chip,
-button.ws-thread-chip,
 a.ws-sha-chip,
 button.ws-sha-chip,
 .ws-diff-stat-chip {
@@ -1221,8 +1220,7 @@ a.ws-enhanced-pr-chip {
 }
 a.ws-chip:hover,
 button.ws-chip:hover,
-a.ws-thread-chip:hover,
-button.ws-thread-chip:hover {
+a.ws-thread-chip:hover {
   background: color-mix(
     in oklab,
     var(--ws-chip-tone, var(--muted)) 18%,
@@ -1243,7 +1241,6 @@ a.ws-enhanced-pr-chip[data-tone="muted"]:hover {
 a.ws-chip[data-tone="muted"]:hover,
 button.ws-chip[data-tone="muted"]:hover,
 a.ws-thread-chip[data-tone="muted"]:hover,
-button.ws-thread-chip[data-tone="muted"]:hover,
 a.ws-sha-chip:hover,
 button.ws-sha-chip:hover {
   background: var(

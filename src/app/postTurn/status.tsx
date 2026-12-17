@@ -1,8 +1,6 @@
 import type { CheckResult } from "../../domain/postTurn/document.ts";
 import { CHECK, Glyph, MARK_CLASS } from "../recap/marks.tsx";
 
-export type { CheckResult };
-
 export type StatusShape = {
   word: string;
   path: string;

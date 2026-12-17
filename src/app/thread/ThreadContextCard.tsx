@@ -378,7 +378,6 @@ const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
         tone={info.tone}
         statusLabel={info.statusLabel}
         side="left"
-        align="start"
       >
         {(trigger) => (
           <div

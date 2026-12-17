@@ -144,9 +144,9 @@ function stickyClearanceFor(element: HTMLElement): number {
 export interface EnhancedResponseComposingPlaceholderProps {
   kind: InlineFormKind;
   onShowNow: () => void;
-  /** Delay before showing the bar so already-loaded thread switches never flash. */
-  delayMs?: number;
 }
+
+const COMPOSING_PLACEHOLDER_DELAY_MS = 150;
 
 /**
  * Quiet inline bar shown at the end of a finished turn while its enhanced response
@@ -155,15 +155,16 @@ export interface EnhancedResponseComposingPlaceholderProps {
 export function EnhancedResponseComposingPlaceholder({
   kind,
   onShowNow,
-  delayMs = 150,
 }: EnhancedResponseComposingPlaceholderProps) {
   const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
-    if (delayMs <= 0) return;
-    const timer = setTimeout(() => setElapsed(true), delayMs);
+    const timer = setTimeout(
+      () => setElapsed(true),
+      COMPOSING_PLACEHOLDER_DELAY_MS,
+    );
     return () => clearTimeout(timer);
-  }, [delayMs]);
-  if (delayMs > 0 && !elapsed) return null;
+  }, []);
+  if (!elapsed) return null;
   return (
     <div
       data-ws-enhanced-form-placeholder=""

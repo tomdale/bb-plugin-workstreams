@@ -321,11 +321,7 @@ function BoxBand({
         ) : null}
       </div>
       {footer ? (
-        <div
-          data-ws-band-footer=""
-          data-overflowing={scrollFade.bottom || undefined}
-          className="ws-band-footer shrink-0"
-        >
+        <div data-ws-band-footer="" className="shrink-0">
           {footer}
         </div>
       ) : null}
@@ -369,7 +365,7 @@ export function Band({
   cardRef?: Ref<HTMLElement>;
   /** Ref on a boxed band's internal scroll container. */
   scrollRef?: RefObject<HTMLDivElement | null>;
-  /** Glides the band when a focus change moves it (see `useFlip`). */
+  /** Glides the band when a focus change moves it (see `useSpringFlip`). */
   flipKey?: string;
   style?: CSSProperties;
   children: ReactNode;

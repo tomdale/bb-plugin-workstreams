@@ -37,17 +37,15 @@ export type RowMenuHandlers = {
  */
 export function RowMenu({
   thread,
-  dragging,
   children,
 }: {
   thread: PluginSidebarThread;
-  dragging?: boolean;
   children: ReactNode;
 }) {
   const leaving = useFoldPhase() === "leave";
   if (leaving) return <>{children}</>;
   return (
-    <ThreadActionsContextMenu thread={thread} dragging={dragging}>
+    <ThreadActionsContextMenu thread={thread}>
       {children}
     </ThreadActionsContextMenu>
   );

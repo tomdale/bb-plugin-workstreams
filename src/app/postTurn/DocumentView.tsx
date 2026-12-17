@@ -711,14 +711,12 @@ function RichParagraphs({
   text,
   className,
   diffSpanIndices,
-  wrapperClassName,
   path,
   dataAttr,
 }: {
   text: RichText;
   className: string;
   diffSpanIndices?: ReadonlySet<number>;
-  wrapperClassName?: string;
   path?: string;
   dataAttr?: Record<string, string>;
 }) {
@@ -733,13 +731,7 @@ function RichParagraphs({
     );
   }
   return (
-    <div
-      {...pathProps}
-      {...dataAttr}
-      className={
-        wrapperClassName ? `space-y-2 ${wrapperClassName}` : "space-y-2"
-      }
-    >
+    <div {...pathProps} {...dataAttr} className="space-y-2">
       {paragraphs.map((paragraph, idx) => (
         <p key={idx} className={className}>
           <Rich
@@ -3547,7 +3539,7 @@ function BarsModule({
   );
 }
 
-const SYNTAX_TOKEN_CLASS: Record<SyntaxTokenKind, string | undefined> = {
+export const SYNTAX_TOKEN_CLASS: Record<SyntaxTokenKind, string | undefined> = {
   plain: undefined,
   kw: "text-(--ws-syn-kw)",
   fn: "text-(--ws-syn-fn)",
@@ -5397,13 +5389,11 @@ function DocumentTimestamp({ createdAt }: { createdAt: number }) {
 function EnhancedResponseView({
   document,
   workstream,
-  original,
   showVerdict = false,
   createdAt,
 }: {
   document: EnhancedResponseDocument;
   workstream: DocumentWorkstream | null;
-  original?: DocumentAction;
   showVerdict?: boolean;
   createdAt?: number;
 }) {
@@ -5420,7 +5410,6 @@ function EnhancedResponseView({
   const bodyLeadingRule = hasBody ? leadingBodyRule(document.modules) : null;
   const hasTimestamp = isValidTimestamp(createdAt);
   const hasTopRule = Boolean(label || hasTimestamp);
-  const hasTopRow = Boolean(hasTopRule || original);
   return (
     <section
       data-ws-document=""
@@ -5436,7 +5425,7 @@ function EnhancedResponseView({
         data-has-eyebrow={hasTopRule ? "" : undefined}
         className={`ws-enhanced-header ${hasTopRule ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
       >
-        {hasTopRow ? (
+        {hasTopRule ? (
           <div className="ws-enhanced-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
             {label ? (
               <span
@@ -5446,20 +5435,15 @@ function EnhancedResponseView({
                 {label}
               </span>
             ) : null}
-            {hasTopRule ? (
-              <span
-                aria-hidden="true"
-                className="ws-enhanced-top-rule min-w-0 flex-1"
-              />
-            ) : null}
-            {hasTimestamp || original ? (
+            <span
+              aria-hidden="true"
+              className="ws-enhanced-top-rule min-w-0 flex-1"
+            />
+            {hasTimestamp ? (
               <div
                 className={`flex shrink-0 items-center gap-2${!label ? " ml-auto" : ""}`}
               >
-                {hasTimestamp ? (
-                  <DocumentTimestamp createdAt={createdAt} />
-                ) : null}
-                {original ? <HeaderAction action={original} /> : null}
+                <DocumentTimestamp createdAt={createdAt} />
               </div>
             ) : null}
           </div>
@@ -5467,7 +5451,7 @@ function EnhancedResponseView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className={`ws-t-h1 m-0 text-(--ws-enhanced-ws,var(--foreground)) [text-wrap:balance]${!hasTopRule && original ? " mt-1" : ""}`}
+            className="ws-t-h1 m-0 text-(--ws-enhanced-ws,var(--foreground)) [text-wrap:balance]"
           >
             <Rich text={headline} />
           </h3>
@@ -5477,7 +5461,7 @@ function EnhancedResponseView({
             path="lead"
             dataAttr={{ "data-doc-lead": "" }}
             text={document.lead}
-            className={`ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]${headline ? " mt-2" : hasTopRow ? " mt-1.5" : ""}`}
+            className={`ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]${headline ? " mt-2" : hasTopRule ? " mt-1.5" : ""}`}
           />
         ) : null}
         {document.leadPoints?.length ? (
@@ -5929,7 +5913,6 @@ export function DocumentView({
       <EnhancedResponseView
         document={document}
         workstream={workstream}
-        original={original}
         showVerdict={showVerdict}
         createdAt={createdAt}
       />

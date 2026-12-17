@@ -33,31 +33,16 @@ import { openThreadFilePreview } from "../commit/panel.ts";
 import { Hint } from "../Hint.tsx";
 import { AnimatedCollapse, AnimatedHeight } from "./disclosureMotion.tsx";
 import type { CommitOpener } from "../recap/Sha.tsx";
-import {
-  resolveHighlightFamily,
-  tokenizeCodeLine,
-  type SyntaxTokenKind,
-} from "./codeHighlight.ts";
+import { resolveHighlightFamily, tokenizeCodeLine } from "./codeHighlight.ts";
 import {
   RowDiffContext,
+  SYNTAX_TOKEN_CLASS,
   type DocumentRowDiffContextValue,
 } from "./DocumentView.tsx";
 
 const MAX_DIFFS_PER_ROW = 3;
 const DUMMY_SHA = "0000000";
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;
-
-const SYNTAX_TOKEN_CLASS: Record<SyntaxTokenKind, string | undefined> = {
-  plain: undefined,
-  kw: "text-(--ws-syn-kw)",
-  fn: "text-(--ws-syn-fn)",
-  str: "text-(--ws-syn-str)",
-  num: "text-(--ws-syn-num)",
-  type: "text-(--ws-syn-type)",
-  attr: "text-(--ws-syn-attr)",
-  tag: "text-(--ws-syn-tag)",
-  comment: "text-(--ws-syn-comment) italic",
-};
 
 type PatchRow =
   | { kind: "hunk"; header: string }

@@ -6,7 +6,6 @@ export {
 } from "../Disclosure.tsx";
 export { DraftTextarea } from "../DraftTextarea.tsx";
 export { Hint } from "../Hint.tsx";
-export { SelectField } from "../SelectField.tsx";
 
 export {
   ActionButton,

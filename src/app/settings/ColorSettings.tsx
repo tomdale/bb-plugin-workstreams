@@ -32,11 +32,9 @@ import {
 /** Settings → Workstreams → Style → Colors. Token overrides apply in both normal and vivid modes. */
 export function ColorSettings({
   tokensOpen,
-  defaultTokensOpen = false,
   onTokensOpenChange,
 }: {
   tokensOpen?: boolean;
-  defaultTokensOpen?: boolean;
   onTokensOpenChange?: (open: boolean) => void;
 } = {}) {
   const { prefs, save } = usePrefs();
@@ -92,7 +90,6 @@ export function ColorSettings({
           title="Customize status colors"
           summary={summary}
           open={tokensOpen}
-          defaultOpen={defaultTokensOpen}
           onOpenChange={onTokensOpenChange}
         >
           <StatusColorRows colors={colors} onUpdate={update} />

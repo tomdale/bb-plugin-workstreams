@@ -355,7 +355,6 @@ export function ReviewTriageForm({
   const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
   const [noteVersion, setNoteVersion] = useState(0);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [advancing, setAdvancing] = useState(false);
   const holdKey = `review-triage:${session.session}`;
   const holdRemaining = useSubmitHold(holdKey);
   const holdRemainingRef = useRef(holdRemaining);
@@ -558,7 +557,6 @@ export function ReviewTriageForm({
       clearTimeout(advanceTimerRef.current);
       advanceTimerRef.current = null;
     }
-    setAdvancing(false);
     setLocalError(null);
     setStep(nextStep);
     requestAnimationFrame(() => {
@@ -604,7 +602,6 @@ export function ReviewTriageForm({
         select(nextStep);
         return;
       }
-      setAdvancing(true);
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
       advanceTimerRef.current = setTimeout(() => {
         advanceTimerRef.current = null;
@@ -1347,7 +1344,6 @@ export function ReviewTriageForm({
       ref={modalFormRef}
       data-ws-review-triage-form=""
       data-ws-review-triage-layout="dialog"
-      data-advancing={advancing ? "" : undefined}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       className="flex h-full min-h-0 flex-1 flex-col text-foreground outline-none"

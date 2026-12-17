@@ -180,12 +180,8 @@ export function SidebarSettings() {
       seq: (current?.seq ?? 0) + 1,
     }));
 
-  const updateSidebar = (
-    patch: Partial<Prefs["sidebar"]>,
-    section?: PreviewSectionId,
-  ) => {
+  const updateSidebar = (patch: Partial<Prefs["sidebar"]>) => {
     update({ sidebar: patch });
-    if (section) markEdited(section);
   };
 
   const sectionRow = ({
@@ -694,11 +690,9 @@ export function ActionButtonsMatrix({
 
 export function ThreadsSettings({
   headingMotionOpen,
-  defaultHeadingMotionOpen = false,
   onHeadingMotionOpenChange,
 }: {
   headingMotionOpen?: boolean;
-  defaultHeadingMotionOpen?: boolean;
   onHeadingMotionOpenChange?: (open: boolean) => void;
 } = {}) {
   const { prefs, update, error } = useFeaturePrefs();
@@ -873,7 +867,6 @@ export function ThreadsSettings({
               title="Transition and motion"
               summary={motionSummary}
               open={headingMotionOpen}
-              defaultOpen={defaultHeadingMotionOpen}
               onOpenChange={onHeadingMotionOpenChange}
             >
               <FieldRow

@@ -82,7 +82,7 @@ import {
 } from "./searchStore.ts";
 
 /** Debounce before issuing a remote semantic + archived search RPC. */
-export const HYBRID_SEARCH_DEBOUNCE_MS = 320;
+const HYBRID_SEARCH_DEBOUNCE_MS = 320;
 /** Minimum non-whitespace query length before issuing a remote search RPC. */
 const MIN_REMOTE_QUERY_LEN = 2;
 const MAX_RESULTS_PER_GROUP = 20;
@@ -92,12 +92,6 @@ type WorkstreamDisplay = {
   readonly name: string;
   readonly color: WorkstreamColor;
   readonly prefixColor?: WorkstreamColor;
-};
-
-type FlatEntry = {
-  readonly key: string;
-  readonly group: "recent" | "active" | "archived";
-  readonly hit: ThreadSearchHit;
 };
 
 const SCOPE_OPTIONS: readonly {
@@ -326,24 +320,20 @@ const SearchResultRow = memo(function SearchResultRow({
   );
 });
 
-export function ThreadSearchDialog({
+function ThreadSearchDialog({
   open,
   onOpenChange,
   onNavigate,
-  initialQuery = "",
-  debounceMs = HYBRID_SEARCH_DEBOUNCE_MS,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNavigate?: () => void;
-  initialQuery?: string;
-  debounceMs?: number;
 }) {
   const rpc = useRpc<RpcContract>();
   const navigate = useBbNavigate();
   const listId = useId();
 
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState("");
   const [scope, setScope] = useState<ThreadSearchScope>("all");
   const [workstreamId, setWorkstreamId] = useState<string | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -361,11 +351,9 @@ export function ThreadSearchDialog({
   if (prevOpen !== open) {
     setPrevOpen(open);
     if (open) {
-      setQuery(initialQuery);
+      setQuery("");
       setSelectedIndex(0);
-      if (!initialQuery.trim()) {
-        setRemoteState(null);
-      }
+      setRemoteState(null);
     }
   }
 
@@ -541,13 +529,13 @@ export function ThreadSearchDialog({
                 : "Couldn't reach semantic search.",
           });
         });
-    }, debounceMs);
+    }, HYBRID_SEARCH_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [remoteRequestKey, trimmedQuery, workstreamId, rpc, debounceMs]);
+  }, [remoteRequestKey, trimmedQuery, workstreamId, rpc]);
 
   const recentHits = useMemo(() => {
     if (!open || trimmedQuery.length > 0 || scope === "archived") return [];
@@ -594,26 +582,9 @@ export function ThreadSearchDialog({
     expandedWorkstreamIds,
   ]);
 
-  const flatEntries = useMemo<FlatEntry[]>(() => {
-    if (trimmedQuery.length === 0) {
-      return recentHits.map((hit) => ({
-        key: `recent:${hit.threadId}`,
-        group: "recent",
-        hit,
-      }));
-    }
-    return [
-      ...activeHits.map((hit) => ({
-        key: `active:${hit.threadId}`,
-        group: "active" as const,
-        hit,
-      })),
-      ...archivedHits.map((hit) => ({
-        key: `archived:${hit.threadId}`,
-        group: "archived" as const,
-        hit,
-      })),
-    ];
+  const flatEntries = useMemo<readonly ThreadSearchHit[]>(() => {
+    if (trimmedQuery.length === 0) return recentHits;
+    return [...activeHits, ...archivedHits];
   }, [trimmedQuery, recentHits, activeHits, archivedHits]);
 
   const clampedSelectedIndex =
@@ -624,9 +595,9 @@ export function ThreadSearchDialog({
     setSelectedIndex(clampedSelectedIndex);
   }
 
-  const activeEntry =
+  const activeHit =
     clampedSelectedIndex >= 0 ? flatEntries[clampedSelectedIndex] : undefined;
-  const activeOptionId = activeEntry
+  const activeOptionId = activeHit
     ? `${listId}-opt-${clampedSelectedIndex}`
     : undefined;
 
@@ -685,9 +656,9 @@ export function ThreadSearchDialog({
       setSelectedIndex(count - 1);
       return;
     }
-    if (event.key === "Enter" && activeEntry) {
+    if (event.key === "Enter" && activeHit) {
       event.preventDefault();
-      handleSelectThread(activeEntry.hit.threadId);
+      handleSelectThread(activeHit.threadId);
     }
   };
 
@@ -1074,7 +1045,6 @@ export function ThreadSearchOverlay() {
       open={open}
       onOpenChange={setOpen}
       onNavigate={options.onNavigate}
-      initialQuery={options.initialQuery}
     />
   );
 }

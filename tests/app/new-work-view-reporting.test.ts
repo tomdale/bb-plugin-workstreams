@@ -25,16 +25,13 @@ const preview: Preview = {
   traceId: "trace_1",
 };
 
-function setup(
-  overrides: Partial<NewWorkDeps> = {},
-  choice?: ConstructorParameters<typeof NewWork>[1],
-) {
+function setup(overrides: Partial<NewWorkDeps> = {}) {
   const deps: NewWorkDeps = {
     route: vi.fn(() => new Promise<Preview>(() => {})),
     cancelRoute: vi.fn(),
     ...overrides,
   };
-  const newWork = new NewWork(deps, choice);
+  const newWork = new NewWork(deps);
   return { deps, newWork };
 }
 

@@ -215,7 +215,6 @@ export const ThreadChip = memo(function ThreadChip({
       hasDraft={preview?.hasDraft}
       preview={preview?.popover}
       side="top"
-      align="start"
     >
       {(trigger) => (
         <span className="inline-flex max-w-full min-w-0 align-baseline">

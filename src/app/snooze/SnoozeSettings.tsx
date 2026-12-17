@@ -61,12 +61,10 @@ type Refocus = { readonly id: string; readonly control: "handle" | "delete" };
 
 export function SnoozeSettings({
   wakeOpen,
-  defaultWakeOpen = false,
   onWakeOpenChange,
   includeWakeEvents = true,
 }: {
   wakeOpen?: boolean;
-  defaultWakeOpen?: boolean;
   onWakeOpenChange?: (open: boolean) => void;
   includeWakeEvents?: boolean;
 } = {}) {
@@ -292,7 +290,6 @@ export function SnoozeSettings({
           title="Wake events"
           summary={wakeSummary}
           open={wakeOpen}
-          defaultOpen={defaultWakeOpen}
           onOpenChange={onWakeOpenChange}
         >
           <WakeEventsCard

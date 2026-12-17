@@ -10,8 +10,6 @@
 export type ThreadSearchOpenOptions = {
   /** Optional callback run after a result is selected (e.g. closing mobile sidebar). */
   readonly onNavigate?: () => void;
-  /** Optional initial query to prefill when opening. */
-  readonly initialQuery?: string;
 };
 
 type SearchBridge = {
@@ -28,16 +26,12 @@ export function registerThreadSearchBridge(bridge: SearchBridge): () => void {
   };
 }
 
-export function openThreadSearch(options?: ThreadSearchOpenOptions): boolean {
-  if (!activeBridge) return false;
-  activeBridge.open(options);
-  return true;
+export function openThreadSearch(options?: ThreadSearchOpenOptions): void {
+  activeBridge?.open(options);
 }
 
-export function toggleThreadSearch(options?: ThreadSearchOpenOptions): boolean {
-  if (!activeBridge) return false;
-  activeBridge.toggle(options);
-  return true;
+export function toggleThreadSearch(options?: ThreadSearchOpenOptions): void {
+  activeBridge?.toggle(options);
 }
 
 export function searchShortcutLabel(): string {

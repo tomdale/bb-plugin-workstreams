@@ -286,7 +286,7 @@ export function Queue({
   );
 
   // A sent thread's message counts as handled once a turn after it ends.
-  const { sent, receipt, cleared } = actions;
+  const { sent, receipt, cleared, finishSent } = actions;
   useEffect(() => {
     for (const [id, sentMessage] of sent) {
       const row = rowOf.get(id);
@@ -297,9 +297,9 @@ export function Queue({
         !isRunning(row.thread) &&
         row.thread.latestAttentionAt > sentMessage.at
       )
-        actions.finishSent(id);
+        finishSent(id);
     }
-  }, [sent, rowOf, receipt, actions]);
+  }, [sent, rowOf, receipt, finishSent]);
 
   const live = [
     ...plan.upNext.map((row) => row.thread.id),

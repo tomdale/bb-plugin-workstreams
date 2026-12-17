@@ -73,7 +73,7 @@ export function startThreadForTodo(
 export async function completeTodoWithUndo(
   rpc: Rpc,
   todo: Todo,
-): Promise<boolean> {
+): Promise<void> {
   try {
     await rpc.call("todo_complete", { id: todo.id });
     toast(`Completed "${todo.title}"`, {
@@ -86,24 +86,17 @@ export async function completeTodoWithUndo(
         },
       },
     });
-    return true;
   } catch (error) {
     toast.error(`Couldn't complete todo: ${errorMessage(error)}`);
-    return false;
   }
 }
 
-export async function reopenTodoWithToast(
-  rpc: Rpc,
-  todo: Todo,
-): Promise<boolean> {
+export async function reopenTodoWithToast(rpc: Rpc, todo: Todo): Promise<void> {
   try {
     await rpc.call("todo_reopen", { id: todo.id });
     toast(`Reopened "${todo.title}"`);
-    return true;
   } catch (error) {
     toast.error(`Couldn't reopen todo: ${errorMessage(error)}`);
-    return false;
   }
 }
 
@@ -111,7 +104,7 @@ export async function snoozeTodoWithToast(
   rpc: Rpc,
   todo: Todo,
   until: number | null,
-): Promise<boolean> {
+): Promise<void> {
   try {
     await rpc.call("todo_snooze", { id: todo.id, until });
     if (until === null) {
@@ -128,24 +121,17 @@ export async function snoozeTodoWithToast(
         },
       });
     }
-    return true;
   } catch (error) {
     toast.error(`Couldn't snooze todo: ${errorMessage(error)}`);
-    return false;
   }
 }
 
-export async function deleteTodoWithToast(
-  rpc: Rpc,
-  todo: Todo,
-): Promise<boolean> {
+export async function deleteTodoWithToast(rpc: Rpc, todo: Todo): Promise<void> {
   try {
     await rpc.call("todo_delete", { id: todo.id });
     toast(`Deleted "${todo.title}"`);
-    return true;
   } catch (error) {
     toast.error(`Couldn't delete todo: ${errorMessage(error)}`);
-    return false;
   }
 }
 

@@ -356,7 +356,6 @@
   --ws-enhanced-margin: 8rem;
   --ws-enhanced-gap: var(--ws-track-kv-gap);
   --ws-enhanced-axis: calc(var(--ws-enhanced-margin) + var(--ws-enhanced-gap));
-  --ws-hit-control: 1.75rem;
 
   /* Softened enhanced response semantic finding label tones (light theme). */
   --ws-enhanced-tone-failed: oklch(
@@ -385,7 +384,6 @@
   --ws-radius-surface: var(--radius, 0.5rem);
   --ws-radius-control: calc(var(--ws-radius-surface) - 2px);
   --ws-radius-inline: calc(var(--ws-radius-surface) - 4px);
-  --ws-radius-pill: 9999px;
 }
 @media (max-width: 767px) and (pointer: coarse) {
   :where(
@@ -394,7 +392,6 @@
     [data-bb-plugin-root]:not([data-bb-plugin])
   ) {
     --ws-track-mark: 1.125rem;
-    --ws-hit-control: 2.75rem;
   }
 }
 :where(

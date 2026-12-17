@@ -36,9 +36,6 @@ export type GroupProps = {
    * and its name reads as a label, smaller and muted.
    */
   nested?: boolean;
-  /** A nested header's left padding: the step its parent's rows indent by. */
-  /** Left padding when nested; inherits `--ws-group-slot-indent` by default. */
-  nestedIndent?: number | string;
   collapsed: boolean;
   toggle: (allSiblings?: boolean) => void;
   onNewThread?: () => void;
@@ -60,10 +57,11 @@ export type GroupProps = {
   children: ReactNode;
 };
 
+const NESTED_INDENT = `var(--ws-group-slot-indent, ${childIndent(FULL_SLOT_PX)}px)`;
+
 export function WorkstreamGroup({
   group,
   nested = false,
-  nestedIndent = `var(--ws-group-slot-indent, ${childIndent(FULL_SLOT_PX)}px)`,
   collapsed,
   toggle,
   onNewThread,
@@ -188,7 +186,7 @@ export function WorkstreamGroup({
               style={{
                 height: SIDEBAR_GEOMETRY.workstreamHeader.height,
                 paddingLeft: nested
-                  ? nestedIndent
+                  ? NESTED_INDENT
                   : SIDEBAR_GEOMETRY.workstreamHeader.indent,
               }}
             >

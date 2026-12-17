@@ -275,11 +275,7 @@ export function HomeRow({
             ) : null}
           </span>
           {hasUnsubmittedDraft ? (
-            <span
-              className="ws-home-draft"
-              role="img"
-              aria-label="Unsent draft"
-            >
+            <span role="img" aria-label="Unsent draft">
               ✎
             </span>
           ) : null}
@@ -305,9 +301,7 @@ export function HomeRow({
           aria-label={`${disclosure.open ? "Hide" : "Show"} ${disclosure.count} ${disclosure.count === 1 ? "thread" : "threads"} under ${thread.displayTitle}`}
           onClick={disclosure.toggle}
         >
-          <span className="ws-home-fold-count" aria-hidden="true">
-            {disclosure.count}
-          </span>
+          <span aria-hidden="true">{disclosure.count}</span>
           <DisclosureChevron className="ws-home-chevron" />
         </button>
       ) : null}

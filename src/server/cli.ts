@@ -1060,10 +1060,9 @@ export function registerCli(
                   ? { kind: "entry", ref: options.entry }
                   : undefined,
             });
-            const noCalls =
-              currentPrefs().advanced.debugRecord === false
-                ? "No model traces recorded. Turn on Record model traces in Workstreams settings to record them."
-                : "No model traces recorded yet.";
+            const noCalls = !currentPrefs().advanced.debugRecord
+              ? "No model traces recorded. Turn on Record model traces in Workstreams settings to record them."
+              : "No model traces recorded yet.";
             return {
               exitCode: 0,
               stdout: options.json

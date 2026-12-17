@@ -128,10 +128,6 @@
   --ws-composer-pr-tone: var(--ws-complete-text);
 }
 
-.ws-composer-pr-chip[data-pr-state="draft"] {
-  --ws-composer-pr-tone: var(--muted-foreground);
-}
-
 .ws-composer-pr-chip[data-pr-state="merged"] {
   --ws-composer-pr-tone: var(--ws-pr-merged);
 }

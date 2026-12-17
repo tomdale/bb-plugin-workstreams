@@ -112,7 +112,6 @@ export function ThreadPopover({
   hasDraft,
   preview,
   side = "top",
-  align = "start",
   children,
 }: {
   threadId: string;
@@ -125,13 +124,12 @@ export function ThreadPopover({
   hasDraft?: boolean;
   preview?: ThreadPopoverPreview;
   side?: "top" | "bottom" | "left" | "right";
-  align?: "start" | "center" | "end";
   children: (trigger: ThreadPopoverTrigger) => ReactNode;
 }) {
   return (
     <HoverPopover
       side={side}
-      align={align}
+      align="start"
       allowPen={false}
       describeAnchor={false}
       content={() => (

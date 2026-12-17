@@ -1,9 +1,8 @@
 import { useState } from "react";
 import type { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract, RepairPreview } from "../../server/contract.ts";
-import { ActionButton } from "./../primitives/index.ts";
 import { counted } from "../../domain/plural.ts";
-import { InlineError } from "../primitives/index.ts";
+import { ActionButton, InlineError } from "../primitives/index.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 
 /** Explicit preview/apply keeps workstream tree repairs separate from editing workstreams. */

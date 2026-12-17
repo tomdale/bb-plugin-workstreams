@@ -1,5 +1,4 @@
 import type {
-  ReviewTriageAction,
   ReviewTriageDecision,
   ReviewTriageItemDecision,
   ReviewTriagePullRequest,
@@ -43,13 +42,6 @@ export const SEVERITY_LABEL: Record<ReviewTriageSeverity, string> = {
   blocking: "Blocking",
   non_blocking: "Non-blocking",
   question: "Question",
-};
-
-export const ACTION_LABEL: Record<ReviewTriageAction, string> = {
-  fix: "Fix",
-  reply: "Post reply",
-  defer: "Defer",
-  skip: "Skip",
 };
 
 export const DECISION_LABEL: Record<ReviewTriageDecision, string> = {

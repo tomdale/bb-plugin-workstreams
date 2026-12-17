@@ -11,7 +11,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 type State = Parameters<typeof useContinuing>[0];
-const idle: State = { drafting: false, isSubmitting: false, isRunning: false };
+const idle: State = { isSubmitting: false, isRunning: false };
 
 function render(initial: State) {
   return renderHook((state: State) => useContinuing(state), {
@@ -22,21 +22,12 @@ function render(initial: State) {
 it("turns on at once and off after a quiet beat", () => {
   const hook = render(idle);
   expect(hook.result.current).toBe(false);
-  hook.rerender({ ...idle, drafting: true });
+  hook.rerender({ ...idle, isRunning: true });
   expect(hook.result.current).toBe(true);
   hook.rerender(idle);
   expect(hook.result.current).toBe(true);
   act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
   expect(hook.result.current).toBe(false);
-});
-
-it("bridges the gap between a cleared draft and its pending send", () => {
-  const hook = render({ ...idle, drafting: true });
-  hook.rerender(idle);
-  act(() => vi.advanceTimersByTime(RETURN_DELAY_MS / 2));
-  hook.rerender({ ...idle, isSubmitting: true });
-  act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));
-  expect(hook.result.current).toBe(true);
 });
 
 it("stays on after a submit until its run starts", () => {
@@ -59,8 +50,7 @@ it("gives up on a run that never starts", () => {
 });
 
 it("settles when the host reports submitting and running together", () => {
-  const hook = render({ ...idle, drafting: true });
-  hook.rerender({ ...idle, isSubmitting: true, isRunning: true });
+  const hook = render({ isSubmitting: true, isRunning: true });
   expect(hook.result.current).toBe(true);
   hook.rerender(idle);
   act(() => vi.advanceTimersByTime(RETURN_DELAY_MS));

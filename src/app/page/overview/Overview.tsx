@@ -122,7 +122,7 @@ export function overviewGroup(
   ws: Pick<Workstreams, "projection" | "workstreams">,
   id: string,
 ): Listed | null {
-  if (id === OTHER_ID || id === "other") return ws.projection.other;
+  if (id === OTHER_ID) return ws.projection.other;
   const find = (
     nodes: readonly WorkstreamNode<PluginSidebarThread>[],
   ): WorkstreamNode<PluginSidebarThread> | null => {
@@ -188,6 +188,7 @@ export function Overview({
       !(receipt?.kind === "archived" && receipt.itemId === row.thread.id),
   );
 
+  const { finishSent } = actions;
   // A sent message shows until the turn it started has ended.
   useEffect(() => {
     for (const [threadId, message] of sent) {
@@ -198,9 +199,9 @@ export function Overview({
         !isRunning(thread.thread) &&
         thread.thread.latestAttentionAt > message.at
       )
-        actions.finishSent(threadId);
+        finishSent(threadId);
     }
-  }, [sent, topRows, receipt, actions]);
+  }, [sent, topRows, receipt, finishSent]);
 
   const snooze = (request: SnoozeRequest, when: SnoozeWhen) =>
     snoozeThreads(ws.setSnoozes, request.threads, when, {

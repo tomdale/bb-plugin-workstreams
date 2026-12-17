@@ -91,7 +91,7 @@ function useOrganizer(ws: Workstreams) {
     const timer = setInterval(() => void read(), 1000);
     return () => clearInterval(timer);
   }, [working, read]);
-  return { organizer, suggestions, setSuggestions, read, working };
+  return { organizer, suggestions, setSuggestions, read };
 }
 
 export function OrganizeTab({ ws }: { ws: Workstreams }) {
