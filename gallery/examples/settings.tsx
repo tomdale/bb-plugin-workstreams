@@ -285,7 +285,7 @@ function SettingsExample() {
             </ToolbarRow>
           }
         >
-          <div className="w-full max-w-[480px]">
+          <div className="w-[480px] max-w-full">
             {specimen(layout, disabled)}
           </div>
         </Stage>

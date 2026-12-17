@@ -155,7 +155,7 @@ function QueueHomeExample() {
             />
           }
         >
-          <div className="w-full max-w-[600px]">
+          <div className="w-[600px] max-w-full">
             <Heading
               heading={{
                 path: item.path,

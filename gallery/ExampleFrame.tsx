@@ -164,7 +164,11 @@ export function Stage({
           role={label ? "region" : undefined}
           aria-label={label}
         >
-          {children}
+          {flush ? (
+            children
+          ) : (
+            <div className="gallery-specimen-well">{children}</div>
+          )}
         </div>
       </div>
       {hasFooter && (
@@ -451,6 +455,7 @@ export function Variants({
 export function Variant({
   label,
   wide = false,
+  fit = false,
   note,
   hideLabel = false,
   children,
@@ -463,6 +468,8 @@ export function Variant({
   note?: string;
   /** Spans the whole row, for specimens that need the room. */
   wide?: boolean;
+  /** Shrinks the variant well to hug a compact intrinsic-width specimen. */
+  fit?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -470,6 +477,7 @@ export function Variant({
       role="group"
       aria-label={label}
       className="gallery-variant"
+      data-fit={fit || undefined}
       style={wide ? { gridColumn: "1 / -1" } : undefined}
     >
       {!hideLabel && (

@@ -84,7 +84,7 @@ function ComposerBannersExample() {
           sources={["src/app/pullRequests/ThreadPullRequests.tsx"]}
           source={composerBannersSource}
         >
-          <div className="flex w-full max-w-2xl flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2">
+          <div className="flex w-[42rem] max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2">
             {[
               { pr: samplePrFailing, watch: sampleWatchActive },
               { pr: samplePrApproved, watch: sampleWatchSpendCap },

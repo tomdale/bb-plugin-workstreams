@@ -441,7 +441,7 @@ function OverlaysExample() {
             <Variant label="Dialog, saving" note="Pending mutation">
               <StaticDialog busy />
             </Variant>
-            <Variant label="Popover, open" note="Anchored options">
+            <Variant label="Popover, open" note="Anchored options" fit>
               <div className="w-64 max-w-full space-y-3 rounded-md border bg-popover p-3 text-popover-foreground shadow-md">
                 <p className="text-sm font-medium">Options</p>
                 <Button type="button" size="sm" variant="outline">

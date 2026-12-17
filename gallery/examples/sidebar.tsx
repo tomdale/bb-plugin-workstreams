@@ -403,7 +403,7 @@ function SidebarExample() {
               const primary = prs[0]!;
               if (!badge) return null;
               return (
-                <Variant key={label} label={label}>
+                <Variant key={label} label={label} fit>
                   <div className="inline-flex items-center rounded-md border border-border bg-sidebar px-3 py-2 text-xs">
                     <RowPullRequestBadge
                       primary={primary}

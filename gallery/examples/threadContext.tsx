@@ -104,14 +104,14 @@ function ThreadContextExample() {
           source={threadContextSource}
         >
           <Variants minWidth="13rem">
-            <Variant label="Automatic" note="Assigned by organizer">
+            <Variant label="Automatic" note="Assigned by organizer" fit>
               <WorkstreamButton
                 label="Core Storage › Caching"
                 isAutomatic
                 onClick={() => record("Opened workstream picker (Automatic)")}
               />
             </Variant>
-            <Variant label="Moved manually" note="Pinned by user">
+            <Variant label="Moved manually" note="Pinned by user" fit>
               <WorkstreamButton
                 label="Workstreams: Gallery"
                 isAutomatic={false}
@@ -119,7 +119,7 @@ function ThreadContextExample() {
                 onClick={() => record("Opened workstream picker (Manual)")}
               />
             </Variant>
-            <Variant label="Inherited" note="Copied from parent thread">
+            <Variant label="Inherited" note="Copied from parent thread" fit>
               <WorkstreamButton
                 label="Release Tools"
                 isAutomatic
@@ -127,7 +127,7 @@ function ThreadContextExample() {
                 onClick={() => record("Opened workstream picker (Inherited)")}
               />
             </Variant>
-            <Variant label="Fork (read-only)" note="Follows source thread">
+            <Variant label="Fork (read-only)" note="Follows source thread" fit>
               <WorkstreamButton
                 label="Core Storage › Caching"
                 isAutomatic
@@ -135,10 +135,10 @@ function ThreadContextExample() {
                 disabled
               />
             </Variant>
-            <Variant label="Classifying" note="Analysis running">
+            <Variant label="Classifying" note="Analysis running" fit>
               <WorkstreamButton label={null} isAutomatic isClassifying />
             </Variant>
-            <Variant label="No workstream" note="Unfiled thread">
+            <Variant label="No workstream" note="Unfiled thread" fit>
               <WorkstreamButton
                 label={null}
                 isAutomatic={false}

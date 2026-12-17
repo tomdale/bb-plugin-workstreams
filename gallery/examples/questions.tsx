@@ -371,7 +371,6 @@ function QuestionExample() {
       <div className="gallery-section">
         <Stage
           size="lg"
-          align="center"
           label="Question form"
           sources={[
             "src/app/question/question-form.tsx",

@@ -323,7 +323,6 @@ function PrApprovalExample() {
       <div className="gallery-section">
         <Stage
           size="lg"
-          align="center"
           label="Pull request approval"
           sources={["src/app/prApproval/PrApprovalForm.tsx"]}
           source={prApprovalSource}

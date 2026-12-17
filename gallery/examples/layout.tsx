@@ -167,7 +167,7 @@ function LayoutShowcase() {
           sources={["src/app/layout/index.ts", "src/app/styles.css"]}
           source={layoutSource}
         >
-          <div className="w-full max-w-[640px]">
+          <div className="w-[640px] max-w-full">
             <SurfaceSpecimen />
           </div>
         </Stage>
@@ -230,7 +230,7 @@ function LayoutShowcase() {
       >
         <Stage align="center">
           {/* An interactive MarkRow's hover fill bleeds 8px past its text. */}
-          <div className="w-full max-w-[560px] px-2">
+          <div className="w-[560px] max-w-full px-2">
             <RowsSpecimen />
           </div>
         </Stage>
