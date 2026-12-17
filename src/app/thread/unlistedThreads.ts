@@ -24,8 +24,10 @@ export type UnlistedThread = {
 const MAX_BATCH = 20;
 
 class UnlistedThreadStore {
-  /** Resolved thread metadata, or `null` when unreadable / missing. */
+  /** Resolved thread metadata, or `null` when confirmed missing. */
   private readonly cache = new Map<string, UnlistedThread | null>();
+  /** Transiently failed lookups: show `null` while mounted, retry on next subscription. */
+  private readonly failed = new Set<string>();
   private readonly pending = new Set<string>();
   private readonly inFlight = new Set<string>();
   private readonly listeners = new Map<string, Set<() => void>>();
@@ -34,7 +36,8 @@ class UnlistedThreadStore {
   constructor(private readonly rpc: Rpc) {}
 
   snapshot(threadId: string): UnlistedThread | null | undefined {
-    return this.cache.get(threadId);
+    if (this.cache.has(threadId)) return this.cache.get(threadId);
+    return this.failed.has(threadId) ? null : undefined;
   }
 
   subscribe(threadId: string, listener: () => void): () => void {
@@ -60,6 +63,7 @@ class UnlistedThreadStore {
       this.inFlight.has(threadId)
     )
       return;
+    this.failed.delete(threadId);
     this.pending.add(threadId);
     if (!this.flushScheduled) {
       this.flushScheduled = true;
@@ -93,7 +97,7 @@ class UnlistedThreadStore {
         () => {
           for (const id of batch) {
             this.inFlight.delete(id);
-            this.cache.set(id, null);
+            this.failed.add(id);
             this.notify(id);
           }
         },

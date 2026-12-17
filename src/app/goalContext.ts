@@ -15,6 +15,8 @@ type GoalContext = {
   title: string;
   /** The analyzed desired outcome, retained while later turns run. */
   goal: string | null;
+  /** The effective (parent-aware) native section ID, or null when unassigned. */
+  sectionId: string | null;
   /** The thread's workstream with its identity hue, or null when in no workstream. */
   workstream: { name: string; color: WorkstreamColor } | null;
 };
@@ -66,10 +68,11 @@ export function useGoalContext(threadId: string | null): GoalContext | null {
     return {
       title,
       goal: goal && goal !== title ? goal : null,
+      sectionId,
       workstream:
         selected.section && hue !== null && level !== null
           ? { name: selected.section.name, color: { hue, level } }
           : null,
     };
-  }, [selected, settledGoal, hue, level]);
+  }, [selected, settledGoal, sectionId, hue, level]);
 }

@@ -127,4 +127,41 @@ describe("rankSimilarThreads", () => {
       "t_archived",
     ]);
   });
+
+  it("produces permutation-invariant rankings across near-tie scores", () => {
+    // Vectors whose dot products with [1, 0] are 0.5000, 0.5008, and 0.5016 —
+    // within ACTIVE_TIE_EPSILON pairwise, which previously broke sort transitivity.
+    const vec = (cos: number) =>
+      normalizeVector([cos, Math.sqrt(Math.max(0, 1 - cos * cos))]);
+    const centered = new Map<string, Float32Array>([
+      ["t_src", normalizeVector([1, 0])],
+      ["a", vec(0.5)],
+      ["b", vec(0.5008)],
+      ["c", vec(0.5016)],
+    ]);
+    const items = [
+      candidate("a", { updatedAt: 3 }),
+      candidate("b", { updatedAt: 2 }),
+      candidate("c", { updatedAt: 1 }),
+    ];
+    const perms = [
+      [items[0]!, items[1]!, items[2]!],
+      [items[0]!, items[2]!, items[1]!],
+      [items[1]!, items[0]!, items[2]!],
+      [items[1]!, items[2]!, items[0]!],
+      [items[2]!, items[0]!, items[1]!],
+      [items[2]!, items[1]!, items[0]!],
+    ];
+    const orders = perms.map((candidates) =>
+      rankSimilarThreads({
+        source: candidate("t_src"),
+        sourceVector: centered.get("t_src")!,
+        centeredVectors: centered,
+        candidates,
+      }).map((r) => r.threadId),
+    );
+    for (const order of orders) {
+      expect(order).toEqual(orders[0]);
+    }
+  });
 });

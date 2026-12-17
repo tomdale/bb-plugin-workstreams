@@ -15,7 +15,6 @@ import {
   SNOOZED_LIMIT,
   UP_NEXT_SHOWN,
 } from "../../domain/prefs.ts";
-import { DEFAULT_WAKE_EVENTS } from "../../domain/wake.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
 import { useRecapPrefs } from "../recap/prefs.ts";
@@ -39,7 +38,7 @@ import { SelectField } from "../SelectField.tsx";
 import {
   PullRequestWakeEvents,
   SnoozeSettings,
-  WakeEventsCard,
+  WakeEventsSettings,
 } from "../snooze/SnoozeSettings.tsx";
 import { useSpinner } from "../spinner.ts";
 import { useSharedServerState } from "../serverState.ts";
@@ -102,7 +101,7 @@ export function WorkstreamsSettings() {
   const { prefs: recapPrefs } = useRecapPrefs();
   const { prefs: presentationPrefs } = usePresentationPrefs();
   const spinner = useSpinner();
-  const { server, saveSnoozePrefs } = useSharedServerState();
+  const { server } = useSharedServerState();
   const spendState = useSpendState();
 
   const [query, setQuery] = useState("");
@@ -366,6 +365,9 @@ export function WorkstreamsSettings() {
               : undefined
           }
         />
+        {spendState.error ? (
+          <InlineError size="sm">{spendState.error}</InlineError>
+        ) : null}
         {filtering ? (
           <FilteredSettingsView
             matches={matches}
@@ -384,8 +386,6 @@ export function WorkstreamsSettings() {
             prefs={prefs}
             update={update}
             error={error}
-            server={server}
-            saveSnoozePrefs={saveSnoozePrefs}
             spendState={spendState}
             registerSectionRef={(id, node) => {
               if (node) sectionRefs.current[id] = node;
@@ -415,8 +415,6 @@ function FilteredSettingsView({
   prefs,
   update,
   error,
-  server,
-  saveSnoozePrefs,
   spendState,
   registerSectionRef,
 }: {
@@ -430,8 +428,6 @@ function FilteredSettingsView({
   prefs: ReturnType<typeof useFeaturePrefs>["prefs"];
   update: ReturnType<typeof useFeaturePrefs>["update"];
   error: string | null;
-  server: ReturnType<typeof useSharedServerState>["server"];
-  saveSnoozePrefs: ReturnType<typeof useSharedServerState>["saveSnoozePrefs"];
   spendState: ReturnType<typeof useSpendState>;
   registerSectionRef: (id: SettingsSectionId, node: HTMLElement | null) => void;
 }) {
@@ -532,24 +528,10 @@ function FilteredSettingsView({
     if (entry.id === "recaps.card") return <RecapCardSettings />;
     if (entry.id === "recaps.enhanced") return <EnhancedResponsesRow />;
     if (entry.id === "github.prWakeEvents") return <PullRequestWakeEvents />;
-    if (entry.id === "snooze.presets") return <SnoozeSettings />;
+    if (entry.id === "snooze.presets")
+      return <SnoozeSettings includeWakeEvents={false} />;
     if (entry.id === "snooze.events") {
-      if (!server.loaded)
-        return (
-          <p className="text-xs text-muted-foreground">Loading wake events…</p>
-        );
-      return (
-        <WakeEventsCard
-          events={server.snoozePrefs.events}
-          filterQuery={query}
-          onChange={(event, on) =>
-            void saveSnoozePrefs({ events: { [event]: on } })
-          }
-          onResetAll={() =>
-            void saveSnoozePrefs({ events: { ...DEFAULT_WAKE_EVENTS } })
-          }
-        />
-      );
+      return <WakeEventsSettings filterQuery={query} />;
     }
     if (entry.id === "style.spinner") return <SpinnerSettings />;
     if (!prefs) return <LoadingState label="Loading settings…" />;

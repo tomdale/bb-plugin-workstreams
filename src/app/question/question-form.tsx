@@ -346,7 +346,11 @@ interface QuestionInputBlockProps {
   onSelectOther: () => void;
   onFreeTextChange: (value: string) => void;
   onNotesChange: (value: string) => void;
-  onAttachmentsChange: (attachments: QuestionAttachment[]) => void;
+  onAttachmentsChange: (
+    next:
+      | QuestionAttachment[]
+      | ((current: QuestionAttachment[]) => QuestionAttachment[]),
+  ) => void;
   onShortcutSubmit: () => void;
   /** What Enter does in the answer field: go to the next question or submit. */
   advance: "next" | "submit";
@@ -400,7 +404,7 @@ function QuestionInputBlock({
           return { ...attachment, projectId: projectId! };
         }),
       );
-      onAttachmentsChange([...state.otherAttachments, ...uploaded]);
+      onAttachmentsChange((current) => [...current, ...uploaded]);
     } catch (error) {
       setAttachmentError(
         error instanceof Error ? error.message : String(error),
@@ -1114,10 +1118,13 @@ export function QuestionForm({
             onNotesChange={(value) =>
               handleTextDraft(currentQuestion, "notes", value)
             }
-            onAttachmentsChange={(attachments) =>
+            onAttachmentsChange={(next) =>
               updateQuestionState(currentQuestion, (state) => ({
                 ...state,
-                otherAttachments: attachments,
+                otherAttachments:
+                  typeof next === "function"
+                    ? next(state.otherAttachments)
+                    : next,
               }))
             }
             onShortcutSubmit={handleAdvance}

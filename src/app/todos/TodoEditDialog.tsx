@@ -98,12 +98,19 @@ export function TodoEditDialog({
       setError("Link must start with http:// or https://");
       return;
     }
-    let dueAt: number | null = null;
-    if (dueDate.trim()) {
-      dueAt = parseDueInput(dueDate.trim());
-      if (dueAt === null) {
-        setError("Enter a valid due date (YYYY-MM-DD).");
-        return;
+    const initialDueDate = toDateInputValue(todo.dueAt);
+    const trimmedDueDate = dueDate.trim();
+    const dueDateChanged = trimmedDueDate !== initialDueDate;
+    let dueAt: number | null | undefined = undefined;
+    if (dueDateChanged) {
+      if (trimmedDueDate) {
+        dueAt = parseDueInput(trimmedDueDate);
+        if (dueAt === null) {
+          setError("Enter a valid due date (YYYY-MM-DD).");
+          return;
+        }
+      } else {
+        dueAt = null;
       }
     }
     setSaving(true);
@@ -115,7 +122,7 @@ export function TodoEditDialog({
         notes: notes.trim() || null,
         url: trimmedUrl || null,
         priority,
-        dueAt,
+        ...(dueAt !== undefined ? { dueAt } : {}),
         workstreamId: workstreamId || null,
         threadId: threadId.trim() || null,
       });

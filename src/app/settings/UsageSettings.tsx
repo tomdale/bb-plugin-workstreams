@@ -346,8 +346,10 @@ export function UsageSettings({
           resuming={status.resuming}
         />
       ) : null}
-      {(error ?? status.error) ? (
-        <InlineError size="sm">{error ?? status.error}</InlineError>
+      {(error ?? (showStatus ? status.error : null)) ? (
+        <InlineError size="sm">
+          {error ?? (showStatus ? status.error : null)}
+        </InlineError>
       ) : null}
       <FieldGroup
         title="Spend limits"

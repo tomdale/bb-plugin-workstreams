@@ -190,6 +190,24 @@ describe("todos RPC, state slice, agent tool, and CLI", () => {
       todo: { status: string };
     };
     expect(completed.todo.status).toBe("done");
+
+    await expect(
+      tool!.execute(
+        { action: "add", title: "Bad WS", workstream: "nonexistent-ws" },
+        { threadId: "t1", projectId: "proj_1" } as never,
+      ),
+    ).rejects.toThrow(/Workstream not found/);
+
+    await expect(
+      tool!.execute(
+        {
+          action: "update",
+          id: added.todo.id,
+          workstream: "nonexistent-ws",
+        },
+        { threadId: "t1", projectId: "proj_1" } as never,
+      ),
+    ).rejects.toThrow(/Workstream not found/);
   });
 
   it("supports bb workstreams todo CLI subcommands", async () => {

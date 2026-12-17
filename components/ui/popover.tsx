@@ -160,7 +160,10 @@ const PopoverContent = React.forwardRef<
         >
           <div
             ref={ref}
-            className={cn("overflow-y-auto px-4 pt-2 pb-4", className)}
+            className={cn(
+              "overflow-y-auto px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
+              className,
+            )}
             {...domProps}
             style={{ ...style, ...COMPACT_SHEET_CONTENT_STYLE }}
           >

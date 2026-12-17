@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { usePortalScopeProps } from "@/lib/portal-scope";
 import {
   computeTodoUpNextPriority,
   formatDueLabel,
@@ -87,6 +88,7 @@ export function TodosView({
   focusId: string | null;
 }) {
   const navigate = useBbNavigate();
+  const portalScope = usePortalScopeProps();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [workstreamFilter, setWorkstreamFilter] = useState<string>("");
@@ -516,6 +518,7 @@ export function TodosView({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        aria-label={`Start thread for "${todo.title}"`}
                         className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                         onClick={() =>
                           startThreadForTodo(todo, navigate, {
@@ -535,6 +538,7 @@ export function TodosView({
                           type="button"
                           variant="ghost"
                           size="sm"
+                          aria-label={`Wake "${todo.title}"`}
                           className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                           onClick={() =>
                             void snoozeTodoWithToast(ws.rpc, todo, null)
@@ -560,6 +564,7 @@ export function TodosView({
                         </Hint>
                         <DropdownMenu.Portal>
                           <DropdownMenu.Content
+                            {...portalScope}
                             align="end"
                             sideOffset={4}
                             className={snoozeMenuContentClass}

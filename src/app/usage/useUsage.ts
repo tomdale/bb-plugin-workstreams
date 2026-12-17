@@ -81,6 +81,9 @@ export function useUsageReport(rpc: Rpc) {
   }, [load, bumpRequest]);
   useRealtime("usage", () => void load());
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
   const setRange = useCallback((next: UsageRange) => {
     storeRange(next);
     setRangeState(next);
@@ -91,13 +94,13 @@ export function useUsageReport(rpc: Rpc) {
     setResuming(true);
     try {
       await rpc.call("usageResume", null);
-      await load();
+      await loadRef.current();
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
       setResuming(false);
     }
-  }, [rpc, load]);
+  }, [rpc]);
 
   const current = report?.range === range;
   return {

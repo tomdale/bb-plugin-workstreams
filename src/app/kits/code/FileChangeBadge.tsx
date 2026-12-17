@@ -56,6 +56,7 @@ export function FileChangeBadge({
   const meta = FILE_CHANGE_META[kind];
   return (
     <span
+      role="img"
       aria-label={meta.label}
       className={cn(
         "inline-flex w-3.5 shrink-0 justify-center font-mono text-[11px] font-semibold",

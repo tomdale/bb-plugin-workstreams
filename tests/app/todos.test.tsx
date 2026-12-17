@@ -3,6 +3,7 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkstreamsPage } from "../../src/app/page/Page.tsx";
+import { TodoEditDialog } from "../../src/app/todos/TodoEditDialog.tsx";
 import { HomeSection } from "../../src/app/home/HomeSection.tsx";
 import { WorkstreamsThreadList } from "../../src/app/sidebar/ThreadList.tsx";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
@@ -258,6 +259,43 @@ describe("todos UI integration", () => {
         expect.objectContaining({ title: "Follow up on launch blockers" }),
       ),
     );
+    slot.lifecycle.unmount();
+  });
+
+  it("omits dueAt on save when editing a todo without changing its date, preserving time-of-day", async () => {
+    const morningDeadline = new Date(2026, 11, 20, 9, 30, 0, 0).getTime();
+    const todo = makeTodo({
+      id: "todo_morning",
+      title: "Morning standup prep",
+      dueAt: morningDeadline,
+    });
+    const todoUpdate = vi.fn(async (_input: unknown) => ({ todo }));
+    const onClose = vi.fn();
+    const slot = renderSlot(
+      {
+        component: () => (
+          <TodoEditDialog
+            open={true}
+            todo={todo}
+            workstreams={[]}
+            onClose={onClose}
+          />
+        ),
+      },
+      {},
+      { rpc: { todo_update: todoUpdate } },
+    );
+
+    const titleInput = slot.getByDisplayValue("Morning standup prep");
+    fireEvent.change(titleInput, {
+      target: { value: "Updated standup prep" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: /Save/i }));
+
+    await waitFor(() => expect(todoUpdate).toHaveBeenCalledTimes(1));
+    const sent = todoUpdate.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sent.title).toBe("Updated standup prep");
+    expect("dueAt" in sent).toBe(false);
     slot.lifecycle.unmount();
   });
 });

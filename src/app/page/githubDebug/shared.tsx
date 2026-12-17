@@ -2,6 +2,7 @@
  * Shared compact primitives for the GitHub & pull request debug view:
  * clickable thread and GitHub links.
  */
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { safeExternalUrl } from "../../pullRequests/model.ts";
@@ -22,7 +23,7 @@ export function ThreadLinkButton({
   );
 }
 
-/** Opens a validated http/https GitHub URL in a new browser tab. */
+/** Opens a validated http/https GitHub URL following BB's link preference. */
 export function ExternalPrLink({
   url,
   label,
@@ -33,14 +34,12 @@ export function ExternalPrLink({
   const safe = safeExternalUrl(url);
   if (!safe) return null;
   return (
-    <a
+    <UrlLink
       href={safe}
-      target="_blank"
-      rel="noopener noreferrer"
       aria-label={label}
       className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <Icon name="ExternalLink" aria-hidden className="size-3.5" />
-    </a>
+    </UrlLink>
   );
 }

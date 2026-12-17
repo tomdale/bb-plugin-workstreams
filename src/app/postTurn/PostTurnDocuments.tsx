@@ -28,7 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Stack } from "../layout/index.ts";
-import { CopyButton } from "../primitives/index.ts";
+import { CopyButton, useCopyFeedback } from "../primitives/index.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import {
   UrlLink,
@@ -816,15 +816,10 @@ function DocumentPanel({
           onClick: () => readAloud.toggle(threadId, speechText),
         }
       : undefined;
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback();
   const enhancedResponseHostRef = useRef<HTMLDivElement>(null);
   useEnhancedResponseOverhang(enhancedResponseHostRef, enhanced);
   useCollapsibleScrollAnchor(enhancedResponseHostRef);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_500);
-    return () => clearTimeout(timer);
-  }, [copied]);
   if (!enhanced && showOriginal) {
     return (
       <div
@@ -902,15 +897,7 @@ function DocumentPanel({
                         className="size-3.5 shrink-0"
                       />
                     ),
-                    onClick: () => {
-                      // A refused clipboard leaves the label as it was.
-                      void navigator.clipboard
-                        ?.writeText(documentText(item.document))
-                        .then(
-                          () => setCopied(true),
-                          () => {},
-                        );
-                    },
+                    onClick: () => copy(documentText(item.document)),
                   }}
                 />
               </DocumentInteractionsContext.Provider>

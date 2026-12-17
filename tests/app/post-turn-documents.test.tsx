@@ -745,20 +745,21 @@ describe("PostTurnDocuments", () => {
   });
 
   it("copies the complete text form, folded rows included", async () => {
-    const writeText = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
     const target = row(T1);
-    mount(() => [{ messageId: T1, document: DEPLOYED_CHANGE }]);
+    const { slot } = mount(() => [
+      { messageId: T1, document: DEPLOYED_CHANGE },
+    ]);
     await waitFor(() => expect(drawn(target)).toHaveLength(1));
     const copy = [...target.querySelectorAll("button")].find((button) =>
       button.textContent?.includes("Copy"),
     )!;
     fireEvent.click(copy);
-    expect(writeText).toHaveBeenCalledWith(documentText(DEPLOYED_CHANGE));
-    expect(writeText.mock.calls[0]![0]).toContain(
+    await waitFor(() =>
+      expect(slot.experimental_clipboardWrites).toContainEqual({
+        text: documentText(DEPLOYED_CHANGE),
+      }),
+    );
+    expect(slot.experimental_clipboardWrites[0]!.text).toContain(
       "Test suite: passed (2,104 passed, 0 failed, 1 skipped)",
     );
     await waitFor(() => expect(copy.textContent).toContain("Copied"));
@@ -1098,19 +1099,18 @@ describe("plan documents", () => {
   });
 
   it("copies the plan's text form", async () => {
-    const writeText = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-    const { target } = mountPlan();
+    const { target, slot } = mountPlan();
     await waitFor(() => expect(plan(target)).not.toBeNull());
     fireEvent.click(
       [...target.querySelectorAll("button")].find((b) =>
         b.textContent?.includes("Copy"),
       )!,
     );
-    expect(writeText).toHaveBeenCalledWith(documentText(SETTINGS_PLAN));
+    await waitFor(() =>
+      expect(slot.experimental_clipboardWrites).toContainEqual({
+        text: documentText(SETTINGS_PLAN),
+      }),
+    );
   });
 });
 

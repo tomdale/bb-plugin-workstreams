@@ -221,12 +221,17 @@ export function rankSimilarThreads(options: {
     });
   }
 
+  // Quantize scores into deterministic buckets of width ACTIVE_TIE_EPSILON so
+  // sorting is a strict weak ordering (transitive and permutation-invariant)
+  // while still preferring active and more recent threads within near-ties.
+  const bucketOf = (score: number) => Math.round(score / ACTIVE_TIE_EPSILON);
   ranked.sort((a, b) => {
-    const scoreDiff = b.score - a.score;
-    if (Math.abs(scoreDiff) > ACTIVE_TIE_EPSILON) return scoreDiff;
+    const bucketDiff = bucketOf(b.score) - bucketOf(a.score);
+    if (bucketDiff !== 0) return bucketDiff;
     if (a.isArchived !== b.isArchived) return a.isArchived ? 1 : -1;
     return (
       b.updatedAt - a.updatedAt ||
+      b.score - a.score ||
       b.semanticScore - a.semanticScore ||
       a.threadId.localeCompare(b.threadId)
     );

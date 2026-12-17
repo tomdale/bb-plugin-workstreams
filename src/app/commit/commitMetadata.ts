@@ -35,6 +35,7 @@ function cacheKey(
 
 class CommitMetadataStore {
   private readonly cache = new Map<string, CommitMetadataLookup>();
+  private readonly failed = new Set<string>();
   private readonly inFlight = new Set<string>();
   private readonly listeners = new Map<string, Set<() => void>>();
 
@@ -45,7 +46,9 @@ class CommitMetadataStore {
     sha: string,
     url?: string,
   ): CommitMetadataLookup {
-    return this.cache.get(cacheKey(environmentId, sha, url)) ?? LOADING;
+    const key = cacheKey(environmentId, sha, url);
+    if (this.cache.has(key)) return this.cache.get(key)!;
+    return this.failed.has(key) ? UNAVAILABLE : LOADING;
   }
 
   subscribe(
@@ -77,6 +80,7 @@ class CommitMetadataStore {
     url?: string,
   ): void {
     if (this.cache.has(key) || this.inFlight.has(key)) return;
+    this.failed.delete(key);
     this.inFlight.add(key);
     const input = {
       ...(environmentId ? { environmentId } : {}),
@@ -91,7 +95,7 @@ class CommitMetadataStore {
       },
       () => {
         this.inFlight.delete(key);
-        this.cache.set(key, UNAVAILABLE);
+        this.failed.add(key);
         this.notify(key);
       },
     );

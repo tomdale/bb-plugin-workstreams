@@ -1,5 +1,6 @@
 import { memo } from "react";
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { usePortalScopeProps } from "@/lib/portal-scope";
 
 /**
  * A term with an explanatory tooltip. `quiet` hides the info button until
@@ -14,6 +15,7 @@ export const ActivityTerm = memo(function ActivityTerm({
   description: string;
   quiet?: boolean;
 }) {
+  const portalScope = usePortalScopeProps();
   return (
     <span className="inline-flex items-center gap-1">
       <span>{label}</span>
@@ -43,6 +45,7 @@ export const ActivityTerm = memo(function ActivityTerm({
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content
+              {...portalScope}
               side="top"
               sideOffset={5}
               collisionPadding={12}

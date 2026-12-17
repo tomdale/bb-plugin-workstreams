@@ -181,7 +181,7 @@ function HomeScreen({
         </p>
       ) : (
         <>
-          {plan.upNext || (ws.showUpNext && ws.todos.length > 0) ? (
+          {plan.upNext || hasActiveTodos ? (
             <UpNextBlock
               rows={plan.upNext?.rows ?? []}
               more={plan.upNext?.more ?? []}

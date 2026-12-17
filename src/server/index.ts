@@ -1435,6 +1435,28 @@ export default async function plugin(bb: BbPluginApi) {
         } else {
           summary = fields.error ?? fields.result?.reason ?? "failed";
         }
+        const sharedInput = {
+          title,
+          goal: goal ?? null,
+          digest: digest ?? null,
+          ...(recentRequests?.length
+            ? { recentRequests: [...recentRequests] }
+            : {}),
+          ...(priorEnhancedResponses?.length
+            ? { priorEnhancedResponses: [...priorEnhancedResponses] }
+            : {}),
+          ...(threadPullRequests?.length
+            ? { pullRequests: [...threadPullRequests] }
+            : {}),
+          workstream,
+          workspaceRoot: workspaceRoot ?? null,
+          userPrompt: userPrompt ?? null,
+          ...(isFirstTurn ? { isFirstTurn: true } : {}),
+          ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
+          ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
+          ...(interactiveForm ? { interactiveForm } : {}),
+          recap: recap ?? null,
+        };
         return traces.add(
           {
             at: started,
@@ -1448,44 +1470,9 @@ export default async function plugin(bb: BbPluginApi) {
             provider: PROVIDER,
             thinking: THINKING,
             system: PRESENTATION_SYSTEM_PROMPT,
-            prompt: presentationRequest({
-              response,
-              title,
-              goal: goal ?? null,
-              digest: digest ?? null,
-              ...(recentRequests?.length ? { recentRequests } : {}),
-              ...(priorEnhancedResponses?.length
-                ? { priorEnhancedResponses }
-                : {}),
-              ...(threadPullRequests?.length
-                ? { pullRequests: threadPullRequests }
-                : {}),
-              workstream,
-              workspaceRoot: workspaceRoot ?? null,
-              userPrompt: userPrompt ?? null,
-              ...(isFirstTurn ? { isFirstTurn: true } : {}),
-              ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
-              ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
-              recap: recap ?? null,
-            }),
+            prompt: presentationRequest({ response, ...sharedInput }),
             input: boundedJson({
-              title,
-              goal: goal ?? null,
-              digest: digest ?? null,
-              ...(recentRequests?.length ? { recentRequests } : {}),
-              ...(priorEnhancedResponses?.length
-                ? { priorEnhancedResponses }
-                : {}),
-              ...(threadPullRequests?.length
-                ? { pullRequests: threadPullRequests }
-                : {}),
-              workstream,
-              workspaceRoot: workspaceRoot ?? null,
-              userPrompt: userPrompt ?? null,
-              ...(isFirstTurn ? { isFirstTurn: true } : {}),
-              ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
-              ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
-              recap: recap ?? null,
+              ...sharedInput,
               responseChars: response.length,
             }),
             response: lastAttempt?.response ?? null,

@@ -63,10 +63,12 @@ export function SnoozeSettings({
   wakeOpen,
   defaultWakeOpen = false,
   onWakeOpenChange,
+  includeWakeEvents = true,
 }: {
   wakeOpen?: boolean;
   defaultWakeOpen?: boolean;
   onWakeOpenChange?: (open: boolean) => void;
+  includeWakeEvents?: boolean;
 } = {}) {
   const { server, saveSnoozePrefs, refresh } = useSharedServerState();
   const [error, setError] = useState<string | null>(null);
@@ -284,20 +286,57 @@ export function SnoozeSettings({
           />
         </FieldList>
       </FieldGroup>
-      <FieldDisclosure
-        variant="header"
-        title="Wake events"
-        summary={wakeSummary}
-        open={wakeOpen}
-        defaultOpen={defaultWakeOpen}
-        onOpenChange={onWakeOpenChange}
-      >
-        <WakeEventsCard
-          events={events}
-          onChange={(event, on) => change({ events: { [event]: on } })}
-          onResetAll={() => change({ events: { ...DEFAULT_WAKE_EVENTS } })}
-        />
-      </FieldDisclosure>
+      {includeWakeEvents ? (
+        <FieldDisclosure
+          variant="header"
+          title="Wake events"
+          summary={wakeSummary}
+          open={wakeOpen}
+          defaultOpen={defaultWakeOpen}
+          onOpenChange={onWakeOpenChange}
+        >
+          <WakeEventsCard
+            events={events}
+            onChange={(event, on) => change({ events: { [event]: on } })}
+            onResetAll={() => change({ events: { ...DEFAULT_WAKE_EVENTS } })}
+          />
+        </FieldDisclosure>
+      ) : null}
+    </div>
+  );
+}
+
+export function WakeEventsSettings({
+  filterQuery = "",
+}: {
+  filterQuery?: string;
+}) {
+  const { server, saveSnoozePrefs } = useSharedServerState();
+  const [error, setError] = useState<string | null>(null);
+  if (!server.loaded) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {server.ready ? "Couldn't load wake events." : "Loading wake events…"}
+      </p>
+    );
+  }
+  const save = (events: Partial<Record<WakeEvent, boolean>>) => {
+    setError(null);
+    void saveSnoozePrefs({ events }).catch((cause: unknown) =>
+      setError(
+        cause instanceof Error ? cause.message : "Couldn't save the change.",
+      ),
+    );
+  };
+  return (
+    <div className="space-y-2">
+      <WakeEventsCard
+        events={server.snoozePrefs.events}
+        filterQuery={filterQuery}
+        onChange={(event, on) => save({ [event]: on })}
+        onResetAll={() => save({ ...DEFAULT_WAKE_EVENTS })}
+      />
+      {error ? <InlineError size="sm">{error}</InlineError> : null}
     </div>
   );
 }

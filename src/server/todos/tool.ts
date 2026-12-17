@@ -116,8 +116,14 @@ export const workstreamsTodoParameters = z
 function resolveWorkstreamId(
   workstreams: WorkstreamStore,
   raw: string,
-): string | null {
-  return workstreams.findByIdentifier(raw)?.id ?? null;
+): string {
+  const found = workstreams.findByIdentifier(raw);
+  if (!found) {
+    throw new Error(
+      `Workstream not found: "${raw}". Use an existing workstream name or ID, or pass null to clear.`,
+    );
+  }
+  return found.id;
 }
 
 function todoSummary(todo: Todo, workstreams: WorkstreamStore, now: number) {

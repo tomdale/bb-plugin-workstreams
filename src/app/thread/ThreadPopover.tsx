@@ -321,7 +321,9 @@ export function ThreadPopoverBody({
     preview && "projectName" in preview
       ? (preview.projectName ?? null)
       : liveProjectName;
-  const sectionId = thread?.sectionId ?? null;
+  const sectionId = goalContext
+    ? goalContext.sectionId
+    : (thread?.sectionId ?? null);
   const sectionName = useSidebarThreadsSelector(
     useCallback(
       ({ sections }) =>
