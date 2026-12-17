@@ -31,10 +31,19 @@ import {
 } from "react";
 import { UrlLink, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import {
+  CardActionFooter,
+  CardModalCloseButton,
+  CardModalShell,
+  cancelSubmitHold,
+  isTypingTarget,
+  setSubmitHoldUndoHandler,
+  startSubmitHold,
+  useSubmitHold,
+} from "../kits/cards/index.ts";
 import {
   FOOTER_BUTTON_CLASS,
   KeyChip,
@@ -102,12 +111,6 @@ import {
   type FindingDraft,
   type ReviewStep,
 } from "./pr-review-state.ts";
-import {
-  cancelSubmitHold,
-  setSubmitHoldUndoHandler,
-  startSubmitHold,
-  useSubmitHold,
-} from "./submitHold.ts";
 
 /** Seconds the reviewer has to undo a submission. */
 export const UNDO_SECONDS = 5;
@@ -269,19 +272,6 @@ function envelopeOf(
       ? { pendingReviewStrategy: session.envelope.pendingReviewStrategy }
       : {}),
   };
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.tagName === "TEXTAREA" ||
-    target.tagName === "SELECT" ||
-    (target.tagName === "INPUT" &&
-      !["button", "checkbox", "radio"].includes(
-        (target as HTMLInputElement).type,
-      ))
-  );
 }
 
 function initialStep(
@@ -1335,174 +1325,182 @@ export function PrReviewForm({
       : null;
 
   const renderModalFooter = () => (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-surface-recessed px-5 py-2.5">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
-        disabled={busy}
-        onClick={() => {
-          cancelHold();
-          setExpanded(false);
-          onDismiss();
-        }}
-      >
-        Dismiss
-      </Button>
-      {footerError ? (
-        <p
-          role="alert"
-          className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-        >
-          {footerError}
-        </p>
-      ) : null}
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {footerStatus}
-        {holdRemaining !== null ? (
+    <CardActionFooter
+      variant="modal"
+      leftClassName={footerError ? "flex-1 gap-2" : undefined}
+      left={
+        <>
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-            onClick={cancelHold}
-            aria-keyshortcuts="Escape"
+            variant="ghost"
+            className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
+            disabled={busy}
+            onClick={() => {
+              cancelHold();
+              setExpanded(false);
+              onDismiss();
+            }}
           >
-            Undo
+            Dismiss
           </Button>
-        ) : step.kind === "submit" ? (
-          <>
-            {findings.length > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-                disabled={disabled}
-                onClick={() => move(-1)}
-              >
-                Back
-              </Button>
-            ) : null}
-            <Hint
-              label={
-                blockedReason ??
-                (streaming ? "Waiting for remaining findings" : "Submit")
-              }
+          {footerError ? (
+            <p
+              role="alert"
+              className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
             >
-              <span>
+              {footerError}
+            </p>
+          ) : null}
+        </>
+      }
+      right={
+        <>
+          {footerStatus}
+          {holdRemaining !== null ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+              onClick={cancelHold}
+              aria-keyshortcuts="Escape"
+            >
+              Undo
+            </Button>
+          ) : step.kind === "submit" ? (
+            <>
+              {findings.length > 0 ? (
                 <Button
                   type="button"
                   size="sm"
-                  className={FOOTER_BUTTON_CLASS}
-                  disabled={
-                    hasNotes
-                      ? disabled || streaming || (!submittable && !streaming)
-                      : !canPost
-                  }
-                  onClick={startSubmit}
-                  aria-keyshortcuts="Meta+Enter"
+                  variant="outline"
+                  className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+                  disabled={disabled}
+                  onClick={() => move(-1)}
                 >
-                  {hasNotes
-                    ? notesLabel(counts.discuss)
-                    : submitLabel(
-                        reviewEvent,
-                        submitCommentCount(reviewEvent, counts, session),
-                      )}
+                  Back
                 </Button>
-              </span>
-            </Hint>
-          </>
-        ) : current && currentDraft ? (
-          <>
-            <Hint
-              label={
-                <>
-                  Skip this finding<KeyChip variant="quiet">S</KeyChip>
-                </>
-              }
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-pressed={currentDraft.decision === "skip"}
-                aria-keyshortcuts="S"
-                className={cn(
-                  "bg-background/60",
-                  FOOTER_BUTTON_CLASS,
-                  currentDraft.decision === "skip" && "bg-accent",
-                )}
-                disabled={disabled}
-                onClick={() => decide("skip", { advance: true })}
+              ) : null}
+              <Hint
+                label={
+                  blockedReason ??
+                  (streaming ? "Waiting for remaining findings" : "Submit")
+                }
               >
-                {currentDraft.decision === "skip" ? "Skipped" : "Skip"}
-              </Button>
-            </Hint>
-            <Hint
-              label={
-                <>
-                  Ask the agent about this finding
-                  <KeyChip variant="quiet">D</KeyChip>
-                </>
-              }
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-pressed={currentDraft.decision === "discuss"}
-                aria-keyshortcuts="D"
-                className={cn(
-                  "bg-background/60",
-                  FOOTER_BUTTON_CLASS,
-                  currentDraft.decision === "discuss" && "bg-accent",
-                )}
-                disabled={disabled || isWithdrawn(current, currentDraft)}
-                onClick={() => openNote()}
-              >
-                Discuss
-              </Button>
-            </Hint>
-            <Hint
-              label={
-                approveReason ?? (
+                <span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className={FOOTER_BUTTON_CLASS}
+                    disabled={
+                      hasNotes
+                        ? disabled || streaming || (!submittable && !streaming)
+                        : !canPost
+                    }
+                    onClick={startSubmit}
+                    aria-keyshortcuts="Meta+Enter"
+                  >
+                    {hasNotes
+                      ? notesLabel(counts.discuss)
+                      : submitLabel(
+                          reviewEvent,
+                          submitCommentCount(reviewEvent, counts, session),
+                        )}
+                  </Button>
+                </span>
+              </Hint>
+            </>
+          ) : current && currentDraft ? (
+            <>
+              <Hint
+                label={
                   <>
-                    Approve and go to the next finding
-                    <KeyChip variant="quiet">A</KeyChip>
+                    Skip this finding<KeyChip variant="quiet">S</KeyChip>
                   </>
-                )
-              }
-            >
-              <span>
+                }
+              >
                 <Button
                   type="button"
                   size="sm"
-                  aria-pressed={currentDraft.decision === "post"}
-                  aria-keyshortcuts="A"
-                  className={FOOTER_BUTTON_CLASS}
-                  disabled={
-                    disabled ||
-                    advancing ||
-                    isWithdrawn(current, currentDraft) ||
-                    approveReason !== null
-                  }
-                  onClick={() => decide("post", { advance: true })}
+                  variant="outline"
+                  aria-pressed={currentDraft.decision === "skip"}
+                  aria-keyshortcuts="S"
+                  className={cn(
+                    "bg-background/60",
+                    FOOTER_BUTTON_CLASS,
+                    currentDraft.decision === "skip" && "bg-accent",
+                  )}
+                  disabled={disabled}
+                  onClick={() => decide("skip", { advance: true })}
                 >
-                  {currentDraft.decision === "post" ? (
-                    <Icon name="Check" className="size-3.5" aria-hidden />
-                  ) : null}
-                  {currentDraft.decision === "post"
-                    ? "Approved"
-                    : "Approve comment"}
+                  {currentDraft.decision === "skip" ? "Skipped" : "Skip"}
                 </Button>
-              </span>
-            </Hint>
-          </>
-        ) : null}
-      </div>
-    </div>
+              </Hint>
+              <Hint
+                label={
+                  <>
+                    Ask the agent about this finding
+                    <KeyChip variant="quiet">D</KeyChip>
+                  </>
+                }
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-pressed={currentDraft.decision === "discuss"}
+                  aria-keyshortcuts="D"
+                  className={cn(
+                    "bg-background/60",
+                    FOOTER_BUTTON_CLASS,
+                    currentDraft.decision === "discuss" && "bg-accent",
+                  )}
+                  disabled={disabled || isWithdrawn(current, currentDraft)}
+                  onClick={() => openNote()}
+                >
+                  Discuss
+                </Button>
+              </Hint>
+              <Hint
+                label={
+                  approveReason ?? (
+                    <>
+                      Approve and go to the next finding
+                      <KeyChip variant="quiet">A</KeyChip>
+                    </>
+                  )
+                }
+              >
+                <span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    aria-pressed={currentDraft.decision === "post"}
+                    aria-keyshortcuts="A"
+                    className={FOOTER_BUTTON_CLASS}
+                    disabled={
+                      disabled ||
+                      advancing ||
+                      isWithdrawn(current, currentDraft) ||
+                      approveReason !== null
+                    }
+                    onClick={() => decide("post", { advance: true })}
+                  >
+                    {currentDraft.decision === "post" ? (
+                      <Icon name="Check" className="size-3.5" aria-hidden />
+                    ) : null}
+                    {currentDraft.decision === "post"
+                      ? "Approved"
+                      : "Approve comment"}
+                  </Button>
+                </span>
+              </Hint>
+            </>
+          ) : null}
+        </>
+      }
+    />
   );
 
   const stepContent = !expanded ? null : step.kind === "submit" ? (
@@ -1714,62 +1712,71 @@ export function PrReviewForm({
         ) : null}
       </div>
 
-      <div className="-mx-4 -mb-3 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 bg-surface-recessed px-4 py-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className={cn("-ml-2 px-2", COLLAPSED_FOOTER_BUTTON_CLASS)}
-          disabled={busy}
-          onClick={() => {
-            cancelHold();
-            setExpanded(false);
-            onDismiss();
-          }}
-        >
-          Dismiss
-        </Button>
-        {footerError ? (
-          <p
-            role="alert"
-            className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-          >
-            {footerError}
-          </p>
-        ) : null}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {holdRemaining !== null ? (
-            <>
-              {footerStatus}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className={cn(
-                  "bg-background/60",
-                  COLLAPSED_FOOTER_BUTTON_CLASS,
-                )}
-                onClick={cancelHold}
+      <CardActionFooter
+        variant="card"
+        className="shrink-0 py-1.5"
+        leftClassName={footerError ? "flex-1 gap-2" : undefined}
+        left={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={cn("-ml-2 px-2", COLLAPSED_FOOTER_BUTTON_CLASS)}
+              disabled={busy}
+              onClick={() => {
+                cancelHold();
+                setExpanded(false);
+                onDismiss();
+              }}
+            >
+              Dismiss
+            </Button>
+            {footerError ? (
+              <p
+                role="alert"
+                className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
               >
-                Undo
-              </Button>
-            </>
-          ) : (
-            <>
-              {busy ? footerStatus : null}
-              <Button
-                type="button"
-                size="sm"
-                className={COLLAPSED_FOOTER_BUTTON_CLASS}
-                disabled={busy}
-                onClick={() => openModal()}
-              >
-                {openReviewLabel(counts, streaming)}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+                {footerError}
+              </p>
+            ) : null}
+          </>
+        }
+        right={
+          <>
+            {holdRemaining !== null ? (
+              <>
+                {footerStatus}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className={cn(
+                    "bg-background/60",
+                    COLLAPSED_FOOTER_BUTTON_CLASS,
+                  )}
+                  onClick={cancelHold}
+                >
+                  Undo
+                </Button>
+              </>
+            ) : (
+              <>
+                {busy ? footerStatus : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  className={COLLAPSED_FOOTER_BUTTON_CLASS}
+                  disabled={busy}
+                  onClick={() => openModal()}
+                >
+                  {openReviewLabel(counts, streaming)}
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
     </div>
   );
 
@@ -1800,24 +1807,7 @@ export function PrReviewForm({
         trailing={
           <>
             {progressReadout}
-            <Hint
-              label={
-                <>
-                  Close<KeyChip variant="quiet">Esc</KeyChip>
-                </>
-              }
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Close"
-                onClick={() => setExpanded(false)}
-                className="size-7 text-muted-foreground hover:text-foreground"
-              >
-                <Icon name="X" className="size-4" aria-hidden />
-              </Button>
-            </Hint>
+            <CardModalCloseButton onClose={() => setExpanded(false)} />
           </>
         }
       />
@@ -1881,28 +1871,17 @@ export function PrReviewForm({
   return (
     <>
       {renderCollapsedCard()}
-      <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent
-          hideCloseButton
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            modalFormRef.current?.focus({ preventScroll: true });
-          }}
-          onEscapeKeyDown={(event) => {
-            // Escape undoes a pending submission rather than hiding it, and
-            // inside a field it leaves that field's mode, not the dialog.
-            if (holdRemainingRef.current !== null) {
-              event.preventDefault();
-              cancelHold();
-            } else if (isTypingTarget(event.target)) event.preventDefault();
-          }}
-          className="flex h-[min(92dvh,64rem)] w-[min(96vw,84rem)] max-w-[84rem] flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-[84rem]"
-        >
-          <DialogTitle className="sr-only">{heading}</DialogTitle>
-          {modalSurface}
-        </DialogContent>
-      </Dialog>
+      <CardModalShell
+        open={expanded}
+        onOpenChange={setExpanded}
+        title={heading}
+        size="wide"
+        focusRef={modalFormRef}
+        holdRemainingRef={holdRemainingRef}
+        onCancelHold={cancelHold}
+      >
+        {modalSurface}
+      </CardModalShell>
     </>
   );
 }

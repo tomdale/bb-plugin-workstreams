@@ -5,15 +5,18 @@
  * muted undecided, and the wide bar the finding on screen. While findings
  * stream in, the slots still to come pulse softly.
  */
-import { memo, type KeyboardEvent } from "react";
+import { memo } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { DisclosureChevron } from "../Disclosure.tsx";
+import {
+  StepRail,
+  moveStepFocus,
+  type StepRailTone,
+} from "../kits/cards/index.ts";
 import type {
   PrReviewSession,
   PrReviewStoredFinding,
 } from "../../server/prReview/contracts.ts";
-import { Hint } from "../Hint.tsx";
 import {
   groupFindings,
   isWithdrawn,
@@ -29,6 +32,15 @@ function markFor(finding: PrReviewStoredFinding, draft: FindingDraft): Mark {
   if (isWithdrawn(finding, draft)) return "skip";
   return draft.decision;
 }
+
+const STEP_SELECTOR = "[data-ws-pr-review-step]";
+
+const STEP_TONE: Record<Mark, StepRailTone> = {
+  post: "complete",
+  skip: "skip",
+  discuss: "discuss",
+  undecided: "undecided",
+};
 
 const MARK_LABEL: Record<Mark, string> = {
   post: "comment approved",
@@ -55,28 +67,6 @@ function isActive(step: ReviewStep, id: string | "submit") {
   return id === "submit"
     ? step.kind === "submit"
     : step.kind === "finding" && step.id === id;
-}
-
-function moveFocus(event: KeyboardEvent<HTMLElement>) {
-  const step =
-    event.key === "ArrowRight" || event.key === "ArrowDown"
-      ? 1
-      : event.key === "ArrowLeft" || event.key === "ArrowUp"
-        ? -1
-        : 0;
-  if (step === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>(
-      "[data-ws-pr-review-step]",
-    ),
-  );
-  const current = buttons.indexOf(event.target as HTMLButtonElement);
-  if (current < 0) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const next = buttons[(current + step + buttons.length) % buttons.length];
-  next?.focus();
-  next?.click();
 }
 
 export interface FindingRailProps {
@@ -127,113 +117,44 @@ export const FindingRail = memo(function FindingRail({
       ? "Submit review"
       : `${index + 1} of ${findings.length}`;
   return (
-    <div
-      className={cn(
-        "flex min-w-0 shrink-0 items-center gap-2.5",
-        borderless ? "pt-0.5" : "mb-1.5 border-b border-border pb-1",
-      )}
-    >
-      <div
-        role="toolbar"
-        aria-label="Findings"
-        tabIndex={-1}
-        onKeyDown={moveFocus}
-        className="-ml-1 flex shrink-0 flex-wrap items-center"
-      >
-        {findings.map((finding, position) => {
-          const draft = drafts[finding.id]!;
-          const mark = markFor(finding, draft);
-          const active = highlightActive && isActive(step, finding.id);
-          return (
-            <Hint key={finding.id} label={finding.title}>
-              <button
-                type="button"
-                data-ws-pr-review-step=""
-                data-mark={mark}
-                aria-current={active ? "step" : undefined}
-                aria-label={`Finding ${position + 1} of ${expected}: ${finding.title}, ${MARK_LABEL[mark]}`}
-                onClick={() => onSelect({ kind: "finding", id: finding.id })}
-                className="group flex cursor-pointer items-center px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-4"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "block h-[7px] rounded-full transition-[width,background-color,border-color] duration-150 motion-reduce:transition-none",
-                    dotClass(mark, active),
-                  )}
-                />
-              </button>
-            </Hint>
-          );
-        })}
-        {Array.from({ length: Math.max(0, pending) }, (_, slot) => (
-          <span
-            key={`pending-${slot}`}
-            data-ws-pr-review-pending=""
-            aria-hidden="true"
-            className="flex items-center px-1 py-2"
-          >
-            <span
-              className="block size-[7px] animate-pulse rounded-full bg-foreground/25 motion-reduce:animate-none"
-              style={{ animationDelay: `${slot * 120}ms` }}
-            />
-          </span>
-        ))}
-        <Hint
-          label={
-            <>
-              Submit review<KeyChip variant="quiet">G</KeyChip>
-            </>
-          }
-        >
-          <button
-            type="button"
-            data-ws-pr-review-step=""
-            aria-current={
-              highlightActive && step.kind === "submit" ? "step" : undefined
-            }
-            aria-label="Submit review"
-            aria-keyshortcuts="G"
-            onClick={() => onSelect({ kind: "submit" })}
-            className={cn(
-              "ml-1 flex cursor-pointer items-center rounded px-1 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-              highlightActive && step.kind === "submit"
-                ? "text-(--ws-needs-input-text)"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Icon name="Check" className="size-3.5" aria-hidden />
-          </button>
-        </Hint>
-      </div>
-      {(indexToggle && findings.length > 1) || showProgress ? (
-        <div className="ml-auto flex shrink-0 items-center gap-3">
-          {indexToggle && findings.length > 1 ? (
-            <button
-              type="button"
-              aria-expanded={indexToggle.open}
-              aria-controls={indexToggle.controlsId}
-              onClick={indexToggle.onToggle}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-            >
-              <DisclosureChevron
-                open={indexToggle.open}
-                className="size-3 text-current"
-              />
-              All findings
-            </button>
-          ) : null}
-          {showProgress ? (
-            <span
-              aria-live="polite"
-              className="text-xs font-medium tabular-nums text-muted-foreground"
-            >
-              {progress}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+    <StepRail
+      label="Findings"
+      items={findings.map((finding, position) => {
+        const mark = markFor(finding, drafts[finding.id]!);
+        return {
+          id: finding.id,
+          hint: finding.title,
+          ariaLabel: `Finding ${position + 1} of ${expected}: ${finding.title}, ${MARK_LABEL[mark]}`,
+          tone: STEP_TONE[mark],
+          mark,
+          active: highlightActive && isActive(step, finding.id),
+          onSelect: () => onSelect({ kind: "finding", id: finding.id }),
+        };
+      })}
+      pendingCount={pending}
+      terminalStep={{
+        hint: (
+          <>
+            Submit review<KeyChip variant="quiet">G</KeyChip>
+          </>
+        ),
+        ariaLabel: "Submit review",
+        ariaKeyShortcuts: "G",
+        active: highlightActive && step.kind === "submit",
+        onSelect: () => onSelect({ kind: "submit" }),
+      }}
+      progress={progress}
+      showProgress={showProgress}
+      borderless={borderless}
+      dotSize="sm"
+      stepDataAttr="data-ws-pr-review-step"
+      pendingDataAttr="data-ws-pr-review-pending"
+      indexToggle={
+        indexToggle && findings.length > 1
+          ? { ...indexToggle, label: "All findings" }
+          : undefined
+      }
+    />
   );
 });
 
@@ -265,7 +186,7 @@ export function InlineFindingIndex({
       id={id}
       aria-label="All findings"
       data-ws-pr-review-index=""
-      onKeyDown={moveFocus}
+      onKeyDown={(event) => moveStepFocus(event, STEP_SELECTOR)}
       className="max-h-72 shrink-0 overflow-y-auto border-b border-border/70 bg-surface-recessed/50 px-5 py-2.5"
     >
       <div className="space-y-2.5">
@@ -379,7 +300,7 @@ export function FindingList({
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <nav
       aria-label="Findings"
-      onKeyDown={moveFocus}
+      onKeyDown={(event) => moveStepFocus(event, STEP_SELECTOR)}
       className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border/70 bg-surface-recessed/40"
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">

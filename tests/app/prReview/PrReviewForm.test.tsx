@@ -17,7 +17,7 @@ vi.mock("sonner", () => ({ toast }));
 import type { TrackedPullRequest } from "../../../src/domain/pullRequests.ts";
 import * as FindingCodeModule from "../../../src/app/prReview/FindingCode.tsx";
 import { PrReviewForm } from "../../../src/app/prReview/PrReviewForm.tsx";
-import { clearAllSubmitHolds } from "../../../src/app/prReview/submitHold.ts";
+import { clearAllSubmitHolds } from "../../../src/app/kits/cards/index.ts";
 import { CODE, finding, session } from "./fixtures.ts";
 
 beforeEach(() => sessionStorage.clear());

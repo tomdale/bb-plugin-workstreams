@@ -10,7 +10,6 @@ import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Split } from "../layout/index.ts";
 import {
   ThreadMentionMarkdown,
@@ -23,7 +22,7 @@ import {
   type PrReviewStoredFinding,
 } from "../../server/prReview/contracts.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
-import { DETAILS_CLASS } from "../question/question-presentation.tsx";
+import { CARD_DETAILS_CLASS, MarkdownEditor } from "../kits/cards/index.ts";
 import {
   EVENT_DESCRIPTION,
   EVENT_LABEL,
@@ -43,7 +42,6 @@ import {
   RadioCardGroup,
   RadioCardOption,
   SectionHeading,
-  SegmentedControl,
   TextButton,
 } from "../primitives/index.ts";
 
@@ -354,7 +352,7 @@ export function SubmitStep({
               <div className="mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border bg-background px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
                 <ThreadMentionMarkdown
                   content={pendingSummary}
-                  className={DETAILS_CLASS}
+                  className={CARD_DETAILS_CLASS}
                 />
               </div>
             </section>
@@ -392,64 +390,47 @@ export function SubmitStep({
             </section>
           ) : null}
           <section aria-label="Review summary">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <SectionHeading variant="title">Summary</SectionHeading>
-              <SegmentedControl<SummaryView>
-                label="Summary view"
-                variant="subtle"
-                value={summaryView}
-                disabled={disabled}
-                onChange={onSummaryView}
-                options={[
-                  { value: "preview", label: "Preview" },
-                  { value: "markdown", label: "Markdown" },
-                ]}
-              />
-            </div>
-            <div
-              className={cn(
-                "mt-1.5 min-w-0 overflow-y-auto rounded-md border border-border bg-background",
+            <MarkdownEditor<SummaryView>
+              heading="Summary"
+              viewLabel="Summary view"
+              view={summaryView}
+              onViewChange={onSummaryView}
+              viewOptions={[
+                { value: "preview", label: "Preview" },
+                { value: "markdown", label: "Markdown" },
+              ]}
+              value={envelope.summary}
+              onChange={(summary) => onEnvelope({ summary })}
+              textareaLabel="Review summary markdown"
+              maxLength={MAX_REVIEW_SUMMARY_LENGTH}
+              disabled={disabled}
+              onEscapeView="preview"
+              containerClassName={cn(
+                "min-w-0 overflow-x-hidden overflow-y-auto rounded-md bg-background",
                 tall
                   ? "max-h-[min(40dvh,24rem)]"
                   : inline
                     ? "max-h-[min(24rem,45dvh)]"
                     : "max-h-48",
               )}
-            >
-              {summaryView === "markdown" ? (
-                <DraftTextarea
-                  aria-label="Review summary markdown"
-                  value={envelope.summary}
-                  disabled={disabled}
-                  maxLength={MAX_REVIEW_SUMMARY_LENGTH}
-                  onChange={(event) =>
-                    onEnvelope({ summary: event.target.value })
-                  }
-                  onKeyDown={(event) => {
-                    if (event.key !== "Escape") return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    event.currentTarget.blur();
-                    onSummaryView("preview");
-                  }}
-                  className="block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none field-sizing-content" // slop-ok: 2 Matches the PR approval card's Markdown body editor
-                />
-              ) : envelope.summary.trim() ? (
-                <div className="px-3 py-2.5 text-[13px] leading-[1.5] text-foreground">
-                  <ThreadMentionMarkdown
-                    content={envelope.summary}
-                    className={DETAILS_CLASS}
-                  />
-                </div>
-              ) : (
-                <p className="m-0 flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] text-muted-foreground">
-                  No summary.
-                  <TextButton onClick={() => onSummaryView("markdown")}>
-                    Write one
-                  </TextButton>
-                </p>
-              )}
-            </div>
+              renderPreview={() =>
+                envelope.summary.trim() ? (
+                  <div className="px-3 py-2.5 text-[13px] leading-[1.5] text-foreground">
+                    <ThreadMentionMarkdown
+                      content={envelope.summary}
+                      className={CARD_DETAILS_CLASS}
+                    />
+                  </div>
+                ) : (
+                  <p className="m-0 flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] text-muted-foreground">
+                    No summary.
+                    <TextButton onClick={() => onSummaryView("markdown")}>
+                      Write one
+                    </TextButton>
+                  </p>
+                )
+              }
+            />
           </section>
 
           <section aria-labelledby="ws-pr-review-posted">

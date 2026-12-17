@@ -2,6 +2,16 @@ import { memo, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { KeyChip } from "../primitives/index.ts";
+import {
+  CARD_DESCRIPTION_CLASS as DESCRIPTION_CLASS,
+  CARD_DETAILS_CLASS as DETAILS_CLASS,
+  CARD_DETAILS_INLINE_CLASS as DETAILS_INLINE_CLASS,
+  CARD_LABEL_CLASS as LABEL_CLASS,
+  CARD_MARKDOWN_CLASS as MARKDOWN_CLASS,
+  CARD_PROMPT_CLASS as PROMPT_CLASS,
+  OPTION_TEXT_INDENT,
+  QUESTION_CARD_CLASS,
+} from "../kits/cards/index.ts";
 import { hasThreadMention } from "../../domain/threadMentions.ts";
 import {
   ThreadMentionInlineMarkdown,
@@ -10,9 +20,6 @@ import {
 } from "../thread/ThreadMentionMarkdown.tsx";
 import type { QuestionShortcut } from "./question-form-host.tsx";
 
-export const QUESTION_CARD_CLASS =
-  "@container/question relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
-
 // The card's type scale, largest to smallest: the question in foreground text
 // (15px semibold; amber stays on the border tint, active tab underline, and
 // selected indicators), option labels, optional one-line details, then optional
@@ -20,32 +27,17 @@ export const QUESTION_CARD_CLASS =
 // pointer) the text follows BB's own rule and takes the next token up: the
 // question is 17px, labels `text-base`, and the rest `text-sm`. The answer
 // field must be at least 16px or iOS zooms the page when it takes focus.
-export const PROMPT_CLASS =
-  "text-[15px] leading-[1.4] font-semibold tracking-[-0.008em] text-foreground max-md:pointer-coarse:text-[17px] [text-wrap:pretty]";
-// The renderer's root sets its own size and color, so the root takes the
-// prompt's here, and code chips stay in the foreground color for legibility.
-export const MARKDOWN_CLASS =
-  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_*]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!m-0 [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
-// The host renderer gives every element its own color, size, and margins, as
-// it does for chat messages. Details inherit their container's color (muted in
-// question cards, foreground in PR review steps) while keeping links and inline
-// code legible. Top-level list text lines up with the option labels (see
-// OPTION_TEXT_INDENT), bold stays below the question's weight, and headings sit
-// tight to their paragraphs.
-export const DETAILS_CLASS =
-  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_li]:!text-inherit [&_ul]:!text-inherit [&_ol]:!text-inherit [&_strong]:!text-inherit [&_:is(h1,h2,h3,h4,h5,h6)]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!mb-1.5 [&_ul]:!mb-1.5 [&_ol]:!mb-1.5 [&_li]:!mb-0.5 [&_ul]:!pl-6 [&_ol]:!pl-6 [&_li_ul]:!pl-5 [&_li_ol]:!pl-5 [&_strong]:!font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:!mt-2 [&_:is(h1,h2,h3,h4,h5,h6)]:!mb-1 [&_:last-child]:!mb-0 [&_code]:!rounded [&_code]:!px-0.5 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground [&_code]:![font-variant-ligatures:none]";
-// Inline Markdown inside split details blocks preserves link color, bold
-// weight, and foreground inline code while collapsing paragraph margins.
-const DETAILS_INLINE_CLASS =
-  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_p]:!m-0 [&_strong]:!text-inherit [&_strong]:!font-semibold [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_code]:!rounded [&_code]:!px-0.5 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground [&_code]:![font-variant-ligatures:none]";
-// Agents put paths and URLs in option text; wrap them rather than overflow.
-export const LABEL_CLASS =
-  "text-[13.5px] leading-[1.38] max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";
-const DESCRIPTION_CLASS =
-  "text-[12px] leading-[1.4] max-md:pointer-coarse:text-sm [text-wrap:pretty] [overflow-wrap:anywhere]";
-// The radio (14px, 18px on a phone) plus its 10px gap: where option text
-// starts. Details lists, option previews, and the answer field align to it.
-export const OPTION_TEXT_INDENT = "ml-6 max-md:pointer-coarse:ml-7";
+// The classes live in the workflow card kit, the one source for every card.
+export {
+  QUESTION_CARD_CLASS,
+  PROMPT_CLASS,
+  MARKDOWN_CLASS,
+  DETAILS_CLASS,
+  DETAILS_INLINE_CLASS,
+  LABEL_CLASS,
+  DESCRIPTION_CLASS,
+  OPTION_TEXT_INDENT,
+};
 
 /**
  * Renders plain question text (option labels, descriptions, and saved answers)

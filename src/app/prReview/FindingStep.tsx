@@ -34,7 +34,7 @@ import {
   type PrReviewStoredFinding,
   type PrReviewVerifierOutcome,
 } from "../../server/prReview/contracts.ts";
-import { DETAILS_CLASS } from "../question/question-presentation.tsx";
+import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
 import { CommentEditor, type CommentView } from "./CommentEditor.tsx";
 import { ExistingThreads, FindingCode, type CodeView } from "./FindingCode.tsx";
 import {
@@ -63,7 +63,9 @@ const OUTCOME: Record<PrReviewVerifierOutcome, string> = {
 };
 
 function InlineMarkdown({ content }: { content: string }) {
-  return <ThreadMentionMarkdown content={content} className={DETAILS_CLASS} />;
+  return (
+    <ThreadMentionMarkdown content={content} className={CARD_DETAILS_CLASS} />
+  );
 }
 
 export interface Peek {

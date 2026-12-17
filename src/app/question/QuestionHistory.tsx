@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  useRealtime,
-  useRpc,
   useSdk,
   type PluginTimelineRendererProps,
 } from "@get-bb/plugin-sdk/app";
-import type { RpcContract } from "../../server/contract.ts";
 import type { QuestionHistory } from "../../server/questions/history.ts";
 import { questionResultRecord } from "../../server/questions/history.ts";
 import {
+  type PendingInteractionHistory,
   isPrApprovalHistory,
   isPrReviewHistory,
   isReviewTriageHistory,
@@ -30,8 +28,7 @@ import {
   QuestionOptionRow,
   QuestionOptionPreview,
 } from "./question-presentation.tsx";
-import { shareJson } from "../structuralSharing.ts";
-import { questionChannel } from "../../domain/changes.ts";
+import { useTimelineHistoryLoader } from "../kits/cards/index.ts";
 import { expandAtReadingPosition } from "../collapsibleScrollAnchor.ts";
 
 function unansweredLabel(status: QuestionHistory["status"]) {
@@ -345,17 +342,7 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
   );
 }
 
-/**
- * Reads that found no stored question before a row stops asking. A form's
- * question is stored before its row appears and attached as the form opens,
- * so a row still missing one after this many reads is a form from before
- * questions were stored.
- */
-const MISSING_READS = 3;
-
 /** Settled rows, kept so a row that remounts (virtualized scrolling) reads nothing. */
-const SETTLED_KEPT = 500;
-
 const settledRows = new WeakMap<object, Map<string, QuestionHistory | null>>();
 
 /** One cache for every row of this plugin client (useSdk is shared). */
@@ -370,11 +357,28 @@ function useSettledRows(): Map<string, QuestionHistory | null> {
 }
 
 /**
+ * Narrows a `question_at` response to a question record. The same call serves
+ * pull request and triage forms, whose records belong to their own cards.
+ */
+function parseQuestionHistory(raw: unknown): QuestionHistory | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as PendingInteractionHistory;
+  return isPrApprovalHistory(record) ||
+    isPrReviewHistory(record) ||
+    isReviewTriageHistory(record)
+    ? null
+    : record;
+}
+
+/**
  * Whether a stored record can still change: only a pending question is
  * answered or dismissed later. An `unknown` outcome is how a question that
  * ended without one stays.
  */
 const settles = (record: QuestionHistory) => record.status !== "pending";
+
+/** A stored record with a result is the final answer, preferred to the payload's. */
+const hasResult = (record: QuestionHistory) => Boolean(record.result);
 
 /** BB owns the form row's position; the plugin renders only its saved body. */
 export function QuestionHistoryInline({
@@ -382,120 +386,15 @@ export function QuestionHistoryInline({
   payload,
   Original,
 }: PluginTimelineRendererProps) {
-  const rpc = useRpc<RpcContract>();
   const settled = useSettledRows();
-  const cacheKey = `${row.threadId}\n${row.id}`;
-  const [loaded, setLoaded] = useState<{
-    rowId: string;
-    record: QuestionHistory | null;
-    settled: boolean;
-  } | null>(() =>
-    settled.has(cacheKey)
-      ? { rowId: row.id, record: settled.get(cacheKey)!, settled: true }
-      : null,
-  );
-  const direct = questionResultRecord(payload, row.id, row.startedAt);
-  const directRef = useRef(direct);
-  const isFinal =
-    direct !== null || (loaded?.rowId === row.id && loaded.settled);
-  const finalRef = useRef(isFinal);
-  useEffect(() => {
-    directRef.current = direct;
-    finalRef.current = isFinal;
+  const saved = useTimelineHistoryLoader<QuestionHistory>({
+    row,
+    direct: questionResultRecord(payload, row.id, row.startedAt),
+    parse: parseQuestionHistory,
+    preferStoredResult: hasResult,
+    settles,
+    cache: settled,
+    cacheKey: `${row.threadId}\n${row.id}`,
   });
-  const scheduler = useRef({
-    key: "",
-    generation: 0,
-    inFlight: false,
-    trailing: false,
-    missing: 0,
-  });
-  const load = useCallback(
-    async (initial = false) => {
-      const prefix = `${row.threadId}:form:`;
-      if (!row.id.startsWith(prefix) || (!initial && finalRef.current)) return;
-      const state = scheduler.current;
-      const key = row.id;
-      if (state.key !== key) {
-        state.key = key;
-        state.generation++;
-        state.inFlight = false;
-        state.trailing = false;
-        state.missing = 0;
-      }
-      // A settled record is the stored one; the render prefers it to the
-      // payload's, so a remount shows it without reading again.
-      if (settled.has(cacheKey)) {
-        const record = settled.get(cacheKey)!;
-        setLoaded((previous) =>
-          previous?.rowId === row.id && previous.settled
-            ? previous
-            : { rowId: row.id, record, settled: true },
-        );
-        return;
-      }
-      if (state.inFlight) {
-        state.trailing = true;
-        return;
-      }
-      state.inFlight = true;
-      const generation = state.generation;
-      try {
-        do {
-          state.trailing = false;
-          const raw = await rpc
-            .call("question_at", {
-              threadId: row.threadId,
-              interactionId: row.id.slice(prefix.length),
-            })
-            .catch(() => null);
-          if (state.generation !== generation) return;
-          const value =
-            raw &&
-            !isPrApprovalHistory(raw) &&
-            !isPrReviewHistory(raw) &&
-            !isReviewTriageHistory(raw)
-              ? raw
-              : null;
-          state.missing = value ? 0 : state.missing + 1;
-          const done = value ? settles(value) : state.missing >= MISSING_READS;
-          if (done) {
-            settled.set(cacheKey, value);
-            if (settled.size > SETTLED_KEPT)
-              settled.delete(settled.keys().next().value!);
-          }
-          setLoaded((previous) => {
-            if (previous?.rowId === row.id) {
-              const record = shareJson(previous.record, value);
-              return record === previous.record && previous.settled === done
-                ? previous
-                : { rowId: row.id, record, settled: done };
-            }
-            return { rowId: row.id, record: value, settled: done };
-          });
-          if (directRef.current || done) state.trailing = false;
-        } while (state.trailing);
-      } finally {
-        if (state.generation === generation) state.inFlight = false;
-      }
-    },
-    [rpc, row.id, row.threadId, settled, cacheKey],
-  );
-  useEffect(() => {
-    const state = scheduler.current;
-    state.generation++;
-    state.inFlight = false;
-    state.trailing = false;
-    state.missing = 0;
-    void Promise.resolve().then(() => load(true));
-    return () => {
-      state.generation++;
-      state.inFlight = false;
-      state.trailing = false;
-    };
-  }, [load]);
-  useRealtime(questionChannel(row.threadId), () => void load());
-  const record = loaded?.rowId === row.id ? loaded.record : null;
-  const saved = record?.result ? record : (direct ?? record);
   return saved ? <QuestionHistoryCard record={saved} /> : <Original />;
 }

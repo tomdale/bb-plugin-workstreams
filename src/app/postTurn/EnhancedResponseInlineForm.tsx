@@ -33,6 +33,7 @@ import type {
 } from "../../server/prReview/contracts.ts";
 import type { ReviewTriageResponse } from "../../server/reviewTriage/contracts.ts";
 import type { PendingQuestion } from "../question/pending.ts";
+import { CARD_SURFACE_CLASS } from "../kits/cards/index.ts";
 import { QuestionForm } from "../question/question-form.tsx";
 import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
 import { PrReviewForm } from "../prReview/PrReviewForm.tsx";
@@ -58,10 +59,6 @@ import { findThreadScroller } from "./enhancedResponseScroll.ts";
 import type { DocumentWorkstream } from "../../domain/postTurn/message.ts";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import { useGoalContext } from "../goalContext.ts";
-
-/** Bordered interactive card surface shared across inline enhanced-response and standalone timeline forms. */
-const SURFACE_CLASS =
-  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
 
 export type InlineFormKind =
   | "question"
@@ -467,7 +464,7 @@ export function EnhancedResponseInlineForm({
           reportActive();
         }
       }}
-      className={cn(SURFACE_CLASS, docked ? "mx-auto mb-3 max-w-4xl" : "")}
+      className={cn(CARD_SURFACE_CLASS, docked ? "mx-auto mb-3 max-w-4xl" : "")}
     >
       {kind === "pull_request_review" ? (
         <InlinePrReviewBody

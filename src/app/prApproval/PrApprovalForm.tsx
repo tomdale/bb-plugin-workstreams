@@ -10,7 +10,6 @@ import {
 } from "react";
 import { UrlLink, useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
@@ -26,7 +25,12 @@ import { Diffstat } from "../kits/code/index.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
-import { DETAILS_CLASS } from "../question/question-presentation.tsx";
+import {
+  AttachmentChipList,
+  CARD_DETAILS_CLASS,
+  CardModalShell,
+  NoteComposer,
+} from "../kits/cards/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Hint } from "../Hint.tsx";
 import {
@@ -854,7 +858,7 @@ export function PrApprovalForm({
         <div className="mb-2 shrink-0 text-[13px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
           <ThreadMentionMarkdown
             content={summary}
-            className={DETAILS_CLASS}
+            className={CARD_DETAILS_CLASS}
             preserveSoftBreaks
           />
         </div>
@@ -1163,140 +1167,111 @@ export function PrApprovalForm({
         </section>
 
         {formState.requestingChanges ? (
-          <div
-            data-ws-pr-changes-box=""
-            className="mt-2.5 shrink-0 overflow-hidden rounded-lg border border-border bg-background/50 focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30"
-          >
-            {isStack ? (
-              <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5 text-xs">
-                <span className="font-medium text-muted-foreground">
-                  Feedback for
-                </span>
-                <SegmentedControl<PrFeedbackScope>
-                  label="Feedback scope"
-                  variant="subtle"
-                  value={formState.feedbackScope}
-                  onChange={(feedbackScope) => {
+          <NoteComposer
+            dataAttr="data-ws-pr-changes-box"
+            className="mt-2.5 shrink-0"
+            textareaRef={feedbackRef}
+            ariaLabel="Requested changes"
+            rows={2}
+            value={formState.feedback}
+            disabled={disabled}
+            maxLength={MAX_PR_FEEDBACK_LENGTH}
+            showCountFrom={FEEDBACK_COUNT_THRESHOLD}
+            placeholder="Describe the changes you want, or paste an image…"
+            onChange={handleFeedbackDraft}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData.files);
+              if (files.length > 0) {
+                event.preventDefault();
+                void attachFiles(files);
+              }
+            }}
+            onKeyDown={handleFeedbackKeyDown}
+            textareaClassName="max-h-28"
+            header={
+              isStack ? (
+                <>
+                  <span className="font-medium text-muted-foreground">
+                    Feedback for
+                  </span>
+                  <SegmentedControl<PrFeedbackScope>
+                    label="Feedback scope"
+                    variant="subtle"
+                    value={formState.feedbackScope}
+                    onChange={(feedbackScope) => {
+                      const base = syncPendingText();
+                      const next = { ...base, feedbackScope };
+                      latestState.current = next;
+                      setFormState(next);
+                    }}
+                    options={[
+                      { value: "current", label: `PR ${safeIndex + 1}` },
+                      { value: "stack", label: "Whole stack" },
+                    ]}
+                  />
+                </>
+              ) : undefined
+            }
+            attachments={
+              <>
+                <input
+                  ref={fileInputRef}
+                  aria-label="Attach files or images"
+                  className="hidden"
+                  type="file"
+                  multiple
+                  onChange={(event) =>
+                    void attachFiles(
+                      Array.from(event.currentTarget.files ?? []),
+                    )
+                  }
+                />
+                <AttachmentChipList
+                  attachments={formState.attachments}
+                  onRemove={(attachment) => {
                     const base = syncPendingText();
-                    const next = { ...base, feedbackScope };
+                    const next = {
+                      ...base,
+                      attachments: base.attachments.filter(
+                        (item) =>
+                          item.path !== attachment.path ||
+                          item.projectId !== attachment.projectId,
+                      ),
+                    };
                     latestState.current = next;
                     setFormState(next);
                   }}
-                  options={[
-                    { value: "current", label: `PR ${safeIndex + 1}` },
-                    { value: "stack", label: "Whole stack" },
-                  ]}
                 />
-              </div>
-            ) : null}
-            <input
-              ref={fileInputRef}
-              aria-label="Attach files or images"
-              className="hidden"
-              type="file"
-              multiple
-              onChange={(event) =>
-                void attachFiles(Array.from(event.currentTarget.files ?? []))
-              }
-            />
-            <DraftTextarea
-              ref={feedbackRef}
-              aria-label="Requested changes"
-              rows={2}
-              value={formState.feedback}
-              disabled={disabled}
-              maxLength={MAX_PR_FEEDBACK_LENGTH}
-              placeholder="Describe the changes you want, or paste an image…"
-              onChange={(event) => handleFeedbackDraft(event.target.value)}
-              onPaste={(event) => {
-                const files = Array.from(event.clipboardData.files);
-                if (files.length > 0) {
-                  event.preventDefault();
-                  void attachFiles(files);
-                }
-              }}
-              onKeyDown={handleFeedbackKeyDown}
-              className="block max-h-28 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
-            />
-            {formState.attachments.length > 0 ? (
-              <ul
-                aria-label="Attached files"
-                className="flex flex-wrap gap-1.5 px-2.5 pb-2"
-              >
-                {formState.attachments.map((attachment) => (
-                  <li
-                    key={`${attachment.projectId}:${attachment.path}`}
-                    className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs"
+                {attachmentError ? (
+                  <p
+                    role="alert"
+                    className="px-3 pb-2 text-xs text-destructive"
                   >
-                    <Icon
-                      name={
-                        attachment.type === "localImage" ? "Image" : "Paperclip"
-                      }
-                      className="size-3.5"
-                      aria-hidden
-                    />
-                    <span className="max-w-40 truncate">
-                      {attachment.name ?? attachment.path.split("/").at(-1)}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${attachment.name ?? "attachment"}`}
-                      onClick={() => {
-                        const base = syncPendingText();
-                        const next = {
-                          ...base,
-                          attachments: base.attachments.filter(
-                            (item) =>
-                              item.path !== attachment.path ||
-                              item.projectId !== attachment.projectId,
-                          ),
-                        };
-                        latestState.current = next;
-                        setFormState(next);
-                      }}
-                      className="rounded-sm text-muted-foreground hover:text-foreground"
-                    >
-                      <Icon name="Close" className="size-3" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {attachmentError ? (
-              <p role="alert" className="px-3 pb-2 text-xs text-destructive">
-                {attachmentError}
-              </p>
-            ) : null}
-            {canAttach ||
-            formState.feedback.length >= FEEDBACK_COUNT_THRESHOLD ? (
-              <div className="flex items-center justify-between gap-3 border-t border-border/70 px-2 py-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  {canAttach ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Attach files or images"
-                      disabled={disabled || uploading}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="size-7"
-                    >
-                      {uploading ? (
-                        <Icon name="Spinner" className="size-4 animate-spin" />
-                      ) : (
-                        <Icon name="Plus" className="size-4" />
-                      )}
-                    </Button>
-                  ) : null}
-                </div>
-                {formState.feedback.length >= FEEDBACK_COUNT_THRESHOLD ? (
-                  <div className="text-right text-xs tabular-nums text-muted-foreground">
-                    {formState.feedback.length}/{MAX_PR_FEEDBACK_LENGTH}
-                  </div>
+                    {attachmentError}
+                  </p>
                 ) : null}
-              </div>
-            ) : null}
-          </div>
+              </>
+            }
+            footer={
+              canAttach ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Attach files or images"
+                  disabled={disabled || uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="size-7"
+                >
+                  {uploading ? (
+                    <Icon name="Spinner" className="size-4 animate-spin" />
+                  ) : (
+                    <Icon name="Plus" className="size-4" />
+                  )}
+                </Button>
+              ) : null
+            }
+          />
         ) : hasDraftFeedbackHidden ? (
           <p
             role="status"
@@ -1449,16 +1424,15 @@ export function PrApprovalForm({
         renderSurface(false)
       )}
 
-      <Dialog open={expanded} onOpenChange={setExpandedSynced}>
-        <DialogContent
-          hideCloseButton
-          aria-describedby={undefined}
-          className="flex h-[min(85dvh,56rem)] w-[min(92vw,56rem)] max-w-4xl flex-col overflow-hidden border-(--ws-needs-input-border) bg-background p-4 sm:max-w-4xl"
-        >
-          <DialogTitle className="sr-only">{heading}</DialogTitle>
-          {expanded ? renderSurface(true) : null}
-        </DialogContent>
-      </Dialog>
+      <CardModalShell
+        open={expanded}
+        onOpenChange={setExpandedSynced}
+        title={heading}
+        size="medium"
+        guardTypingEscape={false}
+      >
+        {expanded ? renderSurface(true) : null}
+      </CardModalShell>
     </>
   );
 }

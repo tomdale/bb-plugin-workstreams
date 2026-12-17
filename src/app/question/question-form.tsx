@@ -28,6 +28,7 @@ import {
   InlineError,
   UnderlineTabs,
 } from "../primitives/index.ts";
+import { AttachmentChipList } from "../kits/cards/index.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { MentionText } from "../sidebar/MentionText.tsx";
@@ -580,46 +581,19 @@ function QuestionInputBlock({
             onKeyDown={advanceOnEnter}
             className="block max-h-28 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
           />
-          {state.otherAttachments.length > 0 ? (
-            <ul
-              aria-label="Attached files"
-              className="flex flex-wrap gap-1.5 px-2.5 pb-2"
-            >
-              {state.otherAttachments.map((attachment) => (
-                <li
-                  key={`${attachment.projectId}:${attachment.path}`}
-                  className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs"
-                >
-                  <Icon
-                    name={
-                      attachment.type === "localImage" ? "Image" : "Paperclip"
-                    }
-                    className="size-3.5"
-                    aria-hidden
-                  />
-                  <span className="max-w-40 truncate">
-                    {attachment.name ?? attachment.path.split("/").at(-1)}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${attachment.name ?? "attachment"}`}
-                    onClick={() =>
-                      onAttachmentsChange(
-                        state.otherAttachments.filter(
-                          (item) =>
-                            item.path !== attachment.path ||
-                            item.projectId !== attachment.projectId,
-                        ),
-                      )
-                    }
-                    className="rounded-sm text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon name="Close" className="size-3" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <AttachmentChipList
+            attachments={state.otherAttachments}
+            disabled={disabled}
+            onRemove={(attachment) =>
+              onAttachmentsChange(
+                state.otherAttachments.filter(
+                  (item) =>
+                    item.path !== attachment.path ||
+                    item.projectId !== attachment.projectId,
+                ),
+              )
+            }
+          />
           {attachmentError ? (
             <InlineError className="px-3 pb-2 text-destructive">
               {attachmentError}

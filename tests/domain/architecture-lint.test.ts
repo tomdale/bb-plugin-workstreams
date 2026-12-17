@@ -232,6 +232,9 @@ function lintAppBoundarySource(file: string, rawSource: string): LintFinding[] {
 const PRIMITIVE_ALLOWED_ROOT_APP =
   /^src\/app\/(?:Disclosure|DraftTextarea|Hint|SelectField|clipboard|clock)\.(?:ts|tsx)$/;
 
+const KIT_ALLOWED_ROOT_APP =
+  /^src\/app\/(?:Disclosure|DraftTextarea|Hint|SelectField|clipboard|clock|collapsibleScrollAnchor|hostRuntime|structuralSharing)\.(?:ts|tsx)$/;
+
 function lintUiLayerSource(file: string, rawSource: string): LintFinding[] {
   const source = stripComments(rawSource);
   const findings: LintFinding[] = [];
@@ -283,7 +286,8 @@ function lintUiLayerSource(file: string, rawSource: string): LintFinding[] {
         target.startsWith("src/app/layout/") ||
         target.startsWith("src/app/theme/") ||
         target.startsWith("src/domain/") ||
-        PRIMITIVE_ALLOWED_ROOT_APP.test(target);
+        (imp.typeOnly && target.startsWith("src/server/")) ||
+        KIT_ALLOWED_ROOT_APP.test(target);
       if (!allowed) {
         findings.push({
           file,

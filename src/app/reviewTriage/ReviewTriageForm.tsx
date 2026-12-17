@@ -19,7 +19,6 @@ import {
 } from "react";
 import { UrlLink, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
@@ -35,16 +34,19 @@ import {
   type ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
 import { DraftTextarea } from "../DraftTextarea.tsx";
-import { Hint } from "../Hint.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import type { CodeView } from "../prReview/FindingCode.tsx";
 import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
 import {
+  CardActionFooter,
+  CardModalCloseButton,
+  CardModalShell,
   cancelSubmitHold,
+  isTypingTarget,
   setSubmitHoldUndoHandler,
   startSubmitHold,
   useSubmitHold,
-} from "../prReview/submitHold.ts";
+} from "../kits/cards/index.ts";
 import {
   FOOTER_BUTTON_CLASS,
   KeyChip,
@@ -180,17 +182,6 @@ function useCodeCache(
   );
 
   return { read, ensure, retry, lastFor };
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === "TEXTAREA" ||
-    tag === "INPUT" ||
-    tag === "SELECT" ||
-    target.isContentEditable
-  );
 }
 
 const REPEATABLE_KEYS = new Set(["j", "k"]);
@@ -909,62 +900,62 @@ export function ReviewTriageForm({
         ) : null}
       </div>
 
-      <div className="-mx-4 -mb-3 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-border/70 bg-surface-recessed px-4 py-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className={cn("-ml-2 px-2", COLLAPSED_FOOTER_BUTTON_CLASS)}
-          disabled={busy}
-          onClick={() => {
-            cancelHold();
-            setExpanded(false);
-            onDismiss();
-          }}
-        >
-          Dismiss
-        </Button>
-        {footerError ? (
-          <p
-            role="alert"
-            className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
+      <CardActionFooter
+        variant="card"
+        className="shrink-0 py-1.5"
+        leftClassName="flex-1"
+        left={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={cn("-ml-2 px-2", COLLAPSED_FOOTER_BUTTON_CLASS)}
+              disabled={busy}
+              onClick={() => {
+                cancelHold();
+                setExpanded(false);
+                onDismiss();
+              }}
+            >
+              Dismiss
+            </Button>
+            {footerError ? (
+              <p
+                role="alert"
+                className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
+              >
+                {footerError}
+              </p>
+            ) : null}
+          </>
+        }
+        hold={
+          holdRemaining !== null
+            ? {
+                label: (
+                  <span className="tabular-nums text-(--ws-needs-input-text)">
+                    Confirming in {holdRemaining}s
+                  </span>
+                ),
+                onUndo: cancelHold,
+                buttonClassName: COLLAPSED_FOOTER_BUTTON_CLASS,
+              }
+            : null
+        }
+        status={busy ? holdStatus : null}
+        right={
+          <Button
+            type="button"
+            size="sm"
+            className={COLLAPSED_FOOTER_BUTTON_CLASS}
+            disabled={busy}
+            onClick={() => openModal()}
           >
-            {footerError}
-          </p>
-        ) : null}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {holdRemaining !== null ? (
-            <>
-              {holdStatus}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className={cn(
-                  "bg-background/60",
-                  COLLAPSED_FOOTER_BUTTON_CLASS,
-                )}
-                onClick={cancelHold}
-              >
-                Undo
-              </Button>
-            </>
-          ) : (
-            <>
-              {busy ? holdStatus : null}
-              <Button
-                type="button"
-                size="sm"
-                className={COLLAPSED_FOOTER_BUTTON_CLASS}
-                disabled={busy}
-                onClick={() => openModal()}
-              >
-                {openTriageLabel(session, counts)}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+            {openTriageLabel(session, counts)}
+          </Button>
+        }
+      />
     </div>
   );
 
@@ -1346,24 +1337,7 @@ export function ReviewTriageForm({
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {progressReadout}
-          <Hint
-            label={
-              <>
-                Close<KeyChip variant="quiet">Esc</KeyChip>
-              </>
-            }
-          >
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Close"
-              onClick={() => setExpanded(false)}
-              className="size-7 text-muted-foreground hover:text-foreground"
-            >
-              <Icon name="X" className="size-4" aria-hidden />
-            </Button>
-          </Hint>
+          <CardModalCloseButton onClose={() => setExpanded(false)} />
         </div>
       </header>
 
@@ -1413,28 +1387,17 @@ export function ReviewTriageForm({
   return (
     <>
       {collapsedCard}
-      <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent
-          hideCloseButton
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            modalFormRef.current?.focus({ preventScroll: true });
-          }}
-          onEscapeKeyDown={(event) => {
-            if (holdRemainingRef.current !== null) {
-              event.preventDefault();
-              cancelHold();
-            } else if (isTypingTarget(event.target)) {
-              event.preventDefault();
-            }
-          }}
-          className="flex h-[min(92dvh,64rem)] w-[min(96vw,84rem)] max-w-[84rem] flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-[84rem]"
-        >
-          <DialogTitle className="sr-only">{session.title}</DialogTitle>
-          {modalSurface}
-        </DialogContent>
-      </Dialog>
+      <CardModalShell
+        open={expanded}
+        onOpenChange={setExpanded}
+        title={session.title}
+        size="wide"
+        focusRef={modalFormRef}
+        holdRemainingRef={holdRemainingRef}
+        onCancelHold={cancelHold}
+      >
+        {modalSurface}
+      </CardModalShell>
     </>
   );
 }

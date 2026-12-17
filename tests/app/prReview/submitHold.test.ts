@@ -11,7 +11,7 @@ import {
   clearAllSubmitHolds,
   setSubmitHoldUndoHandler,
   startSubmitHold,
-} from "../../../src/app/prReview/submitHold.ts";
+} from "../../../src/app/kits/cards/index.ts";
 
 type ToastOptions = {
   id: string;

@@ -43,7 +43,7 @@ import {
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import { usePullRequestSelector } from "../pullRequests/store.ts";
 import { findTrackedPullRequest } from "./pr-review-state.ts";
-import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
+import { QUESTION_CARD_CLASS } from "../kits/cards/index.ts";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
 import {

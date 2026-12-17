@@ -23,7 +23,7 @@ import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import { FindingCode, type CodeView } from "../prReview/FindingCode.tsx";
 import { SectionHeading, TextButton } from "../primitives/index.ts";
 import { hostProvides } from "../hostRuntime.ts";
-import { DETAILS_CLASS } from "../question/question-presentation.tsx";
+import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import {
   ThreadMentionMarkdown,
@@ -56,7 +56,9 @@ function isLongComment(body: string): boolean {
 }
 
 function InlineMarkdown({ content }: { content: string }) {
-  return <ThreadMentionMarkdown content={content} className={DETAILS_CLASS} />;
+  return (
+    <ThreadMentionMarkdown content={content} className={CARD_DETAILS_CLASS} />
+  );
 }
 
 function Definition({ term, children }: { term: string; children: ReactNode }) {

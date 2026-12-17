@@ -16,7 +16,7 @@ vi.mock("sonner", () => ({ toast }));
 
 import type { PrReviewCode } from "../../../src/server/prReview/contracts.ts";
 import type { ReviewTriageSession } from "../../../src/server/reviewTriage/contracts.ts";
-import { clearAllSubmitHolds } from "../../../src/app/prReview/submitHold.ts";
+import { clearAllSubmitHolds } from "../../../src/app/kits/cards/index.ts";
 import {
   ReviewTriageForm,
   TRIAGE_UNDO_SECONDS,

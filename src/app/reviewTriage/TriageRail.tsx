@@ -2,7 +2,7 @@
  * Progress through a review triage session: a compact dot rail on the inline
  * card and a grouped item list inside the expanded modal.
  */
-import { memo, type KeyboardEvent } from "react";
+import { memo } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type {
@@ -10,7 +10,11 @@ import type {
   ReviewTriageSession,
   ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
-import { Hint } from "../Hint.tsx";
+import {
+  StepRail,
+  moveStepFocus,
+  type StepRailTone,
+} from "../kits/cards/index.ts";
 import { KeyChip } from "../primitives/index.ts";
 import {
   DECISION_LABEL,
@@ -45,32 +49,25 @@ function dotClass(mark: ReviewTriageDecision, active: boolean): string {
   }
 }
 
+function toneFor(mark: ReviewTriageDecision): StepRailTone {
+  switch (mark) {
+    case "fix":
+    case "reply":
+    case "defer":
+      return "complete";
+    case "skip":
+      return "skip";
+    case "discuss":
+      return "discuss";
+    default:
+      return "undecided";
+  }
+}
+
 function isActive(step: TriageStep, id: string | "confirm"): boolean {
   return id === "confirm"
     ? step.kind === "confirm"
     : step.kind === "item" && step.id === id;
-}
-
-function moveFocus(event: KeyboardEvent<HTMLElement>) {
-  const delta =
-    event.key === "ArrowRight" || event.key === "ArrowDown"
-      ? 1
-      : event.key === "ArrowLeft" || event.key === "ArrowUp"
-        ? -1
-        : 0;
-  if (delta === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>(
-      "[data-ws-triage-step]",
-    ),
-  );
-  const current = buttons.indexOf(event.target as HTMLButtonElement);
-  if (current < 0) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const next = buttons[(current + delta + buttons.length) % buttons.length];
-  next?.focus();
-  next?.click();
 }
 
 export interface TriageRailProps {
@@ -98,75 +95,36 @@ export const TriageRail = memo(function TriageRail({
   const progress =
     step.kind === "confirm" ? "Confirm" : `${index + 1} of ${items.length}`;
 
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 shrink-0 items-center gap-2.5",
-        borderless ? "pt-0.5" : "mb-1.5 border-b border-border pb-1",
-      )}
-    >
-      <div
-        role="toolbar"
-        aria-label="Triage items"
-        tabIndex={-1}
-        onKeyDown={moveFocus}
-        className="-ml-1 flex shrink-0 flex-wrap items-center"
-      >
-        {items.map((item, position) => {
-          const draft = drafts[item.id]!;
-          const mark = markFor(item, draft);
-          const active = highlightActive && isActive(step, item.id);
-          return (
-            <Hint key={item.id} label={item.title}>
-              <button
-                type="button"
-                data-ws-triage-step=""
-                data-mark={mark}
-                aria-current={active ? "step" : undefined}
-                aria-label={`Item ${position + 1} of ${items.length}: ${item.title}, ${DECISION_LABEL[mark]}`}
-                onClick={() => onSelect({ kind: "item", id: item.id })}
-                className="group flex cursor-pointer items-center px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-4"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "block h-2 rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none",
-                    dotClass(mark, active),
-                  )}
-                />
-              </button>
-            </Hint>
-          );
-        })}
+  const confirmActive = highlightActive && isActive(step, "confirm");
 
-        <Hint label="Confirm decisions">
-          <button
-            type="button"
-            data-ws-triage-step=""
-            data-mark="confirm"
-            aria-current={
-              highlightActive && isActive(step, "confirm") ? "step" : undefined
-            }
-            aria-label="Confirm decisions"
-            onClick={() => onSelect({ kind: "confirm" })}
-            className={cn(
-              "ml-1 flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-              highlightActive && isActive(step, "confirm")
-                ? "text-(--ws-needs-input-text)"
-                : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
-            )}
-          >
-            <Icon name="Check" className="size-3" aria-hidden />
-            <span>Confirm</span>
-          </button>
-        </Hint>
-      </div>
-      {showProgress ? (
-        <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-          {progress}
-        </span>
-      ) : null}
-    </div>
+  return (
+    <StepRail
+      label="Triage items"
+      borderless={borderless}
+      dotSize="md"
+      stepDataAttr="data-ws-triage-step"
+      showProgress={showProgress}
+      progress={progress}
+      items={items.map((item, position) => {
+        const mark = markFor(item, drafts[item.id]!);
+        return {
+          id: item.id,
+          hint: item.title,
+          ariaLabel: `Item ${position + 1} of ${items.length}: ${item.title}, ${DECISION_LABEL[mark]}`,
+          tone: toneFor(mark),
+          mark,
+          active: highlightActive && isActive(step, item.id),
+          onSelect: () => onSelect({ kind: "item", id: item.id }),
+        };
+      })}
+      terminalStep={{
+        hint: "Confirm decisions",
+        ariaLabel: "Confirm decisions",
+        mark: "confirm",
+        active: confirmActive,
+        onSelect: () => onSelect({ kind: "confirm" }),
+      }}
+    />
   );
 });
 
@@ -190,7 +148,7 @@ export const TriageList = memo(function TriageList({
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <nav
       aria-label="Items to review"
-      onKeyDown={moveFocus}
+      onKeyDown={(event) => moveStepFocus(event, "[data-ws-triage-step]")}
       className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 py-3"
     >
       {groups.map((group) => (

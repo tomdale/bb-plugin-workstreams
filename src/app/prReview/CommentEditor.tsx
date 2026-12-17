@@ -27,7 +27,7 @@ import {
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
-import { DETAILS_CLASS } from "../question/question-presentation.tsx";
+import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { PLAIN_CODE_CLASS, parsePatch } from "./FindingCode.tsx";
 import {
@@ -155,7 +155,7 @@ export const CommentPreview = memo(function CommentPreview({
             <ThreadMentionMarkdown
               key={index}
               content={segment.text}
-              className={DETAILS_CLASS}
+              className={CARD_DETAILS_CLASS}
             />
           ) : (
             <SuggestionPreview
