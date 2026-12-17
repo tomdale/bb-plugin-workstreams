@@ -3606,59 +3606,78 @@ export default async function plugin(bb: BbPluginApi) {
         const project = await resolveDebugProject();
         const targetWorkstream = resolveDebugWorkstream(project.id);
         const allWorkstreams = workstreamStore.list();
-        const liveThread = await bb.sdk.threads
-          .get({ threadId })
-          .catch(() => null);
+        const sourceThreadId = threadId ?? null;
+        const liveThread = sourceThreadId
+          ? await bb.sdk.threads
+              .get({ threadId: sourceThreadId })
+              .catch(() => null)
+          : null;
         const sourceProjectName = liveThread?.projectId
           ? await projectName(liveThread.projectId)
           : null;
-        const assignment = workstreamStore.assignment(
-          threadId,
-          liveThread?.parentThreadId ?? undefined,
-        );
-        const assignedWsPath = assignment.workstreamId
+        const assignment = sourceThreadId
+          ? workstreamStore.assignment(
+              sourceThreadId,
+              liveThread?.parentThreadId ?? undefined,
+            )
+          : null;
+        const assignedWsPath = assignment?.workstreamId
           ? workstreamPath(assignment.workstreamId, allWorkstreams)
           : null;
-        const assignedSectionId = assignment.workstreamId
+        const assignedSectionId = assignment?.workstreamId
           ? sectionIdForWorkstream(assignment.workstreamId)
           : (liveThread?.sectionId ?? null);
-        const analysis = analyzer.get(threadId) ?? null;
-        const storedRecap = recaps.get(threadId);
-        const snoozeRow = snoozes.all()[threadId];
-        const linkedPrs = tracker
-          .list()
-          .filter((pr) => pr.links.some((link) => link.threadId === threadId));
-        const activeWatches = prWatchStore.activeSummaries(threadId);
+        const analysis = sourceThreadId
+          ? (analyzer.get(sourceThreadId) ?? null)
+          : null;
+        const storedRecap = sourceThreadId ? recaps.get(sourceThreadId) : null;
+        const snoozeRow = sourceThreadId ? snoozes.all()[sourceThreadId] : null;
+        const linkedPrs = sourceThreadId
+          ? tracker
+              .list()
+              .filter((pr) =>
+                pr.links.some((link) => link.threadId === sourceThreadId),
+              )
+          : [];
+        const activeWatches = sourceThreadId
+          ? prWatchStore.activeSummaries(sourceThreadId)
+          : [];
         const pendingInteractions: string[] = [];
-        const pendingCard = questions.pending(threadId);
-        if (pendingCard) {
-          const kind =
-            "kind" in pendingCard.payload
-              ? pendingCard.payload.kind === "pull-request-approval"
-                ? "RequestPullRequestApproval"
-                : pendingCard.payload.kind === "review-triage"
-                  ? "RequestReviewTriage"
-                  : "RequestPullRequestReviewApproval"
-              : "AskUserQuestion";
-          pendingInteractions.push(
-            `${kind} pending${pendingCard.recoverable ? " (recoverable)" : ""}`,
-          );
-        }
-        const activeReview = reviewSessions.getActive(threadId);
-        if (activeReview && !pendingCard) {
-          pendingInteractions.push(
-            `RequestPullRequestReviewApproval (${activeReview.status})`,
-          );
-        }
-        if (
-          (liveThread as { hasPendingInteraction?: boolean } | null)
-            ?.hasPendingInteraction &&
-          pendingInteractions.length === 0
-        ) {
-          pendingInteractions.push("Native BB interaction pending");
+        if (sourceThreadId) {
+          const pendingCard = questions.pending(sourceThreadId);
+          if (pendingCard) {
+            const kind =
+              "kind" in pendingCard.payload
+                ? pendingCard.payload.kind === "pull-request-approval"
+                  ? "RequestPullRequestApproval"
+                  : pendingCard.payload.kind === "review-triage"
+                    ? "RequestReviewTriage"
+                    : "RequestPullRequestReviewApproval"
+                : "AskUserQuestion";
+            pendingInteractions.push(
+              `${kind} pending${pendingCard.recoverable ? " (recoverable)" : ""}`,
+            );
+          }
+          const activeReview = reviewSessions.getActive(sourceThreadId);
+          if (activeReview && !pendingCard) {
+            pendingInteractions.push(
+              `RequestPullRequestReviewApproval (${activeReview.status})`,
+            );
+          }
+          if (
+            (liveThread as { hasPendingInteraction?: boolean } | null)
+              ?.hasPendingInteraction &&
+            pendingInteractions.length === 0
+          ) {
+            pendingInteractions.push("Native BB interaction pending");
+          }
         }
         const recentEntries = journal
-          .list({ threadId, external: true, limit: 8 })
+          .list({
+            ...(sourceThreadId ? { threadId: sourceThreadId } : {}),
+            external: true,
+            limit: 8,
+          })
           .map((entry) => ({
             id: entry.id,
             at: entry.at,
@@ -3669,7 +3688,9 @@ export default async function plugin(bb: BbPluginApi) {
             detail: entry.detail ?? null,
           }));
         const recentTraces = traces.list({
-          link: { kind: "thread", ref: threadId },
+          ...(sourceThreadId
+            ? { link: { kind: "thread", ref: sourceThreadId } }
+            : {}),
           limit: 10,
         });
         const prefs = currentPrefs();
@@ -3701,18 +3722,20 @@ export default async function plugin(bb: BbPluginApi) {
         const snapshot: FeedbackDiagnosticSnapshot = {
           capturedAt: Date.now(),
           pluginVersion,
-          thread: {
-            id: threadId,
-            title: liveThread ? displayTitle(liveThread) : null,
-            projectId: liveThread?.projectId ?? null,
-            projectName: sourceProjectName,
-            parentThreadId: liveThread?.parentThreadId ?? null,
-            status: liveThread?.status ?? null,
-            pinned: liveThread ? liveThread.pinnedAt !== null : null,
-            archived: liveThread ? liveThread.archivedAt !== null : null,
-            branchName: envRecord?.branchName ?? null,
-            environmentPath: envRecord?.path ?? null,
-          },
+          thread: sourceThreadId
+            ? {
+                id: sourceThreadId,
+                title: liveThread ? displayTitle(liveThread) : null,
+                projectId: liveThread?.projectId ?? null,
+                projectName: sourceProjectName,
+                parentThreadId: liveThread?.parentThreadId ?? null,
+                status: liveThread?.status ?? null,
+                pinned: liveThread ? liveThread.pinnedAt !== null : null,
+                archived: liveThread ? liveThread.archivedAt !== null : null,
+                branchName: envRecord?.branchName ?? null,
+                environmentPath: envRecord?.path ?? null,
+              }
+            : null,
           assignment,
           workstreamPath: assignedWsPath,
           sectionId: assignedSectionId,
@@ -3754,7 +3777,7 @@ export default async function plugin(bb: BbPluginApi) {
           screenshots: shots,
         };
 
-        const title = debugFeedbackTitle(message, snapshot.thread.title);
+        const title = debugFeedbackTitle(message, snapshot.thread?.title);
         const promptText = debugFeedbackMessage(message, snapshot);
         const input: Parameters<typeof bb.sdk.threads.spawn>[0]["input"] = [
           { type: "text", text: promptText, mentions: [] },

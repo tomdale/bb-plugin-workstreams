@@ -7,8 +7,16 @@
 import type { FeedbackClientContext } from "../../domain/debug-feedback.ts";
 
 export type FeedbackOpenRequest = {
-  readonly threadId: string;
+  readonly threadId: string | null;
   readonly clientContext: FeedbackClientContext;
+};
+
+export type ParsedFeedbackShortcut = {
+  readonly meta: boolean;
+  readonly control: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly key: string;
 };
 
 type Bridge = {
@@ -137,23 +145,68 @@ export function collectClientContext(threadId?: string): FeedbackClientContext {
       ? window.matchMedia("(pointer: coarse)").matches
       : false;
 
-  const surfaceChecks: readonly [string, string][] = [
-    ["sticky-goal-header", ".ws-goal-overlay"],
-    ["recap-card", "[data-ws-recap-thread], [data-ws-composer-crown]"],
-    ["post-turn-enhanced-response", "[data-ws-enhanced-response]"],
-    ["question-card", "[data-ws-question-card]"],
-    ["pr-approval-card", "[data-ws-pr-approval-card]"],
-    ["pr-review-card", "[data-ws-pr-review-card]"],
-    ["workstreams-sidebar", ".ws-list"],
+  const surfaceChecks: readonly {
+    readonly name: string;
+    readonly selector: string;
+    readonly scope: "pane" | "document";
+  }[] = [
+    { name: "sticky-goal-header", selector: ".ws-goal-overlay", scope: "pane" },
+    {
+      name: "recap-card",
+      selector: "[data-ws-recap-thread], [data-ws-composer-crown]",
+      scope: "pane",
+    },
+    {
+      name: "post-turn-enhanced-response",
+      selector: "[data-ws-enhanced-response]",
+      scope: "pane",
+    },
+    {
+      name: "question-card",
+      selector: "[data-ws-question-card]",
+      scope: "pane",
+    },
+    {
+      name: "pr-approval-card",
+      selector: "[data-ws-pr-approval-card]",
+      scope: "pane",
+    },
+    {
+      name: "pr-review-card",
+      selector: "[data-ws-pr-review-card]",
+      scope: "pane",
+    },
+    {
+      name: "pr-review-modal",
+      selector: '[data-ws-pr-review-layout="dialog"]',
+      scope: "document",
+    },
+    {
+      name: "review-triage-modal",
+      selector: '[data-ws-review-triage-layout="dialog"]',
+      scope: "document",
+    },
+    {
+      name: "pr-approval-modal",
+      selector: '[role="dialog"] [data-ws-pr-approval-form]',
+      scope: "document",
+    },
+    {
+      name: "thread-search-dialog",
+      selector: "[data-ws-search-dialog]",
+      scope: "document",
+    },
+    {
+      name: "workstreams-sidebar",
+      selector: ".ws-list",
+      scope: "document",
+    },
   ];
   const pane = reportingWindow(threadId);
   const visibleSurfaces: string[] = [];
-  for (const [name, selector] of surfaceChecks) {
-    const scope = name === "workstreams-sidebar" ? document : pane;
-    if (
-      scope &&
-      Array.from(scope.querySelectorAll(selector)).some(isOnScreen)
-    ) {
+  for (const { name, selector, scope } of surfaceChecks) {
+    const root = scope === "document" ? document : pane;
+    if (root && Array.from(root.querySelectorAll(selector)).some(isOnScreen)) {
       visibleSurfaces.push(name);
     }
   }
@@ -176,21 +229,153 @@ export function collectClientContext(threadId?: string): FeedbackClientContext {
   };
 }
 
-export function openDebugFeedback(threadId: string): boolean {
+export function openDebugFeedback(threadId: string | null = null): boolean {
   if (!activeBridge || !activeBridge.enabled) return false;
   activeBridge.open({
     threadId,
-    clientContext: collectClientContext(threadId),
+    clientContext: collectClientContext(threadId ?? undefined),
   });
   return true;
 }
 
-export function feedbackShortcutLabel(): string {
-  if (
+export function isMacPlatform(): boolean {
+  return (
     typeof navigator !== "undefined" &&
     /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
-  ) {
-    return "⌘⌥B";
+  );
+}
+
+export function feedbackShortcutLabel(): string {
+  return isMacPlatform() ? "⌘⌥B" : "Ctrl+Alt+B";
+}
+
+export function defaultFeedbackShortcut(
+  mac: boolean = isMacPlatform(),
+): ParsedFeedbackShortcut {
+  return {
+    meta: mac,
+    control: !mac,
+    alt: true,
+    shift: false,
+    key: "b",
+  };
+}
+
+/** Parses an `aria-keyshortcuts` string such as `"Meta+Alt+B"` or `"Control+Shift+F"`. */
+export function parseAriaShortcut(
+  ariaKeyshortcuts: string,
+): ParsedFeedbackShortcut | null {
+  const trimmed = ariaKeyshortcuts.trim();
+  if (!trimmed) return null;
+  const chord = trimmed.split(/\s+/)[0] ?? "";
+  if (!chord) return null;
+
+  let meta = false;
+  let control = false;
+  let alt = false;
+  let shift = false;
+  let key: string | null = null;
+
+  const parts = chord.endsWith("++")
+    ? [...chord.slice(0, -2).split("+"), "+"]
+    : chord.split("+");
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const token = parts[i] ?? "";
+    const lower = token.toLowerCase();
+    const isLast = i === parts.length - 1;
+    if (
+      !isLast &&
+      (lower === "meta" || lower === "command" || lower === "cmd")
+    ) {
+      meta = true;
+    } else if (!isLast && (lower === "control" || lower === "ctrl")) {
+      control = true;
+    } else if (!isLast && (lower === "alt" || lower === "option")) {
+      alt = true;
+    } else if (!isLast && lower === "shift") {
+      shift = true;
+    } else if (isLast && token) {
+      key = lower === "plus" ? "+" : lower === "space" ? "Space" : token;
+    } else {
+      return null;
+    }
   }
-  return "Ctrl+Alt+B";
+
+  if (!key) return null;
+  const isFunctionKey = /^F\d{1,2}$/i.test(key);
+  if (!meta && !control && !alt && !isFunctionKey) return null;
+
+  return { meta, control, alt, shift, key };
+}
+
+const FALLBACK_PUNCTUATION_BY_CODE: Record<string, string> = {
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};
+
+function fallbackMatchesKey(
+  event: Pick<KeyboardEvent, "key" | "code" | "altKey">,
+  expectedKey: string,
+): boolean {
+  const expected = expectedKey.toLowerCase();
+  const rawKey =
+    event.key === " " || event.key === "Spacebar"
+      ? "space"
+      : event.key.toLowerCase();
+  if (rawKey === expected) return true;
+  // On macOS, Option/Alt emits a layout symbol (e.g. Option+B -> "∫") while
+  // `event.code` still identifies the physical key ("KeyB").
+  if (event.altKey && event.code) {
+    if (/^Key[A-Z]$/.test(event.code)) {
+      return event.code.slice(3).toLowerCase() === expected;
+    }
+    if (/^Digit[0-9]$/.test(event.code)) {
+      return event.code.slice(5) === expected;
+    }
+    const punct = FALLBACK_PUNCTUATION_BY_CODE[event.code];
+    if (punct !== undefined) return punct === expected;
+  }
+  return false;
+}
+
+export function matchesFeedbackShortcut(
+  event: Pick<
+    KeyboardEvent,
+    | "key"
+    | "code"
+    | "metaKey"
+    | "ctrlKey"
+    | "altKey"
+    | "shiftKey"
+    | "repeat"
+    | "isComposing"
+  >,
+  shortcut: ParsedFeedbackShortcut,
+  matchesKey?: (
+    event: Pick<KeyboardEvent, "key" | "code" | "altKey" | "shiftKey">,
+    key: string,
+  ) => boolean,
+): boolean {
+  if (event.repeat || event.isComposing) return false;
+  if (
+    event.metaKey !== shortcut.meta ||
+    event.ctrlKey !== shortcut.control ||
+    event.altKey !== shortcut.alt ||
+    event.shiftKey !== shortcut.shift
+  ) {
+    return false;
+  }
+  return matchesKey
+    ? matchesKey(event, shortcut.key)
+    : fallbackMatchesKey(event, shortcut.key);
 }

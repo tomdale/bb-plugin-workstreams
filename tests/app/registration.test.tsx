@@ -287,6 +287,20 @@ it("registers the debug UI command under its long-standing id", async () => {
     run: expect.any(Function),
   });
   expect(app.commands).toContainEqual({
+    id: "debug-feedback",
+    title: "Workstreams: report feedback",
+    defaultShortcut: {
+      alt: true,
+      control: false,
+      key: "b",
+      meta: false,
+      mod: true,
+      shift: false,
+    },
+    isAvailable: expect.any(Function),
+    run: expect.any(Function),
+  });
+  expect(app.commands).toContainEqual({
     id: "search-threads",
     title: "Workstreams: search threads",
     defaultShortcut: {

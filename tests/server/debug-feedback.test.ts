@@ -216,4 +216,39 @@ describe("debug feedback RPCs", () => {
     ).rejects.toThrow();
     expect(w.spawned).toHaveLength(1);
   });
+
+  it("accepts feedback submitted away from a thread (threadId: null)", async () => {
+    const { w, rpc } = await setup({
+      prefs: {
+        advanced: { debugProjectId: "proj_other" },
+      },
+    });
+
+    const res = await rpc<{
+      threadId: string;
+      projectId: string;
+      workstreamId: string | null;
+    }>("debugFeedback", {
+      threadId: null,
+      message: "Overview queue keyboard nav skipped a card",
+      clientContext: {
+        pathname: "/plugins/workstreams/home",
+        viewport: { width: 1280, height: 800 },
+        theme: "dark",
+        visibleSurfaces: ["workstreams-sidebar"],
+      },
+    });
+
+    expect(res.threadId).toBe("spawn1");
+    expect(res.projectId).toBe("proj_other");
+    const spawned = w.spawned[0]!;
+    expect(spawned).toMatchObject({
+      projectId: "proj_other",
+      title: "Feedback: Overview queue keyboard nav skipped a card",
+    });
+    const text = (spawned.input as { type: string; text?: string }[])[0]?.text;
+    expect(text).toContain("### Source view");
+    expect(text).toContain("route `/plugins/workstreams/home`");
+    expect(text).not.toContain("@thread:null");
+  });
 });

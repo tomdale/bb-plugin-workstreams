@@ -200,11 +200,19 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+type DialogOverlayExtraProps = React.ComponentPropsWithoutRef<
+  typeof DialogPrimitive.Overlay
+> &
+  Record<`data-${string}`, string | undefined>;
+
 type DialogContentProps = React.ComponentPropsWithoutRef<
   typeof DialogPrimitive.Content
 > & {
   onAfterCloseAutoFocus?: () => void;
   hideCloseButton?: boolean;
+  overlayClassName?: string;
+  overlayProps?: DialogOverlayExtraProps;
+  drawerContentClassName?: string;
 };
 
 const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
@@ -213,6 +221,9 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
       className,
       children,
       hideCloseButton = false,
+      overlayClassName,
+      overlayProps,
+      drawerContentClassName,
       onAfterCloseAutoFocus,
       onCloseAutoFocus,
       ...props
@@ -233,6 +244,8 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
           onAfterCloseAutoFocus={onAfterCloseAutoFocus}
           labelledBy={titleId}
           describedBy={descriptionId}
+          backdropClassName={overlayClassName}
+          contentClassName={drawerContentClassName}
         >
           <div
             ref={ref}
@@ -251,7 +264,10 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
 
     return (
       <DialogPrimitive.Portal>
-        <DialogOverlay />
+        <DialogOverlay
+          {...overlayProps}
+          className={cn(overlayClassName, overlayProps?.className)}
+        />
         <DialogPrimitive.Content
           ref={ref}
           {...scopeProps}

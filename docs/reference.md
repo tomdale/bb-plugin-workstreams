@@ -2118,7 +2118,7 @@ arrived meanwhile.
 | **Advanced** | **Debug UI**                     | `Off`                    | Under **Diagnostics**: shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                                                                                                                                                                |
 | **Advanced** | **Inspect trace buttons**        | `On`                     | The trace buttons and thread menu item that open the recorded model traces behind a decision.                                                                                                                                                                                                                                |
 | **Advanced** | **Debug thread buttons**         | `On`                     | The beaker button beside an AI-generated result: it starts a thread with that result and its recorded model traces.                                                                                                                                                                                                          |
-| **Advanced** | **Feedback composer**            | `On`                     | The bug **Feedback** header button in any thread and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.                                                                                                                                                                              |
+| **Advanced** | **Feedback composer**            | `On`                     | The bug **Feedback** header button in any thread and app-wide `⌘⌥B` / `Ctrl+Alt+B` shortcut (working anywhere in BB, including over open modals) that open a feedback composer with optional window clipping.                                                                                                                |
 | **Advanced** | **Model traces in Activity**     | `On`                     | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                                                                                                                                                                                                 |
 | **Advanced** | **Composer routing diagnostics** | `On`                     | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                                                                                                                                                                                     |
 | **Advanced** | **Thread Info and context card** | `On`                     | The **Workstreams debug** section listing the metadata Workstreams accumulated for a thread.                                                                                                                                                                                                                                 |
@@ -2382,21 +2382,25 @@ What the UI shows:
   the exact prompt, response, parsed output, and applied outcome of every model
   call behind it, and `bb workstreams trace <id>` reprints any call by ID. The
   thread starts a turn at once, so it spends tokens like any other thread.
-- **Feedback composer:** Click the **Feedback** button in any thread's header,
-  run **Workstreams: report feedback for this thread**, or press `⌘⌥B`
-  (`Ctrl+Alt+B`) to open a feedback dialog for the current thread. Type a bug
-  report or question (press `Shift+Enter` for a newline), optionally click
-  **Clip window** to drag-select a region or capture the full BB window as a PNG
-  screenshot (or paste and attach images directly), and press `Enter` (or click
-  **Start thread**) to start the thread in the background, or `⌘↵`
-  (`Ctrl+Enter`, or **Start & open**) to start it and switch to it. Workstreams
-  uploads the screenshots and starts a thread in a fresh git worktree of the
-  **debug threads project** (defaulting to `bb-plugin-workstreams`) assigned to
-  the **debug threads workstream**; background submissions leave you on the
-  current thread with a toast button to open the new one. The opening message
-  includes your text along with the source thread's BB state, workstream
-  assignment, latest analysis and recap, linked pull requests, recent activity,
-  recent model trace IDs, and client viewport details.
+- **Feedback composer:** Press `⌘⌥B` (`Ctrl+Alt+B`) anywhere in BB (including
+  while a modal such as the pull request review dialog is open, or away from a
+  thread), click the **Feedback** button in any thread's header, or run
+  **Workstreams: report feedback** to open the feedback dialog on top of the
+  current view. Type a bug report or question (press `Shift+Enter` for a
+  newline), optionally click **Clip window** to drag-select a region or capture
+  the full BB window as a PNG screenshot (or paste and attach images directly),
+  and press `Enter` (or click **Start thread**) to start the thread in the
+  background, or `⌘↵` (`Ctrl+Enter`, or **Start & open**) to start it and switch
+  to it. Workstreams uploads the screenshots and starts a thread in a fresh git
+  worktree of the **debug threads project** (defaulting to
+  `bb-plugin-workstreams`) assigned to the **debug threads workstream**;
+  background submissions leave you on the current screen with a toast button to
+  open the new one. When invoked from a thread, the opening message includes
+  your text along with the source thread's BB state, workstream assignment,
+  latest analysis and recap, linked pull requests, recent activity, recent model
+  trace IDs, and client viewport details; when invoked away from a thread, it
+  includes the active route, visible surfaces, recent activity and traces, and
+  Workstreams settings.
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.

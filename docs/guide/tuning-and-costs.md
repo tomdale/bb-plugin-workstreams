@@ -149,14 +149,18 @@ strangely, misses an enhanced response, or behaves unexpectedly:
    background thread in your **Debug threads project** (or `Cmd/Ctrl+Enter` to
    start and switch to it), preloaded with the exact result and underlying
    traces.
-4. **Report bugs with Feedback composer (`Cmd+Alt+B` / `Ctrl+Alt+B`):** Click
+4. **Report bugs with Feedback composer (`Cmd+Alt+B` / `Ctrl+Alt+B`):** Press
+   `Cmd+Alt+B` (`Ctrl+Alt+B`) anywhere in BB (even while a modal such as the
+   pull request review dialog is open or on a non-thread screen) or click
    **Feedback** in any thread's header to capture a bug report or question
    (`Shift+Enter` inserts a newline), optionally click **Clip window** to
-   drag-select a screenshot of BB, and press `Enter` to start a background
-   thread (or `Cmd/Ctrl+Enter` to start and switch to it). Workstreams creates
-   the thread in a fresh git worktree of your debug project whose first message
-   includes your note, screenshot, thread metadata, analysis, recap, linked PRs,
-   recent Activity, and trace IDs.
+   drag-select a screenshot of the current screen, and press `Enter` to start a
+   background thread (or `Cmd/Ctrl+Enter` to start and switch to it).
+   Workstreams creates the thread in a fresh git worktree of your debug project
+   whose first message includes your note, screenshot, diagnostic context
+   (thread metadata, analysis, recap, linked PRs when on a thread, or the
+   current route and visible surfaces elsewhere), recent Activity, and trace
+   IDs.
 5. **Inspect specialized debug tabs on the Workstreams page:**
    - **Traces:** Activity filtered to recorded model calls, with kind and
      **Failures only** filters, total cost, and **Delete model traces…** (leaves

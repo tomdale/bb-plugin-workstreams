@@ -35,6 +35,7 @@ export function WindowClipOverlay({
   const [start, setStart] = useState<Point | null>(null);
   const [current, setCurrent] = useState<Point | null>(null);
   const startRef = useRef<Point | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export function WindowClipOverlay({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
         onCancel();
       }
     };
@@ -49,16 +51,44 @@ export function WindowClipOverlay({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onCancel]);
 
+  // Keep pointer and focus events inside the clip overlay from reaching
+  // `document`, where an open modal's Radix DismissableLayer or FocusScope
+  // (in Workstreams or BB itself) would otherwise treat them as an outside
+  // click and close the modal being screenshotted.
+  useEffect(() => {
+    const stopIfInside = (event: Event) => {
+      const root = overlayRef.current;
+      if (!root) return;
+      const target =
+        event.type === "focusout"
+          ? (event as FocusEvent).relatedTarget
+          : event.target;
+      if (target instanceof Node && root.contains(target)) {
+        event.stopPropagation();
+      }
+    };
+    const docEl = document.documentElement;
+    docEl.addEventListener("pointerdown", stopIfInside);
+    docEl.addEventListener("focusin", stopIfInside);
+    docEl.addEventListener("focusout", stopIfInside);
+    return () => {
+      docEl.removeEventListener("pointerdown", stopIfInside);
+      docEl.removeEventListener("focusin", stopIfInside);
+      docEl.removeEventListener("focusout", stopIfInside);
+    };
+  }, []);
+
   const rect = start && current ? normalizeRect(start, current) : null;
 
   const content = (
     <div
+      ref={overlayRef}
       {...portalScope}
       data-ws-feedback-capture-ignore="true"
       data-ws-clip-overlay=""
       role="region"
       aria-label="Clip window screenshot"
-      className="fixed inset-0 z-[70] cursor-crosshair select-none touch-none"
+      className="pointer-events-auto fixed inset-0 z-[90] cursor-crosshair select-none touch-none"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         if (toolbarRef.current?.contains(event.target as Node)) return;

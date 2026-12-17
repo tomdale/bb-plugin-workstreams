@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
+import { useState } from "react";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
@@ -12,11 +13,15 @@ import {
 } from "../../src/app/debug/FeedbackDialog.tsx";
 import {
   collectClientContext,
+  defaultFeedbackShortcut,
   isDebugFeedbackAvailable,
+  matchesFeedbackShortcut,
   openDebugFeedback,
+  parseAriaShortcut,
   registerFeedbackBridge,
   type FeedbackOpenRequest,
 } from "../../src/app/debug/feedbackStore.ts";
+import { CardModalShell } from "../../src/app/kits/cards/CardModalShell.tsx";
 import { debugFeedbackThreadAction } from "../../src/app/thread/threadActions.ts";
 
 beforeEach(() => {
@@ -230,6 +235,317 @@ describe("Debug feedback thread action & command bridge", () => {
       await screen.findByRole("heading", { name: "Workstreams feedback" }),
     ).toBeTruthy();
     slot.unmount();
+  });
+
+  it("opens on top of an open PR review modal via Cmd-Option-B (including macOS Option+B key), allows window clipping without closing the modal, and isolates Escape and backdrop dismissal", async () => {
+    const onModalOpenChange = vi.fn();
+
+    function LiveOverlayWithModal() {
+      const [modalOpen, setModalOpen] = useState(true);
+      return (
+        <>
+          <CardModalShell
+            open={modalOpen}
+            onOpenChange={(next) => {
+              onModalOpenChange(next);
+              setModalOpen(next);
+            }}
+            title="PR review"
+          >
+            <div data-ws-pr-review-layout="dialog">
+              <p>PR review finding body</p>
+              <textarea aria-label="Review comment" defaultValue="Draft" />
+            </div>
+          </CardModalShell>
+          <DebugFeedbackOverlay />
+        </>
+      );
+    }
+
+    const slot = renderSlot(
+      { component: LiveOverlayWithModal },
+      {},
+      {
+        context: { projectId: "proj_1", threadId: "thr_review" },
+        settings: {},
+        experimental_commandShortcuts: {
+          "debug-feedback": {
+            ariaKeyshortcuts: "Meta+Alt+B",
+            label: "⌘⌥B",
+          },
+        },
+        rpc: {
+          prefs: () => prefs({ debugUi: true, debugFeedback: true }),
+          debugFeedbackTarget: () => targetResponse,
+        } as never,
+      },
+    );
+
+    await waitFor(() => expect(isDebugFeedbackAvailable()).toBe(true));
+    const reviewComment = screen.getByRole("textbox", {
+      name: "Review comment",
+    });
+    reviewComment.focus();
+
+    // Press macOS Cmd+Option+B (which produces key "∫" with code "KeyB") while focused inside the PR review modal.
+    fireEvent.keyDown(reviewComment, {
+      key: "∫",
+      code: "KeyB",
+      metaKey: true,
+      altKey: true,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeTruthy();
+
+    const feedbackDialog = document.querySelector("[data-ws-feedback-dialog]");
+    const feedbackOverlay = document.querySelector(
+      "[data-ws-feedback-overlay]",
+    );
+    expect(feedbackDialog?.className).toContain("z-[80]");
+    expect(feedbackOverlay?.className).toContain("z-[80]");
+    expect(
+      feedbackOverlay?.getAttribute("data-ws-feedback-capture-ignore"),
+    ).toBe("true");
+    // Underlying PR review modal stays open.
+    expect(screen.getByText("PR review finding body")).toBeTruthy();
+    expect(onModalOpenChange).not.toHaveBeenCalled();
+
+    // Click "Clip window" — WindowClipOverlay mounts above the PR review modal with pointer-events-auto.
+    fireEvent.click(screen.getByRole("button", { name: "Clip window" }));
+    const clipOverlay = await screen.findByRole("region", {
+      name: "Clip window screenshot",
+    });
+    expect(clipOverlay.className).toContain("z-[90]");
+    expect(clipOverlay.className).toContain("pointer-events-auto");
+
+    // Dragging on the clip overlay must not close the PR review modal underneath.
+    fireEvent.pointerDown(clipOverlay, {
+      button: 0,
+      clientX: 40,
+      clientY: 40,
+    });
+    expect(onModalOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText("PR review finding body")).toBeTruthy();
+
+    // Pressing Escape cancels clipping without closing the PR review modal.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      await screen.findByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeTruthy();
+    expect(onModalOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText("PR review finding body")).toBeTruthy();
+
+    // Pressing Escape while FeedbackDialog is open closes ONLY FeedbackDialog, leaving the PR review modal open.
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Workstreams feedback" }),
+      ).toBeNull(),
+    );
+    expect(onModalOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText("PR review finding body")).toBeTruthy();
+
+    // Reopen via shortcut, then click the feedback backdrop — closes ONLY FeedbackDialog.
+    fireEvent.keyDown(window, {
+      key: "b",
+      code: "KeyB",
+      metaKey: true,
+      altKey: true,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeTruthy();
+    const backdrop = document.querySelector("[data-ws-feedback-overlay]")!;
+    fireEvent.pointerDown(backdrop);
+    fireEvent.click(backdrop);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Workstreams feedback" }),
+      ).toBeNull(),
+    );
+    expect(onModalOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText("PR review finding body")).toBeTruthy();
+
+    slot.unmount();
+  });
+
+  it("invokes feedback away from a thread (threadId: null) via keyboard shortcut and submits with threadId null", async () => {
+    const slot = renderSlot(
+      { component: DebugFeedbackOverlay },
+      {},
+      {
+        context: { projectId: null, threadId: null },
+        settings: {},
+        experimental_commandShortcuts: {
+          "debug-feedback": {
+            ariaKeyshortcuts: "Control+Shift+F",
+            label: "⌃⇧F",
+          },
+        },
+        rpc: {
+          prefs: () => prefs({ debugUi: true, debugFeedback: true }),
+          debugFeedbackTarget: () => targetResponse,
+          debugFeedback: () => ({
+            threadId: "thr_global_fb",
+            projectId: "proj_ws_plugin",
+            workstreamId: "ws_plugin",
+          }),
+        } as never,
+      },
+    );
+
+    await waitFor(() => expect(isDebugFeedbackAvailable()).toBe(true));
+
+    // Default Cmd+Alt+B does NOT trigger when rebound to Control+Shift+F.
+    fireEvent.keyDown(window, {
+      key: "b",
+      code: "KeyB",
+      metaKey: true,
+      altKey: true,
+    });
+    expect(
+      screen.queryByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeNull();
+
+    // Rebound shortcut opens feedback even with threadId === null.
+    fireEvent.keyDown(window, {
+      key: "F",
+      code: "KeyF",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Includes current view info, recent traces/),
+    ).toBeTruthy();
+
+    const textarea = screen.getByRole("textbox", {
+      name: "Feedback or question",
+    });
+    fireEvent.change(textarea, {
+      target: { value: "Overview tab spacing looks tight" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
+
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.some((c) => c.method === "debugFeedback"),
+      ).toBe(true),
+    );
+    const call = slot.inspection.rpcCalls.find(
+      (c) => c.method === "debugFeedback",
+    );
+    expect(call?.input).toMatchObject({
+      threadId: null,
+      message: "Overview tab spacing looks tight",
+    });
+
+    slot.unmount();
+  });
+
+  it("ignores the keyboard shortcut when Debug UI or Feedback composer is disabled", async () => {
+    const slot = renderSlot(
+      { component: DebugFeedbackOverlay },
+      {},
+      {
+        context: { projectId: null, threadId: null },
+        settings: {},
+        experimental_commandShortcuts: {
+          "debug-feedback": {
+            ariaKeyshortcuts: "Meta+Alt+B",
+            label: "⌘⌥B",
+          },
+        },
+        rpc: {
+          prefs: () => prefs({ debugUi: false, debugFeedback: true }),
+        } as never,
+      },
+    );
+
+    await waitFor(() =>
+      expect(slot.inspection.rpcCalls.some((c) => c.method === "prefs")).toBe(
+        true,
+      ),
+    );
+    fireEvent.keyDown(window, {
+      key: "b",
+      code: "KeyB",
+      metaKey: true,
+      altKey: true,
+    });
+    expect(
+      screen.queryByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeNull();
+    slot.unmount();
+  });
+
+  it("detects portaled Workstreams modals in visibleSurfaces", () => {
+    const modal = document.createElement("div");
+    modal.setAttribute("data-ws-pr-review-layout", "dialog");
+    modal.getBoundingClientRect = () => new DOMRect(100, 50, 900, 600);
+    document.body.appendChild(modal);
+    try {
+      expect(collectClientContext().visibleSurfaces).toContain(
+        "pr-review-modal",
+      );
+    } finally {
+      modal.remove();
+    }
+  });
+
+  it("parses aria-keyshortcuts and matches macOS Option+B events cleanly", () => {
+    expect(parseAriaShortcut("Meta+Alt+B")).toEqual({
+      meta: true,
+      control: false,
+      alt: true,
+      shift: false,
+      key: "B",
+    });
+    expect(parseAriaShortcut("Control+Alt+b")).toEqual({
+      meta: false,
+      control: true,
+      alt: true,
+      shift: false,
+      key: "b",
+    });
+    // Rejects bare letter shortcuts without a modifier or function key.
+    expect(parseAriaShortcut("b")).toBeNull();
+
+    const macDefault = defaultFeedbackShortcut(true);
+    expect(
+      matchesFeedbackShortcut(
+        {
+          key: "∫",
+          code: "KeyB",
+          metaKey: true,
+          ctrlKey: false,
+          altKey: true,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+        },
+        macDefault,
+      ),
+    ).toBe(true);
+    expect(
+      matchesFeedbackShortcut(
+        {
+          key: "b",
+          code: "KeyB",
+          metaKey: true,
+          ctrlKey: false,
+          altKey: true,
+          shiftKey: false,
+          repeat: true,
+          isComposing: false,
+        },
+        macDefault,
+      ),
+    ).toBe(false);
   });
 });
 

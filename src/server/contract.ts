@@ -1216,7 +1216,7 @@ export const rpcContract = defineRpcContract({
   debugFeedback: {
     input: z
       .object({
-        threadId: z.string().min(1),
+        threadId: z.string().min(1).nullable().optional(),
         message: z.string().max(50_000),
         screenshots: z.array(feedbackScreenshotSchema).max(10).optional(),
         clientContext: feedbackClientContextSchema.nullable().optional(),

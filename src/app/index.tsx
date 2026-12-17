@@ -316,12 +316,11 @@ export default definePluginApp((app) => {
   });
   app.commands.register({
     id: "debug-feedback",
-    title: "Workstreams: report feedback for this thread",
+    title: "Workstreams: report feedback",
     defaultShortcut: { key: "b", mod: true, alt: true },
-    isAvailable: ({ threadId }) =>
-      threadId !== null && isDebugFeedbackAvailable(),
+    isAvailable: () => isDebugFeedbackAvailable(),
     run: ({ threadId }) => {
-      if (threadId !== null) openDebugFeedback(threadId);
+      openDebugFeedback(threadId);
     },
   });
   app.commands.register({

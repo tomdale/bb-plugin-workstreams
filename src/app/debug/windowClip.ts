@@ -271,9 +271,42 @@ function preserveScrollOffset(original: Element, clone: HTMLElement): void {
   clone.style.overflow = "hidden";
 }
 
+function fixedContainingBlockOrigin(element: Element): {
+  left: number;
+  top: number;
+} {
+  for (
+    let ancestor = element.parentElement;
+    ancestor &&
+    ancestor !== document.body &&
+    ancestor !== document.documentElement;
+    ancestor = ancestor.parentElement
+  ) {
+    const style = window.getComputedStyle(ancestor);
+    const createsBlock =
+      (style.transform && style.transform !== "none") ||
+      (style.translate && style.translate !== "none") ||
+      (style.scale && style.scale !== "none") ||
+      (style.rotate && style.rotate !== "none") ||
+      (style.filter && style.filter !== "none") ||
+      (style.backdropFilter && style.backdropFilter !== "none") ||
+      (style.perspective && style.perspective !== "none") ||
+      /\b(?:paint|layout|strict|content)\b/.test(style.contain || "") ||
+      /\b(?:transform|filter|perspective)\b/.test(style.willChange || "");
+    if (createsBlock) {
+      const rect = ancestor.getBoundingClientRect();
+      const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0;
+      const borderTop = Number.parseFloat(style.borderTopWidth) || 0;
+      return { left: rect.left + borderLeft, top: rect.top + borderTop };
+    }
+  }
+  return { left: 0, top: 0 };
+}
+
 function freezeStickyElement(original: Element, clone: HTMLElement): void {
   const rect = original.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
+  const origin = fixedContainingBlockOrigin(original);
   const parent = clone.parentNode;
   if (parent) {
     const spacer = document.createElement("div");
@@ -286,8 +319,8 @@ function freezeStickyElement(original: Element, clone: HTMLElement): void {
     parent.insertBefore(spacer, clone);
   }
   clone.style.position = "fixed";
-  clone.style.top = `${rect.top}px`;
-  clone.style.left = `${rect.left}px`;
+  clone.style.top = `${rect.top - origin.top}px`;
+  clone.style.left = `${rect.left - origin.left}px`;
   clone.style.width = `${rect.width}px`;
   clone.style.height = `${rect.height}px`;
   clone.style.margin = "0";
@@ -470,7 +503,9 @@ export async function captureWindowRegion(
     "http://www.w3.org/1999/xhtml",
     "style",
   );
-  styleEl.textContent = cssText;
+  // Disable enter animations inside the static SVG image so open modals and
+  // popovers with `animate-in fade-in-0` render visibly instead of at t=0.
+  styleEl.textContent = `${cssText}\n*, *::before, *::after { animation: none !important; transition: none !important; }`;
   const headEl = document.createElementNS(
     "http://www.w3.org/1999/xhtml",
     "head",

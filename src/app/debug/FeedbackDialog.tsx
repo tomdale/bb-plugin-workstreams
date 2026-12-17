@@ -1,26 +1,39 @@
 /**
- * The Workstreams debug feedback composer: opened from any thread via the
- * thread header button or keyboard shortcut (Cmd/Ctrl+Alt+B) while Debug UI
- * is enabled. Lets the user describe an issue or ask a clarification, clip one
- * or more screenshots from the current BB window (or paste/attach images), and
- * starts a background thread in a fresh worktree of `bb-plugin-workstreams`
- * assigned to the Workstreams workstream with rich diagnostic context attached.
- * Return submits in the background (keeping the user on the current thread),
- * Shift+Return inserts a newline, and Cmd/Ctrl+Return submits and switches to
- * the new thread.
+ * The Workstreams debug feedback composer: opened from anywhere in BB via the
+ * keyboard shortcut (Cmd/Ctrl+Alt+B, including while modals such as the PR
+ * review dialog are open or away from a thread) or from a thread's header
+ * button while Debug UI is enabled. Lets the user describe an issue or ask a
+ * clarification, clip one or more screenshots from the current BB window (or
+ * paste/attach images), and starts a background thread in a fresh worktree of
+ * `bb-plugin-workstreams` assigned to the Workstreams workstream with rich
+ * diagnostic context attached. Return submits in the background (keeping the
+ * user on the current screen), Shift+Return inserts a newline, and
+ * Cmd/Ctrl+Return submits and switches to the new thread.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useBbNavigate, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  experimental_matchesShortcutKey,
+  experimental_useCommandShortcut,
+  useBbContext,
+  useBbNavigate,
+  useRpc,
+  useSdk,
+} from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
 import type { FeedbackScreenshot } from "../../domain/debug-feedback.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import { hostProvides } from "../hostRuntime.ts";
 import { ActionButton } from "../primitives/index.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { CROP_ICON } from "../workstream-icon.ts";
 import { useDebugMode } from "./debug.ts";
 import { DebugPromptDialog, isMac } from "./DebugPromptDialog.tsx";
 import {
+  defaultFeedbackShortcut,
+  matchesFeedbackShortcut,
+  openDebugFeedback,
+  parseAriaShortcut,
   registerFeedbackBridge,
   type FeedbackOpenRequest,
 } from "./feedbackStore.ts";
@@ -59,8 +72,8 @@ type PersistedFeedbackDraft = {
   readonly screenshots?: readonly PersistedScreenshot[];
 };
 
-function feedbackDraftKey(threadId: string): string {
-  return `${FEEDBACK_DRAFT_PREFIX}${threadId}`;
+function feedbackDraftKey(threadId: string | null): string {
+  return `${FEEDBACK_DRAFT_PREFIX}${threadId ?? "app"}`;
 }
 
 function readFileAsDataUrl(file: File): Promise<string | null> {
@@ -95,7 +108,9 @@ function fileFromDataUrl(
   }
 }
 
-function readFeedbackDraft(threadId: string): PersistedFeedbackDraft | null {
+function readFeedbackDraft(
+  threadId: string | null,
+): PersistedFeedbackDraft | null {
   try {
     const raw = sessionStorage.getItem(feedbackDraftKey(threadId));
     if (!raw) return null;
@@ -143,7 +158,7 @@ function readFeedbackDraft(threadId: string): PersistedFeedbackDraft | null {
 }
 
 function writeFeedbackDraft(
-  threadId: string,
+  threadId: string | null,
   draft: PersistedFeedbackDraft,
 ): void {
   const key = feedbackDraftKey(threadId);
@@ -169,7 +184,7 @@ function writeFeedbackDraft(
   }
 }
 
-function clearStoredFeedbackDraft(threadId: string): void {
+function clearStoredFeedbackDraft(threadId: string | null): void {
   try {
     sessionStorage.removeItem(feedbackDraftKey(threadId));
   } catch {
@@ -254,15 +269,16 @@ export function FeedbackDialog({
   const thread = useSidebarThread(request?.threadId ?? "");
 
   const threadId = request?.threadId ?? null;
+  const draftScope = request ? (request.threadId ?? "app") : null;
   const [wasOpen, setWasOpen] = useState(open);
   const [message, setMessage] = useState(() =>
-    open && threadId ? (readFeedbackDraft(threadId)?.message ?? "") : "",
+    open && request ? (readFeedbackDraft(threadId)?.message ?? "") : "",
   );
   const [screenshots, setScreenshots] = useState<LocalScreenshot[]>(() =>
-    open && threadId ? restoreScreenshots(readFeedbackDraft(threadId)) : [],
+    open && request ? restoreScreenshots(readFeedbackDraft(threadId)) : [],
   );
-  const [draftThreadId, setDraftThreadId] = useState<string | null>(() =>
-    open ? threadId : null,
+  const [activeDraftScope, setActiveDraftScope] = useState<string | null>(() =>
+    open ? draftScope : null,
   );
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [clipping, setClipping] = useState(false);
@@ -274,22 +290,22 @@ export function FeedbackDialog({
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<TargetInfo | null>(null);
 
-  // Hydrate any saved sessionStorage draft whenever the dialog opens for a thread.
+  // Hydrate any saved sessionStorage draft whenever the dialog opens.
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setError(null);
       setPreviewId(null);
       setTarget(null);
-      if (threadId) {
+      if (request) {
         const saved = readFeedbackDraft(threadId);
         setMessage(saved?.message ?? "");
         setScreenshots(restoreScreenshots(saved));
-        setDraftThreadId(threadId);
+        setActiveDraftScope(draftScope);
       } else {
         setMessage("");
         setScreenshots([]);
-        setDraftThreadId(null);
+        setActiveDraftScope(null);
       }
     }
   }
@@ -342,10 +358,10 @@ export function FeedbackDialog({
     };
   }, [open, rpc]);
 
-  // Persist the active thread's draft in sessionStorage so plugin reloads or
-  // closing the dialog to inspect the thread do not lose unsent feedback.
+  // Persist the active draft in sessionStorage so plugin reloads or
+  // closing the dialog to inspect the screen do not lose unsent feedback.
   useEffect(() => {
-    if (!open || !threadId || draftThreadId !== threadId) return;
+    if (!open || !draftScope || activeDraftScope !== draftScope) return;
     if (screenshots.length === 0) {
       writeFeedbackDraft(threadId, { message });
       return;
@@ -387,22 +403,22 @@ export function FeedbackDialog({
     return () => {
       cancelled = true;
     };
-  }, [draftThreadId, message, open, screenshots, threadId]);
+  }, [activeDraftScope, draftScope, message, open, screenshots, threadId]);
 
   const clearDraft = useCallback(
     (clearStorage = true) => {
       draftGenerationRef.current += 1;
-      if (clearStorage && threadId) {
+      if (clearStorage && request) {
         clearStoredFeedbackDraft(threadId);
       }
-      setDraftThreadId(null);
+      setActiveDraftScope(null);
       revokeAll(screenshotsRef.current);
       setScreenshots([]);
       setMessage("");
       setPreviewId(null);
       setError(null);
     },
-    [revokeAll, threadId],
+    [request, revokeAll, threadId],
   );
 
   const handleClose = useCallback(
@@ -587,6 +603,56 @@ export function FeedbackDialog({
     ? (screenshots.find((item) => item.id === previewId) ?? null)
     : null;
   const dialogVisible = open && !clipping && !capturing;
+
+  // Keep pointer, click, focus, and Escape events for the feedback dialog from
+  // leaking to any underlying modal (Workstreams' own or BB's native modals),
+  // so opening or dismissing feedback on top of e.g. the PR review modal never
+  // closes or steals focus back into the modal underneath.
+  useEffect(() => {
+    if (!dialogVisible) return undefined;
+    const isFeedbackElement = (node: EventTarget | null): boolean => {
+      const element =
+        node instanceof Element
+          ? node
+          : node instanceof Node
+            ? node.parentElement
+            : null;
+      return Boolean(
+        element?.closest(
+          "[data-ws-feedback-dialog], [data-ws-feedback-overlay]",
+        ),
+      );
+    };
+    const stopIfFeedback = (event: Event) => {
+      const target =
+        event.type === "focusout"
+          ? (event as FocusEvent).relatedTarget
+          : event.target;
+      if (isFeedbackElement(target)) {
+        event.stopPropagation();
+      }
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      handleClose(false);
+    };
+    const docEl = document.documentElement;
+    docEl.addEventListener("pointerdown", stopIfFeedback);
+    docEl.addEventListener("click", stopIfFeedback);
+    docEl.addEventListener("focusin", stopIfFeedback);
+    docEl.addEventListener("focusout", stopIfFeedback);
+    window.addEventListener("keydown", onEscape, true);
+    return () => {
+      docEl.removeEventListener("pointerdown", stopIfFeedback);
+      docEl.removeEventListener("click", stopIfFeedback);
+      docEl.removeEventListener("focusin", stopIfFeedback);
+      docEl.removeEventListener("focusout", stopIfFeedback);
+      window.removeEventListener("keydown", onEscape, true);
+    };
+  }, [dialogVisible, handleClose]);
+
   const destinationLabel =
     target?.workstreamName && target?.projectName
       ? `${target.workstreamName} · ${target.projectName} (new worktree)`
@@ -594,6 +660,11 @@ export function FeedbackDialog({
         ? `${target.projectName} (new worktree)`
         : null;
   const threadLabel = thread?.title || request?.threadId || "";
+  const subtitle = threadLabel
+    ? `About ${threadLabel}`
+    : request?.clientContext.pathname
+      ? `From ${request.clientContext.pathname}`
+      : null;
 
   return (
     <>
@@ -615,10 +686,21 @@ export function FeedbackDialog({
           "data-ws-feedback-capture-ignore": "true",
           "data-ws-feedback-dialog": "",
         }}
-        dialogClassName="max-h-[90vh] overflow-y-auto"
+        dialogClassName="pointer-events-auto z-[80] max-h-[90vh] overflow-y-auto"
+        overlayClassName="pointer-events-auto z-[80]"
+        drawerContentClassName="z-[80]"
+        overlayProps={{
+          "data-ws-feedback-capture-ignore": "true",
+          "data-ws-feedback-overlay": "",
+          onClick: (event) => {
+            if (event.target === event.currentTarget) {
+              handleClose(false);
+            }
+          },
+        }}
         icon="Bug"
         title="Workstreams feedback"
-        subtitle={threadLabel ? `About ${threadLabel}` : null}
+        subtitle={subtitle}
         textareaRef={textareaRef}
         textareaLabel="Feedback or question"
         textareaClassName="min-h-24"
@@ -734,7 +816,9 @@ export function FeedbackDialog({
         error={target?.error ?? error}
         footerNote={
           <>
-            Includes thread state, recent traces, and workstream info.
+            {request?.threadId
+              ? "Includes thread state, recent traces, and workstream info."
+              : "Includes current view info, recent traces, and Workstreams settings."}
             {destinationLabel
               ? ` Starts a background thread in ${destinationLabel}.`
               : " Starts a background thread."}
@@ -749,14 +833,34 @@ export function FeedbackDialog({
 }
 
 /**
- * App-wide overlay that registers the feedback command bridge and hosts the
- * feedback composer dialog. Stays mounted so both the header button and the
- * keyboard shortcut work from any thread.
+ * App-wide overlay that registers the feedback command bridge, captures the
+ * feedback keyboard shortcut anywhere in BB (including over open modals such
+ * as the PR review dialog and on non-thread pages), and hosts the feedback
+ * composer dialog.
  */
 export function DebugFeedbackOverlay() {
   const enabled = useDebugMode("feedback");
+  const { threadId } = useBbContext();
+  // The host either always or never supplies the hook within a session.
+  const boundShortcut = hostProvides("experimental_useCommandShortcut")
+    ? // workstreams-allow-conditional-hook (session-constant host capability)
+      experimental_useCommandShortcut("debug-feedback")
+    : null;
+  const activeShortcut = useMemo(
+    () =>
+      (boundShortcut?.ariaKeyshortcuts
+        ? parseAriaShortcut(boundShortcut.ariaKeyshortcuts)
+        : null) ?? defaultFeedbackShortcut(),
+    [boundShortcut],
+  );
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<FeedbackOpenRequest | null>(null);
+  const openRef = useRef(open);
+  const threadIdRef = useRef(threadId);
+  useEffect(() => {
+    openRef.current = open;
+    threadIdRef.current = threadId;
+  });
 
   useEffect(() => {
     return registerFeedbackBridge({
@@ -767,6 +871,26 @@ export function DebugFeedbackOverlay() {
       },
     });
   }, [enabled]);
+
+  // BB suppresses plugin command shortcuts while a modal is open; capture the
+  // shortcut at window capture phase so Cmd/Ctrl+Alt+B (or the user's rebound
+  // shortcut) opens feedback on top of any modal or screen.
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const matchesKey = hostProvides("experimental_matchesShortcutKey")
+      ? experimental_matchesShortcutKey
+      : undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!matchesFeedbackShortcut(event, activeShortcut, matchesKey)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!openRef.current) {
+        openDebugFeedback(threadIdRef.current);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [activeShortcut, enabled]);
 
   return (
     <FeedbackDialog open={open} request={request} onOpenChange={setOpen} />

@@ -103,7 +103,7 @@ export type FeedbackRecapSummary = {
 export type FeedbackDiagnosticSnapshot = {
   readonly capturedAt: number;
   readonly pluginVersion: string;
-  readonly thread: FeedbackThreadSummary;
+  readonly thread: FeedbackThreadSummary | null;
   readonly assignment: WorkstreamAssignment | null;
   readonly workstreamPath: string | null;
   readonly sectionId: string | null;
@@ -212,32 +212,40 @@ export function debugFeedbackMessage(
     "Reported from the Workstreams debug feedback composer. Investigate the issue or question above against the current Workstreams plugin code and runtime state.",
   );
 
-  // Thread & environment context
+  // Thread & environment context (when invoked from a thread) or source view
   const { thread } = snapshot;
-  lines.push("", "### Source thread");
-  lines.push(`- Thread: @thread:${thread.id} (\`${thread.id}\`)`);
-  if (thread.title) lines.push(`- Title: ${oneLine(thread.title)}`);
-  if (thread.projectId) {
+  if (thread) {
+    lines.push("", "### Source thread");
+    lines.push(`- Thread: @thread:${thread.id} (\`${thread.id}\`)`);
+    if (thread.title) lines.push(`- Title: ${oneLine(thread.title)}`);
+    if (thread.projectId) {
+      lines.push(
+        `- Project: ${thread.projectName ? `${thread.projectName} (\`${thread.projectId}\`)` : `\`${thread.projectId}\``}`,
+      );
+    }
+    if (thread.parentThreadId) {
+      lines.push(
+        `- Parent thread: @thread:${thread.parentThreadId} (\`${thread.parentThreadId}\`)`,
+      );
+    }
+    const flags: string[] = [];
+    if (thread.status) flags.push(thread.status);
+    if (thread.pinned) flags.push("pinned");
+    if (thread.archived) flags.push("archived");
+    if (flags.length > 0) lines.push(`- BB state: ${flags.join(" · ")}`);
+    if (thread.branchName) lines.push(`- Branch: \`${thread.branchName}\``);
+    if (thread.environmentPath)
+      lines.push(`- Workspace path: \`${thread.environmentPath}\``);
     lines.push(
-      `- Project: ${thread.projectName ? `${thread.projectName} (\`${thread.projectId}\`)` : `\`${thread.projectId}\``}`,
+      `- Captured: ${formatTimestamp(snapshot.capturedAt)} · plugin v${snapshot.pluginVersion}`,
+    );
+  } else {
+    lines.push("", "### Source view");
+    lines.push("- Thread: none (invoked away from a thread)");
+    lines.push(
+      `- Captured: ${formatTimestamp(snapshot.capturedAt)} · plugin v${snapshot.pluginVersion}`,
     );
   }
-  if (thread.parentThreadId) {
-    lines.push(
-      `- Parent thread: @thread:${thread.parentThreadId} (\`${thread.parentThreadId}\`)`,
-    );
-  }
-  const flags: string[] = [];
-  if (thread.status) flags.push(thread.status);
-  if (thread.pinned) flags.push("pinned");
-  if (thread.archived) flags.push("archived");
-  if (flags.length > 0) lines.push(`- BB state: ${flags.join(" · ")}`);
-  if (thread.branchName) lines.push(`- Branch: \`${thread.branchName}\``);
-  if (thread.environmentPath)
-    lines.push(`- Workspace path: \`${thread.environmentPath}\``);
-  lines.push(
-    `- Captured: ${formatTimestamp(snapshot.capturedAt)} · plugin v${snapshot.pluginVersion}`,
-  );
 
   if (snapshot.client) {
     const { client } = snapshot;
@@ -262,132 +270,136 @@ export function debugFeedbackMessage(
     }
   }
 
-  // Workstreams state
-  lines.push("", "### Workstreams state");
-  if (snapshot.assignment) {
-    const provenance = snapshot.assignment.provenance
-      ? ` (${PROVENANCE_LABEL[snapshot.assignment.provenance] ?? snapshot.assignment.provenance})`
-      : "";
-    const wsName =
-      snapshot.assignment.status === "none"
-        ? "None"
-        : (snapshot.workstreamPath ?? snapshot.assignment.label ?? "None");
-    const ids = [
-      snapshot.assignment.workstreamId
-        ? `ws \`${snapshot.assignment.workstreamId}\``
-        : null,
-      snapshot.sectionId ? `section \`${snapshot.sectionId}\`` : null,
-    ].filter(Boolean);
-    lines.push(
-      `- Workstream: ${wsName}${provenance}${ids.length ? ` · ${ids.join(", ")}` : ""}`,
-    );
-  } else {
-    lines.push("- Workstream: (no assignment record)");
-  }
+  // Workstreams state (only applicable when tied to a source thread)
+  if (thread) {
+    lines.push("", "### Workstreams state");
+    if (snapshot.assignment) {
+      const provenance = snapshot.assignment.provenance
+        ? ` (${PROVENANCE_LABEL[snapshot.assignment.provenance] ?? snapshot.assignment.provenance})`
+        : "";
+      const wsName =
+        snapshot.assignment.status === "none"
+          ? "None"
+          : (snapshot.workstreamPath ?? snapshot.assignment.label ?? "None");
+      const ids = [
+        snapshot.assignment.workstreamId
+          ? `ws \`${snapshot.assignment.workstreamId}\``
+          : null,
+        snapshot.sectionId ? `section \`${snapshot.sectionId}\`` : null,
+      ].filter(Boolean);
+      lines.push(
+        `- Workstream: ${wsName}${provenance}${ids.length ? ` · ${ids.join(", ")}` : ""}`,
+      );
+    } else {
+      lines.push("- Workstream: (no assignment record)");
+    }
 
-  if (snapshot.analysis) {
-    const a = snapshot.analysis;
-    if (a.title) lines.push(`- Settled title: ${oneLine(a.title)}`);
-    if (a.goal) lines.push(`- Goal: ${oneLine(a.goal)}`);
-    if (a.digest) lines.push(`- Digest: ${oneLine(a.digest)}`);
-    lines.push(
-      `- Work status: ${workStateLabel(a.state)}${a.ask ? ` — ${oneLine(a.ask)}` : ""} (${a.reported ? "reported by agent" : "inferred"})`,
-    );
-    lines.push(
-      `- Last analysis: ${formatTimestamp(a.at)} · ${a.model}${a.traceId ? ` · trace \`${a.traceId}\`` : ""}`,
-    );
-    if (a.workstreamError) {
-      lines.push(`- Workstream error: ${oneLine(a.workstreamError)}`);
+    if (snapshot.analysis) {
+      const a = snapshot.analysis;
+      if (a.title) lines.push(`- Settled title: ${oneLine(a.title)}`);
+      if (a.goal) lines.push(`- Goal: ${oneLine(a.goal)}`);
+      if (a.digest) lines.push(`- Digest: ${oneLine(a.digest)}`);
+      lines.push(
+        `- Work status: ${workStateLabel(a.state)}${a.ask ? ` — ${oneLine(a.ask)}` : ""} (${a.reported ? "reported by agent" : "inferred"})`,
+      );
+      lines.push(
+        `- Last analysis: ${formatTimestamp(a.at)} · ${a.model}${a.traceId ? ` · trace \`${a.traceId}\`` : ""}`,
+      );
+      if (a.workstreamError) {
+        lines.push(`- Workstream error: ${oneLine(a.workstreamError)}`);
+      }
+    } else {
+      lines.push("- Analysis: none recorded");
     }
-  } else {
-    lines.push("- Analysis: none recorded");
-  }
 
-  if (snapshot.recap) {
-    const { recap, source, at, dismissed, waitingCancelled } = snapshot.recap;
-    const headline = recap.headline ? `: ${oneLine(recap.headline)}` : "";
-    const flags = [
-      source,
-      ...(dismissed ? ["dismissed"] : []),
-      ...(waitingCancelled || recap.cancelled ? ["waiting cancelled"] : []),
-      formatTimestamp(at),
-    ];
-    lines.push(
-      `- Latest recap: ${recap.state}${headline} (${flags.join(", ")})`,
-    );
-    if (recap.latest && recap.latest.length > 0) {
+    if (snapshot.recap) {
+      const { recap, source, at, dismissed, waitingCancelled } = snapshot.recap;
+      const headline = recap.headline ? `: ${oneLine(recap.headline)}` : "";
+      const flags = [
+        source,
+        ...(dismissed ? ["dismissed"] : []),
+        ...(waitingCancelled || recap.cancelled ? ["waiting cancelled"] : []),
+        formatTimestamp(at),
+      ];
       lines.push(
-        `  - Latest: ${recap.latest.map(formatRecapItem).join(" | ")}`,
+        `- Latest recap: ${recap.state}${headline} (${flags.join(", ")})`,
       );
-    }
-    if (recap.review && recap.review.length > 0) {
-      const items = Array.isArray(recap.review) ? recap.review : [recap.review];
-      lines.push(`  - Review: ${items.map(formatRecapItem).join(" | ")}`);
-    }
-    if (recap.unblock && recap.unblock.length > 0) {
-      lines.push(
-        `  - Unblock: ${recap.unblock.map(formatRecapItem).join(" | ")}`,
-      );
-    }
-    if (recap.links && recap.links.length > 0) {
-      lines.push(
-        `  - Links: ${recap.links.map((link) => oneLine(link.title)).join(", ")}`,
-      );
-    }
-    if (recap.next && recap.next.length > 0) {
-      const labels = recap.next.map((item) =>
-        typeof item === "string" ? oneLine(item) : oneLine(item.title),
-      );
-      lines.push(`  - Next actions: ${labels.join(", ")}`);
-    }
-  } else {
-    lines.push("- Latest recap: none (WorkstreamsRecap not called)");
-    if (snapshot.analysis && !snapshot.analysis.reported) {
-      const fallbackNext = snapshot.analysis.next ?? [];
-      if (fallbackNext.length > 0) {
-        const labels = fallbackNext.map((item) =>
+      if (recap.latest && recap.latest.length > 0) {
+        lines.push(
+          `  - Latest: ${recap.latest.map(formatRecapItem).join(" | ")}`,
+        );
+      }
+      if (recap.review && recap.review.length > 0) {
+        const items = Array.isArray(recap.review)
+          ? recap.review
+          : [recap.review];
+        lines.push(`  - Review: ${items.map(formatRecapItem).join(" | ")}`);
+      }
+      if (recap.unblock && recap.unblock.length > 0) {
+        lines.push(
+          `  - Unblock: ${recap.unblock.map(formatRecapItem).join(" | ")}`,
+        );
+      }
+      if (recap.links && recap.links.length > 0) {
+        lines.push(
+          `  - Links: ${recap.links.map((link) => oneLine(link.title)).join(", ")}`,
+        );
+      }
+      if (recap.next && recap.next.length > 0) {
+        const labels = recap.next.map((item) =>
           typeof item === "string" ? oneLine(item) : oneLine(item.title),
         );
-        const suffix = snapshot.analysis.nextDismissed
-          ? " (from turn-end analysis, dismissed)"
-          : " (from turn-end analysis)";
-        lines.push(`- Fallback next actions: ${labels.join(", ")}${suffix}`);
-      } else {
-        lines.push("- Fallback next actions: none");
+        lines.push(`  - Next actions: ${labels.join(", ")}`);
+      }
+    } else {
+      lines.push("- Latest recap: none (WorkstreamsRecap not called)");
+      if (snapshot.analysis && !snapshot.analysis.reported) {
+        const fallbackNext = snapshot.analysis.next ?? [];
+        if (fallbackNext.length > 0) {
+          const labels = fallbackNext.map((item) =>
+            typeof item === "string" ? oneLine(item) : oneLine(item.title),
+          );
+          const suffix = snapshot.analysis.nextDismissed
+            ? " (from turn-end analysis, dismissed)"
+            : " (from turn-end analysis)";
+          lines.push(`- Fallback next actions: ${labels.join(", ")}${suffix}`);
+        } else {
+          lines.push("- Fallback next actions: none");
+        }
       }
     }
-  }
 
-  if (snapshot.snooze) {
-    const until = snapshot.snooze.until
-      ? formatTimestamp(snapshot.snooze.until)
-      : "indefinite";
-    lines.push(
-      `- Snoozed: ${snapshot.snooze.label} (until ${until})${snapshot.snooze.reason ? ` — ${oneLine(snapshot.snooze.reason)}` : ""}`,
-    );
-  }
-
-  if (snapshot.pendingInteractions.length > 0) {
-    lines.push(
-      `- Pending interactions: ${snapshot.pendingInteractions.join(", ")}`,
-    );
-  }
-
-  if (snapshot.pullRequests.length > 0) {
-    lines.push("- Linked pull requests:");
-    for (const pr of snapshot.pullRequests) {
+    if (snapshot.snooze) {
+      const until = snapshot.snooze.until
+        ? formatTimestamp(snapshot.snooze.until)
+        : "indefinite";
       lines.push(
-        `  - [${pr.label}](${pr.url}) — ${oneLine(pr.title)} (${pr.status})`,
+        `- Snoozed: ${snapshot.snooze.label} (until ${until})${snapshot.snooze.reason ? ` — ${oneLine(snapshot.snooze.reason)}` : ""}`,
       );
     }
-  }
 
-  if (snapshot.watches.length > 0) {
-    lines.push("- Active pull request watches:");
-    for (const watch of snapshot.watches) {
+    if (snapshot.pendingInteractions.length > 0) {
       lines.push(
-        `  - ${watch.prLabel}: ${watch.events.join(", ")}${watch.note ? ` — ${oneLine(watch.note)}` : ""}`,
+        `- Pending interactions: ${snapshot.pendingInteractions.join(", ")}`,
       );
+    }
+
+    if (snapshot.pullRequests.length > 0) {
+      lines.push("- Linked pull requests:");
+      for (const pr of snapshot.pullRequests) {
+        lines.push(
+          `  - [${pr.label}](${pr.url}) — ${oneLine(pr.title)} (${pr.status})`,
+        );
+      }
+    }
+
+    if (snapshot.watches.length > 0) {
+      lines.push("- Active pull request watches:");
+      for (const watch of snapshot.watches) {
+        lines.push(
+          `  - ${watch.prLabel}: ${watch.events.join(", ")}${watch.note ? ` — ${oneLine(watch.note)}` : ""}`,
+        );
+      }
     }
   }
 
@@ -421,13 +433,14 @@ export function debugFeedbackMessage(
   }
 
   // Useful CLI commands
-  lines.push(
-    "",
-    "### Diagnostic commands",
-    `- \`bb workstreams thread show ${thread.id}\``,
-    `- \`bb workstreams log --limit 20\``,
-    `- \`bb workstreams reply ${thread.id}\``,
-  );
+  lines.push("", "### Diagnostic commands");
+  if (thread) {
+    lines.push(`- \`bb workstreams thread show ${thread.id}\``);
+  }
+  lines.push(`- \`bb workstreams log --limit 20\``);
+  if (thread) {
+    lines.push(`- \`bb workstreams reply ${thread.id}\``);
+  }
   const firstTrace = snapshot.recentTraces[0];
   if (firstTrace) {
     lines.push(

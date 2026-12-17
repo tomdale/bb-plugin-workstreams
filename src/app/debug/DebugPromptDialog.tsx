@@ -9,6 +9,7 @@
  */
 import {
   type ClipboardEvent,
+  type ComponentPropsWithoutRef,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -20,6 +21,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogOverlay,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
@@ -53,6 +55,9 @@ export function DebugPromptDialog({
   onOpenChange,
   dialogClassName,
   dialogData,
+  overlayClassName,
+  overlayProps,
+  drawerContentClassName,
   icon,
   title,
   subtitle,
@@ -78,6 +83,10 @@ export function DebugPromptDialog({
   dialogClassName?: string;
   /** `data-*` attributes for the dialog surface. */
   dialogData: Record<`data-${string}`, string>;
+  overlayClassName?: string;
+  overlayProps?: ComponentPropsWithoutRef<typeof DialogOverlay> &
+    Record<`data-${string}`, string | undefined>;
+  drawerContentClassName?: string;
   icon: string;
   title: string;
   /** Muted line under the title, such as what the dialog is about. */
@@ -151,6 +160,9 @@ export function DebugPromptDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         {...dialogData}
+        overlayClassName={overlayClassName}
+        overlayProps={overlayProps}
+        drawerContentClassName={drawerContentClassName}
         className={cn("max-w-lg gap-3", dialogClassName)}
         // The dialog is portaled but React events still bubble to whatever
         // rendered it (a row that navigates, a block that takes focus).

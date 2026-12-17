@@ -252,4 +252,37 @@ describe("debugFeedbackMessage", () => {
     );
     expect(withoutFallback).toContain("- Fallback next actions: none");
   });
+
+  it("formats feedback submitted away from a thread without thread-only sections", () => {
+    const body = debugFeedbackMessage(
+      "PR review modal alignment issue",
+      snapshot({
+        thread: null,
+        assignment: null,
+        workstreamPath: null,
+        sectionId: null,
+        analysis: null,
+        recap: null,
+        pullRequests: [],
+        watches: [],
+        client: {
+          pathname: "/plugins/workstreams/home",
+          viewport: { width: 1440, height: 900, devicePixelRatio: 2 },
+          theme: "dark",
+          visibleSurfaces: ["pr-review-modal", "workstreams-sidebar"],
+        },
+      }),
+    );
+
+    expect(body).toContain("### Source view");
+    expect(body).toContain("- Thread: none (invoked away from a thread)");
+    expect(body).toContain("route `/plugins/workstreams/home`");
+    expect(body).toContain(
+      "- Visible Workstreams surfaces: pr-review-modal, workstreams-sidebar",
+    );
+    expect(body).not.toContain("### Source thread");
+    expect(body).not.toContain("### Workstreams state");
+    expect(body).not.toContain("bb workstreams thread show");
+    expect(body).toContain("`bb workstreams log --limit 20`");
+  });
 });
