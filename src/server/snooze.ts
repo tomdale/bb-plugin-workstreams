@@ -93,7 +93,6 @@ export type EffectiveSnooze = {
 /** Shared server-side snooze operations used by RPC and the CLI. */
 export type SnoozeController = {
   prefs(): SnoozePrefs;
-  get(threadId: string): ThreadSnooze | undefined;
   all(): Readonly<Record<string, ThreadSnooze>>;
   effective(threadId: string, now?: number): Promise<EffectiveSnooze | null>;
   snooze(input: {
@@ -145,7 +144,6 @@ export function createSnoozeController(deps: {
 
   return {
     prefs: () => loadSnoozePrefs(deps.db),
-    get: (threadId) => deps.snoozes.get(threadId),
     all: () => deps.snoozes.all(),
     effective: async (threadId, now = nowOf()) => {
       const all = deps.snoozes.all();

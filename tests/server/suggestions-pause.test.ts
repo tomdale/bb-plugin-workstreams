@@ -11,7 +11,6 @@ import type { SuggestionsStateWire } from "../../src/server/contract.ts";
 import { getMeta, openDatabase } from "../../src/server/db.ts";
 import { UsageLedger } from "../../src/server/usage.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
-import { createTestPluginHost } from "./test-host.ts";
 
 type World = Awaited<ReturnType<typeof fakeWorld>>;
 let world: World | null = null;
@@ -368,33 +367,6 @@ describe("a division request during a pause", () => {
     expect((await s.state()).suggestions).toMatchObject([
       { kind: "edit", status: "pending", change: { op: "split" } },
     ]);
-  });
-});
-
-describe("restoring a division request", () => {
-  it("puts back a taken request, and leaves one made meanwhile standing", async () => {
-    const host = createTestPluginHost({ pluginId: "division-request-restore" });
-    try {
-      const store = new WorkstreamStore(openDatabase(host.bb));
-      const product = store.create("Product", "");
-      store.assign("t1", product.id);
-      const taken = { name: "Billing", description: "Billing capability" };
-      store.rememberProposal({ ...taken, parentId: product.id });
-      store.consumeDivisionRequest(product.id);
-      expect(store.divisionRequests()).toEqual({});
-
-      store.restoreDivisionRequest(product.id, taken);
-      expect(store.divisionRequests()).toEqual({ [product.id]: taken });
-
-      // A newer request arrives while the refused call was out.
-      store.consumeDivisionRequest(product.id);
-      const newer = { name: "Exports", description: "CSV exports" };
-      store.rememberProposal({ ...newer, parentId: product.id });
-      store.restoreDivisionRequest(product.id, taken);
-      expect(store.divisionRequests()).toEqual({ [product.id]: newer });
-    } finally {
-      await host.harness.lifecycle.dispose();
-    }
   });
 });
 

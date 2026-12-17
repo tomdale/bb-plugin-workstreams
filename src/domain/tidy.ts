@@ -114,7 +114,7 @@ function treeBlock(
   workstreams: readonly TidyWorkstream[],
   held: Held,
   ids: Map<string, string>,
-  descriptionMax = 200,
+  descriptionMax: number,
 ): string {
   const byId = new Map(
     workstreams.map((workstream) => [workstream.id, workstream]),

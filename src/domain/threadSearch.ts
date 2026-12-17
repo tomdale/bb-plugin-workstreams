@@ -9,7 +9,7 @@
  * surface cleanly with their goal or digest excerpt.
  */
 import { z } from "zod";
-import type { WorkState } from "./analysis.ts";
+import { WORK_STATES, type WorkState } from "./analysis.ts";
 import {
   threadMatchPullRequestSchema,
   type ThreadMatchPullRequest,
@@ -34,9 +34,6 @@ export const threadSearchNoticeKindSchema = z.enum([
   "not-indexed",
   "error",
 ]);
-export type ThreadSearchNoticeKind = z.infer<
-  typeof threadSearchNoticeKindSchema
->;
 
 export const threadSearchNoticeSchema = z.object({
   kind: threadSearchNoticeKindSchema,
@@ -55,12 +52,7 @@ const threadMatchSignalSchema = z.enum([
   "lexical",
 ]);
 
-const workStateSchema = z.enum([
-  "needs-input",
-  "waiting",
-  "complete",
-  "blocked",
-]);
+const workStateSchema = z.enum(WORK_STATES);
 
 export const threadSearchHitSchema = z.object({
   threadId: z.string(),
@@ -120,10 +112,8 @@ export type LexicalSearchFields = {
 };
 
 export type LexicalMatchScore = {
-  /** Normalized lexical score in `[0, 1.5]`; `0` means no match. */
+  /** Normalized lexical score in `[0, 2.2]`; `0` means no match. */
   readonly score: number;
-  /** True when the query phrase or any token matched the title. */
-  readonly titleHit: boolean;
   /** True when the full query matches the start of the title or a title word. */
   readonly exactTitlePrefix: boolean;
 };
@@ -182,7 +172,7 @@ export function scoreLexicalMatch(
 ): LexicalMatchScore {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) {
-    return { score: 0, titleHit: false, exactTitlePrefix: false };
+    return { score: 0, exactTitlePrefix: false };
   }
 
   const title = fields.title.toLowerCase();
@@ -234,7 +224,7 @@ export function scoreLexicalMatch(
     !bodyPhrase &&
     !allTokensMatch
   ) {
-    return { score: 0, titleHit: false, exactTitlePrefix: false };
+    return { score: 0, exactTitlePrefix: false };
   }
 
   let score = 0;
@@ -256,8 +246,6 @@ export function scoreLexicalMatch(
 
   return {
     score: Math.round(Math.min(score, 2.2) * 10_000) / 10_000,
-    titleHit:
-      exactTitle || exactTitlePrefix || titlePhrase || titleTokenHits > 0,
     exactTitlePrefix: exactTitle || exactTitlePrefix,
   };
 }

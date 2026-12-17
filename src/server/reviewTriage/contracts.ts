@@ -33,7 +33,6 @@ export const REVIEW_TRIAGE_SEVERITIES = [
 export type ReviewTriageSeverity = (typeof REVIEW_TRIAGE_SEVERITIES)[number];
 
 export const REVIEW_TRIAGE_SIDES = ["RIGHT", "LEFT"] as const;
-export type ReviewTriageSide = (typeof REVIEW_TRIAGE_SIDES)[number];
 
 export const REVIEW_TRIAGE_ACTIONS = ["fix", "reply", "defer", "skip"] as const;
 export type ReviewTriageAction = (typeof REVIEW_TRIAGE_ACTIONS)[number];
@@ -125,7 +124,6 @@ export const reviewTriageLocationSchema = z.strictObject({
     .optional()
     .describe("Function, component, class, or config key near the anchor."),
 });
-export type ReviewTriageLocation = z.infer<typeof reviewTriageLocationSchema>;
 
 export const reviewTriageThreadReplySchema = z.strictObject({
   author: z
@@ -140,9 +138,6 @@ export const reviewTriageThreadReplySchema = z.strictObject({
     .refine(nonBlank, "Reply body cannot be blank"),
   createdAt: z.string().min(1).max(80).optional(),
 });
-export type ReviewTriageThreadReply = z.infer<
-  typeof reviewTriageThreadReplySchema
->;
 
 export const reviewTriageSourceSchema = z.strictObject({
   author: z
@@ -201,7 +196,6 @@ export const reviewTriageSourceSchema = z.strictObject({
     .optional()
     .describe("Subsequent replies already posted on this thread."),
 });
-export type ReviewTriageSource = z.infer<typeof reviewTriageSourceSchema>;
 
 export const reviewTriageAssessmentSchema = z.strictObject({
   summary: z
@@ -238,9 +232,6 @@ export const reviewTriageAssessmentSchema = z.strictObject({
     .optional()
     .describe("Commit SHA on the branch that already fixed this item."),
 });
-export type ReviewTriageAssessment = z.infer<
-  typeof reviewTriageAssessmentSchema
->;
 
 export const reviewTriageReplyDraftSchema = z.strictObject({
   body: z
@@ -334,9 +325,6 @@ export const reviewTriageSessionStatusSchema = z.enum([
   "submitted",
   "dismissed",
 ]);
-export type ReviewTriageSessionStatus = z.infer<
-  typeof reviewTriageSessionStatusSchema
->;
 
 export const reviewTriageGithubOperationSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -456,9 +444,6 @@ export const reviewTriageResponseItemSchema = z.strictObject({
   feedback: z.string().max(MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH).optional(),
   feedbackScope: z.enum(["item", "undecided"]).optional(),
 });
-export type ReviewTriageResponseItem = z.infer<
-  typeof reviewTriageResponseItemSchema
->;
 
 export const reviewTriageResponseSchema = z.strictObject({
   kind: z.literal("review-triage"),

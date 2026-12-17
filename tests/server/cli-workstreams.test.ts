@@ -401,7 +401,10 @@ describe("CLI thread workstream commands", () => {
 
   it("thread reclassify re-runs classification against the workstream tree", async () => {
     const { w, workstreamStore, parentThread, shelves } = await setup();
-    workstreamStore.clear(parentThread.id);
+    workstreamStore.assign(parentThread.id, null, {
+      provenance: "manual",
+      evidence: null,
+    });
 
     const reclassifyRes = await w.harness.behavior.runCli([
       "thread",

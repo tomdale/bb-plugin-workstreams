@@ -46,7 +46,6 @@ export const prApprovalStatsSchema = z.strictObject({
   deletions: z.number().int().nonnegative(),
   totalCommits: z.number().int().nonnegative().optional(),
 });
-export type PrApprovalStats = z.infer<typeof prApprovalStatsSchema>;
 
 export const prApprovalFileSchema = z.strictObject({
   path: z
@@ -231,9 +230,6 @@ export const prApprovalItemResponseSchema = z.object({
   body: z.string().max(MAX_PR_BODY_LENGTH),
   draft: z.boolean().optional(),
 });
-export type PrApprovalItemResponse = z.infer<
-  typeof prApprovalItemResponseSchema
->;
 
 export const prApprovalResponseSchema = z.object({
   kind: z.literal("pull-request-approval"),
@@ -261,9 +257,6 @@ export const prApprovalResultAttachmentSchema = z.object({
   sourceProjectId: z.string().optional(),
   sourcePath: z.string().optional(),
 });
-export type PrApprovalResultAttachment = z.infer<
-  typeof prApprovalResultAttachmentSchema
->;
 
 export const prApprovalResultItemSchema = z.object({
   id: z.string().min(1).optional(),
@@ -294,9 +287,6 @@ export const prApprovalFeedbackTargetSchema = z.object({
   title: z.string().min(1),
   number: z.number().int().positive().optional(),
 });
-export type PrApprovalFeedbackTarget = z.infer<
-  typeof prApprovalFeedbackTargetSchema
->;
 
 export const prApprovalToolResultSchema = z.object({
   kind: z.literal("pull-request-approval"),

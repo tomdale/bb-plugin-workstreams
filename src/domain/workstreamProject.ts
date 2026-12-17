@@ -38,42 +38,6 @@ export function explicitProject(
   return null;
 }
 
-export function chosenProject(
-  workstreamId: string | null | undefined,
-  workstreams: readonly Workstream[],
-): string | null {
-  const chosen = explicitProject(workstreamId, workstreams);
-  return chosen?.kind === "project" ? chosen.projectId : null;
-}
-
-/**
- * The single project shared by every open top-level thread in `workstreamId`
- * (including descendant workstreams when `workstreamId` is a group), or null
- * when there are no open threads or their projects disagree.
- */
-export function unanimousThreadProject(
-  workstreamId: string | null | undefined,
-  workstreams: readonly Workstream[],
-  threads: readonly OpenThreadProject[],
-): string | null {
-  if (!workstreamId) return null;
-  let shared: string | null = null;
-  for (const thread of threads) {
-    if (!thread.workstreamId) continue;
-    let ancestors: string[];
-    try {
-      ancestors = workstreamAncestors(thread.workstreamId, workstreams);
-    } catch {
-      continue;
-    }
-    if (!ancestors.includes(workstreamId)) continue;
-    const projectId = thread.projectId || NO_PROJECT;
-    if (shared === null) shared = projectId;
-    else if (shared !== projectId) return null;
-  }
-  return shared;
-}
-
 /**
  * Computes the unanimous open-thread project for every workstream and group
  * that has at least one open top-level thread and full project agreement.

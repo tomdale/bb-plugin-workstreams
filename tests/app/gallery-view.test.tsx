@@ -123,7 +123,6 @@ describe("GalleryView (in-app debug Gallery)", () => {
         context: { projectId: null, threadId: null },
         rpc: {
           state: () => emptyState(),
-          recapFiles: () => ({ files: {} }),
           recapPrefs: () => ({ prefs: {} }),
           journal: () => ({ entries: [] }),
         },

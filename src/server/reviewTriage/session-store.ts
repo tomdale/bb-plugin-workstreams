@@ -317,13 +317,9 @@ export class ReviewTriageSessionStore {
     return this.persist(next);
   }
 
-  close(
-    threadId: string,
-    session: string,
-    status: "dismissed" | "submitted" = "dismissed",
-  ): void {
+  close(threadId: string, session: string): void {
     const current = this.get(threadId, session);
     if (!current || current.status !== "awaiting_review") return;
-    this.persist({ ...current, status, hidden: false });
+    this.persist({ ...current, status: "dismissed", hidden: false });
   }
 }

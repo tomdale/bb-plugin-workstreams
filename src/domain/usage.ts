@@ -295,7 +295,6 @@ export const USAGE_FLAG_KINDS = [
   "oversize-input",
   "failure-run",
 ] as const;
-export type UsageFlagKind = (typeof USAGE_FLAG_KINDS)[number];
 
 export const usageFlagSchema = z.object({
   /** Stable for the same finding, so a view can keep a dismissal or a place. */

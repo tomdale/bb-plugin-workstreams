@@ -972,7 +972,7 @@ export class QuestionStore {
         payload.session !== keepSession &&
         session.status === "awaiting_review"
       ) {
-        this.triages.close(row.thread_id, payload.session, "dismissed");
+        this.triages.close(row.thread_id, payload.session);
       }
       return;
     }

@@ -3041,19 +3041,6 @@ export default async function plugin(bb: BbPluginApi) {
     },
     repairPreview: async ({ threadIds }) => repair.preview(threadIds),
     repairApply: async ({ planId }) => repair.apply(planId),
-    workstreamMigrationPreview: (input) =>
-      workstreamMigration.preview(input ?? {}),
-    workstreamMigrationApply: ({ planId }) =>
-      userFacing(async () => {
-        const result = await service.exclusive(async () =>
-          workstreamMigration.apply(planId),
-        );
-        triggerOrganizer(0);
-        notify();
-        return result;
-      }),
-    workstreamMigrationBackup: ({ backupId }) =>
-      workstreamMigration.backup(backupId),
     tree: async () => ({
       ...treeWithColors(),
       categories: categories.generations(),
@@ -3435,30 +3422,6 @@ export default async function plugin(bb: BbPluginApi) {
       }
       streamDeck?.view(threadId);
       return { ok: true as const };
-    },
-    recapFiles: async ({ threadIds }) => {
-      const read = await Promise.all(
-        threadIds.map(async (threadId) => {
-          const thread = await bb.sdk.threads
-            .get({ threadId })
-            .catch(() => null);
-          if (!thread?.environmentId) return null;
-          const environment = await bb.sdk.environments
-            .get({ environmentId: thread.environmentId })
-            .catch(() => null);
-          return [
-            threadId,
-            {
-              environmentId: thread.environmentId,
-              root: environment?.path ?? null,
-              hostId: environment?.hostId ?? null,
-            },
-          ] as const;
-        }),
-      );
-      return {
-        files: Object.fromEntries(read.filter((entry) => entry !== null)),
-      };
     },
     suggestions: async () => ({ state: suggestions.state() }),
     suggestionsRun: () =>

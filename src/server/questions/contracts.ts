@@ -17,7 +17,6 @@ export const MAX_ARTIFACT_LENGTH = 40_000;
  * in BB's source viewer, and `text` as preformatted text.
  */
 export const ARTIFACT_FORMATS = ["markdown", "diff", "code", "text"] as const;
-export type ArtifactFormat = (typeof ARTIFACT_FORMATS)[number];
 
 const nonBlank = (value: string) => value.trim().length > 0;
 

@@ -54,7 +54,6 @@ export type UpNextMixedSelection<T extends WorkstreamThread> = {
   readonly more: readonly UpNextMixedItem<T>[];
   /** All trimmed item keys (threads + todos). */
   readonly trimmedKeys: ReadonlySet<string>;
-  readonly focused: boolean;
 };
 
 export const todoItemKey = (id: string) => `todo:${id}`;
@@ -113,16 +112,11 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
 
   const threadEntries: RankedEntry<T>[] = allThreadRows.map((row, index) => {
     const meta = options.threadPriorityOf?.(row.thread);
-    const actionable =
-      threadShownSet.has(row.thread.id) ||
-      threadMoreSet.has(row.thread.id) ||
-      row.thread.isUnread ||
-      (meta?.onYou ?? false);
     const rankGroup = meta?.urgentPending
       ? 0
       : meta?.escalated
         ? 1
-        : actionable && (row.thread.isUnread || (meta?.onYou ?? false))
+        : row.thread.isUnread || (meta?.onYou ?? false)
           ? 2
           : 3;
     // Slight deterministic order bias preserves `selectUpNext`'s exact order
@@ -208,7 +202,6 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
       items: shownItems,
       more: moreItems,
       trimmedKeys: new Set(threads.trimmed.map((row) => row.thread.id)),
-      focused: threads.focused,
     };
   }
 
@@ -278,38 +271,6 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     .slice(0, shownCount)
     .sort(byRank);
 
-  // Protected slot floor: guarantee up to 2 protected todos (critical/overdue/
-  // due soon) remain in the visible window unless displaced only by other
-  // protected todos or urgent pending thread cards.
-  const protectedFloor = Math.min(2, Math.floor(shownCount / 2));
-  const protectedInShown = shown.filter((e) => e.protectedTodo).length;
-  const floorNeed = Math.max(0, protectedFloor - protectedInShown);
-  if (floorNeed > 0) {
-    const shownKeys = new Set(shown.map((e) => e.item.key));
-    const rescuePool = combined.filter(
-      (e) => !shownKeys.has(e.item.key) && e.protectedTodo,
-    );
-    let rescued = 0;
-    for (const candidate of rescuePool) {
-      if (rescued >= floorNeed) break;
-      let victim = -1;
-      for (let i = shown.length - 1; i >= 0; i--) {
-        const cur = shown[i]!;
-        if (!cur.protectedTodo && cur.rankGroup > 0) {
-          victim = i;
-          break;
-        }
-      }
-      if (victim < 0) break;
-      shown.splice(victim, 1);
-      shown.push(candidate);
-      rescued += 1;
-    }
-    if (rescued > 0) {
-      shown.sort(byRank);
-    }
-  }
-
   const shownKeySet = new Set(shown.map((e) => e.item.key));
   const trimmed = combined.filter((e) => !shownKeySet.has(e.item.key));
   const more = trimmed.filter((e) => e.actionable);
@@ -323,6 +284,5 @@ export function selectUpNextWithTodos<T extends UpNextThread>(
     items: shown.map((e) => e.item),
     more: more.map((e) => e.item),
     trimmedKeys,
-    focused: threads.focused,
   };
 }

@@ -2,7 +2,7 @@
  * Single-shot enhanced-response composition with at most one validation retry.
  *
  * The model receives the finished response as JSON data and answers with a
- * structured JSON envelope (`kind: "blocks" | "plan" | "none"`) using safe
+ * structured JSON envelope (`kind: "brief" | "plan" | "none"`) using safe
  * inline Markdown (`code` and `[label](target)` only). The driver parses inline
  * Markdown into typed `TextSpan[]` and runs `validateDocument`. On validation
  * issues, it sends one correction turn with the exact field errors; otherwise

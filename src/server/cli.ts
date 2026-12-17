@@ -473,31 +473,30 @@ export function registerCli(
     analyzer: Analyzer;
     recaps: AgentRecaps;
     organizer: Organizer;
-    repair?: Repair;
+    repair: Repair;
     traces: TraceStore;
     workstreamStore: WorkstreamStore;
     workstreamMigration: WorkstreamMigration;
-    currentPrefs?: () => Prefs;
+    currentPrefs: () => Prefs;
     /** Thread snooze read/write operations for `show`, `list`, and `thread` commands. */
     snoozeControl: SnoozeController;
     /** Thread ids with an open durable question or PR approval card. */
-    pendingQuestions?: () => readonly string[];
-    notify?: () => void;
-    chooseAutomatically?: (input: {
+    pendingQuestions: () => readonly string[];
+    notify: () => void;
+    chooseAutomatically: (input: {
       threadId: string;
     }) => Promise<{ assignment: WorkstreamAssignment }>;
-    suggestions?: Suggestions;
+    suggestions: Suggestions;
     /** Enhanced responses; `present` composes or stores one on demand. */
-    presenter?: PostTurnPresenter;
+    presenter: PostTurnPresenter;
     /** The ledger, spend guard, flags, and workstream names behind `usage`. */
     usage: UsageReportDeps;
     /** Pull request tracking behind `pr track`, `pr list`, and `pr untrack`. */
-    pullRequests?: PullRequestCommandDeps;
+    pullRequests: PullRequestCommandDeps;
     /** Personal and agent-captured todos feeding into Up Next. */
-    todos?: TodoCommandDeps;
+    todos: TodoCommandDeps;
     /** Semantic thread embeddings behind `related` and `search`. */
-    embeddings?: EmbeddingCommandDeps;
-    /** Renames the threads Workstreams titled in an earlier title form. */
+    embeddings: EmbeddingCommandDeps;
   },
 ): void {
   const suggestionsOutput = (
@@ -534,7 +533,6 @@ export function registerCli(
     decision: "accept" | "decline",
     options: { json?: boolean },
   ) => {
-    if (!suggestions) return fail(new Error("Suggestions are unavailable."));
     const list = [given].flat();
     const ids =
       list.length === 1 && list[0] === "all"
@@ -565,7 +563,7 @@ export function registerCli(
       listActiveThreads(bb.sdk),
       listSections(bb.sdk),
     ]);
-    const threads = withPendingQuestions(rawThreads, pendingQuestions?.());
+    const threads = withPendingQuestions(rawThreads, pendingQuestions());
     const now = Date.now();
     const analyzed = analyzer.all();
     const reported = recaps.all();
@@ -883,17 +881,13 @@ export function registerCli(
             json: { type: "boolean", description: "Print JSON" },
           },
           async run({ options }) {
-            const state = suggestions?.state();
-            if (!state) return fail(new Error("Suggestions are unavailable."));
-            return suggestionsOutput(state, options);
+            return suggestionsOutput(suggestions.state(), options);
           },
         }),
         "suggestions run": cliCommand({
           summary: "Suggest changes now, whatever is due",
           options: { json: { type: "boolean", description: "Print JSON" } },
           async run({ options }) {
-            if (!suggestions)
-              return fail(new Error("Suggestions are unavailable."));
             await suggestions.run({ manual: true }).catch(fail);
             return suggestionsOutput(suggestions.state(), options);
           },
@@ -948,9 +942,9 @@ export function registerCli(
             json: { type: "boolean", description: "Print JSON" },
           },
           async run({ positionals, options }) {
-            if (!presenter?.enabled())
+            if (!presenter.enabled())
               throw new PluginCliError(
-                presenter?.disabledReason() ?? "Enhanced responses are off.",
+                presenter.disabledReason() ?? "Enhanced responses are off.",
                 {
                   code: "presentation_off",
                   hint: "Turn on Enhanced responses and choose Presenter in Workstreams’ Recap settings.",
@@ -1067,7 +1061,7 @@ export function registerCli(
                   : undefined,
             });
             const noCalls =
-              currentPrefs?.().advanced.debugRecord === false
+              currentPrefs().advanced.debugRecord === false
                 ? "No model traces recorded. Turn on Record model traces in Workstreams settings to record them."
                 : "No model traces recorded yet.";
             return {
@@ -1148,7 +1142,6 @@ export function registerCli(
           ],
           options: { json: { type: "boolean", description: "Print JSON" } },
           async run({ positionals, options }) {
-            if (!repair) throw new Error("Previews are unavailable.");
             const ids = positionals.thread
               ? [positionals.thread]
               : buildForest(await listActiveThreads(bb.sdk)).threads.map(
@@ -1180,7 +1173,6 @@ export function registerCli(
           ],
           options: { json: { type: "boolean", description: "Print JSON" } },
           async run({ positionals, options }) {
-            if (!repair) throw new Error("Previews are unavailable.");
             const result = await repair.apply(positionals.preview!);
             return {
               exitCode: 0,
@@ -1241,7 +1233,7 @@ export function registerCli(
               workstreamMigration.apply(positionals.preview),
             );
             organizer.trigger(0);
-            notify?.();
+            notify();
             return {
               exitCode: 0,
               stdout: options.json
@@ -1413,7 +1405,7 @@ export function registerCli(
                 parentId,
                 aliases,
               );
-              notify?.();
+              notify();
               organizer.trigger();
               if (options.json) {
                 return {
@@ -1469,7 +1461,7 @@ export function registerCli(
                         .filter(Boolean)
                     : undefined,
               });
-              notify?.();
+              notify();
               organizer.trigger();
               if (options.json) {
                 return {
@@ -1519,7 +1511,7 @@ export function registerCli(
             }
             try {
               const updated = workstreamStore.move(workstream.id, newParentId);
-              notify?.();
+              notify();
               organizer.trigger();
               if (options.json) {
                 return {
@@ -1573,7 +1565,7 @@ export function registerCli(
             );
             try {
               const merged = workstreamStore.merge(source.id, target.id);
-              notify?.();
+              notify();
               organizer.trigger();
               if (options.json) {
                 return {
@@ -1886,7 +1878,7 @@ export function registerCli(
               workstream?.id ?? null,
               { provenance: "manual", topThreadId: thread.topThread.id },
             );
-            notify?.();
+            notify();
             organizer.trigger();
             if (options.json) {
               return {
@@ -1938,12 +1930,6 @@ export function registerCli(
                 },
               );
             }
-            if (!chooseAutomatically) {
-              throw new PluginCliError(
-                "Inference is unavailable to choose a workstream.",
-                { code: "inference_unavailable" },
-              );
-            }
             const { assignment } = await chooseAutomatically({
               threadId: thread.id,
             }).catch((error: unknown) => {
@@ -1964,9 +1950,9 @@ export function registerCli(
             };
           },
         }),
-        ...(pullRequests ? pullRequestCommands(pullRequests) : {}),
-        ...(todos ? todoCommands(todos) : {}),
-        ...(embeddings ? embeddingCommands(embeddings) : {}),
+        ...pullRequestCommands(pullRequests),
+        ...todoCommands(todos),
+        ...embeddingCommands(embeddings),
       },
     }),
   );

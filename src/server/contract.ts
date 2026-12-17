@@ -1,4 +1,3 @@
-import { workstreamMigrationInput } from "../domain/workstreamMigration.ts";
 import { categoryGenerationSchema } from "../domain/categories.ts";
 import {
   similarThreadItemSchema,
@@ -885,61 +884,6 @@ export const rpcContract = defineRpcContract({
     }),
     output: threadSearchResponseSchema,
   },
-  workstreamMigrationPreview: {
-    input: workstreamMigrationInput.nullable(),
-    output: z.object({
-      id: z.string(),
-      fingerprint: z.string(),
-      workstreams: z.array(workstreamSchema),
-      removed: z.array(
-        z.object({
-          id: z.string(),
-          path: z.string(),
-          targetId: z.string(),
-          projectId: z.string().nullable(),
-          projectSource: z
-            .enum(["manual", "learned", "disabled"])
-            .nullable()
-            .optional(),
-        }),
-      ),
-      changes: z.array(
-        z.object({
-          threadId: z.string(),
-          from: z.string(),
-          to: z.string(),
-          workstreamId: z.string(),
-          source: z.string(),
-        }),
-      ),
-      resets: z.array(
-        z.object({
-          threadId: z.string(),
-          from: z.string(),
-          source: z.string(),
-        }),
-      ),
-      blockers: z.array(
-        z.object({
-          threadId: z.string().nullable(),
-          workstreamId: z.string(),
-          reason: z.string(),
-        }),
-      ),
-    }),
-  },
-  workstreamMigrationApply: {
-    input: z.object({ planId: z.string().min(1) }),
-    output: z.object({
-      backupId: z.string(),
-      changed: z.number(),
-      reset: z.number(),
-    }),
-  },
-  workstreamMigrationBackup: {
-    input: z.object({ backupId: z.string().min(1) }),
-    output: z.unknown(),
-  },
   tree: {
     input: z.null(),
     output: treeStateSchema,
@@ -1126,23 +1070,6 @@ export const rpcContract = defineRpcContract({
       .object({ threadId: z.string().min(1).max(200).nullable() })
       .strict(),
     output: z.object({ ok: z.literal(true) }),
-  },
-  /**
-   * Where each thread's files live, to resolve file links in its recap on
-   * the Workstreams page queue; threads without an environment, or unreadable, are left out.
-   */
-  recapFiles: {
-    input: z.object({ threadIds: z.array(z.string().min(1)).max(200) }),
-    output: z.object({
-      files: z.record(
-        z.string(),
-        z.object({
-          environmentId: z.string(),
-          root: z.string().nullable(),
-          hostId: z.string().nullable(),
-        }),
-      ),
-    }),
   },
   organizeStatus: {
     input: z

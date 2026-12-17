@@ -17,16 +17,6 @@ export type StoredThreadSignals = {
   readonly revision: number | null;
 };
 
-export type StoredThreadEmbedding = {
-  readonly threadId: string;
-  readonly model: string;
-  readonly dimensions: number;
-  readonly contentHash: string;
-  readonly vector: Float32Array;
-  readonly signals: StoredThreadSignals | null;
-  readonly embeddedAt: number;
-};
-
 type DbRow = {
   thread_id: string;
   model: string;
@@ -169,12 +159,6 @@ export class ThreadEmbeddingStore {
   signalsFor(threadId: string): StoredThreadSignals | null {
     this.ensureLoaded();
     return this.signalCache.get(threadId) ?? null;
-  }
-
-  /** All stored signals by `threadId`. */
-  allSignals(): ReadonlyMap<string, StoredThreadSignals> {
-    this.ensureLoaded();
-    return this.signalCache;
   }
 
   /** Thread IDs whose cached prompts explicitly reference `targetThreadId`. */

@@ -397,7 +397,10 @@ describe("WorkstreamStore", () => {
     );
 
     // Clearing a child clears the top-level thread
-    workstreamStore.clear("t-child");
+    workstreamStore.assign("t-child", null, {
+      provenance: "manual",
+      evidence: null,
+    });
     expect(workstreamStore.assignment("t-parent").status).toBe("none");
     expect(workstreamStore.assignment("t-grandchild").status).toBe("none");
   });
@@ -673,11 +676,17 @@ describe("WorkstreamStore", () => {
     expect(a2.workstreamId).toBe(workstream.id);
 
     // Clearing an unassigned thread is a no-op
-    workstreamStore.clear("unassigned-thread");
+    workstreamStore.assign("unassigned-thread", null, {
+      provenance: "manual",
+      evidence: null,
+    });
     expect(workstreamStore.revision()).toBe(rev1);
 
     // Clearing assigned thread bumps revision
-    workstreamStore.clear("t1");
+    workstreamStore.assign("t1", null, {
+      provenance: "manual",
+      evidence: null,
+    });
     expect(workstreamStore.revision()).toBeGreaterThan(rev1);
   });
 

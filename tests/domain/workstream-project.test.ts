@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import {
   explicitProject,
   NO_PROJECT,
-  unanimousThreadProject,
   unanimousThreadProjects,
   workstreamProject,
 } from "../../src/domain/workstreamProject.ts";
@@ -46,15 +45,13 @@ it("derives unanimous open-thread projects per workstream and group", () => {
     { workstreamId: "b", projectId: "p3" },
     { workstreamId: "bare", projectId: "p4" },
   ];
-  expect(unanimousThreadProject("a", workstreams, threads)).toBe("p2");
-  expect(unanimousThreadProject("b", workstreams, threads)).toBe("p3");
-  expect(unanimousThreadProject("group", workstreams, threads)).toBeNull();
-  expect(unanimousThreadProject("bare", workstreams, threads)).toBe("p4");
-  expect(unanimousThreadProjects(workstreams, threads)).toEqual({
+  const unanimous = unanimousThreadProjects(workstreams, threads);
+  expect(unanimous).toEqual({
     a: "p2",
     b: "p3",
     bare: "p4",
   });
+  expect(unanimous.group).toBeUndefined();
 });
 
 it("prefers explicit default, then unanimous open threads, then No project", () => {

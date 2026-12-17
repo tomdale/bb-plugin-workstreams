@@ -83,7 +83,7 @@ describe("scoreLexicalMatch", () => {
     expect(exact.exactTitlePrefix).toBe(true);
     expect(prefix.exactTitlePrefix).toBe(true);
     expect(substring.exactTitlePrefix).toBe(false);
-    expect(bodyOnly.titleHit).toBe(false);
+    expect(bodyOnly.exactTitlePrefix).toBe(false);
   });
 
   it("matches across title, goal, workstream, and linked PR metadata", () => {

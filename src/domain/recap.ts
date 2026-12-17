@@ -259,14 +259,6 @@ const ANALYSIS_ARCHIVE_PREFIX = "analysis:";
  */
 export const analysisArchiveId = (revision: number): string =>
   `${ANALYSIS_ARCHIVE_PREFIX}${revision}`;
-
-export function parseAnalysisArchiveId(id: string): number | null {
-  if (!id.startsWith(ANALYSIS_ARCHIVE_PREFIX)) return null;
-  const raw = id.slice(ANALYSIS_ARCHIVE_PREFIX.length);
-  if (!/^\d+$/.test(raw)) return null;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) ? value : null;
-}
 const fullLinkSchema = linkSchema.extend({ title: line() });
 const fullWaitingAgentSchema = waitingAgentSchema.extend({ task: line() });
 
@@ -749,7 +741,7 @@ export function recapSegments(text: string): RecapSegment[] {
             }
           : { kind: "thread", threadId: parsedThread.threadId },
       );
-    } else if (sha && /^[0-9a-f]{7,40}$/.test(sha) && isCommitHash(sha)) {
+    } else if (sha && isCommitHash(sha)) {
       flushMarkdown();
       segments.push({ kind: "sha", sha });
     } else if (span.destination && text[span.index - 1] !== "!") {

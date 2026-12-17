@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { chosenProject } from "../../src/domain/workstreamProject.ts";
+import { explicitProject } from "../../src/domain/workstreamProject.ts";
 import type { Workstream } from "../../src/domain/workstreams.ts";
 
 const workstreams: Workstream[] = [
@@ -29,15 +29,24 @@ const workstreams: Workstream[] = [
 ];
 
 it("uses the group's associated project unless the workstream overrides it", () => {
-  expect(chosenProject("parent", workstreams)).toBe("project-root");
-  expect(chosenProject("child", workstreams)).toBe("project-root");
-  expect(chosenProject("override", workstreams)).toBe("project-child");
+  expect(explicitProject("parent", workstreams)).toEqual({
+    kind: "project",
+    projectId: "project-root",
+  });
+  expect(explicitProject("child", workstreams)).toEqual({
+    kind: "project",
+    projectId: "project-root",
+  });
+  expect(explicitProject("override", workstreams)).toEqual({
+    kind: "project",
+    projectId: "project-child",
+  });
 });
 
 it("leaves unknown, unassociated, and cyclic workstreams without a project", () => {
-  expect(chosenProject(null, workstreams)).toBeNull();
-  expect(chosenProject("missing", workstreams)).toBeNull();
+  expect(explicitProject(null, workstreams)).toBeNull();
+  expect(explicitProject("missing", workstreams)).toBeNull();
   expect(
-    chosenProject("child", [{ ...workstreams[1]!, parentId: "child" }]),
+    explicitProject("child", [{ ...workstreams[1]!, parentId: "child" }]),
   ).toBeNull();
 });

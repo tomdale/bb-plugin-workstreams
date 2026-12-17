@@ -34,17 +34,15 @@ function isSafeRelativePath(path: string): boolean {
     .some((segment) => !segment || segment === "." || segment === "..");
 }
 
-function emptyCode(path: string, error?: string): PrReviewCode {
+function emptyCode(path: string, error: string): PrReviewCode {
   return {
     path,
     patch: null,
     files: { old: null, new: null },
     threads: [],
     commentable: { LEFT: [], RIGHT: [] },
-    anchor: error
-      ? { status: "unavailable", message: error }
-      : { status: "current" },
-    ...(error ? { error } : {}),
+    anchor: { status: "unavailable", message: error },
+    error,
   };
 }
 

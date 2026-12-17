@@ -831,13 +831,6 @@ export class WorkstreamStore {
     })();
   }
 
-  clear(threadId: string): WorkstreamAssignment {
-    return this.assign(threadId, null, {
-      provenance: "manual",
-      evidence: null,
-    });
-  }
-
   /**
    * Applies an automatic analysis's workstream under the source priority (see
    * `AssignmentProvenance`): your workstream is never replaced, and an
@@ -1109,20 +1102,6 @@ export class WorkstreamStore {
   consumeDivisionRequest(workstreamId: string): void {
     const requests = this.divisionRequests();
     delete requests[workstreamId];
-    setMeta(this.db, "split_requests", JSON.stringify(requests));
-  }
-
-  /**
-   * Puts back a request `consumeDivisionRequest` took for a split that was
-   * never asked. A request made meanwhile stands.
-   */
-  restoreDivisionRequest(
-    workstreamId: string,
-    scope: { name: string; description: string },
-  ): void {
-    const requests = this.divisionRequests();
-    if (requests[workstreamId]) return;
-    requests[workstreamId] = scope;
     setMeta(this.db, "split_requests", JSON.stringify(requests));
   }
 

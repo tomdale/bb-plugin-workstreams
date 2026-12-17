@@ -137,7 +137,6 @@ type ParsedThreadRow = {
 };
 
 type LiveThreadMeta = {
-  readonly id: string;
   readonly title: string | null;
   readonly status: string | null;
   readonly projectId: string | null;
@@ -163,13 +162,9 @@ type LooseEvent = {
 
 function parseAnalysis(json: string): StoredAnalysis | null {
   try {
-    const parsed = JSON.parse(json) as Omit<StoredAnalysis, "state"> & {
-      state?: string;
-    };
+    const parsed = JSON.parse(json) as StoredAnalysis;
     if (!parsed || typeof parsed !== "object") return null;
-    if (parsed.state === "review")
-      return { ...parsed, state: "complete" } as StoredAnalysis;
-    return parsed as StoredAnalysis;
+    return parsed;
   } catch {
     return null;
   }
@@ -263,7 +258,6 @@ export class ThreadEmbeddingService {
       log: (message: string) => void;
       model?: string;
       dimensions?: number;
-      debounceMs?: number;
       backfillDelayMs?: number;
       now?: () => number;
     },
@@ -340,9 +334,7 @@ export class ThreadEmbeddingService {
     }
   }
 
-  private scheduleDirtyFlush(
-    delayMs = this.deps.debounceMs ?? EMBEDDING_DEBOUNCE_MS,
-  ): void {
+  private scheduleDirtyFlush(delayMs = EMBEDDING_DEBOUNCE_MS): void {
     if (this.disposed) return;
     if (this.dirtyTimer) clearTimeout(this.dirtyTimer);
     this.dirtyTimer = setTimeout(() => {
@@ -399,13 +391,11 @@ export class ThreadEmbeddingService {
    * Embeds all eligible `ws_analysis` rows missing a current vector, newest
    * first, in batches of up to 64. Returns the number of newly embedded rows.
    */
-  async backfillNow(signal?: AbortSignal): Promise<number> {
+  async backfillNow(): Promise<number> {
     if (this.disposed) return 0;
     if (this.backfillRunning) return this.backfillRunning;
 
-    const combined = signal
-      ? AbortSignal.any([this.controller.signal, signal])
-      : this.controller.signal;
+    const combined = this.controller.signal;
 
     const work = (async () => {
       const rows = this.loadAnalysisRows();
@@ -454,14 +444,8 @@ export class ThreadEmbeddingService {
   }
 
   /** Current index coverage summary (`embedded` vs. `totalAnalyzed`). */
-  indexSummary(allRows?: readonly ParsedThreadRow[]): ThreadSearchIndexSummary {
-    const totalAnalyzed = allRows
-      ? allRows.filter((row) => row.docText !== null).length
-      : (
-          this.deps.db
-            .prepare("SELECT COUNT(*) AS n FROM ws_analysis")
-            .get() as { n: number }
-        ).n;
+  indexSummary(allRows: readonly ParsedThreadRow[]): ThreadSearchIndexSummary {
+    const totalAnalyzed = allRows.filter((row) => row.docText !== null).length;
     return {
       embedded: this.store.count(),
       totalAnalyzed,
@@ -475,27 +459,20 @@ export class ThreadEmbeddingService {
    * making any remote embedding calls.
    *
    * Links a top-level candidate when at least one of three rules holds:
-   * centered summary-embedding similarity >= `minSemanticScore`, a shared
-   * linked PR URL, or an explicit `@thread:` reference in either direction.
+   * centered summary-embedding similarity >= `SIMILAR_THREADS_MIN_SEMANTIC_SCORE`,
+   * a shared linked PR URL, or an explicit `@thread:` reference in either direction.
    * Returns `[]` when `threadId` itself is a child thread.
    */
   async similarThreads(
     threadId: string,
     options: {
-      readonly limit?: number;
-      readonly archivedDays?: number;
-      readonly minSemanticScore?: number;
       readonly snoozedIds?: ReadonlySet<string>;
       readonly signal?: AbortSignal;
     } = {},
   ): Promise<SimilarThreadItem[]> {
-    const limit = Math.max(
-      1,
-      Math.min(SIMILAR_THREADS_MAX, options.limit ?? SIMILAR_THREADS_MAX),
-    );
-    const archivedDays = options.archivedDays ?? SIMILAR_THREADS_ARCHIVED_DAYS;
-    const minSemanticScore =
-      options.minSemanticScore ?? SIMILAR_THREADS_MIN_SEMANTIC_SCORE;
+    const limit = SIMILAR_THREADS_MAX;
+    const archivedDays = SIMILAR_THREADS_ARCHIVED_DAYS;
+    const minSemanticScore = SIMILAR_THREADS_MIN_SEMANTIC_SCORE;
 
     const activeById = new Map(
       this.deps.activeThreads().map((thread) => [thread.id, thread]),
@@ -1510,7 +1487,6 @@ export class ThreadEmbeddingService {
       const inv = activeById.get(id);
       if (inv) {
         liveById.set(id, {
-          id: inv.id,
           title: inv.title ?? null,
           status: inv.status,
           projectId: inv.projectId ?? null,
@@ -1559,7 +1535,6 @@ export class ThreadEmbeddingService {
         const id = typeof t.id === "string" ? t.id : null;
         if (!id) continue;
         liveById.set(id, {
-          id,
           title: typeof t.title === "string" ? t.title : null,
           status: typeof t.status === "string" ? t.status : null,
           projectId: typeof t.projectId === "string" ? t.projectId : null,
@@ -1760,7 +1735,6 @@ export class ThreadEmbeddingService {
       });
       const t = res as unknown as Record<string, unknown>;
       return {
-        id: typeof t.id === "string" ? t.id : threadId,
         title: typeof t.title === "string" ? t.title : null,
         status: typeof t.status === "string" ? t.status : null,
         projectId: typeof t.projectId === "string" ? t.projectId : null,

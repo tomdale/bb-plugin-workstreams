@@ -34,7 +34,6 @@ export const pullRequestDebugLinkSchema = z.object({
   createdAt: z.number(),
   threadActive: z.boolean(),
 });
-export type PullRequestDebugLink = z.infer<typeof pullRequestDebugLinkSchema>;
 
 export const pullRequestDebugTrackedSchema = z.object({
   item: trackedPullRequestSchema,
@@ -178,9 +177,6 @@ export const pullRequestDebugContextEntrySchema = z.object({
   message: z.string().nullable(),
   expiresAt: z.number(),
 });
-export type PullRequestDebugContextEntry = z.infer<
-  typeof pullRequestDebugContextEntrySchema
->;
 
 export const pullRequestDebugHostSchema = z.object({
   hostId: z.string(),
@@ -203,9 +199,6 @@ export const pullRequestDebugSnoozeCheckSchema = z.object({
   lastCheckedAt: z.number().nullable(),
   nextCheckAt: z.number().nullable(),
 });
-export type PullRequestDebugSnoozeCheck = z.infer<
-  typeof pullRequestDebugSnoozeCheckSchema
->;
 
 export const pullRequestDebugWaitingCoverageSchema = z.object({
   threadId: z.string(),
@@ -219,9 +212,6 @@ export const pullRequestDebugWaitingCoverageSchema = z.object({
   linkedPrIds: z.array(z.string()),
   activeWatchIds: z.array(z.string()),
 });
-export type PullRequestDebugWaitingCoverage = z.infer<
-  typeof pullRequestDebugWaitingCoverageSchema
->;
 
 export const pullRequestDebugSnapshotSchema = z.object({
   capturedAt: z.number(),

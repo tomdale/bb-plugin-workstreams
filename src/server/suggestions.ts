@@ -11,10 +11,10 @@
  * edit passes the workstream store's two-level and leaf-only guards and records
  * a guarded snapshot for Undo.
  *
- * A call a spend cap refused (`SpendCapError`) was never asked: what its pass
- * consumed beforehand is put back, waiting edits stay pending until a new pass
- * answers, nothing is recorded as failed, and `check` finds the same work due
- * once the pause lifts.
+ * A call a spend cap refused (`SpendCapError`) was never asked: division
+ * requests are only consumed after a pass succeeds, waiting edits stay pending
+ * until a new pass answers, nothing is recorded as failed, and `check` finds
+ * the same work due once the pause lifts.
  */
 import { randomUUID } from "node:crypto";
 import type { ModelChoice } from "../domain/prefs.ts";

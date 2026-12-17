@@ -214,7 +214,6 @@ export const pullRequestSnapshotSchema = z.object({
   mergedAt: z.string().nullable(),
   ...pullRequestDetailFields,
 });
-export type PullRequestSnapshot = z.infer<typeof pullRequestSnapshotSchema>;
 
 export const trackedPullRequestSchema = pullRequestSnapshotSchema.extend({
   /** The threads that link it, oldest link first. */

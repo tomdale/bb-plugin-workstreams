@@ -31,17 +31,8 @@ function resolveWorkstreamId(
   raw: string | undefined,
 ): string | null {
   if (!raw) return null;
-  const needle = raw.trim();
-  const list = workstreams.list();
-  const byId = list.find((w) => w.id === needle);
-  if (byId) return byId.id;
-  const lowered = needle.toLowerCase();
-  const byName = list.find((w) => w.name.toLowerCase() === lowered);
-  if (byName) return byName.id;
-  const byAlias = list.find((w) =>
-    w.aliases.some((alias) => alias.toLowerCase() === lowered),
-  );
-  if (byAlias) return byAlias.id;
+  const found = workstreams.findByIdentifier(raw);
+  if (found) return found.id;
   throw new PluginCliError(`Workstream not found: ${raw}`, {
     code: "workstream_not_found",
     hint: "Run `bb workstreams list` to see available workstreams.",

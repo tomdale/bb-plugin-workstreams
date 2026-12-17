@@ -38,8 +38,6 @@ export const PR_REVIEW_ORIGINS = [
   "inherited",
   "unknown",
 ] as const;
-export type PrReviewOrigin = (typeof PR_REVIEW_ORIGINS)[number];
-
 export const PR_REVIEW_SIDES = ["RIGHT", "LEFT"] as const;
 export type PrReviewSide = (typeof PR_REVIEW_SIDES)[number];
 
@@ -145,8 +143,6 @@ export const prReviewOrientationSchema = z.strictObject({
       "One or two plain-English sentences explaining what this code does and what the PR changed here.",
     ),
 });
-export type PrReviewOrientation = z.infer<typeof prReviewOrientationSchema>;
-
 export const prReviewExplanationStepSchema = z.strictObject({
   text: z
     .string()
@@ -209,8 +205,6 @@ export const prReviewVerificationSchema = z.strictObject({
       'Outcome reported by the independent verifier: "confirmed" when the finding as written holds, "partly_confirmed" when the core issue holds with caveats, or "refuted" when disproved.',
     ),
 });
-export type PrReviewVerification = z.infer<typeof prReviewVerificationSchema>;
-
 export const prReviewAssessmentSchema = z.strictObject({
   impact: z
     .string()
@@ -226,8 +220,6 @@ export const prReviewAssessmentSchema = z.strictObject({
     .optional()
     .describe("Concise suggested fix or trade-off analysis."),
 });
-export type PrReviewAssessment = z.infer<typeof prReviewAssessmentSchema>;
-
 export const prReviewCommentTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("line"),
@@ -389,8 +381,6 @@ export const prReviewSessionStatusSchema = z.enum([
   "submitted",
   "dismissed",
 ]);
-export type PrReviewSessionStatus = z.infer<typeof prReviewSessionStatusSchema>;
-
 export const priorSubmittedReviewSchema = z.strictObject({
   id: z.string(),
   submittedAt: z.string(),
@@ -398,8 +388,6 @@ export const priorSubmittedReviewSchema = z.strictObject({
   state: z.string().optional(),
   commitOid: z.string().nullable().optional(),
 });
-export type PriorSubmittedReview = z.infer<typeof priorSubmittedReviewSchema>;
-
 export const prReviewGithubPlanSchema = z.strictObject({
   /** GitHub host every call targets (`gh api --hostname`); absent on records stored before it was added. */
   hostname: z.string().optional(),
@@ -545,9 +533,6 @@ export const addPrReviewFindingToolResultSchema = z.strictObject({
   adjusted: z.string().optional(),
   instruction: z.string(),
 });
-export type AddPrReviewFindingToolResult = z.infer<
-  typeof addPrReviewFindingToolResultSchema
->;
 
 export const prReviewApprovalToolInputSchema = z.strictObject({
   pullRequest: prReviewTargetSchema,

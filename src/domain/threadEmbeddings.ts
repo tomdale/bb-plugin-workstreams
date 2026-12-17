@@ -407,8 +407,7 @@ export function rankRelatedThreads(options: {
 function tokenizeQuery(query: string): string[] {
   const tokens = new Set<string>();
   for (const match of query.toLowerCase().matchAll(TOKEN_RE)) {
-    const token = match[0];
-    if (token.length >= 2) tokens.add(token);
+    tokens.add(match[0]);
   }
   return [...tokens];
 }

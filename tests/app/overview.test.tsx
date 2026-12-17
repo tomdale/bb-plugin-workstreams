@@ -111,7 +111,6 @@ async function mount(
             },
           },
         }),
-        recapFiles: () => ({ files: {} }),
         recapPrefs: () => ({ prefs: {} }),
         recap_send: () => ({ ok: true }),
         threadArchive: () => ({ ok: true }),

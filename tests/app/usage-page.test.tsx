@@ -29,7 +29,6 @@ async function mount(
       },
       rpc: {
         state: () => emptyState(),
-        recapFiles: () => ({ files: {} }),
         recapPrefs: () => ({ prefs: {} }),
         usage: ({ range }: { range: UsageRange }) => usageReport(range),
         usageStatus: () => ({ level: "ok", flags: 0 }),
