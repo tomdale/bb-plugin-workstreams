@@ -87,6 +87,19 @@ describe.skipIf(browserUnavailable)(
           expect(colors.categorySize).toBe("11px");
           expect(colors.categoryRuleHeight).toBe("1px");
           expect(colors.categoryRuleWidth).toBeGreaterThan(20);
+          // Setting data-hide-category-hairlines suppresses the trailing rule.
+          const hiddenRule = await page.evaluate(() => {
+            const container = document.querySelector(".ws-category-heading")!
+              .parentElement as HTMLElement;
+            container.setAttribute("data-hide-category-hairlines", "");
+            const display = getComputedStyle(
+              document.querySelector(".ws-category-heading")!,
+              "::after",
+            ).display;
+            container.removeAttribute("data-hide-category-hairlines");
+            return display;
+          });
+          expect(hiddenRule).toBe("none");
           expect(colors.prefix).not.toBe(colors.name);
           // The group in a "Group › Workstream" name wears its own hue,
           // dimmed, rather than the workstream's, so every workstream in

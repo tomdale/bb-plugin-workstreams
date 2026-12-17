@@ -10,11 +10,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
-import {
-  dotMark,
-  needYouLabel,
-  type SlotMark,
-} from "../../domain/presentation.ts";
+import { needYouLabel, type SlotMark } from "../../domain/presentation.ts";
 import { paginateWindow } from "../../domain/upNext.ts";
 import type { Prefs } from "../../domain/prefs.ts";
 import {
@@ -27,7 +23,7 @@ import { headerCounts } from "../sidebar/presentation.ts";
 import { rowGeometry } from "../sidebar/rowGeometry.ts";
 import { LOCATION_TRAITS, type RowLocation } from "../sidebar/rows.ts";
 import { StatusMark } from "../sidebar/StatusMark.tsx";
-import { FULL_SLOT_PX } from "../sidebar/statusSlot.ts";
+import { FULL_SLOT_PX, categoryHeadingInset } from "../sidebar/statusSlot.ts";
 import { SIDEBAR_GEOMETRY } from "../sidebar/tokens.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 
@@ -57,6 +53,10 @@ type PreviewThread = {
 
 type PreviewWorkstreamGroup = PreviewWorkstreamIdentity & {
   readonly threads: readonly PreviewThread[];
+  readonly categories?: readonly {
+    readonly name: string;
+    readonly threads: readonly PreviewThread[];
+  }[];
   readonly needsYou: number;
 };
 
@@ -158,6 +158,10 @@ const WORKSTREAMS: readonly PreviewWorkstreamGroup[] = [
   {
     ...SEARCH_WS,
     threads: SEARCH_THREADS,
+    categories: [
+      { name: "Indexing", threads: SEARCH_THREADS.slice(0, 2) },
+      { name: "Results", threads: SEARCH_THREADS.slice(2) },
+    ],
     needsYou: 2,
   },
 ];
@@ -540,14 +544,12 @@ function PreviewRow({
   const subtitle = showSubtitle ? (item.subtitle ?? null) : null;
   const isMultiline = Boolean(showSubtitle);
   const bright = Boolean(item.isUnread || traits.attention);
-  const inlineDot = Boolean(
-    item.isUnread && item.mark && !dotMark(item.mark.kind),
-  );
 
   const { paddingLeft, heightClass, leadingClass } = rowGeometry({
     depth: 0,
     slotWidth,
     inGroup: traits.inGroup,
+    boxed: traits.boxed,
     hasSubtitle: Boolean(subtitle),
     multiline: isMultiline,
   });
@@ -593,15 +595,9 @@ function PreviewRow({
         bright
           ? "text-foreground"
           : "text-muted-foreground group-hover/row:text-foreground",
-        inlineDot && "flex items-center gap-1.5",
       )}
     >
-      {inlineDot ? (
-        <span className="ws-unread-inline" role="img" aria-label="Unread" />
-      ) : null}
-      <span className={inlineDot ? "min-w-0 truncate" : undefined}>
-        {item.title}
-      </span>
+      {item.title}
     </span>
   );
 
@@ -925,12 +921,16 @@ export function SidebarPreview({
         data-timestamps={sidebar.timestamps}
         data-thread-count={sidebar.threadCount}
         data-needs-you-count={sidebar.needsYouCount}
+        data-hide-category-hairlines={
+          sidebar.showCategoryHairlines ? undefined : ""
+        }
         className="ws-sidebar-preview max-h-112 overflow-y-auto overscroll-contain px-2 pt-2 pb-3 text-sidebar-foreground select-none"
         style={
           {
             "--ws-group-slot-width": `${FULL_SLOT_PX}px`,
             "--ws-group-slot-margin": "0px",
             "--ws-group-slot-opacity": "1",
+            "--ws-group-slot-title-inset": `${categoryHeadingInset(FULL_SLOT_PX)}px`,
           } as CSSProperties
         }
       >
@@ -1088,20 +1088,58 @@ export function SidebarPreview({
                     </button>
                     {open ? (
                       <ul>
-                        {group.threads.map((item) => (
-                          <li key={item.id} className="list-none">
-                            <PreviewRow
-                              item={item}
-                              placement="group"
-                              rows={sidebar.rows}
-                              timestamps={sidebar.timestamps}
-                              slotWidth={FULL_SLOT_PX}
-                              previewHover={
-                                hoverTargetKey === `group:${item.id}`
-                              }
-                            />
-                          </li>
-                        ))}
+                        {group.categories
+                          ? group.categories.map((category, categoryIndex) => (
+                              <li key={category.name} className="list-none">
+                                <div
+                                  className="ws-category-heading"
+                                  style={{
+                                    marginTop:
+                                      categoryIndex === 0
+                                        ? SIDEBAR_GEOMETRY.category.firstTopGap
+                                        : SIDEBAR_GEOMETRY.category.betweenGap,
+                                    marginBottom:
+                                      SIDEBAR_GEOMETRY.category.afterGap,
+                                    height: SIDEBAR_GEOMETRY.category.height,
+                                    paddingLeft: `var(--ws-group-slot-title-inset, ${categoryHeadingInset(FULL_SLOT_PX)}px)`,
+                                  }}
+                                >
+                                  <span className="ws-text-category ws-category-label m-0 min-w-0 truncate">
+                                    {category.name}
+                                  </span>
+                                </div>
+                                <ul>
+                                  {category.threads.map((item) => (
+                                    <li key={item.id} className="list-none">
+                                      <PreviewRow
+                                        item={item}
+                                        placement="group"
+                                        rows={sidebar.rows}
+                                        timestamps={sidebar.timestamps}
+                                        slotWidth={FULL_SLOT_PX}
+                                        previewHover={
+                                          hoverTargetKey === `group:${item.id}`
+                                        }
+                                      />
+                                    </li>
+                                  ))}
+                                </ul>
+                              </li>
+                            ))
+                          : group.threads.map((item) => (
+                              <li key={item.id} className="list-none">
+                                <PreviewRow
+                                  item={item}
+                                  placement="group"
+                                  rows={sidebar.rows}
+                                  timestamps={sidebar.timestamps}
+                                  slotWidth={FULL_SLOT_PX}
+                                  previewHover={
+                                    hoverTargetKey === `group:${item.id}`
+                                  }
+                                />
+                              </li>
+                            ))}
                       </ul>
                     ) : null}
                   </div>

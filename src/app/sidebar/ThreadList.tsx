@@ -824,10 +824,10 @@ function ThreadList({
     setArchivedPages(archivedWindow.pages);
   const archivedControlInset = bandOptions.archived.grouped
     ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
-    : bandTitleInset(slotWidthOf(archivedWindow.visibleRows));
+    : bandTitleInset(slotWidthOf(archivedWindow.visibleRows), false);
   const snoozedControlInset = bandOptions.snoozed.grouped
     ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
-    : bandTitleInset(slotWidthOf(snoozedWindow.visibleRows));
+    : bandTitleInset(slotWidthOf(snoozedWindow.visibleRows), false);
   /** A band's rows, drawn in one list or grouped by workstream. */
   const bandBody = (
     placement: BandId,
@@ -995,7 +995,7 @@ function ThreadList({
   const bandControlStyle = { paddingLeft: bandTitleInset(needsSlot) };
   const recentControlInset = bandOptions.recent.grouped
     ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
-    : bandTitleInset(recentSlot);
+    : bandTitleInset(recentSlot, false);
   const recentCollapsed = isCollapsed(RECENT_FOLD, false);
   const recentBlock = (
     <SpringCollapse
@@ -1193,12 +1193,15 @@ function ThreadList({
       archived.experimental_archived?.hasNextPage);
   const showSnoozedBand = ws.showSnoozed && projection.snoozed.length > 0;
 
+  const showCategoryHairlines = prefs?.sidebar.showCategoryHairlines ?? true;
+
   return (
     <DndContext {...contextProps}>
       <div
         ref={listRef}
         className="ws-list flex flex-col"
         data-group-slot-collapsed={groupSlot === 0 || undefined}
+        data-hide-category-hairlines={showCategoryHairlines ? undefined : ""}
         style={{
           paddingLeft: SIDEBAR_GEOMETRY.container.paddingX,
           paddingRight: SIDEBAR_GEOMETRY.container.paddingX,

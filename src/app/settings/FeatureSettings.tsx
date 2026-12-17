@@ -378,6 +378,25 @@ export function SidebarSettings() {
                   COUNT_VISIBILITY_OPTIONS,
                   (needsYouCount) => updateSidebar({ needsYouCount }),
                 )}
+                <FieldRow
+                  density="compact"
+                  stackNarrow
+                  label="Category hairlines"
+                  labelClassName="whitespace-normal!"
+                  controlClassName="w-56 [&>*]:w-full"
+                  control={
+                    <div className="flex items-center">
+                      <Switch
+                        size="sm"
+                        label="Category hairlines"
+                        checked={prefs.sidebar.showCategoryHairlines}
+                        onChange={(showCategoryHairlines) =>
+                          updateSidebar({ showCategoryHairlines })
+                        }
+                      />
+                    </div>
+                  }
+                />
               </div>
             </section>
 

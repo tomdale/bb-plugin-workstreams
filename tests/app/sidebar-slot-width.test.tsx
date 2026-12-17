@@ -131,9 +131,9 @@ describe("slot content widths", () => {
     const at = (depth: number, slotWidth?: number) =>
       rowGeometry({ depth, slotWidth, inGroup: true }).paddingLeft;
     expect(childIndent(8)).toBe(14);
-    expect(at(1) - at(0)).toBe(20);
-    expect(at(1, 9) - at(0, 9)).toBe(15);
-    expect(at(2, 9) - at(0, 9)).toBe(30);
+    expect(at(1) - at(0)).toBe(18);
+    expect(at(1, 10) - at(0, 10)).toBe(16);
+    expect(at(2, 10) - at(0, 10)).toBe(32);
   });
 });
 
@@ -171,18 +171,18 @@ describe("a list's slot width", () => {
     ]);
     const arc = { shape: "arc", primary: "subtle", secondary: "auto" };
     expect(await widths([row("a", asking), row("b", working)], arc)).toEqual([
-      ["9px", false],
-      ["9px", false],
+      ["10px", false],
+      ["10px", false],
     ]);
     expect(await widths([row("a", asking), row("b", working)])).toEqual([
-      ["14px", false],
-      ["14px", false],
+      ["12px", false],
+      ["12px", false],
     ]);
     expect(
       await widths([row("a", asking), row("b", { status: "error" })], arc),
     ).toEqual([
-      ["14px", false],
-      ["14px", false],
+      ["12px", false],
+      ["12px", false],
     ]);
   });
 });
@@ -300,8 +300,23 @@ describe.skipIf(browserUnavailable)("slot geometry in the browser", () => {
       const list = slot.container.querySelector<HTMLElement>(".ws-list")!;
       const measured = await geometry(page, list);
       slot.lifecycle.unmount();
-      expect(measured.map((r) => r.slot)).toEqual([14, 14]);
+      expect(measured.map((r) => r.slot)).toEqual([12, 12]);
       expect(new Set(measured.map((r) => r.titleLeft)).size).toBe(1);
+    },
+  );
+
+  browserTest(
+    "keeps pinned and unread marked rows on the same mark and title rails without protruding left of the workstream header",
+    { timeout: 30_000 },
+    async ({ page }) => {
+      const measured = await rows(page, [
+        row("pinned-busy", { isPinned: true, isUnread: true, ...working }),
+        row("failed-unread", { isUnread: true, status: "error" }),
+        row("plain-dot", asking),
+      ]);
+      expect(new Set(measured.map((r) => r.slotLeft)).size).toBe(1);
+      expect(new Set(measured.map((r) => r.titleLeft)).size).toBe(1);
+      expect(measured[0]!.slotLeft).toBeGreaterThanOrEqual(10);
     },
   );
 });

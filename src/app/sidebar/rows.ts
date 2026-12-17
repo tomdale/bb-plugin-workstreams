@@ -42,6 +42,8 @@ export type RowLocationTraits = {
   readonly showArchive: boolean;
   /** Rows sit inside a workstream's group and indent from its header. */
   readonly inGroup: boolean;
+  /** Rows sit inside a boxed card (Up Next, Pinned) with its own inner inset. */
+  readonly boxed: boolean;
   /** Rows can have child threads to fold. */
   readonly disclosure: boolean;
   /** The hover button after Archive: snooze, or wake while snoozed. */
@@ -56,6 +58,7 @@ const band = {
   canPin: true,
   showArchive: true,
   inGroup: false,
+  boxed: false,
   disclosure: true,
   snooze: "snooze",
 } as const satisfies RowLocationTraits;
@@ -67,8 +70,8 @@ export const LOCATION_TRAITS: Record<RowLocation, RowLocationTraits> = {
     showPin: true,
     inGroup: true,
   },
-  "up-next": { ...band, attention: true, subtitle: "always" },
-  pinned: band,
+  "up-next": { ...band, boxed: true, attention: true, subtitle: "always" },
+  pinned: { ...band, boxed: true },
   recent: band,
   snoozed: { ...band, overlay: false, snooze: "wake" },
   archived: {

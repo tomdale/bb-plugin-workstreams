@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyChip } from "../primitives/index.ts";
-import { dotMark, relativeAge } from "../../domain/presentation.ts";
+import { relativeAge } from "../../domain/presentation.ts";
 import {
   workstreamColorStyle,
   type WorkstreamColor,
@@ -154,11 +154,6 @@ export function Row({
     work,
     { showPin: traits.showPin, timestamps, age },
   );
-  // Unread is never the slot mark: the dots carry it in their fill, other
-  // marked rows carry it inline beside the title, markless rows by title
-  // weight alone.
-  const inlineDot =
-    thread.isUnread && slotMark !== null && !dotMark(slotMark.kind);
   // Sidebar → Pull requests hides tracked pull request badges here, and BB's
   // row metadata keeps its own pull request badge.
   const showPullRequests = usePrefsSelector(
@@ -243,6 +238,7 @@ export function Row({
     depth,
     slotWidth,
     inGroup: traits.inGroup,
+    boxed: traits.boxed,
     hasSubtitle: Boolean(subtitle),
     multiline: isMultiline,
   });
@@ -271,7 +267,6 @@ export function Row({
   const rowStyle: CSSProperties = {
     paddingLeft,
     ...slotVars,
-    ...(pinned ? ({ "--ws-pin-indent": "20px" } as CSSProperties) : undefined),
     ...(isMultiline && hasActions
       ? ({
           "--ws-actions-mask": `${actionCount * 20 + 14}px`,
@@ -324,7 +319,7 @@ export function Row({
 
   const pinBadgeEl = pinned ? (
     <span
-      className="pointer-events-none relative inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground"
+      className="pointer-events-none relative inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground/70"
       role="img"
       aria-label="Pinned"
     >
@@ -429,15 +424,9 @@ export function Row({
         bright
           ? "text-foreground"
           : "text-muted-foreground group-hover/row:text-foreground",
-        inlineDot && "flex items-center gap-1.5",
       )}
     >
-      {inlineDot ? (
-        <span className="ws-unread-inline" role="img" aria-label="Unread" />
-      ) : null}
-      <span className={inlineDot ? "min-w-0 truncate" : undefined}>
-        {preview?.title ?? <ThreadTitle threadId={thread.id} />}
-      </span>
+      {preview?.title ?? <ThreadTitle threadId={thread.id} />}
     </span>
   );
 
@@ -528,7 +517,6 @@ export function Row({
             ) : null}
 
             <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
-              {pinBadgeEl}
               {statusSlotEl}
               <div className="relative flex min-w-0 flex-1 items-center">
                 <span
@@ -560,6 +548,16 @@ export function Row({
                   {!workstream && !isSnoozed && context ? (
                     <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
                       {context}
+                    </span>
+                  ) : null}
+                  {pinBadgeEl ? (
+                    <span
+                      className={cn(
+                        "flex shrink-0 items-center",
+                        !workstream && !(!isSnoozed && context) && "ml-auto",
+                      )}
+                    >
+                      {pinBadgeEl}
                     </span>
                   ) : null}
                 </span>
@@ -631,7 +629,6 @@ export function Row({
                 <MentionText text={recap} />
               </span>
             ) : null}
-            {pinBadgeEl}
             {statusSlotEl}
             <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
               <div className="relative flex min-w-0 flex-1 items-center">
@@ -666,12 +663,25 @@ export function Row({
                       {inlineContext}
                     </span>
                   ) : null}
+                  {pinBadgeEl ? (
+                    <span
+                      className={cn(
+                        "flex shrink-0 items-center",
+                        !workstream && !inlineContext && "ml-auto",
+                      )}
+                    >
+                      {pinBadgeEl}
+                    </span>
+                  ) : null}
                   {trailingTimeContent ? (
                     <span
                       data-timestamp={trailingTimeContent.mode}
                       className={cn(
                         "ws-row-compact-time shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70",
-                        !workstream && !inlineContext && "ml-auto",
+                        !workstream &&
+                          !inlineContext &&
+                          !pinBadgeEl &&
+                          "ml-auto",
                         trailingTimeContent.leading,
                       )}
                     >

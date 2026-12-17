@@ -9,8 +9,9 @@ export const SIDEBAR_GEOMETRY = {
   row: {
     rootHeight: 24,
     childHeight: 24,
-    rootInset: 5,
-    /** A row's left padding in a band over the workstream list. */
+    /** Aligned with section and workstream headers so marks never protrude left. */
+    rootInset: 10,
+    /** A row's left padding inside a boxed card (Up Next, Pinned), matching its heading inset. */
     overlayInset: 6,
   },
   category: {

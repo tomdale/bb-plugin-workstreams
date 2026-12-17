@@ -66,7 +66,7 @@ it("updates the shared workstream status slot via CSS variables without re-rende
   expect(list.hasAttribute("data-group-slot-collapsed")).toBe(true);
   const renders = vi.spyOn(presentation, "presentRow");
   slot.replaceThread("a", (thread) => ({ ...thread, indicator: "runtime" }));
-  expect(list.style.getPropertyValue("--ws-group-slot-width")).toBe("14px");
+  expect(list.style.getPropertyValue("--ws-group-slot-width")).toBe("12px");
   expect(list.style.getPropertyValue("--ws-group-slot-margin")).toBe("0px");
   expect(list.style.getPropertyValue("--ws-group-slot-opacity")).toBe("1");
   expect(list.hasAttribute("data-group-slot-collapsed")).toBe(false);

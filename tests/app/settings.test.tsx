@@ -276,7 +276,6 @@ it.each([
     const slot = await mount("sidebar");
     const details = await slot.findByRole("region", { name: "Row details" });
     const group = within(details).getByRole("radiogroup", { name: label });
-    expect(within(details).queryByRole("switch")).toBeNull();
     for (const [option, value] of choices) {
       fireEvent.click(within(group).getByRole("radio", { name: option }));
       await waitFor(() =>
@@ -294,6 +293,35 @@ it.each([
     }
   },
 );
+
+it("toggles Category hairlines in Row details and updates the sidebar preview live", async () => {
+  const slot = await mount("sidebar");
+  const details = await slot.findByRole("region", { name: "Row details" });
+  const preview = slot.container.querySelector(
+    "[data-sidebar-preview]",
+  ) as HTMLElement;
+  const toggle = within(details).getByRole("switch", {
+    name: "Category hairlines",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(preview.hasAttribute("data-hide-category-hairlines")).toBe(false);
+
+  // Expand Search in the preview to verify its categorized headings appear.
+  fireEvent.click(
+    within(preview).getByRole("button", { name: /^Expand Search/ }),
+  );
+  expect(preview.querySelectorAll(".ws-category-heading").length).toBe(2);
+
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(toggle.getAttribute("aria-checked")).toBe("false"),
+  );
+  expect(
+    slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs").at(-1)
+      ?.input,
+  ).toEqual({ patch: { sidebar: { showCategoryHairlines: false } } });
+  expect(preview.hasAttribute("data-hide-category-hairlines")).toBe(true);
+});
 
 it("clamps the Recent stepper to 1–20, supports inline editing, and hides it while preserving its count when Recent is off", async () => {
   const slot = await mount("sidebar");

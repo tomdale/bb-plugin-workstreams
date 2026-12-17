@@ -12,8 +12,8 @@ import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 /** The row's gap (`gap-1.5`) between its status slot and its title. */
 export const STATUS_GAP_PX = 6;
 
-/** The slot's width when its widest mark fills a 14px box. */
-export const FULL_SLOT_PX = 14;
+/** The slot's width when its widest mark fills a 12px box. */
+export const FULL_SLOT_PX = 12;
 
 /**
  * The widest ink each mark draws, in pixels. A list reserves the widest of
@@ -23,11 +23,11 @@ export const FULL_SLOT_PX = 14;
  */
 const DOT_PX = 8;
 export const SPINNER_WIDTH_PX = {
-  spokes: 14,
-  "bold-spokes": 14,
-  arc: 9,
-  orbit: 10,
-  ring: 9,
+  spokes: 12,
+  "bold-spokes": 12,
+  arc: 10,
+  orbit: 11,
+  ring: 10,
   braille: 9,
   dots: 11,
 } as const satisfies Record<SpinnerStyle["shape"], number>;
@@ -48,7 +48,7 @@ export function slotContentWidth(
     case "waiting":
       return SPINNER_WIDTH_PX[shape];
     default:
-      // The failed and blocked circles sit in a full 14px box.
+      // The failed and blocked circles sit in a full 12px box.
       return FULL_SLOT_PX;
   }
 }
@@ -108,9 +108,16 @@ function titleInset(rowInset: number, slotWidth: number): number {
   return rowInset + STATUS_GAP_PX + (slotWidth > 0 ? slotWidth : 2);
 }
 
-/** The left edge of a band control's text: its rows' title edge. */
-export function bandTitleInset(slotWidth: number): number {
-  return titleInset(SIDEBAR_GEOMETRY.row.overlayInset, slotWidth);
+/**
+ * The left edge of a band control's text: its rows' title edge. Boxed cards
+ * (Up Next, Pinned) use `overlayInset`; plain sections (Recents, Snoozed,
+ * Archived) share `rootInset` with workstream rows.
+ */
+export function bandTitleInset(slotWidth: number, boxed = true): number {
+  return titleInset(
+    boxed ? SIDEBAR_GEOMETRY.row.overlayInset : SIDEBAR_GEOMETRY.row.rootInset,
+    slotWidth,
+  );
 }
 
 /**

@@ -20,8 +20,7 @@
 }
 .ws-row-indent {
   padding-left: calc(
-    var(--ws-pin-indent, 0px) +
-      var(--ws-slot-width, var(--ws-group-slot-width, 14px)) +
+    var(--ws-slot-width, var(--ws-group-slot-width, 12px)) +
       var(--ws-slot-margin, var(--ws-group-slot-margin, 0px)) + 6px
   );
 }
@@ -258,9 +257,9 @@
   position: relative;
   display: inline-flex;
   pointer-events: none;
-  width: var(--ws-slot-width, var(--ws-group-slot-width, 14px));
-  height: 14px;
-  flex: 0 0 var(--ws-slot-width, var(--ws-group-slot-width, 14px));
+  width: var(--ws-slot-width, var(--ws-group-slot-width, 12px));
+  height: 12px;
+  flex: 0 0 var(--ws-slot-width, var(--ws-group-slot-width, 12px));
   margin-right: var(--ws-slot-margin, var(--ws-group-slot-margin, 0px));
   opacity: var(--ws-slot-opacity, var(--ws-group-slot-opacity, 1));
   align-items: center;
@@ -272,8 +271,7 @@
     opacity 120ms ease-out;
 }
 /* No row in the list has a mark: the slot folds away, leaving the row's 6px
-   gap plus 2px, so titles keep a small indent (14px from the row's edge
-   instead of 26px with a full slot). The row's gap is `gap-1.5`. */
+   gap plus 2px, so titles keep a small indent. The row's gap is `gap-1.5`. */
 .ws-status-slot[data-collapsed] {
   width: 0;
   flex-basis: 0;
@@ -292,8 +290,8 @@
 }
 .ws-mark {
   display: inline-flex;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
@@ -315,16 +313,16 @@
    because outlines read smaller than solids at the same size. Every dot
    centers in the slot, so titles line up down the list. */
 .ws-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
   flex-shrink: 0;
   background: var(--ws-dot);
 }
 .ws-dot-ring {
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--ws-dot);
+  width: 8px;
+  height: 8px;
+  border: 1.25px solid var(--ws-dot);
   background: none;
   box-sizing: border-box;
 }
@@ -340,7 +338,7 @@
   margin: auto;
 }
 
-/* Unread beside a slot mark: a small dot inline with the title. */
+/* Unread beside a slot mark on phone Home: a small dot inline with the title. */
 .ws-unread-inline {
   width: 6px;
   height: 6px;
@@ -356,8 +354,8 @@
   color: var(--ws-spin-primary);
 }
 .ws-spin-icon {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   animation: ws-spin 1s linear infinite;
 }
 .ws-spin-bold-spokes path {
@@ -366,12 +364,12 @@
 .ws-spin-arc::before,
 .ws-spin-ring::before {
   content: "";
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 9999px;
 }
 .ws-spin-arc::before {
-  border: 1.25px solid var(--ws-spin-track);
+  border: 1.5px solid var(--ws-spin-track);
   border-top-color: var(--ws-spin-primary);
   animation: ws-spin 1.1s linear infinite;
 }
@@ -383,16 +381,16 @@
 .ws-spin-orbit::before {
   content: "";
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 9999px;
-  border: 1px solid var(--ws-spin-track);
+  border: 1.25px solid var(--ws-spin-track);
 }
 .ws-spin-orbit::after {
   content: "";
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   background: radial-gradient(
     circle at 50% 0,
     var(--ws-spin-primary) 0 1.6px,
@@ -409,7 +407,7 @@
   height: 10em;
   flex: none;
   align-self: flex-start;
-  margin-top: 1px;
+  margin-top: 0;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
   font-weight: 400;
@@ -1801,6 +1799,9 @@ button.ws-sha-chip[data-copied]:hover {
     var(--border)
   );
   opacity: 0.75;
+}
+[data-hide-category-hairlines] .ws-category-heading::after {
+  display: none;
 }
 /* Weight comes from the row (semibold while unread) and line height
    from its geometry (`rowGeometry`). */

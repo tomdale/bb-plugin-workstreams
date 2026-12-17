@@ -114,8 +114,8 @@ browserTest.skipIf(browserUnavailable)(
               content: strip.content,
               glyph: glyph || 0,
               clipped:
-                host.width === 14 &&
-                host.height === 14 &&
+                host.width === 12 &&
+                host.height === 12 &&
                 getComputedStyle(candidate).overflow === "hidden",
             };
           });

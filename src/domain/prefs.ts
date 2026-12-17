@@ -130,6 +130,8 @@ const GROUPS = {
     showArchived: [z.boolean(), true],
     /** Tracked pull request badges on sidebar thread rows. */
     showPullRequests: [z.boolean(), true],
+    /** Trailing hairline rules after sidebar category headings. */
+    showCategoryHairlines: [z.boolean(), true],
     /** Up Next and the workstreams replace BB's Recent list on a phone's Home. */
     phoneHome: [z.boolean(), true],
     /** How workstream groups are ordered in the sidebar. */

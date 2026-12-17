@@ -29,6 +29,11 @@ export function rowGeometry(options: {
   /** The width of the list's status slot; children indent past it. */
   slotWidth?: number;
   inGroup?: boolean;
+  /**
+   * Rows sit inside a boxed card (Up Next, Pinned) whose heading uses
+   * `overlayInset`. Defaults to `!inGroup` when omitted.
+   */
+  boxed?: boolean;
   hasSubtitle?: boolean;
   multiline?: boolean;
 }): {
@@ -37,11 +42,12 @@ export function rowGeometry(options: {
   leadingClass: string;
   compactActions: boolean;
 } {
-  // A workstream's top-level threads share one inset whether or not a
-  // category heading sits over them; overlay bands have their own.
-  const baseIndent = options.inGroup
-    ? SIDEBAR_GEOMETRY.row.rootInset
-    : SIDEBAR_GEOMETRY.row.overlayInset;
+  // Unboxed rows (workstreams and plain sections) share `rootInset` with their
+  // 10px headings; boxed cards (Up Next, Pinned) use `overlayInset`.
+  const boxed = options.boxed ?? !options.inGroup;
+  const baseIndent = boxed
+    ? SIDEBAR_GEOMETRY.row.overlayInset
+    : SIDEBAR_GEOMETRY.row.rootInset;
   const paddingLeft =
     baseIndent +
     Math.min(options.depth, MAX_INDENT) *

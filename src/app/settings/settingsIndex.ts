@@ -150,6 +150,19 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
       ),
   },
   {
+    id: "sidebar.showCategoryHairlines",
+    section: "sidebar",
+    group: "Row details",
+    label: "Category hairlines",
+    keywords: "category heading divider rule line hairline sidebar",
+    isModified: ({ prefs }) =>
+      Boolean(
+        prefs &&
+        prefs.sidebar.showCategoryHairlines !==
+          DEFAULT_PREFS.sidebar.showCategoryHairlines,
+      ),
+  },
+  {
     id: "sidebar.phoneHome",
     section: "sidebar",
     group: "Home screen",
