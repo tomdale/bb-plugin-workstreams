@@ -9,7 +9,7 @@ import type { Discovery } from "../src/discovery.ts";
 const ROUTES = "/api/v1/plugins/workstreams/http/stream-deck";
 
 const snapshot = (id: string): StreamDeckSnapshot => ({
-  protocol: 3,
+  protocol: 4,
   rows: [
     {
       id,
@@ -33,15 +33,8 @@ const snapshot = (id: string): StreamDeckSnapshot => ({
     },
   ],
   defaultSnoozePresetId: "1h",
-  counts: {
-    blocked: 0,
-    needsInput: 0,
-    failed: 0,
-    unread: 1,
-    running: 0,
-    snoozed: 0,
-    total: 1,
-  },
+  workstreams: [],
+  autoAdvance: false,
 });
 
 /** A stand-in for BB serving Workstreams' Stream Deck routes. */
@@ -59,15 +52,20 @@ async function fakeBb(token = "good") {
       token: request.headers["x-bb-plugin-token"],
     });
     const allowed = request.headers["x-bb-plugin-token"] === state.token;
-    const payload =
-      allowed && request.url === `${ROUTES}/snooze`
+    const payload = !allowed
+      ? { ok: false }
+      : request.url === `${ROUTES}/snooze`
         ? {
             ok: true,
             label: "1 hour",
             until: Date.now() + 3_600_000,
             events: true,
           }
-        : { ok: allowed };
+        : request.url === `${ROUTES}/auto-advance`
+          ? { ok: true, enabled: true }
+          : request.url === `${ROUTES}/focus`
+            ? { ok: true, isFocused: true }
+            : { ok: true };
     response.writeHead(allowed ? 200 : 401).end(JSON.stringify(payload));
   });
   server.on("upgrade", (request: IncomingMessage, socket, head) => {
@@ -232,6 +230,14 @@ it("sends triage mutations without stealing OS window focus", async () => {
   expect(await deck.connection.unsnooze("thr_1")).toBe(true);
   expect(await deck.connection.archive("thr_1")).toMatchObject({ ok: true });
   expect(await deck.connection.unarchive("thr_1")).toBe(true);
+  expect(await deck.connection.setAutoAdvance()).toEqual({
+    ok: true,
+    enabled: true,
+  });
+  expect(await deck.connection.toggleFocus("sec_1")).toEqual({
+    ok: true,
+    isFocused: true,
+  });
   expect(
     bb.posts.map((post) => ({ path: post.path, body: post.body })),
   ).toEqual([
@@ -242,6 +248,8 @@ it("sends triage mutations without stealing OS window focus", async () => {
     { path: `${ROUTES}/unsnooze`, body: { threadId: "thr_1" } },
     { path: `${ROUTES}/archive`, body: { threadId: "thr_1" } },
     { path: `${ROUTES}/unarchive`, body: { threadId: "thr_1" } },
+    { path: `${ROUTES}/auto-advance`, body: {} },
+    { path: `${ROUTES}/focus`, body: { workstreamId: "sec_1" } },
   ]);
   expect(deck.bringForward).not.toHaveBeenCalled();
 });

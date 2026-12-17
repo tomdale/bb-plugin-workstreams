@@ -45,13 +45,13 @@ const FONT = "Helvetica Neue";
 const KEY = 144;
 const PAD = 10;
 const READ_TITLE = "#c4c8ce";
-const DIM = "#8a9099";
-const MUTED = "#4a4f57";
+const DIM = "#9aa2ad";
+const MUTED = "#565d68";
 const RUNNING_COLOR = "#58a6ff";
 const SNOOZED_COLOR = "#a5b4fc";
 const ARCHIVE_COLOR = "#f85149";
-const PILL_BG = "#161b22";
-const PILL_STROKE = "#2c333d";
+const PILL_BG = "#191f28";
+const PILL_STROKE = "#353e4a";
 
 /**
  * Helvetica Neue's advance widths in hundredths of an em, measured at regular
@@ -337,6 +337,49 @@ export function nextKey(snapshot: StreamDeckSnapshot | null): string {
   );
 }
 
+/**
+ * The Auto-advance key: an amber/slate toggle switch matching Workstreams'
+ * sidebar Auto switch, over ON/OFF and "Auto".
+ */
+export function autoAdvanceKey(enabled: boolean | null): string {
+  const trackFill =
+    enabled === true
+      ? MARK_COLOR["needs-input"]
+      : enabled === false
+        ? "#2c333d"
+        : "#1d222a";
+  const thumbX = enabled === true ? 88 : 56;
+  const thumbFill = enabled === true ? "#ffffff" : "#9aa2ad";
+  const statusLabel = enabled === null ? "–" : enabled ? "ON" : "OFF";
+  const statusColor =
+    enabled === true
+      ? MARK_COLOR["needs-input"]
+      : enabled === false
+        ? DIM
+        : MUTED;
+  let body = `<rect x="38" y="24" width="68" height="36" rx="18" fill="${trackFill}"/>`;
+  if (enabled !== null) {
+    body += `<circle cx="${thumbX}" cy="42" r="13" fill="${thumbFill}"/>`;
+  }
+  body += text(statusLabel, {
+    x: KEY / 2,
+    y: 92,
+    size: 24,
+    fill: statusColor,
+    weight: 700,
+    anchor: "middle",
+  });
+  body += text("Auto", {
+    x: KEY / 2,
+    y: 124,
+    size: 20,
+    fill: DIM,
+    weight: 600,
+    anchor: "middle",
+  });
+  return svg(KEY, KEY, body);
+}
+
 const DIAL_W = 200;
 const DIAL_H = 100;
 const DIAL_PAD = 12;
@@ -358,13 +401,13 @@ function accentBar(color: string): string {
 /** Temporary confirmation toast pinned across the bottom of a touch-strip tile. */
 function flashBanner(flash: StripFlash): string {
   const style = FLASH_STYLES[flash.tone];
-  const label = clip(flash.text, 13, DIAL_W - 24, true);
+  const label = clip(flash.text, 15, DIAL_W - 24, true);
   return (
-    `<rect x="8" y="75" width="${DIAL_W - 16}" height="21" rx="6" fill="${style.bg}" stroke="${style.stroke}" stroke-width="1"/>` +
+    `<rect x="8" y="70" width="${DIAL_W - 16}" height="26" rx="7" fill="${style.bg}" stroke="${style.stroke}" stroke-width="1"/>` +
     text(label, {
       x: DIAL_W / 2,
-      y: 90,
-      size: 13,
+      y: 88,
+      size: 15,
       fill: style.fg,
       weight: 600,
       anchor: "middle",
@@ -386,9 +429,9 @@ function pill(
     readonly height?: number;
   } = {},
 ): { readonly svg: string; readonly width: number } {
-  const size = options.size ?? 11;
-  const padX = options.padX ?? 6;
-  const height = options.height ?? 18;
+  const size = options.size ?? 13;
+  const padX = options.padX ?? 7;
+  const height = options.height ?? 21;
   const width = Math.ceil(textWidth(label, size, true) + padX * 2);
   const body =
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${Math.round(height / 2)}" fill="${options.bg ?? PILL_BG}" stroke="${options.stroke ?? PILL_STROKE}" stroke-width="1"/>` +
@@ -403,8 +446,127 @@ function pill(
   return { svg: body, width };
 }
 
+/**
+ * The Workstream dial's touch strip: scrubs `All workstreams` plus each active
+ * workstream in sidebar order, filtering Up Next on the same deck and toggling
+ * Focus in BB on push.
+ */
+export function workstreamStrip(
+  snapshot: StreamDeckSnapshot,
+  workstreamId: string | null,
+  filter: UpNextFilter,
+  flash: StripFlash | null = null,
+): string {
+  const list = snapshot.workstreams;
+  const selectedIndex =
+    workstreamId === null
+      ? 0
+      : Math.max(0, list.findIndex((ws) => ws.id === workstreamId) + 1);
+  const selected = selectedIndex === 0 ? null : list[selectedIndex - 1]!;
+
+  const totalThreads = upNextThreads(snapshot);
+  const totalCount = totalThreads.length;
+  const anyOnYou = totalThreads.some((t) => t.onYou);
+  const anyFocused = list.some((ws) => ws.focused);
+
+  const accent = selected
+    ? selected.color
+    : anyFocused
+      ? MARK_COLOR["needs-input"]
+      : "#ffffff";
+  let body = accentBar(accent);
+
+  // Top row: status pill + right-aligned thread count.
+  const badgeText = selected
+    ? selected.focused
+      ? "FOCUSED"
+      : filter !== "all"
+        ? FILTER_LABELS[filter].toUpperCase()
+        : "FILTER"
+    : filter !== "all"
+      ? FILTER_LABELS[filter].toUpperCase()
+      : "ALL";
+  const isAmberBadge =
+    (selected !== null && selected.focused) || filter === "on-you";
+  const isBlueBadge = !isAmberBadge && filter === "unread";
+  body += pill(badgeText, DIAL_PAD, 5, {
+    bg: isAmberBadge ? "#2b1f0d" : isBlueBadge ? "#152130" : PILL_BG,
+    stroke: isAmberBadge ? "#805314" : isBlueBadge ? "#2b4d7a" : PILL_STROKE,
+    fg: isAmberBadge
+      ? MARK_COLOR["needs-input"]
+      : isBlueBadge
+        ? RUNNING_COLOR
+        : "#ffffff",
+    size: 13,
+    padX: 7,
+    height: 21,
+  }).svg;
+
+  const count = selected ? selected.count : totalCount;
+  const countColor = selected
+    ? selected.onYou
+      ? MARK_COLOR["needs-input"]
+      : selected.unread > 0
+        ? "#ffffff"
+        : DIM
+    : anyOnYou
+      ? MARK_COLOR["needs-input"]
+      : count > 0
+        ? "#ffffff"
+        : MUTED;
+  body += text(String(count), {
+    x: DIAL_W - DIAL_PAD + 2,
+    y: 22,
+    size: 17,
+    fill: countColor,
+    weight: 700,
+    anchor: "end",
+  });
+
+  // Middle: prominent workstream name (2 lines max, matching Up Next & Snoozed).
+  const title = selected ? workstreamArea(selected.name) : "All workstreams";
+  const titleColor = selected ? selected.color : "#ffffff";
+  const lines = wrap(title, 19, DIAL_W - DIAL_PAD * 2, 2, true);
+  lines.forEach((line, i) => {
+    body += text(line, {
+      x: DIAL_PAD,
+      y: 48 + i * 22,
+      size: 19,
+      fill: titleColor,
+      weight: 600,
+    });
+  });
+
+  // Bottom: color-coded dots across All + workstreams, or transient flash.
+  if (flash) {
+    body += flashBanner(flash);
+  } else {
+    const total = list.length + 1;
+    const shown = Math.min(total, 11);
+    const start = Math.min(
+      Math.max(0, selectedIndex - Math.floor(shown / 2)),
+      total - shown,
+    );
+    const gap = 12;
+    const left = DIAL_W / 2 - ((shown - 1) * gap) / 2;
+    for (let i = 0; i < shown; i++) {
+      const at = start + i;
+      const active = at === selectedIndex;
+      const dotColor = active
+        ? "#ffffff"
+        : at === 0
+          ? "#6e7681"
+          : list[at - 1]!.color;
+      body += `<circle cx="${left + i * gap}" cy="91" r="${active ? 3.5 : 2.5}" fill="${dotColor}"${active ? "" : ' fill-opacity="0.65"'}/>`;
+    }
+  }
+
+  return svg(DIAL_W, DIAL_H, body);
+}
+
 export type DialStripOptions = {
   readonly filter?: UpNextFilter;
+  readonly workstreamFiltered?: boolean;
   readonly browsing?: boolean;
   readonly flash?: StripFlash | null;
 };
@@ -420,6 +582,7 @@ export function dialStrip(
   options: DialStripOptions = {},
 ): string {
   const filter = options.filter ?? "all";
+  const workstreamFiltered = options.workstreamFiltered ?? false;
   const flash = options.flash ?? null;
   const thread = threads[index];
   if (!thread) {
@@ -428,32 +591,35 @@ export function dialStrip(
         ? "No threads on you"
         : filter === "unread"
           ? "No unread threads"
-          : "Nothing up next";
-    let body = accentBar(
-      filter === "all" ? "#252930" : MARK_COLOR["needs-input"],
-    );
+          : workstreamFiltered
+            ? "None in workstream"
+            : "Nothing up next";
+    const isFiltered = filter !== "all" || workstreamFiltered;
+    let body = accentBar(isFiltered ? MARK_COLOR["needs-input"] : "#252930");
     if (filter !== "all") {
-      const badge = pill(FILTER_LABELS[filter].toUpperCase(), DIAL_PAD, 8, {
-        bg: "#261c0e",
-        stroke: "#6b4714",
+      body += pill(FILTER_LABELS[filter].toUpperCase(), DIAL_PAD, 6, {
+        bg: "#2b1f0d",
+        stroke: "#805314",
         fg: MARK_COLOR["needs-input"],
-      });
-      body += badge.svg;
+        size: 13,
+        padX: 7,
+        height: 21,
+      }).svg;
     }
     body += text(emptyText, {
       x: DIAL_W / 2,
-      y: filter === "all" ? 56 : 54,
+      y: isFiltered ? 55 : 56,
       size: 18,
       fill: DIM,
       anchor: "middle",
     });
     if (flash) body += flashBanner(flash);
-    else if (filter !== "all") {
+    else if (isFiltered) {
       body += text("Tap to show all", {
         x: DIAL_W / 2,
-        y: 84,
-        size: 12,
-        fill: MUTED,
+        y: 86,
+        size: 14,
+        fill: "#b1b8c0",
         anchor: "middle",
       });
     }
@@ -461,33 +627,33 @@ export function dialStrip(
   }
 
   let body = accentBar(thread.workstream?.color ?? "#2c313a");
-  body += mark(thread, DIAL_PAD + 5, 17, 6);
+  body += mark(thread, DIAL_PAD + 5, 17, 6.5);
 
   let rightEdge = DIAL_W - DIAL_PAD;
   if (filter !== "all") {
     const badgeLabel = FILTER_LABELS[filter].toUpperCase();
-    const width = Math.ceil(textWidth(badgeLabel, 10, true) + 10);
+    const width = Math.ceil(textWidth(badgeLabel, 12, true) + 12);
     const bx = DIAL_W - DIAL_PAD - width + 4;
-    body += pill(badgeLabel, bx, 7, {
-      bg: filter === "on-you" ? "#261c0e" : "#152130",
-      stroke: filter === "on-you" ? "#6b4714" : "#2b4d7a",
+    body += pill(badgeLabel, bx, 6, {
+      bg: filter === "on-you" ? "#2b1f0d" : "#152130",
+      stroke: filter === "on-you" ? "#805314" : "#2b4d7a",
       fg: filter === "on-you" ? MARK_COLOR["needs-input"] : RUNNING_COLOR,
-      size: 10,
-      padX: 5,
-      height: 16,
+      size: 12,
+      padX: 6,
+      height: 20,
     }).svg;
     rightEdge = bx - 6;
   } else if (options.browsing && threads.length > 1) {
     const pos = `${index + 1}/${threads.length}`;
     body += text(pos, {
       x: DIAL_W - DIAL_PAD + 2,
-      y: 20,
-      size: 12,
+      y: 21,
+      size: 14,
       fill: DIM,
       weight: 600,
       anchor: "end",
     });
-    rightEdge = DIAL_W - DIAL_PAD - Math.ceil(textWidth(pos, 12, true)) - 6;
+    rightEdge = DIAL_W - DIAL_PAD - Math.ceil(textWidth(pos, 14, true)) - 6;
   }
 
   const x = thread.mark ? DIAL_PAD + 17 : DIAL_PAD;
@@ -503,7 +669,7 @@ export function dialStrip(
   lines.forEach((line, i) => {
     body += text(line, {
       x: DIAL_PAD,
-      y: 46 + i * 22,
+      y: 47 + i * 22,
       size: 19,
       fill: thread.unread ? "#ffffff" : READ_TITLE,
       weight: thread.unread ? 600 : 400,
@@ -518,7 +684,7 @@ export function dialStrip(
       Math.max(0, index - Math.floor(shown / 2)),
       threads.length - shown,
     );
-    const gap = 11;
+    const gap = 12;
     const left = DIAL_W / 2 - ((shown - 1) * gap) / 2;
     for (let i = 0; i < shown; i++) {
       const at = start + i;
@@ -527,165 +693,15 @@ export function dialStrip(
       const dotColor = active
         ? "#ffffff"
         : item.mark === "blocked" || item.mark === "failed"
-          ? "#8b2d29"
+          ? "#b33b36"
           : item.mark === "needs-input"
-            ? "#8c5f14"
+            ? "#b87e1b"
             : item.mark === "complete"
-              ? "#245c2f"
+              ? "#2f7d3e"
               : MUTED;
-      body += `<circle cx="${left + i * gap}" cy="91" r="${active ? 3 : 2.25}" fill="${dotColor}"/>`;
+      body += `<circle cx="${left + i * gap}" cy="91" r="${active ? 3.5 : 2.5}" fill="${dotColor}"/>`;
     }
   }
-  return svg(DIAL_W, DIAL_H, body);
-}
-
-/**
- * The Queue Pulse dial's touch strip: live workspace queue counters across the
- * top, a proportional urgency bar across the middle, and the shared filter
- * pill + Next hint along the bottom.
- */
-export function pulseStrip(
-  snapshot: StreamDeckSnapshot,
-  filter: UpNextFilter,
-  filteredCount: number,
-  flash: StripFlash | null = null,
-): string {
-  const { counts } = snapshot;
-  const urgentRed = counts.blocked + counts.failed;
-  const accent =
-    urgentRed > 0
-      ? MARK_COLOR.blocked
-      : counts.needsInput > 0
-        ? MARK_COLOR["needs-input"]
-        : counts.running > 0
-          ? RUNNING_COLOR
-          : counts.unread > 0
-            ? "#ffffff"
-            : "#252930";
-
-  let body = accentBar(accent);
-
-  // Top row: compact status counters with colored dots.
-  const metrics: { readonly color: string; readonly count: number }[] = [
-    { color: MARK_COLOR.blocked, count: urgentRed },
-    { color: MARK_COLOR["needs-input"], count: counts.needsInput },
-    { color: RUNNING_COLOR, count: counts.running },
-    { color: SNOOZED_COLOR, count: counts.snoozed },
-  ];
-  let cx = DIAL_PAD + 4;
-  for (const metric of metrics) {
-    const dim = metric.count === 0;
-    body += `<circle cx="${cx}" cy="19" r="3.5" fill="${dim ? "#2a2f37" : metric.color}"/>`;
-    const label = String(metric.count);
-    body += text(label, {
-      x: cx + 8,
-      y: 24,
-      size: 15,
-      fill: dim ? MUTED : "#ffffff",
-      weight: dim ? 400 : 700,
-    });
-    cx += 18 + Math.ceil(textWidth(label, 15, true));
-  }
-
-  // Right-aligned total Up Next count.
-  body += text(`${counts.total}`, {
-    x: DIAL_W - DIAL_PAD + 2,
-    y: 24,
-    size: 14,
-    fill: DIM,
-    weight: 600,
-    anchor: "end",
-  });
-
-  // Middle: proportional segmented urgency bar across active Up Next threads.
-  const barX = DIAL_PAD;
-  const barY = 40;
-  const barW = DIAL_W - DIAL_PAD * 2 + 2;
-  const barH = 10;
-  body += `<rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="5" fill="#181c22"/>`;
-  if (counts.total > 0) {
-    const threads = upNextThreads(snapshot);
-    const segRed = threads.filter(
-      (t) => t.mark === "blocked" || t.mark === "failed",
-    ).length;
-    const segAmber = threads.filter((t) => t.mark === "needs-input").length;
-    const segUnread = threads.filter(
-      (t) =>
-        t.unread &&
-        t.mark !== "blocked" &&
-        t.mark !== "failed" &&
-        t.mark !== "needs-input",
-    ).length;
-    const segRest = Math.max(0, counts.total - segRed - segAmber - segUnread);
-    const segments = [
-      { count: segRed, color: MARK_COLOR.blocked },
-      { count: segAmber, color: MARK_COLOR["needs-input"] },
-      { count: segUnread, color: "#e5e7eb" },
-      { count: segRest, color: "#3d4450" },
-    ].filter((s) => s.count > 0);
-    let sx = barX;
-    segments.forEach((segment, idx) => {
-      const remaining = barX + barW - sx;
-      const width =
-        idx === segments.length - 1
-          ? remaining
-          : Math.max(4, Math.round((segment.count / counts.total) * barW));
-      body += `<rect x="${sx}" y="${barY}" width="${Math.min(width, remaining)}" height="${barH}" rx="${idx === 0 || idx === segments.length - 1 ? 5 : 1}" fill="${segment.color}"/>`;
-      sx += width;
-    });
-  } else {
-    body += text("All clear", {
-      x: DIAL_W / 2,
-      y: 62,
-      size: 13,
-      fill: MUTED,
-      anchor: "middle",
-    });
-  }
-
-  // Bottom row: filter pill + Next hint (or transient flash).
-  if (flash) {
-    body += flashBanner(flash);
-  } else {
-    const filterPill = pill(
-      `${FILTER_LABELS[filter].toUpperCase()} · ${filteredCount}`,
-      DIAL_PAD,
-      71,
-      {
-        bg:
-          filter === "on-you"
-            ? "#261c0e"
-            : filter === "unread"
-              ? "#152130"
-              : PILL_BG,
-        stroke:
-          filter === "on-you"
-            ? "#6b4714"
-            : filter === "unread"
-              ? "#2b4d7a"
-              : PILL_STROKE,
-        fg:
-          filter === "on-you"
-            ? MARK_COLOR["needs-input"]
-            : filter === "unread"
-              ? RUNNING_COLOR
-              : "#ffffff",
-        size: 11,
-        padX: 7,
-        height: 20,
-      },
-    );
-    body += filterPill.svg;
-    body += text("Push: Next", {
-      x: DIAL_W - DIAL_PAD + 2,
-      y: 85,
-      size: 12,
-      fill: DIM,
-      weight: 500,
-      anchor: "end",
-    });
-  }
-
   return svg(DIAL_W, DIAL_H, body);
 }
 
@@ -722,7 +738,7 @@ export function triageStrip(model: TriageStripModel): string {
     body += text("No thread to triage", {
       x: DIAL_W / 2,
       y: 50,
-      size: 16,
+      size: 17,
       fill: DIM,
       anchor: "middle",
     });
@@ -730,8 +746,8 @@ export function triageStrip(model: TriageStripModel): string {
     else if (model.hasUndo) {
       body += text("Hold strip to undo", {
         x: DIAL_W / 2,
-        y: 84,
-        size: 12,
+        y: 85,
+        size: 14,
         fill: RUNNING_COLOR,
         anchor: "middle",
       });
@@ -748,29 +764,29 @@ export function triageStrip(model: TriageStripModel): string {
         : (target.color ?? MARK_COLOR["needs-input"]);
   let body = accentBar(accent);
 
-  // Top row: target pill + truncated target title.
-  const targetBadge = pill(target.badge, DIAL_PAD, 6, {
-    bg: target.badge === "OPEN" ? "#132318" : PILL_BG,
+  // Top row: larger target pill + readable target title.
+  const targetBadge = pill(target.badge, DIAL_PAD, 5, {
+    bg: target.badge === "OPEN" ? "#13291b" : PILL_BG,
     stroke: target.badge === "OPEN" ? "#2d6a42" : PILL_STROKE,
-    fg: target.badge === "OPEN" ? "#6ee787" : "#d0d7de",
-    size: 10,
-    padX: 5,
-    height: 16,
+    fg: target.badge === "OPEN" ? "#6ee787" : "#e5e9f0",
+    size: 12,
+    padX: 6,
+    height: 20,
   });
   body += targetBadge.svg;
   const titleX = DIAL_PAD + targetBadge.width + 6;
-  const titleW = DIAL_W - titleX - DIAL_PAD + 2;
+  const titleW = DIAL_W - titleX - DIAL_PAD + 4;
   if (titleW > 20) {
-    body += text(clip(target.title, 13, titleW, false), {
+    body += text(clip(target.title, 15, titleW, false), {
       x: titleX,
-      y: 19,
-      size: 13,
-      fill: READ_TITLE,
+      y: 20,
+      size: 15,
+      fill: "#dce1e8",
       weight: 500,
     });
   }
 
-  // Middle: prominent dialable action label with left/right arrows.
+  // Middle: prominent dialable action label with crisp chevrons.
   const choiceColor =
     choice.kind === "archive"
       ? target.running
@@ -783,67 +799,68 @@ export function triageStrip(model: TriageStripModel): string {
         : "#ffffff";
   const labelMaxW = DIAL_W - 36;
   const labelSize =
-    [18, 16, 14].find(
+    [20, 18, 16, 15].find(
       (size) => textWidth(choice.label, size, true) <= labelMaxW,
-    ) ?? 14;
+    ) ?? 15;
   const labelText = clip(choice.label, labelSize, labelMaxW, true);
   body += text("‹", {
-    x: DIAL_PAD - 2,
-    y: 49,
-    size: 18,
-    fill: choice.index > 0 ? DIM : "#252930",
-    weight: 600,
+    x: DIAL_PAD - 3,
+    y: 50,
+    size: 20,
+    fill: choice.index > 0 ? "#a6aeb8" : "#252930",
+    weight: 700,
   });
   body += text(labelText, {
     x: DIAL_W / 2,
-    y: 49,
+    y: 50,
     size: labelSize,
     fill: choiceColor,
     weight: 700,
     anchor: "middle",
   });
   body += text("›", {
-    x: DIAL_W - DIAL_PAD + 4,
-    y: 49,
-    size: 18,
-    fill: choice.index < choice.count - 1 ? DIM : "#252930",
-    weight: 600,
+    x: DIAL_W - DIAL_PAD + 5,
+    y: 50,
+    size: 20,
+    fill: choice.index < choice.count - 1 ? "#a6aeb8" : "#252930",
+    weight: 700,
     anchor: "end",
   });
 
-  // Sub-line: wake time / events badge / archive confirmation warning.
+  // Sub-line: larger wake time / +Events toggle / archive confirmation warning.
   const detailColor = choice.armedArchive
     ? MARK_COLOR["needs-input"]
     : choice.kind === "archive" && target.running
       ? MARK_COLOR.blocked
-      : DIM;
+      : "#c4c8ce";
   if (choice.eventsToggle !== undefined && !choice.armedArchive) {
     const badgeLabel = choice.eventsToggle ? "+Events" : "Time only";
-    const badgeW = Math.ceil(textWidth(badgeLabel, 10, true) + 10);
-    const bx = DIAL_W - DIAL_PAD - badgeW + 2;
+    const badgeW = Math.ceil(textWidth(badgeLabel, 13, true) + 14);
+    const bx = DIAL_W - DIAL_PAD - badgeW + 4;
     body += pill(badgeLabel, bx, 56, {
-      bg: choice.eventsToggle ? "#132033" : PILL_BG,
-      stroke: choice.eventsToggle ? "#2b4d7a" : PILL_STROKE,
-      fg: choice.eventsToggle ? RUNNING_COLOR : DIM,
-      size: 10,
-      padX: 5,
-      height: 16,
+      bg: choice.eventsToggle ? "#13243a" : PILL_BG,
+      stroke: choice.eventsToggle ? "#34629c" : PILL_STROKE,
+      fg: choice.eventsToggle ? "#79c0ff" : "#d0d7de",
+      size: 13,
+      padX: 7,
+      height: 22,
     }).svg;
     if (choice.detail) {
-      body += text(clip(choice.detail, 12, bx - DIAL_PAD - 6, false), {
+      body += text(clip(choice.detail, 15, bx - DIAL_PAD - 6, false), {
         x: DIAL_PAD,
-        y: 68,
-        size: 12,
+        y: 72,
+        size: 15,
         fill: detailColor,
+        weight: 500,
       });
     }
   } else if (choice.detail) {
-    body += text(clip(choice.detail, 12, DIAL_W - DIAL_PAD * 2, true), {
+    body += text(clip(choice.detail, 14, DIAL_W - DIAL_PAD * 2, true), {
       x: DIAL_W / 2,
-      y: 68,
-      size: 12,
+      y: 72,
+      size: 14,
       fill: detailColor,
-      weight: choice.armedArchive ? 600 : 400,
+      weight: choice.armedArchive ? 600 : 500,
       anchor: "middle",
     });
   }
@@ -852,7 +869,7 @@ export function triageStrip(model: TriageStripModel): string {
   if (model.flash) {
     body += flashBanner(model.flash);
   } else {
-    const gap = 10;
+    const gap = 11;
     const left = DIAL_W / 2 - ((choice.count - 1) * gap) / 2;
     for (let i = 0; i < choice.count; i++) {
       const isLastArchive = i === choice.count - 1;
@@ -862,15 +879,15 @@ export function triageStrip(model: TriageStripModel): string {
           ? ARCHIVE_COLOR
           : "#ffffff"
         : isLastArchive
-          ? "#5a2424"
+          ? "#7a3030"
           : MUTED;
-      body += `<circle cx="${left + i * gap}" cy="90" r="${active ? 3 : 2.25}" fill="${fill}"/>`;
+      body += `<circle cx="${left + i * gap}" cy="91" r="${active ? 3.2 : 2.4}" fill="${fill}"/>`;
     }
     if (model.hasUndo) {
       body += text("Undo", {
         x: DIAL_W - DIAL_PAD + 2,
-        y: 93,
-        size: 10,
+        y: 94,
+        size: 13,
         fill: RUNNING_COLOR,
         weight: 600,
         anchor: "end",
@@ -882,8 +899,9 @@ export function triageStrip(model: TriageStripModel): string {
 }
 
 /**
- * The Snoozed dial's touch strip: wake-time pill, workstream name, count,
- * 2-line thread title, and position dots (or snooze reason / transient flash).
+ * The Snoozed dial's touch strip: larger wake-time pill, full-width workstream
+ * name, 2-line thread title matching Up Next, and position dots + counter (or
+ * snooze reason / transient flash).
  */
 export function snoozedStrip(
   threads: readonly StreamDeckSnoozedThread[],
@@ -896,7 +914,7 @@ export function snoozedStrip(
     body += text("No snoozed threads", {
       x: DIAL_W / 2,
       y: 54,
-      size: 17,
+      size: 18,
       fill: DIM,
       anchor: "middle",
     });
@@ -906,74 +924,85 @@ export function snoozedStrip(
 
   let body = accentBar(thread.workstream?.color ?? SNOOZED_COLOR);
 
-  // Top row: wake badge + workstream + position counter.
-  const wakeBadge = pill(thread.wake, DIAL_PAD, 6, {
-    bg: "#1b1d33",
-    stroke: "#3f4680",
-    fg: SNOOZED_COLOR,
-    size: 10,
-    padX: 5,
-    height: 16,
+  // Top row: larger wake badge + full-width workstream label (matching Up Next).
+  const wakeBadge = pill(thread.wake, DIAL_PAD, 5, {
+    bg: "#1e2140",
+    stroke: "#4b5499",
+    fg: "#c7d2fe",
+    size: 13,
+    padX: 7,
+    height: 21,
   });
   body += wakeBadge.svg;
 
-  let rightEdge = DIAL_W - DIAL_PAD + 2;
-  if (threads.length > 1) {
-    const pos = `${index + 1}/${threads.length}`;
-    body += text(pos, {
-      x: rightEdge,
-      y: 19,
-      size: 12,
+  const wsX = DIAL_PAD + wakeBadge.width + 7;
+  const wsW = DIAL_W - wsX - DIAL_PAD + 4;
+  if (thread.workstream && wsW > 16) {
+    body += text(workstreamLabel(thread.workstream.name, 15, wsW), {
+      x: wsX,
+      y: 21,
+      size: 15,
+      fill: thread.workstream.color,
+      weight: 600,
+    });
+  } else if (threads.length > 1) {
+    body += text(`${index + 1}/${threads.length}`, {
+      x: DIAL_W - DIAL_PAD + 2,
+      y: 21,
+      size: 14,
       fill: DIM,
       weight: 600,
       anchor: "end",
     });
-    rightEdge -= Math.ceil(textWidth(pos, 12, true)) + 6;
   }
 
-  const wsX = DIAL_PAD + wakeBadge.width + 6;
-  if (thread.workstream && rightEdge > wsX + 16) {
-    body += text(workstreamLabel(thread.workstream.name, 13, rightEdge - wsX), {
-      x: wsX,
-      y: 19,
-      size: 13,
-      fill: thread.workstream.color,
-      weight: 600,
-    });
-  }
-
-  // Middle: 2-line title.
-  const lines = wrap(thread.title, 18, DIAL_W - DIAL_PAD * 2, 2, false);
+  // Middle: 2-line title matching Up Next's weight and vertical rhythm.
+  const lines = wrap(thread.title, 19, DIAL_W - DIAL_PAD * 2, 2, true);
   lines.forEach((line, i) => {
     body += text(line, {
       x: DIAL_PAD,
-      y: 44 + i * 21,
-      size: 18,
+      y: 47 + i * 22,
+      size: 19,
       fill: "#ffffff",
-      weight: 500,
+      weight: 600,
     });
   });
 
-  // Bottom: flash, or reason + dots.
+  // Bottom: flash, or larger snooze reason, or dots + right-aligned counter.
   if (flash) {
     body += flashBanner(flash);
   } else if (thread.reason) {
-    body += text(clip(thread.reason, 11, DIAL_W - DIAL_PAD * 2, false), {
+    body += text(clip(thread.reason, 14, DIAL_W - DIAL_PAD * 2, false), {
       x: DIAL_PAD,
-      y: 91,
-      size: 11,
-      fill: DIM,
+      y: 92,
+      size: 14,
+      fill: "#b1b8c0",
     });
   } else {
-    const shown = Math.min(threads.length, 12);
+    const posLabel = threads.length > 1 ? `${index + 1}/${threads.length}` : "";
+    const posWidth = posLabel
+      ? Math.ceil(textWidth(posLabel, 13, true)) + 10
+      : 0;
+    const shown = Math.min(threads.length, posLabel ? 9 : 12);
     const start = Math.min(
       Math.max(0, index - Math.floor(shown / 2)),
       threads.length - shown,
     );
-    const gap = 11;
-    const left = DIAL_W / 2 - ((shown - 1) * gap) / 2;
+    const gap = 12;
+    const availW = DIAL_W - DIAL_PAD * 2 - posWidth;
+    const left = DIAL_PAD + availW / 2 - ((shown - 1) * gap) / 2;
     for (let i = 0; i < shown; i++) {
-      body += `<circle cx="${left + i * gap}" cy="91" r="${start + i === index ? 3 : 2.25}" fill="${start + i === index ? SNOOZED_COLOR : MUTED}"/>`;
+      body += `<circle cx="${left + i * gap}" cy="91" r="${start + i === index ? 3.2 : 2.4}" fill="${start + i === index ? SNOOZED_COLOR : MUTED}"/>`;
+    }
+    if (posLabel) {
+      body += text(posLabel, {
+        x: DIAL_W - DIAL_PAD + 2,
+        y: 94,
+        size: 13,
+        fill: DIM,
+        weight: 600,
+        anchor: "end",
+      });
     }
   }
 

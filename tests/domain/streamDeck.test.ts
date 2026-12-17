@@ -9,7 +9,11 @@ import { workstreamColorHex } from "../../src/domain/workstreamColor.ts";
 const thread = {
   id: "thr_1",
   title: "Choosing key layout",
-  workstream: { name: "Workstreams › Stream Deck", color: "#7fb4ff" },
+  workstream: {
+    id: "sec_1",
+    name: "Workstreams › Stream Deck",
+    color: "#7fb4ff",
+  },
   mark: "blocked",
   unread: false,
   onYou: true,
@@ -46,15 +50,18 @@ const baseSnapshot = {
     },
   ],
   defaultSnoozePresetId: "1h",
-  counts: {
-    blocked: 1,
-    needsInput: 0,
-    failed: 0,
-    unread: 0,
-    running: 0,
-    snoozed: 1,
-    total: 1,
-  },
+  workstreams: [
+    {
+      id: "sec_1",
+      name: "Workstreams › Stream Deck",
+      color: "#7fb4ff",
+      focused: false,
+      count: 1,
+      unread: 1,
+      onYou: true,
+    },
+  ],
+  autoAdvance: false,
 };
 
 it("reads a snapshot and refuses one this protocol doesn't describe", () => {
@@ -70,13 +77,19 @@ it("reads a snapshot and refuses one this protocol doesn't describe", () => {
   for (const bad of [
     null,
     "rows",
-    { ...baseSnapshot, protocol: 2 },
+    { ...baseSnapshot, protocol: 3 },
     { ...baseSnapshot, more: undefined },
     { ...baseSnapshot, rows: [{ ...thread, mark: "working" }] },
     { ...baseSnapshot, rows: [{ ...thread, title: 4 }] },
     {
       ...baseSnapshot,
-      rows: [{ ...thread, workstream: { name: "x", color: "blue" } }],
+      rows: [
+        { ...thread, workstream: { id: "sec_1", name: "x", color: "blue" } },
+      ],
+    },
+    {
+      ...baseSnapshot,
+      rows: [{ ...thread, workstream: { name: "x", color: "#7fb4ff" } }],
     },
     // One bad thread would move every thread after it to another key.
     { ...baseSnapshot, rows: [thread, { id: "thr_2" }, thread] },
@@ -88,8 +101,11 @@ it("reads a snapshot and refuses one this protocol doesn't describe", () => {
         { id: "", label: "x", hint: "", activity: false, events: true },
       ],
     },
-    { ...baseSnapshot, counts: { ...baseSnapshot.counts, blocked: -1 } },
-    { ...baseSnapshot, counts: undefined },
+    {
+      ...baseSnapshot,
+      workstreams: [{ ...baseSnapshot.workstreams[0], count: -1 }],
+    },
+    { ...baseSnapshot, autoAdvance: "yes" },
   ])
     expect(parseStreamDeckSnapshot(bad)).toBeNull();
 });

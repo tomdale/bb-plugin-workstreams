@@ -191,6 +191,36 @@ export class UpNextConnection {
     return result.ok;
   }
 
+  /** Toggles or sets Auto-advance after sending without stealing focus. */
+  async setAutoAdvance(
+    enabled?: boolean,
+  ): Promise<
+    { readonly ok: true; readonly enabled: boolean } | { readonly ok: false }
+  > {
+    const result = await this.command(
+      STREAM_DECK_ROUTES.autoAdvance,
+      enabled === undefined ? {} : { enabled },
+      false,
+    );
+    if (!result.ok) return { ok: false };
+    return { ok: true, enabled: Boolean(result.data?.enabled) };
+  }
+
+  /** Toggles Focus on a workstream (or clears Focus when null) without stealing focus. */
+  async toggleFocus(
+    workstreamId: string | null,
+  ): Promise<
+    { readonly ok: true; readonly isFocused: boolean } | { readonly ok: false }
+  > {
+    const result = await this.command(
+      STREAM_DECK_ROUTES.focus,
+      { workstreamId },
+      false,
+    );
+    if (!result.ok) return { ok: false };
+    return { ok: true, isFocused: Boolean(result.data?.isFocused) };
+  }
+
   private async command(
     path: string,
     body: object,

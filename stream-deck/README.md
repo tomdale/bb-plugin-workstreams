@@ -1,8 +1,9 @@
 # BB Workstreams for Stream Deck
 
 A Stream Deck plugin that puts the [Workstreams](../README.md) **Up Next**
-queue, live status counters, snooze and archive triage, and snoozed threads on
-Stream Deck keys and Stream Deck + dials. Workstreams works the same without it.
+queue, workstream filtering and Focus, **Auto-advance**, snooze and archive
+triage, and snoozed threads on Stream Deck keys and Stream Deck + dials.
+Workstreams works the same without it.
 
 The plugin requires Stream Deck 7.1 or later on macOS, plus BB with the
 Workstreams plugin running on that Mac or on a server its `bb` CLI can reach.
@@ -39,26 +40,33 @@ Then drag actions from the **BB Workstreams** category onto the deck.
   blocked and amber when one waits on you. Pressing the key runs **Workstreams:
   next Up Next thread** in each connected BB app, opening the Up Next thread
   after the one that app currently shows and wrapping to the top.
+- **Auto-advance**: shows an amber ON or muted OFF toggle matching the sidebar's
+  **Auto** switch. Pressing the key toggles Auto-advance after sending across
+  all connected BB apps without changing macOS window focus.
 
 ## Stream Deck + dials and touch strip
 
 Modular Encoder actions share a coordinated per-device state across the Stream
 Deck + touch strip. Each dial works on its own in any slot; when placed together
-on the same device, the **Queue Pulse** filter syncs with **Up Next**, scrubbing
-a thread on **Up Next** or **Snoozed** targets it on **Thread Triage** for 20
-seconds, and **Thread Triage** touch-hold undoes the latest snooze or archive
-made within the past 15 seconds.
+on the same device, the **Workstream** dial filters **Up Next** by workstream,
+scrubbing a thread on **Up Next** or **Snoozed** targets it on **Thread Triage**
+for 20 seconds, and **Thread Triage** touch-hold undoes the latest snooze or
+archive made within the past 15 seconds.
 
-- **Queue Pulse** (suggested dial 1): shows live Blocked/Failed, Needs input,
-  Running, and Snoozed counters above a proportional urgency bar and the shared
-  filter pill (`All`, `On You`, or `Unread`).
-  - **Rotate**: cycles the shared Up Next filter across the deck.
-  - **Push + rotate**: resets the filter to `All` and clears active browse
-    selections.
-  - **Short push** or **tap upper strip**: opens the next Up Next thread in BB.
-  - **Long push**: opens the top urgent thread in Up Next.
-  - **Tap filter pill**: cycles the shared filter.
-  - **Touch hold**: resets the filter to `All` and clears browse selections.
+- **Workstream** (suggested dial 1): lists **All workstreams** followed by each
+  workstream with Up Next threads (or Focus enabled) in sidebar order, showing
+  the workstream color, status pill (`ALL`, `FILTER`, or `FOCUSED`), and Up Next
+  thread count.
+  - **Rotate**: scrubs workstreams and filters **Up Next** on the same deck to
+    the selected workstream.
+  - **Push + rotate**: cycles the urgency sub-filter (`All`, `On You`, or
+    `Unread`).
+  - **Short push** or **tap top row**: toggles **Focus** on that workstream in
+    BB's sidebar (on **All workstreams**, clears active Focus or opens Next Up
+    Next when no workstream is focused).
+  - **Long push** or **tap body**: opens the top Up Next thread in the selected
+    workstream in BB.
+  - **Touch hold**: resets the deck back to **All workstreams**.
 - **Up Next** (suggested dial 2): shows one thread with a workstream color
   stripe, urgency mark, title, and urgency-colored position dots. Left alone for
   20 seconds, it returns to the top of the list.
@@ -100,10 +108,10 @@ made within the past 15 seconds.
 Keys and the **Up Next** dial omit the thread currently open in BB so each
 button moves to a different thread; **Thread Triage** receives that open thread
 separately so you can snooze or archive it from the deck. Opening a thread or
-running Next brings the BB desktop app forward, while snoozing, unsnoozing,
-archiving, and undoing run without changing macOS window focus. If the plugin
-loses its connection, keys and dials hold the last snapshot for 10 seconds while
-reconnecting before showing an offline notice.
+running Next brings the BB desktop app forward, while toggling Auto-advance or
+Focus, snoozing, unsnoozing, archiving, and undoing run without changing macOS
+window focus. If the plugin loses its connection, keys and dials hold the last
+snapshot for 10 seconds while reconnecting before showing an offline notice.
 
 ## Connection
 
@@ -118,16 +126,18 @@ Workstreams serves these routes under
 `/api/v1/plugins/workstreams/http/stream-deck/`, each authenticated with the
 token in the `x-bb-plugin-token` header:
 
-| Route            | Purpose                                                                        |
-| ---------------- | ------------------------------------------------------------------------------ |
-| `GET up-next`    | Returns the current snapshot (Up Next, open thread, snoozes, presets, counts). |
-| `WS live`        | Workstreams sends the current snapshot on connect, then pushes each change.    |
-| `POST open`      | `{ "threadId": … }` opens that thread in connected BB apps.                    |
-| `POST next`      | Has each connected BB app open the next Up Next thread after its open thread.  |
-| `POST snooze`    | `{ "threadId": …, "presetId"?: …, "events"?: … }` snoozes with a preset.       |
-| `POST unsnooze`  | `{ "threadId": … }` wakes a snoozed thread immediately.                        |
-| `POST archive`   | `{ "threadId": … }` archives an idle open thread (returns 409 while active).   |
-| `POST unarchive` | `{ "threadId": … }` restores an archived thread.                               |
+| Route               | Purpose                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `GET up-next`       | Returns the current snapshot (Up Next, open thread, workstreams, snoozes, presets). |
+| `WS live`           | Workstreams sends the current snapshot on connect, then pushes each change.         |
+| `POST open`         | `{ "threadId": … }` opens that thread in connected BB apps.                         |
+| `POST next`         | Has each connected BB app open the next Up Next thread after its open thread.       |
+| `POST snooze`       | `{ "threadId": …, "presetId"?: …, "events"?: … }` snoozes with a preset.            |
+| `POST unsnooze`     | `{ "threadId": … }` wakes a snoozed thread immediately.                             |
+| `POST archive`      | `{ "threadId": … }` archives an idle open thread (returns 409 while active).        |
+| `POST unarchive`    | `{ "threadId": … }` restores an archived thread.                                    |
+| `POST auto-advance` | `{ "enabled"?: … }` toggles or sets Auto-advance after sending.                     |
+| `POST focus`        | `{ "workstreamId": … \| null }` toggles Focus on a workstream, or clears all Focus. |
 
 [`src/domain/streamDeck.ts`](../src/domain/streamDeck.ts) defines the snapshot
 wire format, and this plugin bundles that file.

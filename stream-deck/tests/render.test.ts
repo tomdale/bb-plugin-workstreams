@@ -5,15 +5,16 @@ import type {
   StreamDeckThread,
 } from "../../src/domain/streamDeck.ts";
 import {
+  autoAdvanceKey,
   dialStrip,
   nextKey,
   noticeKey,
-  pulseStrip,
   snoozedStrip,
   textWidth,
   threadKey,
   triageStrip,
   workstreamArea,
+  workstreamStrip,
   wrap,
 } from "../src/render.ts";
 
@@ -22,7 +23,11 @@ const thread = (
 ): StreamDeckThread => ({
   id: "thr_1",
   title: "Adding Stream Deck support",
-  workstream: { name: "bb: Workstreams Plugin", color: "#9ec5ff" },
+  workstream: {
+    id: "sec_ws",
+    name: "bb: Workstreams Plugin",
+    color: "#9ec5ff",
+  },
   mark: "needs-input",
   unread: true,
   onYou: true,
@@ -33,36 +38,36 @@ const snapshot = (
   rows: StreamDeckThread[],
   more: StreamDeckThread[] = [],
   overrides: Partial<StreamDeckSnapshot> = {},
-): StreamDeckSnapshot => {
-  const all = [...rows, ...more];
-  return {
-    protocol: 3,
-    rows,
-    more,
-    viewing: null,
-    snoozed: [],
-    snoozePresets: [
-      {
-        id: "1h",
-        label: "1 hour",
-        hint: "3:30 PM",
-        activity: false,
-        events: true,
-      },
-    ],
-    defaultSnoozePresetId: "1h",
-    counts: {
-      blocked: all.filter((t) => t.mark === "blocked").length,
-      needsInput: all.filter((t) => t.mark === "needs-input").length,
-      failed: all.filter((t) => t.mark === "failed").length,
-      unread: all.filter((t) => t.unread).length,
-      running: 0,
-      snoozed: 0,
-      total: all.length,
+): StreamDeckSnapshot => ({
+  protocol: 4,
+  rows,
+  more,
+  viewing: null,
+  snoozed: [],
+  snoozePresets: [
+    {
+      id: "1h",
+      label: "1 hour",
+      hint: "3:30 PM",
+      activity: false,
+      events: true,
     },
-    ...overrides,
-  };
-};
+  ],
+  defaultSnoozePresetId: "1h",
+  workstreams: [
+    {
+      id: "sec_ws",
+      name: "bb: Workstreams Plugin",
+      color: "#9ec5ff",
+      focused: false,
+      count: rows.length + more.length,
+      unread: rows.length + more.length,
+      onYou: true,
+    },
+  ],
+  autoAdvance: false,
+  ...overrides,
+});
 
 /** The text each `<text>` element draws, in order. */
 const texts = (svg: string) =>
@@ -90,11 +95,10 @@ describe("wrap", () => {
   });
 });
 
-describe("thread key", () => {
+describe("key renderers", () => {
   it("draws the mark, the workstream's area, and the title in escaped text", () => {
     const svg = threadKey(thread({ title: "Fixing <script> & 'quotes'" }));
     expect(svg).toContain('fill="#f5a524"');
-    // The whole name doesn't fit a key, so it shows the area, cut short.
     expect(texts(svg)[0]).toMatch(/^Works.*…$/);
     expect(texts(svg).slice(1).join(" ")).toBe(
       "Fixing &lt;script&gt; &amp; &#39;quotes&#39;",
@@ -121,6 +125,32 @@ describe("thread key", () => {
     expect(y(bare)).toBeDefined();
     expect(y(bare)).toBe(y(threadKey(thread())));
   });
+
+  it("counts Up Next threads that are unread or wait on you", () => {
+    const value = snapshot(
+      [thread(), thread({ unread: false, onYou: false, mark: null })],
+      [thread({ unread: true, onYou: false, mark: "complete" })],
+    );
+    expect(texts(nextKey(value))).toEqual(["2", "Up Next"]);
+    expect(nextKey(value)).toContain('fill="#f5a524"');
+    expect(
+      nextKey(snapshot([thread({ mark: "blocked", onYou: true })])),
+    ).toContain('fill="#f85149"');
+    expect(texts(nextKey(snapshot([])))).toEqual(["0", "Up Next"]);
+    expect(texts(nextKey(null))).toEqual(["–", "Up Next"]);
+  });
+
+  it("renders the Auto-advance toggle key for ON, OFF, and connecting states", () => {
+    const on = autoAdvanceKey(true);
+    expect(texts(on)).toEqual(["ON", "Auto"]);
+    expect(on).toContain('fill="#f5a524"');
+
+    const off = autoAdvanceKey(false);
+    expect(texts(off)).toEqual(["OFF", "Auto"]);
+    expect(off).toContain('fill="#2c333d"');
+
+    expect(texts(autoAdvanceKey(null))).toEqual(["–", "Auto"]);
+  });
 });
 
 it("names a workstream's area without its owner", () => {
@@ -128,21 +158,44 @@ it("names a workstream's area without its owner", () => {
   expect(workstreamArea("Inside Vercel")).toBe("Inside Vercel");
 });
 
-it("counts Up Next threads that are unread or wait on you", () => {
-  const value = snapshot(
-    [thread(), thread({ unread: false, onYou: false, mark: null })],
-    [thread({ unread: true, onYou: false, mark: "complete" })],
-  );
-  expect(texts(nextKey(value))).toEqual(["2", "Up Next"]);
-  expect(nextKey(value)).toContain('fill="#f5a524"');
-  expect(
-    nextKey(snapshot([thread({ mark: "blocked", onYou: true })])),
-  ).toContain('fill="#f85149"');
-  expect(texts(nextKey(snapshot([])))).toEqual(["0", "Up Next"]);
-  expect(texts(nextKey(null))).toEqual(["–", "Up Next"]);
-});
-
 describe("Stream Deck + touch strip renderers", () => {
+  it("renders the Workstream dial for All workstreams and focused workstreams", () => {
+    const value = snapshot([thread(), thread({ id: "thr_2" })], [], {
+      workstreams: [
+        {
+          id: "sec_ws",
+          name: "bb: Workstreams Plugin",
+          color: "#9ec5ff",
+          focused: true,
+          count: 2,
+          unread: 2,
+          onYou: true,
+        },
+        {
+          id: "sec_agent",
+          name: "Vercel Agent",
+          color: "#f5a524",
+          focused: false,
+          count: 4,
+          unread: 1,
+          onYou: false,
+        },
+      ],
+    });
+    const allSvg = workstreamStrip(value, null, "all");
+    expect(texts(allSvg)).toEqual(["ALL", "2", "All workstreams"]);
+    expect(allSvg.match(/<circle cx="[\d.]+" cy="91"/g)).toHaveLength(3);
+
+    const focusedSvg = workstreamStrip(value, "sec_ws", "all");
+    expect(texts(focusedSvg)).toEqual([
+      "FOCUSED",
+      "2",
+      "Workstreams",
+      "Plugin",
+    ]);
+    expect(focusedSvg).toContain('fill="#9ec5ff"');
+  });
+
   it("marks the dial's place among the Up Next threads and supports filter badges and flashes", () => {
     const threads = [thread({ id: "a" }), thread({ id: "b", title: "Second" })];
     const svg = dialStrip(threads, 1);
@@ -150,7 +203,11 @@ describe("Stream Deck + touch strip renderers", () => {
     expect(
       texts(
         dialStrip(
-          [thread({ workstream: { name: "bb: App", color: "#ffffff" } })],
+          [
+            thread({
+              workstream: { id: "sec_app", name: "bb: App", color: "#ffffff" },
+            }),
+          ],
           0,
         ),
       )[0],
@@ -173,41 +230,7 @@ describe("Stream Deck + touch strip renderers", () => {
     expect(texts(flashed)).toContain("Snoozed · 1 hour");
   });
 
-  it("renders Queue Pulse with live status counters, urgency bar, and shared filter pill", () => {
-    const value = snapshot(
-      [
-        thread({ id: "b", mark: "blocked", onYou: true }),
-        thread({ id: "n", mark: "needs-input", onYou: true }),
-        thread({ id: "u", mark: null, onYou: false, unread: true }),
-      ],
-      [],
-      {
-        counts: {
-          blocked: 1,
-          needsInput: 1,
-          failed: 0,
-          unread: 3,
-          running: 2,
-          snoozed: 4,
-          total: 3,
-        },
-      },
-    );
-    const svg = pulseStrip(value, "on-you", 2);
-    expect(texts(svg)).toEqual([
-      "1",
-      "1",
-      "2",
-      "4",
-      "3",
-      "ON YOU · 2",
-      "Push: Next",
-    ]);
-    expect(svg).toContain('fill="#f85149"');
-    expect(svg).toContain('fill="#f5a524"');
-  });
-
-  it("renders Thread Triage with target pill, preset selector, events badge, and undo indicator", () => {
+  it("renders Thread Triage with larger target pill, preset selector, events badge, and undo indicator", () => {
     const svg = triageStrip({
       target: {
         badge: "OPEN",
@@ -231,33 +254,47 @@ describe("Stream Deck + touch strip renderers", () => {
     expect(texts(svg)).toContain("Tomorrow morning");
     expect(texts(svg)).toContain("+Events");
     expect(texts(svg)).toContain("Undo");
-    expect(svg.match(/<circle cx="[\d.]+" cy="90"/g)).toHaveLength(4);
+    expect(svg.match(/<circle cx="[\d.]+" cy="91"/g)).toHaveLength(4);
   });
 
-  it("renders Snoozed threads with wake badge, workstream, title, and reason", () => {
+  it("renders Snoozed threads with wake badge, full-width workstream, title, and reason or counter", () => {
     const items: StreamDeckSnoozedThread[] = [
       {
         id: "thr_s1",
         title: "Check deploy logs",
-        workstream: { name: "bb: Workstreams", color: "#9ec5ff" },
+        workstream: {
+          id: "sec_ws",
+          name: "bb: Workstreams",
+          color: "#9ec5ff",
+        },
         wake: "Tomorrow",
         reason: "Waiting for nightly build",
       },
       {
         id: "thr_s2",
         title: "Second snoozed",
-        workstream: null,
+        workstream: {
+          id: "sec_agent",
+          name: "Vercel Agent",
+          color: "#f5a524",
+        },
         wake: "On update",
         reason: null,
       },
     ];
-    const svg = snoozedStrip(items, 0);
-    expect(texts(svg)).toEqual([
+    const withReason = snoozedStrip(items, 0);
+    expect(texts(withReason)).toEqual([
       "Tomorrow",
-      "1/2",
       "Workstreams",
       "Check deploy logs",
       "Waiting for nightly build",
+    ]);
+    const withCounter = snoozedStrip(items, 1);
+    expect(texts(withCounter)).toEqual([
+      "On update",
+      "Vercel Agent",
+      "Second snoozed",
+      "2/2",
     ]);
     expect(texts(snoozedStrip([], 0))).toEqual(["No snoozed threads"]);
   });

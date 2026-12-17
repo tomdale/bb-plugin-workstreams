@@ -4,14 +4,14 @@
  * so it imports nothing.
  *
  * The Stream Deck plugin reads state from the `live` WebSocket, which sends
- * a snapshot when it opens and another whenever Up Next, snoozes, presets, or
- * active thread state changes, and acts through the POST routes. Every route
- * requires Workstreams' plugin token (`bb plugin token workstreams`) in the
- * `x-bb-plugin-token` header.
+ * a snapshot when it opens and another whenever Up Next, workstream focus,
+ * snoozes, presets, or Auto-advance changes, and acts through the POST routes.
+ * Every route requires Workstreams' plugin token (`bb plugin token workstreams`)
+ * in the `x-bb-plugin-token` header.
  */
 
 /** Bumped when a snapshot changes shape in a way older readers would misread. */
-export const STREAM_DECK_PROTOCOL = 3;
+export const STREAM_DECK_PROTOCOL = 4;
 
 /** Route paths under `/api/v1/plugins/workstreams/http`. */
 export const STREAM_DECK_ROUTES = {
@@ -31,6 +31,10 @@ export const STREAM_DECK_ROUTES = {
   archive: "/stream-deck/archive",
   /** POST `{ threadId }`: restores a recently archived thread. */
   unarchive: "/stream-deck/unarchive",
+  /** POST `{ enabled? }`: toggles or sets Up Next Auto-advance. */
+  autoAdvance: "/stream-deck/auto-advance",
+  /** POST `{ workstreamId }`: toggles Focus on a workstream, or clears Focus when null. */
+  focus: "/stream-deck/focus",
 } as const;
 
 /**
@@ -61,10 +65,26 @@ export const STREAM_DECK_MARKS = [
 ] as const;
 export type StreamDeckMark = (typeof STREAM_DECK_MARKS)[number];
 
-/** A thread's workstream label and dark-surface hex color. */
+/** A thread's workstream id, label, and dark-surface hex color. */
 export type StreamDeckWorkstream = {
+  readonly id: string;
   readonly name: string;
   readonly color: string;
+};
+
+/** One workstream entry for the Workstream filter / focus dial. */
+export type StreamDeckWorkstreamSummary = {
+  /** Section id, or "other" for threads with no workstream. */
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly focused: boolean;
+  /** Up Next threads in this workstream. */
+  readonly count: number;
+  /** Up Next threads in this workstream that are unread or wait on you. */
+  readonly unread: number;
+  /** True when at least one Up Next thread in this workstream waits on you. */
+  readonly onYou: boolean;
 };
 
 export type StreamDeckThread = {
@@ -110,17 +130,6 @@ export type StreamDeckSnoozedThread = {
   readonly reason: string | null;
 };
 
-/** Live workspace queue counts drawn by the Queue Pulse dial. */
-export type StreamDeckCounts = {
-  readonly blocked: number;
-  readonly needsInput: number;
-  readonly failed: number;
-  readonly unread: number;
-  readonly running: number;
-  readonly snoozed: number;
-  readonly total: number;
-};
-
 export type StreamDeckSnapshot = {
   readonly protocol: typeof STREAM_DECK_PROTOCOL;
   /** Up Next's rows, most urgent first, as the sidebar lists them. */
@@ -135,8 +144,10 @@ export type StreamDeckSnapshot = {
   readonly snoozePresets: readonly StreamDeckSnoozePreset[];
   /** Default snooze preset id, or null if no presets exist. */
   readonly defaultSnoozePresetId: string | null;
-  /** Live counts across active threads and Up Next. */
-  readonly counts: StreamDeckCounts;
+  /** Workstreams with Up Next threads (or currently focused), in sidebar order. */
+  readonly workstreams: readonly StreamDeckWorkstreamSummary[];
+  /** Whether Auto-advance after sending is currently enabled. */
+  readonly autoAdvance: boolean;
 };
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -151,6 +162,8 @@ function parseWorkstream(
   if (typeof value !== "object") return null;
   const workstream = value as Record<string, unknown>;
   if (
+    !isString(workstream.id) ||
+    !workstream.id ||
     !isString(workstream.name) ||
     !isString(workstream.color) ||
     !HEX.test(workstream.color)
@@ -158,7 +171,39 @@ function parseWorkstream(
     return null;
   return {
     ok: true,
-    value: { name: workstream.name, color: workstream.color },
+    value: {
+      id: workstream.id,
+      name: workstream.name,
+      color: workstream.color,
+    },
+  };
+}
+
+function parseWorkstreamSummary(
+  value: unknown,
+): StreamDeckWorkstreamSummary | null {
+  if (typeof value !== "object" || value === null) return null;
+  const ws = value as Record<string, unknown>;
+  if (
+    !isString(ws.id) ||
+    !ws.id ||
+    !isString(ws.name) ||
+    !isString(ws.color) ||
+    !HEX.test(ws.color) ||
+    typeof ws.focused !== "boolean" ||
+    !isCount(ws.count) ||
+    !isCount(ws.unread) ||
+    typeof ws.onYou !== "boolean"
+  )
+    return null;
+  return {
+    id: ws.id,
+    name: ws.name,
+    color: ws.color,
+    focused: ws.focused,
+    count: ws.count,
+    unread: ws.unread,
+    onYou: ws.onYou,
   };
 }
 
@@ -246,30 +291,6 @@ function parseSnoozedThread(value: unknown): StreamDeckSnoozedThread | null {
   };
 }
 
-function parseCounts(value: unknown): StreamDeckCounts | null {
-  if (typeof value !== "object" || value === null) return null;
-  const counts = value as Record<string, unknown>;
-  if (
-    !isCount(counts.blocked) ||
-    !isCount(counts.needsInput) ||
-    !isCount(counts.failed) ||
-    !isCount(counts.unread) ||
-    !isCount(counts.running) ||
-    !isCount(counts.snoozed) ||
-    !isCount(counts.total)
-  )
-    return null;
-  return {
-    blocked: counts.blocked,
-    needsInput: counts.needsInput,
-    failed: counts.failed,
-    unread: counts.unread,
-    running: counts.running,
-    snoozed: counts.snoozed,
-    total: counts.total,
-  };
-}
-
 /**
  * A snapshot read off the wire, or null when it isn't one this protocol
  * version describes. A malformed entry fails the whole snapshot rather than
@@ -286,6 +307,8 @@ export function parseStreamDeckSnapshot(
     !Array.isArray(snapshot.more) ||
     !Array.isArray(snapshot.snoozed) ||
     !Array.isArray(snapshot.snoozePresets) ||
+    !Array.isArray(snapshot.workstreams) ||
+    typeof snapshot.autoAdvance !== "boolean" ||
     !(
       snapshot.defaultSnoozePresetId === null ||
       isString(snapshot.defaultSnoozePresetId)
@@ -296,16 +319,16 @@ export function parseStreamDeckSnapshot(
   const more = snapshot.more.map(parseThread);
   const snoozed = snapshot.snoozed.map(parseSnoozedThread);
   const snoozePresets = snapshot.snoozePresets.map(parseSnoozePreset);
+  const workstreams = snapshot.workstreams.map(parseWorkstreamSummary);
   const viewing =
     snapshot.viewing === null ? null : parseViewing(snapshot.viewing);
-  const counts = parseCounts(snapshot.counts);
   if (
     rows.includes(null) ||
     more.includes(null) ||
     snoozed.includes(null) ||
     snoozePresets.includes(null) ||
-    (snapshot.viewing !== null && viewing === null) ||
-    counts === null
+    workstreams.includes(null) ||
+    (snapshot.viewing !== null && viewing === null)
   )
     return null;
   return {
@@ -316,6 +339,7 @@ export function parseStreamDeckSnapshot(
     snoozed: snoozed as StreamDeckSnoozedThread[],
     snoozePresets: snoozePresets as StreamDeckSnoozePreset[],
     defaultSnoozePresetId: snapshot.defaultSnoozePresetId,
-    counts,
+    workstreams: workstreams as StreamDeckWorkstreamSummary[],
+    autoAdvance: snapshot.autoAdvance,
   };
 }

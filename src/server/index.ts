@@ -3956,6 +3956,42 @@ export default async function plugin(bb: BbPluginApi) {
         const woke = await snoozeControl.unsnooze([threadId]);
         return { woke: woke.includes(threadId) };
       },
+      setAutoAdvance: async (enabled) => {
+        const current = currentPrefs().upNext;
+        const currentlyActive = Boolean(
+          current.showAdvanceToggle && current.advanceOnSend,
+        );
+        const next = enabled ?? !currentlyActive;
+        const prefs = savePrefs(db, {
+          upNext: {
+            advanceOnSend: next,
+            ...(next ? { showAdvanceToggle: true } : {}),
+          },
+        });
+        bb.realtime.publish("prefs", { prefs });
+        notify();
+        return {
+          enabled: Boolean(
+            prefs.upNext.showAdvanceToggle && prefs.upNext.advanceOnSend,
+          ),
+        };
+      },
+      toggleFocus: async (workstreamId) => {
+        const current = loadOrder(db);
+        const ids =
+          workstreamId === null
+            ? []
+            : current.focused.includes(workstreamId)
+              ? current.focused.filter((id) => id !== workstreamId)
+              : [...current.focused, workstreamId];
+        const saved = saveOrder(db, { kind: "focused", ids });
+        notify(ORDER);
+        return {
+          focused: saved.focused,
+          isFocused:
+            workstreamId !== null && saved.focused.includes(workstreamId),
+        };
+      },
     },
   );
 

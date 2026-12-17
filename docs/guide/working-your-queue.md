@@ -240,11 +240,11 @@ immediately. Customize your `1–6` presets and individual wake events under
 - **Stream Deck (macOS, optional):** Install the companion plugin in
   [stream-deck/README.md](../../stream-deck/README.md) for Stream Deck `7.1+` to
   put live **Up Next thread** keys, a **Next Up Next thread** key (glowing amber
-  when items need you), and four coordinated **Stream Deck + dials** (**Queue
-  Pulse**, **Up Next**, **Thread Triage**, and **Snoozed**) on your desk.
-  Pressing a key or dial brings BB forward to open a thread, while snooze,
-  unsnooze, archive, and undo triage actions run directly from the dials without
-  stealing window focus.
+  when items need you), an **Auto-advance** toggle key, and four coordinated
+  **Stream Deck + dials** (**Workstream**, **Up Next**, **Thread Triage**, and
+  **Snoozed**) on your desk. Pressing a key or dial brings BB forward to open a
+  thread, while toggling Auto-advance or Focus, snoozing, unsnoozing, archiving,
+  and undoing run directly from the deck without stealing window focus.
 
 ---
 

@@ -812,9 +812,10 @@ screen with:
 ### Stream Deck
 
 An optional Stream Deck plugin in [stream-deck/](../stream-deck/README.md) puts
-Up Next, live queue counts, snooze and archive triage, and snoozed threads on
-Stream Deck keys and Stream Deck + dials. You install it into Stream Deck 7.1 or
-later on the Mac that runs BB, separately from Workstreams.
+Up Next, workstream filtering and Focus, Auto-advance, snooze and archive
+triage, and snoozed threads on Stream Deck keys and Stream Deck + dials. You
+install it into Stream Deck 7.1 or later on the Mac that runs BB, separately
+from Workstreams.
 
 - **Up Next thread** keys each show one Up Next thread by position, drawn like
   its sidebar row with the row mark, workstream color, and title. Positions past
@@ -823,13 +824,16 @@ later on the Mac that runs BB, separately from Workstreams.
 - The **Next Up Next thread** key shows how many Up Next threads are unread or
   need your answer or review, and pressing it runs **Workstreams: next Up Next
   thread** in each connected BB app.
+- The **Auto-advance** key mirrors the sidebar's **Auto** switch and toggles
+  Auto-advance after sending across connected BB apps.
 - Four coordinated **Stream Deck + dials** use the touch strip, pushable rotary
-  encoders, push-and-rotate gestures, long presses, and touch-hold: **Queue
-  Pulse** (live Blocked, Needs input, Running, and Snoozed counts plus shared
-  `All` / `On You` / `Unread` filtering and Next), **Up Next** (scrub Up Next,
-  filter, open, or quick-snooze), **Thread Triage** (snooze with your configured
-  presets, toggle wake-on-events, archive idle threads with confirmation, or
-  touch-hold undo), and **Snoozed** (browse snoozed threads, peek, or wake).
+  encoders, push-and-rotate gestures, long presses, and touch-hold:
+  **Workstream** (scrub workstreams to filter **Up Next**, push to toggle
+  **Focus** in BB's sidebar, or tap to open its top thread), **Up Next** (scrub
+  Up Next, filter, open, or quick-snooze), **Thread Triage** (snooze with your
+  configured presets, toggle wake-on-events, archive idle threads with
+  confirmation, or touch-hold undo), and **Snoozed** (browse snoozed threads,
+  peek, or wake).
 
 Workstreams ranks threads for the keys and **Up Next** dial using the sidebar's
 rules and your **Up Next** settings, pushing updates over a live WebSocket as

@@ -176,9 +176,9 @@ export class ThreadTriageDial extends SingletonAction<NoSettings> {
     if (
       resolved.choice.kind === "snooze" &&
       !resolved.choice.preset.activity &&
-      x >= 126 &&
-      y >= 52 &&
-      y <= 76
+      x >= 112 &&
+      y >= 54 &&
+      y <= 82
     ) {
       this.toggleEvents(ev.action.id, dial, resolved.choice);
       return;

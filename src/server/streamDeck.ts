@@ -7,12 +7,12 @@
  * from the same inputs the app's shared projection reads, so the keys list
  * what the sidebar lists once Show more is open, less the thread open in BB:
  * a key showing the thread already in front of the user would go nowhere.
- * The open thread is sent separately as `viewing`, alongside snoozed threads,
- * user snooze presets, and live queue counts so Stream Deck + dials can triage
- * without leaving the deck. Each app reports the thread it has open as it
- * navigates and regains focus, and the app that reported last is the one in
- * front of the user. The feed does no work until a Stream Deck connects and
- * stops when the last one leaves.
+ * The open thread is sent separately as `viewing`, alongside workstreams,
+ * snoozed threads, user snooze presets, and Auto-advance state so Stream Deck +
+ * dials and keys can filter, focus, and triage without leaving the deck. Each
+ * app reports the thread it has open as it navigates and regains focus, and the
+ * app that reported last is the one in front of the user. The feed does no work
+ * until a Stream Deck connects and stops when the last one leaves.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
@@ -22,7 +22,6 @@ import {
   STREAM_DECK_PROTOCOL,
   STREAM_DECK_ROUTES,
   type StreamDeckCommand,
-  type StreamDeckCounts,
   type StreamDeckMark,
   type StreamDeckSnapshot,
   type StreamDeckSnoozedThread,
@@ -30,6 +29,7 @@ import {
   type StreamDeckThread,
   type StreamDeckViewingThread,
   type StreamDeckWorkstream,
+  type StreamDeckWorkstreamSummary,
 } from "../domain/streamDeck.ts";
 import type { StoredAnalysis } from "../domain/analysis.ts";
 import type { ManualOrder } from "../domain/order.ts";
@@ -109,6 +109,7 @@ export type StreamDeckInputs = {
 
 const TITLE_MAX = 120;
 const SHOWN_MARKS: ReadonlySet<string> = new Set<string>(STREAM_DECK_MARKS);
+const OTHER_WORKSTREAM_COLOR = "#8a9099";
 
 const clipTitle = (title: string): string =>
   title.length <= TITLE_MAX ? title : `${title.slice(0, TITLE_MAX - 1)}…`;
@@ -186,12 +187,14 @@ export function streamDeckSnapshot(
   const workstreamOf = (
     workstreamId: string | null,
   ): StreamDeckWorkstream | null => {
-    const name = workstreamId === null ? undefined : names.get(workstreamId);
+    if (workstreamId === null) return null;
+    const name = names.get(workstreamId);
     if (name === undefined) return null;
     return {
+      id: workstreamId,
       name,
       color: workstreamColorHex(
-        colorForWorkstream(workstreamId!, {
+        colorForWorkstream(workstreamId, {
           groups: inputs.groups,
           colors: inputs.colors,
         }),
@@ -276,19 +279,74 @@ export function streamDeckSnapshot(
     snoozePresets[0]?.id ??
     null;
 
+  // Summarize workstreams in sidebar order for the Workstream filter/focus dial.
   const allUpNext = [...rows, ...more];
-  const counts: StreamDeckCounts = {
-    blocked: allUpNext.filter((thread) => thread.mark === "blocked").length,
-    needsInput: allUpNext.filter((thread) => thread.mark === "needs-input")
-      .length,
-    failed: allUpNext.filter((thread) => thread.mark === "failed").length,
-    unread: allUpNext.filter((thread) => thread.unread).length,
-    running: threads.filter(
-      (thread) => isTopLevel(thread) && isRunningStatus(thread.status),
-    ).length,
-    snoozed: snoozed.length,
-    total: allUpNext.length,
-  };
+  const countsByWorkstream = new Map<
+    string,
+    { count: number; unread: number; onYou: boolean }
+  >();
+  for (const thread of allUpNext) {
+    const key = thread.workstream?.id ?? "other";
+    const entry = countsByWorkstream.get(key) ?? {
+      count: 0,
+      unread: 0,
+      onYou: false,
+    };
+    entry.count++;
+    if (thread.unread || thread.onYou) entry.unread++;
+    if (thread.onYou) entry.onYou = true;
+    countsByWorkstream.set(key, entry);
+  }
+  const focusedSet = new Set(order.focused);
+  const seenWorkstreams = new Set<string>();
+  const workstreams: StreamDeckWorkstreamSummary[] = [];
+  for (const group of projection.groups) {
+    if (group.id === null) continue;
+    const stats = countsByWorkstream.get(group.id);
+    const focused = focusedSet.has(group.id);
+    if (!stats && !focused) continue;
+    const info = workstreamOf(group.id);
+    if (!info) continue;
+    seenWorkstreams.add(group.id);
+    workstreams.push({
+      id: info.id,
+      name: info.name,
+      color: info.color,
+      focused,
+      count: stats?.count ?? 0,
+      unread: stats?.unread ?? 0,
+      onYou: stats?.onYou ?? false,
+    });
+  }
+  // Include any focused section whose threads are currently all snoozed/empty.
+  for (const sectionId of order.focused) {
+    if (seenWorkstreams.has(sectionId)) continue;
+    const info = workstreamOf(sectionId);
+    if (!info) continue;
+    seenWorkstreams.add(sectionId);
+    const stats = countsByWorkstream.get(sectionId);
+    workstreams.push({
+      id: info.id,
+      name: info.name,
+      color: info.color,
+      focused: true,
+      count: stats?.count ?? 0,
+      unread: stats?.unread ?? 0,
+      onYou: stats?.onYou ?? false,
+    });
+  }
+  const otherStats = countsByWorkstream.get("other");
+  if (otherStats) {
+    workstreams.push({
+      id: "other",
+      name: "Other",
+      color: OTHER_WORKSTREAM_COLOR,
+      focused: false,
+      count: otherStats.count,
+      unread: otherStats.unread,
+      onYou: otherStats.onYou,
+    });
+  }
 
   return {
     protocol: STREAM_DECK_PROTOCOL,
@@ -298,7 +356,10 @@ export function streamDeckSnapshot(
     snoozed,
     snoozePresets,
     defaultSnoozePresetId,
-    counts,
+    workstreams,
+    autoAdvance: Boolean(
+      inputs.upNext.showAdvanceToggle && inputs.upNext.advanceOnSend,
+    ),
   };
 }
 
@@ -420,6 +481,16 @@ const snoozeBody = z
     events: z.boolean().optional(),
   })
   .strict();
+const autoAdvanceBody = z
+  .object({
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+const focusBody = z
+  .object({
+    workstreamId: z.string().min(1).max(200).nullable(),
+  })
+  .strict();
 
 export type StreamDeckActions = {
   /** Snoozes `threadId` using `presetId` (or the default preset when omitted). */
@@ -430,6 +501,12 @@ export type StreamDeckActions = {
   }): Promise<{ label: string; until: number | null; events: boolean }>;
   /** Wakes a snoozed thread immediately. */
   unsnooze(threadId: string): Promise<{ woke: boolean }>;
+  /** Toggles or sets Auto-advance after sending. */
+  setAutoAdvance(enabled?: boolean): Promise<{ enabled: boolean }>;
+  /** Toggles Focus on a workstream section, or clears Focus when null. */
+  toggleFocus(
+    workstreamId: string | null,
+  ): Promise<{ focused: readonly string[]; isFocused: boolean }>;
 };
 
 export type StreamDeck = {
@@ -613,6 +690,48 @@ export function registerStreamDeck(
       await bb.sdk.threads.unarchive({ threadId });
       feed.changed();
       return context.json({ ok: true });
+    },
+    { auth: "token" },
+  );
+  bb.http.route(
+    "POST",
+    STREAM_DECK_ROUTES.autoAdvance,
+    async (context) => {
+      if (!actions)
+        return context.json(
+          { ok: false, error: "Auto-advance is unavailable." },
+          501,
+        );
+      const raw = await context.req.json().catch(() => ({}));
+      const body = autoAdvanceBody.safeParse(raw ?? {});
+      if (!body.success)
+        return context.json({ ok: false, error: "Send { enabled? }." }, 400);
+      const result = await actions.setAutoAdvance(body.data.enabled);
+      feed.changed();
+      return context.json({ ok: true, ...result });
+    },
+    { auth: "token" },
+  );
+  bb.http.route(
+    "POST",
+    STREAM_DECK_ROUTES.focus,
+    async (context) => {
+      if (!actions)
+        return context.json(
+          { ok: false, error: "Workstream focus is unavailable." },
+          501,
+        );
+      const body = focusBody.safeParse(
+        await context.req.json().catch(() => null),
+      );
+      if (!body.success)
+        return context.json(
+          { ok: false, error: "Send { workstreamId }." },
+          400,
+        );
+      const result = await actions.toggleFocus(body.data.workstreamId);
+      feed.changed();
+      return context.json({ ok: true, ...result });
     },
     { auth: "token" },
   );

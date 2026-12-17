@@ -1,16 +1,17 @@
 /**
- * The BB Workstreams Stream Deck plugin: keys and coordinated Stream Deck +
- * dials that show Workstreams' Up Next, queue pulse, triage (snooze/archive),
- * and snoozed threads, and act on them directly in BB.
+ * The BB Workstreams Stream Deck plugin: keys (Up Next threads, Next Up Next,
+ * Auto-advance) and coordinated Stream Deck + dials (Workstream, Up Next,
+ * Thread Triage, Snoozed) that act directly on Workstreams in BB.
  */
 import streamDeck from "@elgato/streamdeck";
 import { execFile } from "node:child_process";
+import { AutoAdvanceKey } from "./actions/auto-advance-key.ts";
 import { NextKey } from "./actions/next-key.ts";
-import { QueuePulseDial } from "./actions/pulse-dial.ts";
 import { SnoozedDial } from "./actions/snoozed-dial.ts";
 import { ThreadKey } from "./actions/thread-key.ts";
 import { ThreadTriageDial } from "./actions/triage-dial.ts";
 import { UpNextDial } from "./actions/up-next-dial.ts";
+import { WorkstreamDial } from "./actions/workstream-dial.ts";
 import { UpNextConnection } from "./connection.ts";
 import { DeckCoordinator } from "./coordinator.ts";
 import { discover, type GlobalSettings } from "./discovery.ts";
@@ -30,7 +31,8 @@ const coordinator = new DeckCoordinator();
 
 streamDeck.actions.registerAction(new ThreadKey(connection));
 streamDeck.actions.registerAction(new NextKey(connection));
-streamDeck.actions.registerAction(new QueuePulseDial(connection, coordinator));
+streamDeck.actions.registerAction(new AutoAdvanceKey(connection));
+streamDeck.actions.registerAction(new WorkstreamDial(connection, coordinator));
 streamDeck.actions.registerAction(new UpNextDial(connection, coordinator));
 streamDeck.actions.registerAction(
   new ThreadTriageDial(connection, coordinator),

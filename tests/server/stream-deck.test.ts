@@ -93,6 +93,7 @@ describe("Stream Deck routes", () => {
       id: "ask",
       title: "Choosing key layout",
       workstream: {
+        id: w.section.id,
         name: "Workstreams › Stream Deck",
         color: workstreamColorHex({
           hue: workstreamHue(w.section.id),
@@ -198,20 +199,77 @@ describe("Stream Deck routes", () => {
     expect(snapshot.viewing).toBeNull();
   });
 
-  it("includes snoozed threads, user snooze presets, and live queue counts", async () => {
+  it("includes snoozed threads, user snooze presets, workstream summaries, and Auto-advance state", async () => {
     const w = await world();
     const snapshot = await upNext(w);
     expect(snapshot.snoozed.map((thread) => thread.id)).toEqual(["asleep"]);
     expect(snapshot.snoozePresets.length).toBeGreaterThan(0);
     expect(snapshot.defaultSnoozePresetId).toBeTruthy();
-    expect(snapshot.counts).toEqual({
-      blocked: 0,
-      needsInput: 1,
-      failed: 1,
-      unread: 3,
-      running: 1,
-      snoozed: 1,
-      total: 4,
+    expect(snapshot.autoAdvance).toBe(false);
+    expect(snapshot.workstreams).toEqual([
+      expect.objectContaining({
+        id: w.section.id,
+        name: "Workstreams › Stream Deck",
+        focused: false,
+        count: 1,
+        unread: 1,
+        onYou: true,
+      }),
+      expect.objectContaining({
+        id: "other",
+        name: "Other",
+        focused: false,
+        count: 3,
+        unread: 2,
+        onYou: false,
+      }),
+    ]);
+  });
+
+  it("toggles Auto-advance and workstream Focus via Stream Deck routes", async () => {
+    const w = await world();
+    const post = (path: string, body: unknown) =>
+      w.harness.behavior.fetchHttp("POST", path, {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    expect((await upNext(w)).autoAdvance).toBe(false);
+    const onRes = await post(STREAM_DECK_ROUTES.autoAdvance, {});
+    expect(onRes.status).toBe(200);
+    expect(await onRes.json()).toEqual({ ok: true, enabled: true });
+    expect((await upNext(w)).autoAdvance).toBe(true);
+
+    const offRes = await post(STREAM_DECK_ROUTES.autoAdvance, {
+      enabled: false,
+    });
+    expect(offRes.status).toBe(200);
+    expect(await offRes.json()).toEqual({ ok: true, enabled: false });
+    expect((await upNext(w)).autoAdvance).toBe(false);
+
+    const focusOn = await post(STREAM_DECK_ROUTES.focus, {
+      workstreamId: w.section.id,
+    });
+    expect(focusOn.status).toBe(200);
+    expect(await focusOn.json()).toEqual({
+      ok: true,
+      focused: [w.section.id],
+      isFocused: true,
+    });
+    const focusedSnap = await upNext(w);
+    expect(focusedSnap.workstreams[0]).toMatchObject({
+      id: w.section.id,
+      focused: true,
+    });
+
+    const focusClear = await post(STREAM_DECK_ROUTES.focus, {
+      workstreamId: null,
+    });
+    expect(focusClear.status).toBe(200);
+    expect(await focusClear.json()).toEqual({
+      ok: true,
+      focused: [],
+      isFocused: false,
     });
   });
 
@@ -397,7 +455,7 @@ describe("Stream Deck routes", () => {
 
 describe("StreamDeckFeed", () => {
   const snapshot = (rows: string[]): StreamDeckSnapshot => ({
-    protocol: 3,
+    protocol: 4,
     rows: rows.map((id) => ({
       id,
       title: id,
@@ -411,15 +469,8 @@ describe("StreamDeckFeed", () => {
     snoozed: [],
     snoozePresets: [],
     defaultSnoozePresetId: null,
-    counts: {
-      blocked: 0,
-      needsInput: 0,
-      failed: 0,
-      unread: rows.length,
-      running: 0,
-      snoozed: 0,
-      total: rows.length,
-    },
+    workstreams: [],
+    autoAdvance: false,
   });
 
   it("reads once changes settle, at most once a second, and sends only what changed", async () => {

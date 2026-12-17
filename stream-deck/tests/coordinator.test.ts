@@ -1,22 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import type { StreamDeckSnapshot } from "../../src/domain/streamDeck.ts";
-import { buildTriageChoices, resolveTriageTarget } from "../src/triage.ts";
 import {
   DeckCoordinator,
   filteredSnapshotThreads,
   stepFilter,
   UNDO_WINDOW_MS,
 } from "../src/coordinator.ts";
+import { buildTriageChoices, resolveTriageTarget } from "../src/triage.ts";
 
 const makeSnapshot = (
   overrides: Partial<StreamDeckSnapshot> = {},
 ): StreamDeckSnapshot => ({
-  protocol: 3,
+  protocol: 4,
   rows: [
     {
       id: "thr_blocked",
       title: "Fix broken deploy",
-      workstream: { name: "Infra", color: "#9ec5ff" },
+      workstream: { id: "sec_infra", name: "Infra", color: "#9ec5ff" },
       mark: "blocked",
       unread: true,
       onYou: true,
@@ -34,7 +34,7 @@ const makeSnapshot = (
     {
       id: "thr_unread",
       title: "Investigate test flake",
-      workstream: null,
+      workstream: { id: "sec_agent", name: "Vercel Agent", color: "#f5a524" },
       mark: "complete",
       unread: true,
       onYou: false,
@@ -43,7 +43,7 @@ const makeSnapshot = (
   viewing: {
     id: "thr_open",
     title: "Open thread in BB",
-    workstream: { name: "Workstreams", color: "#a5b4fc" },
+    workstream: { id: "sec_ws", name: "Workstreams", color: "#a5b4fc" },
     mark: null,
     unread: false,
     onYou: false,
@@ -83,20 +83,41 @@ const makeSnapshot = (
     },
   ],
   defaultSnoozePresetId: "tomorrow",
-  counts: {
-    blocked: 1,
-    needsInput: 0,
-    failed: 0,
-    unread: 2,
-    running: 0,
-    snoozed: 1,
-    total: 3,
-  },
+  workstreams: [
+    {
+      id: "sec_infra",
+      name: "Infra",
+      color: "#9ec5ff",
+      focused: false,
+      count: 1,
+      unread: 1,
+      onYou: true,
+    },
+    {
+      id: "sec_agent",
+      name: "Vercel Agent",
+      color: "#f5a524",
+      focused: true,
+      count: 1,
+      unread: 1,
+      onYou: false,
+    },
+    {
+      id: "other",
+      name: "Other",
+      color: "#8a9099",
+      focused: false,
+      count: 1,
+      unread: 0,
+      onYou: false,
+    },
+  ],
+  autoAdvance: false,
   ...overrides,
 });
 
 describe("DeckCoordinator", () => {
-  it("syncs filter and selection across dials on the same device", () => {
+  it("syncs workstream filter, urgency filter, and selection across dials on the same device", () => {
     const coordinator = new DeckCoordinator();
     const listener = vi.fn();
     const unsub = coordinator.subscribe("dev_1", listener);
@@ -108,6 +129,10 @@ describe("DeckCoordinator", () => {
     expect(coordinator.state("dev_1").filter).toBe("on-you");
     expect(listener).toHaveBeenCalledTimes(1);
 
+    coordinator.setWorkstream("dev_1", "sec_infra");
+    expect(coordinator.state("dev_1").workstreamId).toBe("sec_infra");
+    expect(listener).toHaveBeenCalledTimes(2);
+
     coordinator.setSelection("dev_1", {
       id: "thr_blocked",
       source: "up-next",
@@ -115,15 +140,19 @@ describe("DeckCoordinator", () => {
       total: 1,
     });
     expect(coordinator.state("dev_1").selection?.id).toBe("thr_blocked");
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(3);
 
     // Other devices stay isolated.
-    expect(coordinator.state("dev_2").filter).toBe("all");
-    expect(coordinator.state("dev_2").selection).toBeNull();
+    expect(coordinator.state("dev_2")).toMatchObject({
+      filter: "all",
+      workstreamId: null,
+      selection: null,
+    });
 
     coordinator.resetHome("dev_1");
     expect(coordinator.state("dev_1")).toMatchObject({
       filter: "all",
+      workstreamId: null,
       selection: null,
     });
     unsub();
@@ -144,7 +173,7 @@ describe("DeckCoordinator", () => {
     expect(coordinator.pendingUndo("dev_1")).toBeNull();
   });
 
-  it("filters snapshot threads for All, On You, and Unread", () => {
+  it("filters snapshot threads by workstream and urgency", () => {
     const snap = makeSnapshot();
     expect(filteredSnapshotThreads(snap, "all").map((t) => t.id)).toEqual([
       "thr_blocked",
@@ -158,6 +187,16 @@ describe("DeckCoordinator", () => {
       "thr_blocked",
       "thr_unread",
     ]);
+    expect(
+      filteredSnapshotThreads(snap, "all", "sec_agent").map((t) => t.id),
+    ).toEqual(["thr_unread"]);
+    expect(
+      filteredSnapshotThreads(snap, "all", "other").map((t) => t.id),
+    ).toEqual(["thr_read"]);
+    // Unknown workstream falls back to all threads.
+    expect(
+      filteredSnapshotThreads(snap, "all", "gone").map((t) => t.id),
+    ).toEqual(["thr_blocked", "thr_read", "thr_unread"]);
   });
 });
 

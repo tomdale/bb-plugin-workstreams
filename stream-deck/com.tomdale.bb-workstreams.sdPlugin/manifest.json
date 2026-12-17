@@ -1,9 +1,9 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "BB Workstreams",
-  "Version": "1.1.0.0",
+  "Version": "1.2.0.0",
   "Author": "Tom Dale",
-  "Description": "Shows Up Next, queue pulse, snooze/archive triage, and snoozed threads from the Workstreams BB plugin.",
+  "Description": "Shows Up Next, workstream filtering and Focus, Auto-advance, snooze/archive triage, and snoozed threads from the Workstreams BB plugin.",
   "UUID": "com.tomdale.bb-workstreams",
   "Category": "BB Workstreams",
   "CategoryIcon": "imgs/plugin/category",
@@ -47,23 +47,34 @@
       "States": [{ "Image": "imgs/actions/key" }]
     },
     {
-      "Name": "Queue Pulse",
-      "UUID": "com.tomdale.bb-workstreams.pulse",
-      "Icon": "imgs/actions/pulse",
-      "Tooltip": "Live queue counts and urgency bar. Turn to filter Up Next, push for Next, hold for top urgent.",
+      "Name": "Auto-advance",
+      "UUID": "com.tomdale.bb-workstreams.auto-advance",
+      "Icon": "imgs/actions/auto-advance",
+      "Tooltip": "Toggles Auto-advance to the next Up Next thread after sending.",
+      "PropertyInspectorPath": "ui/connection.html",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "imgs/actions/key" }]
+    },
+    {
+      "Name": "Workstream",
+      "UUID": "com.tomdale.bb-workstreams.workstream",
+      "Icon": "imgs/actions/workstream",
+      "Tooltip": "Turn to filter Up Next by workstream. Push to toggle Focus in BB, tap or hold to open its top thread.",
       "PropertyInspectorPath": "ui/connection.html",
       "Controllers": ["Encoder"],
       "UserTitleEnabled": false,
       "Encoder": {
         "layout": "layouts/up-next.json",
         "TriggerDescription": {
-          "Rotate": "Filter Up Next (All / On You / Unread)",
-          "Push": "Next Up Next (hold: top urgent)",
-          "Touch": "Next Up Next (tap pill: filter)",
-          "LongTouch": "Reset filter to All"
+          "Rotate": "Filter Up Next by workstream (push+turn: On You / Unread)",
+          "Push": "Toggle Focus in BB (hold: open top thread)",
+          "Touch": "Open top thread (tap top: toggle Focus)",
+          "LongTouch": "Reset to All workstreams"
         }
       },
-      "States": [{ "Image": "imgs/actions/key" }]
+      "States": [{ "Image": "imgs/actions/workstream-state" }]
     },
     {
       "Name": "Up Next",
@@ -82,7 +93,7 @@
           "LongTouch": "Quick-snooze with default preset"
         }
       },
-      "States": [{ "Image": "imgs/actions/key" }]
+      "States": [{ "Image": "imgs/actions/dial-state" }]
     },
     {
       "Name": "Thread Triage",
@@ -101,7 +112,7 @@
           "LongTouch": "Undo last snooze or archive"
         }
       },
-      "States": [{ "Image": "imgs/actions/key" }]
+      "States": [{ "Image": "imgs/actions/triage-state" }]
     },
     {
       "Name": "Snoozed",
@@ -120,7 +131,7 @@
           "LongTouch": "Unsnooze thread"
         }
       },
-      "States": [{ "Image": "imgs/actions/key" }]
+      "States": [{ "Image": "imgs/actions/snoozed-state" }]
     }
   ]
 }

@@ -134,9 +134,9 @@ export class UpNextDial extends SingletonAction<NoSettings> {
       return;
     }
     const threads = this.threads(dial.deviceId);
-    const filter = this.coordinator.state(dial.deviceId).filter;
-    if (threads.length === 0 && filter !== "all") {
-      this.coordinator.setFilter(dial.deviceId, "all");
+    const { filter, workstreamId } = this.coordinator.state(dial.deviceId);
+    if (threads.length === 0 && (filter !== "all" || workstreamId !== null)) {
+      this.coordinator.resetHome(dial.deviceId);
       this.flashes.show(ev.action.id, "Filter: All", "info", () =>
         this.draw(ev.action.id),
       );
@@ -208,8 +208,8 @@ export class UpNextDial extends SingletonAction<NoSettings> {
   private threads(deviceId: string): readonly StreamDeckThread[] {
     const state = this.connection.current;
     if (state.status !== "ready") return [];
-    const filter = this.coordinator.state(deviceId).filter;
-    return filteredSnapshotThreads(state.snapshot, filter);
+    const { filter, workstreamId } = this.coordinator.state(deviceId);
+    return filteredSnapshotThreads(state.snapshot, filter, workstreamId);
   }
 
   private async open(id: string): Promise<void> {
@@ -261,11 +261,19 @@ export class UpNextDial extends SingletonAction<NoSettings> {
     const state = this.connection.current;
     let image: string;
     if (state.status === "ready") {
-      const filter = this.coordinator.state(dial.deviceId).filter;
-      const threads = filteredSnapshotThreads(state.snapshot, filter);
+      const { filter, workstreamId } = this.coordinator.state(dial.deviceId);
+      const workstreamFiltered =
+        workstreamId !== null &&
+        state.snapshot.workstreams.some((ws) => ws.id === workstreamId);
+      const threads = filteredSnapshotThreads(
+        state.snapshot,
+        filter,
+        workstreamId,
+      );
       dial.index = dialIndex(threads, dial.selected, dial.index);
       image = dialStrip(threads, dial.index, {
         filter,
+        workstreamFiltered,
         browsing: dial.selected !== null,
         flash: this.flashes.get(id),
       });
