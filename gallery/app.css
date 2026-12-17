@@ -384,7 +384,8 @@
 
 .gallery-stage-canvas {
   min-width: 0;
-  padding: 24px;
+  overflow: clip;
+  padding: 36px 40px;
   border-top: 1px solid var(--gallery-mat-rule);
   border-bottom: 1px solid var(--gallery-mat-rule);
   background-color: var(--gallery-canvas);
@@ -398,11 +399,25 @@
 }
 
 .gallery-stage[data-size="lg"] .gallery-stage-canvas:not([data-flush="true"]) {
-  padding: 36px 28px;
+  padding: 44px 44px;
 }
 
 .gallery-stage .gallery-stage-canvas[data-flush="true"] {
   padding: 0;
+}
+
+.gallery-specimen-well {
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius);
+  background: var(--background);
+  box-shadow: 0 0 24px 14px var(--background);
+}
+
+.gallery-stage-canvas[data-align="center"] .gallery-specimen-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .gallery-specimen-container {
@@ -701,12 +716,15 @@
 }
 
 .gallery-variants > .gallery-variant {
-  padding: 18px 22px 24px;
+  overflow: clip;
+  padding: 20px 26px 28px;
   border-right: 1px dashed var(--gallery-mat-cell-rule);
   border-bottom: 1px dashed var(--gallery-mat-cell-rule);
 }
 
 .gallery-variant-heading {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -733,6 +751,14 @@
 .gallery-variant-body {
   min-width: 0;
   width: 100%;
+}
+
+.gallery-variants > .gallery-variant > .gallery-variant-body {
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius);
+  background: var(--background);
+  box-shadow: 0 0 18px 10px var(--background);
 }
 
 /* Labeled specimen table for compact inline variants */
@@ -785,7 +811,8 @@
 }
 
 .gallery-variant-table-specimen {
-  padding: 12px 20px;
+  overflow: clip;
+  padding: 16px 24px;
   border-left: 1px dashed var(--gallery-mat-cell-rule);
   border-right: 1px dashed var(--gallery-mat-cell-rule);
   background-color: var(--gallery-canvas);
@@ -804,11 +831,15 @@
 }
 
 .gallery-variant-table-cell {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   min-width: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  box-shadow: 0 0 12px 8px var(--background);
 }
 
 .gallery-variant-table-note {

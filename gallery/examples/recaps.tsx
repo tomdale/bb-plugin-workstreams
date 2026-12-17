@@ -323,7 +323,7 @@ function RecapFrame({
 }) {
   return (
     <div
-      className="gallery-trim rounded-lg bg-background"
+      className="gallery-trim"
       style={{ width: "100%", maxWidth, minWidth: 0, overflowX: "clip" }}
     >
       {children}

@@ -627,7 +627,7 @@ function ColorsExampleInner({
             </Variant>
             {RECAP_STATES.map((state) => (
               <Variant key={state} label={RECAP_STATE_LABEL[state]}>
-                <div className="gallery-trim w-full rounded-lg bg-background">
+                <div className="gallery-trim w-full">
                   <RecapCardPreview recap={recapFor(state)} layout="full" />
                 </div>
               </Variant>

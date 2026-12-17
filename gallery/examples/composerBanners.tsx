@@ -162,42 +162,40 @@ function ComposerBannersExample() {
         description="Shown in Waiting recaps when the thread watches GitHub pull request events. Check now and Cancel act locally."
       >
         <Stage sources={["src/app/composer/WaitingPullRequestWatches.tsx"]}>
-          <div className="w-full max-w-xl rounded-lg bg-background">
-            <div className="rounded-lg border border-(--ws-waiting-border) bg-(--ws-waiting-surface) px-4 py-3">
-              {watches.length ? (
-                <WaitingPullRequestWatchList
-                  watches={watches}
-                  onCheck={(watch) => {
-                    record(`Checked watch on ${watch.url}`);
-                    return "Still watching";
-                  }}
-                  onCancel={(watch) => {
-                    setWatches((current) =>
-                      current.filter((item) => item.id !== watch.id),
-                    );
-                    record(`Cancelled watch ${watch.id}`);
-                  }}
-                />
-              ) : (
-                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                  <span>All sample watches cancelled.</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setWatches([
-                        sampleWatchActive,
-                        sampleWatchSpendCap,
-                        sampleWatchError,
-                      ])
-                    }
-                  >
-                    Restore watches
-                  </Button>
-                </div>
-              )}
-            </div>
+          <div className="w-full max-w-xl rounded-lg border border-(--ws-waiting-border) bg-(--ws-waiting-surface) px-4 py-3">
+            {watches.length ? (
+              <WaitingPullRequestWatchList
+                watches={watches}
+                onCheck={(watch) => {
+                  record(`Checked watch on ${watch.url}`);
+                  return "Still watching";
+                }}
+                onCancel={(watch) => {
+                  setWatches((current) =>
+                    current.filter((item) => item.id !== watch.id),
+                  );
+                  record(`Cancelled watch ${watch.id}`);
+                }}
+              />
+            ) : (
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>All sample watches cancelled.</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setWatches([
+                      sampleWatchActive,
+                      sampleWatchSpendCap,
+                      sampleWatchError,
+                    ])
+                  }
+                >
+                  Restore watches
+                </Button>
+              </div>
+            )}
           </div>
         </Stage>
       </Section>

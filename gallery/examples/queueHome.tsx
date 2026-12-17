@@ -220,54 +220,51 @@ function QueueHomeExample() {
         >
           <Variants minWidth="18rem">
             <Variant label="Up Next (attention)">
-              <div className="rounded-lg bg-background">
-                <ul className="ws-home-list m-0 list-none rounded-lg border border-(--ws-needs-input-border) bg-(--ws-needs-input-surface) p-1">
-                  <HomeRow
-                    thread={makeSidebarThread("thr_home_1", {
-                      displayTitle:
-                        "Migrate session cache invalidation to commit hook",
-                      isUnread: true,
-                      latestAttentionAt: GALLERY_FIXED_NOW - 12 * MINUTE_MS,
-                    })}
-                    work={workViewOf("complete")}
-                    now={GALLERY_FIXED_NOW}
-                    variant="attention"
-                    showMarkSlot
-                    showAge
-                    workstream={{
-                      name: "Core Storage",
-                      color: { hue: 47, level: 0 },
-                    }}
-                    ask="Approve PR #512 before merging to main"
-                    preview={{
-                      title:
-                        "Migrate session cache invalidation to commit hook",
-                      onClick: () => record("Opened Home Up Next row"),
-                    }}
-                  />
-                  <HomeRow
-                    thread={makeSidebarThread("thr_home_2", {
-                      displayTitle: "Publish release 2.4 artifacts to npm",
-                      isUnread: true,
-                      latestAttentionAt: GALLERY_FIXED_NOW - 18 * MINUTE_MS,
-                    })}
-                    work={workViewOf("blocked")}
-                    now={GALLERY_FIXED_NOW}
-                    variant="attention"
-                    showMarkSlot
-                    showAge
-                    workstream={{
-                      name: "Release Tools",
-                      color: { hue: 215, level: 0 },
-                    }}
-                    ask="Needs RELEASE_TOKEN in the release environment"
-                    preview={{
-                      title: "Publish release 2.4 artifacts to npm",
-                      onClick: () => record("Opened Home Blocked row"),
-                    }}
-                  />
-                </ul>
-              </div>
+              <ul className="ws-home-list m-0 list-none rounded-lg border border-(--ws-needs-input-border) bg-(--ws-needs-input-surface) p-1">
+                <HomeRow
+                  thread={makeSidebarThread("thr_home_1", {
+                    displayTitle:
+                      "Migrate session cache invalidation to commit hook",
+                    isUnread: true,
+                    latestAttentionAt: GALLERY_FIXED_NOW - 12 * MINUTE_MS,
+                  })}
+                  work={workViewOf("complete")}
+                  now={GALLERY_FIXED_NOW}
+                  variant="attention"
+                  showMarkSlot
+                  showAge
+                  workstream={{
+                    name: "Core Storage",
+                    color: { hue: 47, level: 0 },
+                  }}
+                  ask="Approve PR #512 before merging to main"
+                  preview={{
+                    title: "Migrate session cache invalidation to commit hook",
+                    onClick: () => record("Opened Home Up Next row"),
+                  }}
+                />
+                <HomeRow
+                  thread={makeSidebarThread("thr_home_2", {
+                    displayTitle: "Publish release 2.4 artifacts to npm",
+                    isUnread: true,
+                    latestAttentionAt: GALLERY_FIXED_NOW - 18 * MINUTE_MS,
+                  })}
+                  work={workViewOf("blocked")}
+                  now={GALLERY_FIXED_NOW}
+                  variant="attention"
+                  showMarkSlot
+                  showAge
+                  workstream={{
+                    name: "Release Tools",
+                    color: { hue: 215, level: 0 },
+                  }}
+                  ask="Needs RELEASE_TOKEN in the release environment"
+                  preview={{
+                    title: "Publish release 2.4 artifacts to npm",
+                    onClick: () => record("Opened Home Blocked row"),
+                  }}
+                />
+              </ul>
             </Variant>
             <Variant label="Group and snoozed rows">
               <ul className="ws-home-list m-0 list-none rounded-lg border border-border bg-background p-1">
