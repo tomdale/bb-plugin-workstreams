@@ -186,7 +186,7 @@
   color: color-mix(in oklab, var(--foreground) 86%, transparent);
 }
 .ws-home-row[data-unread] .ws-home-title {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--foreground);
 }
 .ws-home-row[data-variant="attention"] .ws-home-title {

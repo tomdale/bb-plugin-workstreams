@@ -591,7 +591,7 @@ function PreviewRow({
       className={cn(
         "ws-text-thread min-w-0 truncate",
         leadingClass,
-        item.isUnread ? "font-semibold" : "font-normal",
+        item.isUnread ? "font-medium" : "font-normal",
         bright
           ? "text-foreground"
           : "text-muted-foreground group-hover/row:text-foreground",

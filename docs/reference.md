@@ -642,11 +642,11 @@ the scroll position alone. Unread titles use medium weight.
   a **green Complete** dot when the latest turn finished (including turns ready
   for review). The Needs input dot is solid while the thread is unread and
   switches to a ring once read. The Complete dot appears only while the thread
-  is unread. Unread threads without a dot mark use a semibold foreground title
-  so every row's title keeps the same left edge. A failed turn keeps its circle
-  until the thread runs again, so reading the row does not clear it. Rows in a
-  list share one mark column, as wide as the widest mark any of them draws, so
-  titles keep one left edge. A list with only dots has a narrow column, and a
+  is unread. Unread threads without a dot mark use a medium-weight foreground
+  title so every row's title keeps the same left edge. A failed turn keeps its
+  circle until the thread runs again, so reading the row does not clear it. Rows
+  in a list share one mark column, as wide as the widest mark any of them draws,
+  so titles keep one left edge. A list with only dots has a narrow column, and a
   thread that has children adds its chevron without widening it. A spinner,
   failure circle, or blocked circle widens the column, and the titles slide over
   as marks come and go. The spinner shape chosen in Settings sets its own width.

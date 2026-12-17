@@ -1817,7 +1817,7 @@ button.ws-sha-chip[data-copied]:hover {
 [data-hide-category-hairlines] .ws-category-heading::after {
   display: none;
 }
-/* Weight comes from the row (semibold while unread) and line height
+/* Weight comes from the row (medium while unread) and line height
    from its geometry (`rowGeometry`). */
 .ws-text-thread {
   font-size: 13px;

@@ -204,7 +204,7 @@ describe.skipIf(browserUnavailable)(
 
         for (const name of ["unread", "read", "active", "child", "twoLine"])
           expect(type[name]!.size, name).toBe("13px");
-        expect(type.unread!.weight).toBe("600");
+        expect(type.unread!.weight).toBe("500");
         expect(type.active!.weight).toBe("400");
         expect(type.read!.weight).toBe("400");
         expect(type.child!.weight).toBe("400");
