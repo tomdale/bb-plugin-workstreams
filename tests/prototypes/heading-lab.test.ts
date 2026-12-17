@@ -4,12 +4,12 @@ import { expect, it } from "vitest";
 /**
  * The heading lab copies the shipped rules rather than importing them, so this
  * keeps the copy honest: every rule the page draws has to stay the rule
- * styles.css ships, selector for selector and declaration for declaration.
+ * sticky-goal.css ships, selector for selector and declaration for declaration.
  */
 const read = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-const styles = read("src/app/styles.css");
+const styles = read("src/app/sticky-goal.css");
 const page = read("prototypes/heading-lab/index.html");
 
 const pageStyles = () => {
@@ -93,16 +93,19 @@ const DRAWN = [
   ".ws-sticky-goal__probe",
 ];
 
-it("draws the heading rules styles.css ships", () => {
+it("draws the heading rules sticky-goal.css ships", () => {
   for (const selector of DRAWN) {
     const shippedBody = shipped.get(selector);
-    expect(shippedBody, `${selector} is missing from styles.css`).toBeDefined();
+    expect(
+      shippedBody,
+      `${selector} is missing from sticky-goal.css`,
+    ).toBeDefined();
     const drawnBody = drawn.get(selector);
     expect(
       drawnBody,
       `${selector} is missing from the heading lab`,
     ).toBeDefined();
-    expect(drawnBody, `${selector} has drifted from styles.css`).toEqual(
+    expect(drawnBody, `${selector} has drifted from sticky-goal.css`).toEqual(
       shippedBody,
     );
   }

@@ -69,6 +69,36 @@ const ALLOWED: { file: string; text: string; reason: string }[] = [
     reason: "a workstream's identity color, from its hue",
   },
   {
+    file: "src/app/page/queue/queue.css",
+    text: "oklch(46% 0.16 var(--ws-hue, 250))",
+    reason: "a workstream's identity color, from its hue",
+  },
+  {
+    file: "src/app/page/queue/queue.css",
+    text: "oklch(79% 0.13 var(--ws-hue, 250))",
+    reason: "a workstream's identity color, from its hue",
+  },
+  {
+    file: "src/app/sidebar/suggestion-miniatures.css",
+    text: "oklch(46% 0.16 var(--ws-hue, 250))",
+    reason: "a workstream's identity color, from its hue",
+  },
+  {
+    file: "src/app/sidebar/suggestion-miniatures.css",
+    text: "oklch(79% 0.13 var(--ws-hue, 250))",
+    reason: "a workstream's identity color, from its hue",
+  },
+  {
+    file: "src/app/sticky-goal.css",
+    text: "oklch(46% 0.16 var(--ws-hue, 250))",
+    reason: "a workstream's identity color, from its hue",
+  },
+  {
+    file: "src/app/sticky-goal.css",
+    text: "oklch(79% 0.13 var(--ws-hue, 250))",
+    reason: "a workstream's identity color, from its hue",
+  },
+  {
     file: "src/app/styles.css",
     text: "oklch(64% 0.15 var(--ws-hue, 250))",
     reason: "a workstream's identity color, from its hue",

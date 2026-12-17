@@ -4,7 +4,7 @@ import { browserTest, browserUnavailable } from "./browser-fixture.ts";
 import { SUBTITLE_LINE, SUBTITLE_SIZE } from "../../src/app/goalHeading.ts";
 
 const styles = readFileSync(
-  new URL("../../src/app/styles.css", import.meta.url),
+  new URL("../../src/app/sticky-goal.css", import.meta.url),
   "utf8",
 );
 

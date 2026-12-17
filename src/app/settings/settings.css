@@ -1,0 +1,37 @@
+.ws-sidebar-preview .ws-needs {
+  border-radius: 6px;
+  animation: none;
+}
+.ws-sidebar-preview .ws-needs::after {
+  display: none;
+}
+.ws-sidebar-preview-fade {
+  background: linear-gradient(to top, var(--sidebar), transparent);
+}
+.dark .ws-sidebar-preview-shell {
+  border-color: color-mix(in oklab, var(--input) 65%, var(--border));
+}
+
+/* Subtle enter/exit motion for Sidebar section count steppers when their
+   section toggle switches on or off (GPU-composited opacity + transform only;
+   decelerating enter, accelerating exit, interruptible mid-flight). */
+.ws-section-stepper-slot {
+  transform-origin: right center;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ws-section-stepper-slot[data-visible="false"] {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 130ms cubic-bezier(0.4, 0, 1, 1),
+    transform 130ms cubic-bezier(0.4, 0, 1, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-section-stepper-slot,
+  .ws-section-stepper-slot[data-visible="false"] {
+    transition: none;
+  }
+}

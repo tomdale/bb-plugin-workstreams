@@ -1494,7 +1494,7 @@ function EnhancedResponseExample() {
             sources={[
               DOCUMENT_VIEW,
               "src/domain/postTurn/document.ts",
-              "src/app/styles.css",
+              "src/app/postTurn/post-turn.css",
             ]}
             source={enhancedResponseSource}
             controls={
@@ -1600,7 +1600,7 @@ function EnhancedResponseExample() {
             sources={[
               DOCUMENT_VIEW,
               "src/domain/postTurn/codeBlocks.ts",
-              "src/app/styles.css",
+              "src/app/postTurn/post-turn.css",
             ]}
           >
             {[

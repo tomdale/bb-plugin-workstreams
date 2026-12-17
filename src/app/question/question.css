@@ -1,0 +1,39 @@
+/* A question card drawn above the composer (src/app/question/QuestionCard.tsx)
+   leaves BB's interaction shell holding only its marker. */
+section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
+  display: none;
+}
+
+/* BB hides the composer while a question is live. The card above it is a
+   composer banner like the recap card, so keep the composer drawn beneath it.
+   BB blocks Send while the agent waits on the question; Dismiss ends the wait.
+   BB's `[hidden] { display: none !important }` reset lives in `@layer base`,
+   and an important layered declaration beats every unlayered one, so this
+   rule joins that layer and wins there on specificity. */
+@layer base {
+  [data-ws-question-picker-replaced] {
+    display: none !important;
+  }
+
+  [data-app-composer]:has(.ws-question-portaled)
+    [data-follow-up-composer][hidden] {
+    display: block !important;
+  }
+}
+
+/* The portal is a direct child of the delivery row, outside BB's clipped
+   message body. Keep host DOM for reconciliation and restore it on unmount. */
+.ws-delivered-question-row > :not([data-ws-delivered-anchor]),
+.ws-delivered-question-duplicate,
+.ws-delivered-question-source {
+  display: none !important;
+}
+.ws-delivered-question-preview {
+  display: inline-flex;
+  align-items: center;
+  border: 1px dashed var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.15rem 0.45rem;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}

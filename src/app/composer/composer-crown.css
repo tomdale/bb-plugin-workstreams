@@ -1,0 +1,92 @@
+/* Composer crown: fuses onto the top of BB's follow-up composer with one
+   shared outline, zero gap, and a single internal hairline. Relevant links
+   float above the crown so Next actions keep full width. Keep :has() on the
+   child subject itself rather than `[data-app-composer]:has(...) > :not(...)`:
+   a universal child subject under an ancestor :has() makes Blink invalidate
+   the enclosing thread container's whole subtree on every childList edit. */
+[data-app-composer] > div:has(.ws-composer-crown) {
+  margin-bottom: 0;
+}
+[data-app-composer]:has(.ws-composer-crown) > [data-follow-up-composer-anchor] {
+  margin-top: 0;
+}
+[data-app-composer]:has(.ws-composer-crown)
+  > [data-follow-up-composer-anchor]
+  [data-promptbox] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: color-mix(in oklab, var(--border) 65%, transparent);
+  box-shadow: none;
+}
+.ws-composer-crown {
+  background-color: var(--ws-crown-bg, var(--background));
+}
+.ws-floating-link {
+  background-color: color-mix(
+    in oklab,
+    var(--ws-crown-bg, var(--background)) 92%,
+    transparent
+  );
+  backdrop-filter: blur(8px);
+}
+/* Upward scroll fade above the crown appears only while timeline content sits
+   beneath it and vanishes when scrolled flush to the bottom. Offset by 1px
+   outside the crown's padding box so the gradient never covers the top border.
+   BB puts its footer fade in the direct footer surface, above the prompt stack. */
+[data-scroll-footer]:has([data-ws-composer-crown])
+  > .relative
+  > [data-overflow-fade="above"] {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.ws-composer-crown::before {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: calc(100% + 1px);
+  left: -1px;
+  height: 44px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to top,
+    var(--background),
+    transparent
+  ); /* slop-ok: 1 requested upward scroll fade above the composer crown */
+  transition: opacity 160ms ease;
+}
+[data-ws-composer-crown="true"] .ws-composer-crown::before {
+  opacity: 1;
+}
+.ws-crown-stack:not(:has(.ws-composer-crown))::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 48px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to top,
+    var(--background),
+    transparent
+  ); /* slop-ok: 1 requested upward scroll fade behind floating links */
+  transition: opacity 160ms ease;
+}
+.ws-crown-stack[data-ws-composer-crown="true"]:not(
+    :has(.ws-composer-crown)
+  )::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-scroll-footer]:has([data-ws-composer-crown])
+    > .relative
+    > [data-overflow-fade="above"],
+  .ws-composer-crown::before,
+  .ws-crown-stack:not(:has(.ws-composer-crown))::before {
+    transition: none;
+  }
+}

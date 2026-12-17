@@ -10,7 +10,7 @@
  * at the top of the timeline when there is not.
  */
 
-/** The feather styles.css draws below a plate, in rem of the gradient's length. */
+/** The feather sticky-goal.css draws below a plate, in rem of the gradient's length. */
 const PLATE_FADE_REM = 12;
 
 export const TITLE_SIZE = 1.5;
@@ -45,7 +45,7 @@ export function anchoredEdge(base: number, compact: boolean): number {
 }
 
 /**
- * Feather below a anchored plate, as a fraction of the shadow styles.css draws
+ * Feather below a anchored plate, as a fraction of the shadow sticky-goal.css draws
  * under the expanded plate: 1.875rem, long enough to finish the dissolve the
  * plate's edge starts rather than reading as a band of its own.
  */

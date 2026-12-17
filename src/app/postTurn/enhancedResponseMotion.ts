@@ -12,7 +12,7 @@ const RECEDE_MS = 110,
   RESOLVE_MS = 280,
   RISE_PX = 6,
   GROUP_STAGGER_MS = 35;
-/** Matches `[data-ws-expanded-original]`'s top margin in styles.css. */
+/** Matches `[data-ws-expanded-original]`'s top margin in post-turn.css. */
 const HOST_MARGIN_PX = 8;
 const SWAP = "ws-enhanced-swap",
   DISCLOSE = "ws-original-disclosure";

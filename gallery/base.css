@@ -3,7 +3,15 @@
 @import "tailwindcss";
 @import "../src/app/theme/tokens.css";
 @import "../src/app/styles.css";
+@import "../src/app/composer/composer-crown.css";
 @import "../src/app/debug/debug.css";
+@import "../src/app/page/overview/overview.css";
+@import "../src/app/page/queue/queue.css";
+@import "../src/app/postTurn/post-turn.css";
+@import "../src/app/question/question.css";
+@import "../src/app/settings/settings.css";
+@import "../src/app/sidebar/suggestion-miniatures.css";
+@import "../src/app/sticky-goal.css";
 @source "../components";
 @source "../src/app";
 @source "./";

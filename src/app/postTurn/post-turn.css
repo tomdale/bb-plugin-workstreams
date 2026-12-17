@@ -1,0 +1,947 @@
+/* Workstream identity accent inside an enhanced response: aliases --ws-accent from
+   src/app/theme/tokens.css when assigned, leaving elements to fall back to
+   neutral colors when the thread has no workstream. */
+[data-ws-enhanced-response][data-ws-accented],
+[data-ws-plan][data-ws-accented] {
+  --ws-enhanced-ws: var(--ws-accent);
+}
+/* Inline interactive cards keep a crisp neutral surface while inheriting the
+   thread's workstream OKLCH accent ladder for their border tint, active tab
+   underline, selected indicators, and answered checkmarks. */
+[data-ws-inline-form][data-ws-accented] {
+  --ws-needs-input: var(--ws-accent);
+  --ws-needs-input-text: var(--ws-accent);
+  --ws-needs-input-strong: var(--ws-accent);
+  --ws-needs-input-on-strong: var(--canvas);
+  --ws-needs-input-border: color-mix(
+    in oklab,
+    var(--ws-accent) 28%,
+    var(--border)
+  );
+}
+
+/* Opening masthead for enhanced responses: sits on the interior margin-gutter spine
+   (--ws-enhanced-axis = 9rem / 144px) so the top rule, eyebrow, headline, lead,
+   bottom divider, boxed modules, and body values share one vertical axis while
+   module headings and labels hang right-aligned in the 8rem left margin. */
+.ws-enhanced-header {
+  margin-left: var(--ws-enhanced-axis);
+  border-top: 2px solid
+    var(
+      --ws-accent-rule,
+      color-mix(in oklab, var(--foreground) 22%, var(--border))
+    );
+}
+.ws-enhanced-header[data-has-eyebrow] {
+  border-top-width: 0;
+}
+.ws-enhanced-top-rule {
+  height: 2px;
+  background: var(
+    --ws-accent-rule,
+    color-mix(in oklab, var(--foreground) 22%, var(--border))
+  );
+}
+.ws-enhanced-header[data-has-body] {
+  border-bottom: 1px solid
+    var(
+      --ws-accent-hairline,
+      color-mix(in oklab, var(--border) 65%, transparent)
+    );
+}
+/* Suppress the masthead bottom divider when the first body module already
+   opens with its own spine rule (a severity distribution bar or a section
+   heading rule), so horizontal rules never stack back-to-back. */
+.ws-enhanced-header[data-has-body][data-body-opens-with-rule] {
+  border-bottom-width: 0;
+  padding-bottom: 0.25rem;
+}
+/* Brief body flow: parent Stack owns the 20px (--ws-gap-module) rhythm.
+   Non-gutter children (Checks, Excerpt, Caveat, Discussion, Slack, PR,
+   artifacts, trailing commits) sit on the margin-gutter spine, while gutter
+   modules (Rows, Findings, Review, titled Lists/Tables/Images/Links) hang
+   their right-aligned headings and labels in the 8rem left margin. */
+[data-ws-enhanced-response] .ws-enhanced-body > :not([data-enhanced-gutter]) {
+  margin-left: var(--ws-enhanced-axis);
+}
+.ws-enhanced-body
+  > [data-enhanced-divided]:not([data-enhanced-gutter]):not(:first-child) {
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  padding-top: var(--ws-gap-module);
+}
+.ws-enhanced-body
+  > [data-enhanced-boxed]
+  + [data-enhanced-divided]:not([data-enhanced-gutter]) {
+  border-top-width: 0;
+  padding-top: 0;
+}
+[data-ws-enhanced-response] .ws-enhanced-head {
+  display: grid;
+  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
+  align-items: end;
+  min-width: 0;
+}
+[data-ws-enhanced-response] .ws-enhanced-head > .ws-t-h2 {
+  text-align: end;
+  color: var(--ws-accent-muted, var(--muted-foreground));
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.ws-enhanced-head-rule {
+  display: none;
+}
+[data-ws-enhanced-response] .ws-enhanced-head-rule {
+  display: block;
+  height: 1px;
+  margin-bottom: 0.625rem;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-enhanced-response] .ws-enhanced-head-rule[data-leading-rule] {
+  background: var(
+    --ws-accent-hairline,
+    color-mix(in oklab, var(--border) 65%, transparent)
+  );
+}
+[data-ws-enhanced-response] .ws-enhanced-spine {
+  margin-left: var(--ws-enhanced-axis);
+}
+/* Titled enhanced response modules whose body has no per-row margin labels (Prose,
+   List, Review, Links, Comparison, Images, Decisions, Flow, Bars): hang the
+   right-aligned section title in the left margin aligned with the top of its
+   body, collapsing to a stacked flush-left heading below 24rem. */
+.ws-enhanced-gutter-title {
+  margin-bottom: var(--ws-space-2);
+}
+[data-ws-enhanced-response] .ws-enhanced-gutter-section {
+  display: grid;
+  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
+  align-items: baseline;
+}
+[data-ws-enhanced-response]
+  .ws-enhanced-gutter-section[data-gutter-align="start"] {
+  align-items: start;
+}
+[data-ws-enhanced-response]
+  .ws-enhanced-gutter-section
+  > .ws-enhanced-gutter-title {
+  margin-bottom: 0;
+  text-align: end;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.ws-enhanced-row-lead {
+  font-size: var(--ws-t-lead-row-size);
+  line-height: var(--ws-t-lead-row-lh);
+  letter-spacing: var(--ws-t-lead-row-track);
+  font-weight: var(--ws-w-display);
+  color: color-mix(in oklab, var(--foreground) 95%, var(--muted-foreground));
+  max-width: var(--ws-measure-prose);
+}
+.ws-enhanced-row-detail {
+  margin-top: var(--ws-space-0-5);
+  color: var(--muted-foreground);
+  max-width: var(--ws-measure-prose);
+}
+.ws-enhanced-finding-summary {
+  font-size: var(--ws-t-lead-row-size);
+  line-height: var(--ws-t-lead-row-lh);
+  letter-spacing: var(--ws-t-lead-row-track);
+  font-weight: var(--ws-w-medium);
+  color: color-mix(in oklab, var(--foreground) 88%, var(--muted-foreground));
+  max-width: var(--ws-measure-prose);
+}
+.ws-enhanced-gutter-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-enhanced-gutter-list > li {
+  position: relative;
+}
+.ws-enhanced-gutter-list > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--ws-enhanced-axis);
+  right: 0;
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+/* Enhanced response top-level Rows KeyValueList override: hang 15px medium
+   muted labels in the 8rem left margin and draw row dividers from the spine
+   onward. Scoped to [data-doc-rows] so collapsed [data-doc-discussion] specs
+   keep an aligned two-column layout inside the disclosure body. */
+[data-ws-enhanced-response] [data-doc-rows] .ws-kv {
+  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
+}
+[data-ws-enhanced-response] [data-doc-rows] .ws-kv-row {
+  position: relative;
+  align-items: baseline;
+  padding-block: var(--ws-space-2-5);
+}
+[data-ws-enhanced-response]
+  [data-doc-rows]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
+  border-top: 0;
+}
+[data-ws-enhanced-response]
+  [data-doc-rows]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--ws-enhanced-axis);
+  right: 0;
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-enhanced-response] [data-doc-rows] .ws-kv-label,
+[data-ws-enhanced-response]
+  [data-doc-rows]
+  .ws-kv[data-label-align="end"]
+  .ws-kv-label {
+  max-width: none;
+  padding-inline-start: 0;
+  font-size: var(--ws-t-h2-size);
+  line-height: var(--ws-t-h2-lh);
+  letter-spacing: var(--ws-t-h2-track);
+  font-weight: var(--ws-w-medium);
+  color: var(--muted-foreground);
+  text-align: end;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/* Structured key/value specs inside a collapsed discussion disclosure. */
+[data-ws-enhanced-response] [data-doc-discussion] .ws-kv {
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+  column-gap: var(--ws-space-3);
+}
+[data-ws-enhanced-response] [data-doc-discussion] .ws-kv-row {
+  align-items: baseline;
+  padding-block: var(--ws-space-2);
+}
+[data-ws-enhanced-response]
+  [data-doc-discussion]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
+  border-top-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-enhanced-response] [data-doc-discussion] .ws-kv-label {
+  font-weight: var(--ws-w-medium);
+  white-space: normal;
+  text-wrap: balance;
+}
+/* Structured key/value rows inside an expanded finding detail sheet. */
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv {
+  grid-template-columns: minmax(5.5rem, 8.5rem) minmax(0, 1fr);
+  column-gap: var(--ws-space-3);
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-row {
+  align-items: baseline;
+  padding-block: var(--ws-space-1-5);
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-row:first-child {
+  padding-top: 0;
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-row:last-child {
+  padding-bottom: 0;
+}
+[data-ws-enhanced-response]
+  [data-doc-finding-sheet]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
+  border-top-color: color-mix(in oklab, var(--border) 50%, transparent);
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-label {
+  font-weight: var(--ws-w-medium);
+  white-space: normal;
+  text-wrap: balance;
+}
+/* Interactive decision options inside an enhanced response. */
+[data-ws-enhanced-response] .ws-enhanced-decision-option:hover {
+  background: var(--ws-enhanced-row-hover);
+}
+[data-ws-enhanced-response] .ws-enhanced-decision-option[data-selected] {
+  background: var(--ws-accent-surface, var(--ws-enhanced-row-hover));
+}
+/* Semantic visual tones shared by declarative flow SVGs and bars modules. */
+[data-ws-enhanced-response] [data-ws-vis-tone="neutral"] {
+  --ws-vis-surface: color-mix(
+    in oklab,
+    var(--foreground) 3%,
+    var(--background)
+  );
+  --ws-vis-border: var(--border);
+  --ws-vis-solid: color-mix(
+    in oklab,
+    var(--muted-foreground) 55%,
+    var(--border)
+  );
+  --ws-vis-text: var(--muted-foreground);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="accent"] {
+  --ws-vis-surface: var(--ws-accent-surface, var(--ws-info-surface));
+  --ws-vis-border: color-mix(
+    in oklab,
+    var(--ws-accent, var(--ws-info)) 38%,
+    var(--border)
+  );
+  --ws-vis-solid: var(--ws-accent, var(--ws-info));
+  --ws-vis-text: var(--ws-accent-muted, var(--ws-info-text));
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="attention"] {
+  --ws-vis-surface: var(--ws-needs-input-surface);
+  --ws-vis-border: color-mix(
+    in oklab,
+    var(--ws-needs-input) 38%,
+    var(--border)
+  );
+  --ws-vis-solid: var(--ws-needs-input);
+  --ws-vis-text: var(--ws-needs-input-text);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="complete"] {
+  --ws-vis-surface: var(--ws-complete-surface);
+  --ws-vis-border: color-mix(in oklab, var(--ws-complete) 38%, var(--border));
+  --ws-vis-solid: var(--ws-complete);
+  --ws-vis-text: var(--ws-complete-text);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="failed"] {
+  --ws-vis-surface: var(--ws-failed-surface);
+  --ws-vis-border: color-mix(in oklab, var(--ws-failed) 38%, var(--border));
+  --ws-vis-solid: var(--ws-failed);
+  --ws-vis-text: var(--ws-failed-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-vis-pill {
+  background: var(--ws-vis-surface);
+  border-color: var(--ws-vis-border);
+  color: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="neutral"] .ws-enhanced-vis-pill,
+[data-ws-enhanced-response] [data-ws-vis-tone="neutral"].ws-enhanced-vis-pill {
+  color: var(--foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-vis-text {
+  color: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-bar-fill {
+  background: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-svg text {
+  font-family: var(--font-sans);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-lane-label {
+  fill: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-arrow-head {
+  fill: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-connector {
+  stroke: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-box {
+  fill: var(--ws-vis-surface);
+  stroke: var(--ws-vis-border);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-box-emphasis {
+  stroke: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-step-text {
+  fill: var(--foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-step-emphasis {
+  fill: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-exit-curve {
+  stroke: var(--muted-foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-exit-label {
+  fill: var(--foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-exit-detail {
+  fill: var(--muted-foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-compact {
+  display: none;
+}
+[data-ws-post-turn][data-ws-has-enhanced-response] {
+  container-type: inline-size;
+}
+[data-ws-post-turn][data-ws-has-enhanced-response] .ws-enhanced-toggle-row {
+  margin-left: var(--ws-enhanced-axis);
+}
+/* When the thread scroller leaves room to the left of the centered message
+   column, hang the enhanced response margin gutter (8rem–14rem depending on left
+   space) outside the column so the masthead, body, rules, inline forms, and
+   toggle row align flush with BB's prose column. */
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang] {
+  --ws-enhanced-axis: calc(var(--ws-enhanced-margin) + var(--ws-enhanced-gap));
+}
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+  [data-ws-enhanced-response] {
+  margin-left: calc(-1 * var(--ws-enhanced-axis));
+}
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+  .ws-enhanced-toggle-row {
+  margin-left: 0;
+}
+@container (max-width: 24rem) {
+  [data-ws-post-turn][data-ws-has-enhanced-response] .ws-enhanced-toggle-row {
+    margin-left: 0;
+  }
+  [data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+    [data-ws-enhanced-response] {
+    margin-left: 0;
+  }
+}
+@container doc (max-width: 24rem) {
+  .ws-enhanced-header {
+    margin-left: 0;
+  }
+  .ws-enhanced-header[data-has-body][data-body-opens-with-rule="head"] {
+    border-bottom-width: 1px;
+    padding-bottom: 1rem;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-body > :not([data-enhanced-gutter]) {
+    margin-left: 0;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-spine {
+    margin-left: 0;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-head {
+    display: block;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-head > .ws-t-h2 {
+    margin-bottom: var(--ws-space-2);
+    text-align: start;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-head-rule {
+    display: none;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-gutter-section {
+    display: block;
+  }
+  [data-ws-enhanced-response]
+    .ws-enhanced-gutter-section
+    > .ws-enhanced-gutter-title {
+    margin-bottom: var(--ws-space-1-5);
+    text-align: start;
+  }
+  [data-ws-enhanced-response] [data-doc-rows] .ws-kv {
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  }
+  [data-ws-enhanced-response]
+    [data-doc-rows]
+    .ws-kv[data-divided="true"]
+    .ws-kv-row
+    + .ws-kv-row::before {
+    left: 0;
+  }
+  [data-ws-enhanced-response] [data-doc-rows] .ws-kv-label,
+  [data-ws-enhanced-response]
+    [data-doc-rows]
+    .ws-kv[data-label-align="end"]
+    .ws-kv-label {
+    text-align: start;
+    text-wrap: pretty;
+  }
+  [data-ws-enhanced-response] [data-doc-discussion] .ws-kv,
+  [data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-ws-enhanced-response] .ws-enhanced-flow-svg {
+    display: none;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-flow-compact {
+    display: flex;
+  }
+  .ws-enhanced-gutter-list {
+    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  }
+  .ws-enhanced-gutter-list > li + li::before {
+    left: 0;
+  }
+}
+/* When BB's unread NEW divider sits immediately above an enhanced response's timeline
+   row, suppress the brief's own top rule and tighten its top spacing so two
+   horizontal rules never stack back-to-back. */
+:is(
+    [data-scroll-landmark-id="thread-unread-divider"],
+    [data-timeline-window-key="divider:thread-unread-divider"],
+    :has(> [data-testid="thread-unread-divider"])
+  )
+  + [data-timeline-row-id]
+  [data-ws-post-turn]:has([data-ws-enhanced-response], [data-ws-plan]) {
+  margin-top: 0;
+}
+:is(
+    [data-scroll-landmark-id="thread-unread-divider"],
+    [data-timeline-window-key="divider:thread-unread-divider"],
+    :has(> [data-testid="thread-unread-divider"])
+  )
+  + [data-timeline-row-id]
+  .ws-enhanced-header {
+  border-top-width: 0;
+  padding-top: 0.125rem;
+}
+:is(
+    [data-scroll-landmark-id="thread-unread-divider"],
+    [data-timeline-window-key="divider:thread-unread-divider"],
+    :has(> [data-testid="thread-unread-divider"])
+  )
+  + [data-timeline-row-id]
+  .ws-enhanced-top-rule {
+  display: none;
+}
+:is(
+    [data-scroll-landmark-id="thread-unread-divider"],
+    [data-timeline-window-key="divider:thread-unread-divider"],
+    :has(> [data-testid="thread-unread-divider"])
+  )
+  + [data-timeline-row-id]
+  .ws-enhanced-top-row {
+  margin-bottom: 0.25rem;
+}
+[data-ws-post-turn-anchor][data-ws-swap="pending"] {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+[data-ws-expanded-original] {
+  margin-top: 8px;
+  border-left: 2px solid var(--border);
+  padding-left: 12px;
+}
+/* Slack links use Slack's sky-blue accent; timestamps stay muted at rest and
+   underline on hover, matching Slack's permalink timestamps. Unlayered so
+   they override INLINE_LINK_CLASS utilities. */
+.ws-slack-card :is(a, button, [data-doc-url]) {
+  color: var(--ws-slack-link);
+}
+.ws-slack-header-link :is(a, button, [data-doc-url]) {
+  text-decoration: none;
+}
+.ws-slack-header-link :is(a, button, [data-doc-url]):hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ws-slack-ts :is(a, button, [data-doc-url]) {
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.ws-slack-ts :is(a, button, [data-doc-url]):hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* GitHub PR links use GitHub's blue accent; description expand toggles stay
+   muted at rest and brighten on hover. Unlayered so they override
+   INLINE_LINK_CLASS utilities. */
+.ws-ghpr-card :is(a, [data-doc-url]) {
+  color: var(--ws-gh-link);
+}
+.ws-ghpr-header-link :is(a, button, [data-doc-url]) {
+  color: var(--ws-gh-link);
+  text-decoration: none;
+}
+.ws-ghpr-header-link :is(a, button, [data-doc-url]):hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ws-ghpr-toggle {
+  color: var(--muted-foreground);
+}
+.ws-ghpr-toggle:hover {
+  color: var(--foreground);
+}
+
+@layer components {
+  /* Triggering Slack message(s) rendered in enhanced responses using Slack UI
+     conventions: aubergine-tinted header bar, 4-color Slack mark, crisp
+     message canvas, 36px rounded-square avatars, APP badge, tinted @mentions,
+     Slack-rose inline code chips, and vertical quote bar. */
+  .ws-slack-card {
+    border: 1px solid var(--ws-slack-border);
+    background: var(--ws-slack-surface);
+  }
+  .ws-slack-header {
+    border-bottom: 1px solid var(--ws-slack-header-border);
+    background: var(--ws-slack-header-bg);
+    color: var(--ws-slack-header-fg);
+  }
+  .ws-slack-row:hover {
+    background: var(--ws-slack-row-hover);
+  }
+  .ws-slack-thread-rule {
+    background: var(--ws-slack-header-border);
+  }
+  .ws-slack-avatar {
+    background: var(--ws-slack-avatar-0-bg);
+    color: var(--ws-slack-avatar-0-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="1"] {
+    background: var(--ws-slack-avatar-1-bg);
+    color: var(--ws-slack-avatar-1-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="2"] {
+    background: var(--ws-slack-avatar-2-bg);
+    color: var(--ws-slack-avatar-2-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="3"] {
+    background: var(--ws-slack-avatar-3-bg);
+    color: var(--ws-slack-avatar-3-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="4"] {
+    background: var(--ws-slack-avatar-4-bg);
+    color: var(--ws-slack-avatar-4-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="5"] {
+    background: var(--ws-slack-avatar-5-bg);
+    color: var(--ws-slack-avatar-5-fg);
+  }
+  .ws-slack-mention {
+    border-radius: var(--ws-radius-inline);
+    padding: 0 3px;
+    background: var(--ws-slack-mention-bg);
+    color: var(--ws-slack-mention-fg);
+    font-weight: var(--ws-w-medium);
+  }
+  .ws-slack-mention-self {
+    background: var(--ws-slack-self-bg);
+    color: var(--ws-slack-self-fg);
+  }
+  .ws-slack-code {
+    border-radius: var(--ws-radius-inline);
+    border: 1px solid var(--ws-slack-code-border);
+    padding: 1px 4px;
+    background: var(--ws-slack-code-bg);
+    color: var(--ws-slack-code-fg);
+    overflow-wrap: anywhere;
+  }
+  .ws-slack-quote {
+    margin: 0;
+    border-left: 3px solid
+      color-mix(in oklab, var(--muted-foreground) 45%, transparent); /* slop-ok: 3 Reproduces Slack's native blockquote bar */
+    padding-left: var(--ws-space-2-5);
+    color: var(--muted-foreground);
+  }
+
+  /* Collapsible task-context GitHub pull request rendered in enhanced responses using
+     GitHub PR UI conventions: toggleable header strip with chevron, GitHub
+     mark, repo and #number, collapsed state/title summary, Open on GitHub link,
+     PR title, diffstat, state pill, branch ref chips, labels, and collapsible
+     Markdown description. */
+  .ws-ghpr-card {
+    border: 1px solid var(--ws-gh-border);
+    background: var(--ws-gh-surface);
+  }
+  .ws-ghpr-header {
+    border-bottom: 1px solid var(--ws-gh-header-border);
+    background: var(--ws-gh-header-bg);
+    color: var(--ws-gh-header-fg);
+    transition: background-color 150ms ease;
+  }
+  .ws-ghpr-header:hover {
+    background: color-mix(
+      in oklab,
+      var(--ws-gh-header-fg) 4%,
+      var(--ws-gh-header-bg)
+    );
+  }
+  .ws-ghpr-header-toggle:hover [data-ghpr-chevron] {
+    color: var(--ws-gh-header-fg);
+  }
+  .ws-ghpr-card[data-doc-pull-request-collapsed]:not([data-ghpr-closing])
+    .ws-ghpr-header,
+  .ws-ghpr-card[data-ghpr-closing][data-ghpr-inline-reveal] .ws-ghpr-header,
+  .ws-ghpr-card[data-ghpr-measure-closed] .ws-ghpr-header {
+    border-bottom: 0;
+  }
+  .ws-ghpr-collapsed-summary {
+    display: flex;
+  }
+  .ws-ghpr-card[data-ghpr-closing]:not([data-ghpr-inline-reveal]):not(
+      [data-ghpr-measure-closed]
+    )
+    .ws-ghpr-collapsed-summary {
+    display: none;
+  }
+  .ws-ghpr-card[data-ghpr-closing][data-ghpr-inline-reveal] .ws-ghpr-collapse {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+    background: var(--ws-gh-surface);
+    box-shadow: inset 0 1px 0 var(--ws-gh-header-border);
+  }
+  .ws-ghpr-state {
+    background: var(--ws-gh-state-open-bg);
+    color: var(--ws-gh-state-open-fg);
+  }
+  .ws-ghpr-state[data-pr-state="draft"] {
+    background: var(--ws-gh-state-draft-bg);
+    color: var(--ws-gh-state-draft-fg);
+  }
+  .ws-ghpr-state[data-pr-state="merged"] {
+    background: var(--ws-gh-state-merged-bg);
+    color: var(--ws-gh-state-merged-fg);
+  }
+  .ws-ghpr-state[data-pr-state="closed"] {
+    background: var(--ws-gh-state-closed-bg);
+    color: var(--ws-gh-state-closed-fg);
+  }
+  .ws-ghpr-branch {
+    border-radius: var(--ws-radius-inline);
+    padding: 1px 5px;
+    background: var(--ws-gh-branch-bg);
+    color: var(--ws-gh-branch-fg);
+    overflow-wrap: anywhere;
+  }
+  .ws-ghpr-diff-add {
+    color: var(--ws-gh-diff-add);
+  }
+  .ws-ghpr-diff-del {
+    color: var(--ws-gh-diff-del);
+  }
+  .ws-ghpr-label {
+    border: 1px solid var(--ws-gh-label-border);
+    background: var(--ws-gh-label-bg);
+    color: var(--ws-gh-label-fg);
+  }
+  .ws-ghpr-body-wrap {
+    border-top: 1px solid var(--ws-gh-header-border);
+  }
+  .ws-ghpr-fade {
+    height: min(3.5rem, 55%);
+    transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--ws-gh-surface) 0%, transparent) 0%,
+      color-mix(in oklab, var(--ws-gh-surface) 22%, transparent) 35%,
+      color-mix(in oklab, var(--ws-gh-surface) 68%, transparent) 70%,
+      var(--ws-gh-surface) 100%
+    ); /* slop-ok: 1 user requested a gradient fade on truncated PR descriptions */
+  }
+  .ws-ghpr-code {
+    border-radius: var(--ws-radius-inline);
+    padding: 1px 4px;
+    background: var(--ws-gh-code-bg);
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+  }
+  .ws-ghpr-quote {
+    margin: 0;
+    border-left: 3px solid var(--ws-gh-border); /* slop-ok: 3 Reproduces GitHub's native Markdown blockquote bar */
+    padding-left: var(--ws-space-2-5);
+    color: var(--muted-foreground);
+  }
+  .ws-ghpr-mention {
+    font-weight: var(--ws-w-semibold);
+    color: var(--foreground);
+  }
+  .ws-ghpr-check-done {
+    color: var(--ws-gh-check-done);
+  }
+
+  .ws-finding-row {
+    display: grid;
+    grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+    column-gap: var(--ws-enhanced-gap);
+    align-items: baseline;
+    min-width: 0;
+    padding-inline-end: var(--ws-space-2);
+  }
+  .ws-finding-row[data-trailing="true"] {
+    grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr) auto;
+  }
+  .ws-finding-row[data-interactive="true"] {
+    position: relative;
+    isolation: isolate;
+    cursor: pointer;
+  }
+  .ws-finding-row[data-interactive="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 var(--ws-enhanced-axis);
+    z-index: -1;
+    border-radius: 0;
+    transition: background-color 120ms ease;
+  }
+  .ws-finding-row[data-interactive="true"]:hover::after {
+    background: var(--ws-enhanced-row-hover);
+  }
+  .ws-enhanced-disclosure {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .ws-enhanced-disclosure:hover {
+    background: var(--ws-enhanced-row-hover);
+  }
+  .ws-finding-label {
+    min-width: 0;
+    padding-inline-start: 0;
+    font-size: var(--ws-t-h2-size);
+    line-height: var(--ws-t-h2-lh);
+    letter-spacing: var(--ws-t-h2-track);
+    font-weight: var(--ws-w-medium);
+    justify-content: flex-end;
+    text-align: end;
+    text-wrap: balance;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .ws-finding-detail {
+    padding-left: var(--ws-enhanced-axis);
+  }
+  .ws-finding-rule {
+    display: flex;
+    height: 3px;
+    gap: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+  }
+  .ws-finding-group-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--ws-space-3);
+    align-items: center;
+    min-width: 0;
+    padding-inline-end: var(--ws-space-2);
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .ws-finding-group-summary:hover {
+    background: var(--ws-enhanced-row-hover);
+  }
+  .ws-finding-nested-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--ws-space-3);
+    align-items: baseline;
+    min-width: 0;
+    padding-inline-end: var(--ws-space-2);
+  }
+  .ws-finding-nested-row[data-trailing="true"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ws-finding-nested-row[data-interactive="true"] {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .ws-finding-nested-row[data-interactive="true"]:hover {
+    background: var(--ws-enhanced-row-hover);
+  }
+  details[open]:not([data-ws-measure-closed]) > summary .ws-finding-glance,
+  details[open]:not([data-ws-measure-closed]) > summary .ws-finding-flag {
+    display: none;
+  }
+  @keyframes ws-doc-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .ws-doc-fade-in {
+    animation: ws-doc-fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @keyframes ws-lightbox-scrim-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes ws-lightbox-dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .ws-lightbox-scrim-in {
+    animation: ws-lightbox-scrim-in 160ms ease-out;
+  }
+  .ws-lightbox-dialog-in {
+    animation: ws-lightbox-dialog-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ws-ghpr-fade {
+      transition: none;
+    }
+    .ws-doc-fade-in,
+    .ws-lightbox-scrim-in,
+    .ws-lightbox-dialog-in {
+      animation: ws-doc-fade-in 120ms linear;
+    }
+  }
+  .ws-excerpt-peek-mask {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      var(--foreground) 0%,
+      var(--foreground) 56%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      var(--foreground) 0%,
+      var(--foreground) 56%,
+      transparent 100%
+    );
+  }
+  .ws-finding-sheet-excerpt {
+    border-top: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+    background: var(--background);
+  }
+
+  @container (max-width: 24rem) {
+    .ws-finding-row {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--ws-gap-micro);
+    }
+    .ws-finding-row[data-trailing="true"] {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .ws-finding-row[data-interactive="true"]::after {
+      left: 0;
+    }
+    .ws-finding-label {
+      grid-column: 1 / -1;
+      padding-inline-start: 0;
+      justify-content: flex-start;
+      text-align: start;
+      text-wrap: pretty;
+      min-height: 0;
+      line-height: var(--ws-t-h2-lh);
+    }
+    .ws-finding-detail {
+      padding-left: 0;
+    }
+    .ws-finding-flag {
+      display: none;
+    }
+  }
+}
+
+/* Unlayered so it overrides Tailwind v4's `@layer utilities` `group-open/*:rotate-90`
+   immediately when `<AnimatedDetails>` begins its closing height animation. */
+details[data-ws-closing] > summary [data-icon="ChevronRight"] {
+  rotate: 0deg;
+}

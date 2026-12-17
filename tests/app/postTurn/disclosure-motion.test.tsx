@@ -201,7 +201,7 @@ describe("disclosureMotion", () => {
 
   it("places the closing chevron reset outside @layer components so it beats Tailwind utilities", () => {
     const css = readFileSync(
-      resolve(__dirname, "../../../src/app/styles.css"),
+      resolve(__dirname, "../../../src/app/postTurn/post-turn.css"),
       "utf8",
     );
     const ruleIndex = css.indexOf(

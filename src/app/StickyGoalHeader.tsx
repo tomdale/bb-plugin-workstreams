@@ -1138,7 +1138,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
   // rest over the timeline, which scrolls beneath its shadow. A pane too short
   // to spare the room still compacts, so a phone with the keyboard up keeps a
   // readable timeline. A heading anchored in the timeline steps between its two
-  // states at a threshold instead of tracking the scroll, and styles.css
+  // states at a threshold instead of tracking the scroll, and sticky-goal.css
   // animates that one move.
   const scrolled = settled ? fromBottom : 0;
   const anchoredAt = anchored ? anchoredStep(scrolled, exitDistance) : 0;
@@ -1190,7 +1190,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
   );
   // A anchored compact heading needs a solid plate; in the bar the full-size
   // plate can instead fade away without moving under the large heading. The
-  // anchored plate changes in one step, which styles.css animates.
+  // anchored plate changes in one step, which sticky-goal.css animates.
   const plateAt = (at: number) =>
     anchored ? height * (1 - at) + plateAnchoredHeight * at : height;
   const plateHeight = plateAt(progress);

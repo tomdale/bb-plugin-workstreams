@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 import { browserTest, browserUnavailable } from "./browser-fixture.ts";
 const styles = readFileSync(
-  new URL("../../src/app/styles.css", import.meta.url),
+  new URL("../../src/app/sticky-goal.css", import.meta.url),
   "utf8",
 );
 
