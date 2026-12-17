@@ -1307,6 +1307,20 @@ button.ws-sha-chip:focus-visible,
 .ws-thread-pop-status {
   color: var(--ws-thread-tone);
 }
+.ws-thread-pop-category {
+  color: color-mix(
+    in oklab,
+    var(--ws-color-light, var(--muted-foreground)) 65%,
+    var(--foreground)
+  );
+}
+.dark .ws-thread-pop-category {
+  color: color-mix(
+    in oklab,
+    var(--ws-color-dark, var(--muted-foreground)) 65%,
+    var(--muted-foreground)
+  );
+}
 .ws-thread-pop-steps {
   display: grid;
   gap: 2px;

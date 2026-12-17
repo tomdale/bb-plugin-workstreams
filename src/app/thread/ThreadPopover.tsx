@@ -216,20 +216,20 @@ function WorkstreamHeaderLabel({
   prefixColor?: WorkstreamColor;
 }) {
   return (
-    <span
-      className="flex min-w-0 items-start gap-1.5"
+    <div
+      className="flex min-w-0 flex-col gap-0.5"
       style={color ? (workstreamColorStyle(color) as CSSProperties) : undefined}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "inline-flex h-4 shrink-0 items-center",
-          color ? "ws-workstream-name" : "text-muted-foreground",
-        )}
-      >
-        <Icon name={WORKSTREAM_ICON} className="size-3.5" />
-      </span>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className="flex min-w-0 items-center gap-1">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "inline-flex shrink-0 items-center",
+            color ? "ws-workstream-name" : "text-muted-foreground",
+          )}
+        >
+          <Icon name={WORKSTREAM_ICON} className="size-3.5" />
+        </span>
         <WorkstreamName
           name={name}
           accent={Boolean(color)}
@@ -238,13 +238,18 @@ function WorkstreamHeaderLabel({
           prefixColor={prefixColor}
           className="min-w-0 text-[12px] font-medium leading-4"
         />
-        {category ? (
-          <span className="min-w-0 truncate text-[12px] font-normal leading-4 text-muted-foreground">
-            {category}
-          </span>
-        ) : null}
       </span>
-    </span>
+      {category ? (
+        <span
+          className={cn(
+            "min-w-0 truncate text-[12px] font-normal leading-4",
+            color ? "ws-thread-pop-category" : "text-muted-foreground",
+          )}
+        >
+          {category}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -465,7 +470,7 @@ export function ThreadPopoverBody({
         <p
           className={cn(
             "ws-pr-popover-title m-0 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]",
-            hasTopLine && "mt-1",
+            hasTopLine && (workstreamName && categoryName ? "mt-1.5" : "mt-1"),
           )}
         >
           {thread ? <ThreadTitle threadId={threadId} /> : title}
