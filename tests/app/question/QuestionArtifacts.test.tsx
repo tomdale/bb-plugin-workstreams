@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuestionArtifacts } from "../../../src/app/question/QuestionArtifacts.tsx";
 import { QuestionHistoryCard } from "../../../src/app/question/QuestionHistory.tsx";
 import { questionResultRecord } from "../../../src/server/questions/history.ts";
@@ -169,6 +170,172 @@ describe("QuestionArtifacts", () => {
         expect(
           view.getByRole("region", { name: "Comment" }).textContent,
         ).toContain("Would it make sense to stop polling?");
+        resolve();
+      }, 0),
+    );
+  });
+
+  it("supports inline editing for markdown, code, and text artifacts, but keeps diffs read-only", () => {
+    function Harness() {
+      const [edits, setEdits] = useState<Record<number, string>>({});
+      return (
+        <QuestionArtifacts
+          artifacts={artifacts}
+          edits={edits}
+          onEdit={(idx, content) =>
+            setEdits((prev) => {
+              const next = { ...prev };
+              if (content === artifacts[idx]?.content) delete next[idx];
+              else next[idx] = content;
+              return next;
+            })
+          }
+        />
+      );
+    }
+
+    const view = render(<Harness />);
+    // Markdown artifact offers Preview | Edit, not Your edits yet.
+    expect(view.getByRole("button", { name: "Preview" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Your edits" })).toBeNull();
+
+    // Clicking the preview switches straight into Edit mode.
+    fireEvent.click(within(slide(view)).getByText(/Ships it\./));
+    const editor = view.getByLabelText("Edit Body") as HTMLTextAreaElement;
+    expect(editor.value).toBe("## Story\n\nShips it.");
+
+    // Typing updates state, shows Edited badge, Reset, and Your edits diff tab.
+    fireEvent.change(editor, {
+      target: { value: "## Story\n\nShips cleanly." },
+    });
+    expect(view.getByText("Edited")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Reset" })).toBeTruthy();
+    const diffTab = view.getByRole("button", { name: "Your edits" });
+    fireEvent.click(diffTab);
+    expect(view.container.querySelector("[data-ws-pr-diff]")).toBeTruthy();
+
+    // Preview shows the edited Markdown.
+    fireEvent.click(view.getByRole("button", { name: "Preview" }));
+    expect(within(slide(view)).getByText(/Ships cleanly\./)).toBeTruthy();
+
+    // Escape leaves Edit mode back to Preview.
+    fireEvent.click(view.getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(view.getByLabelText("Edit Body"), { key: "Escape" });
+    expect(view.queryByLabelText("Edit Body")).toBeNull();
+    expect(within(slide(view)).getByText(/Ships cleanly\./)).toBeTruthy();
+
+    // Reset restores original content and removes Edited / Your edits.
+    fireEvent.click(view.getByRole("button", { name: "Reset" }));
+    expect(view.queryByText("Edited")).toBeNull();
+    expect(view.queryByRole("button", { name: "Your edits" })).toBeNull();
+    expect(within(slide(view)).getByText(/Ships it\./)).toBeTruthy();
+
+    // Diff slide (index 1) stays read-only with no Edit toggle.
+    next(view);
+    expect(view.queryByRole("button", { name: "Edit" })).toBeNull();
+
+    // Code (index 2) and text (index 3) slides are editable.
+    next(view);
+    expect(view.getByRole("button", { name: "Edit" })).toBeTruthy();
+    next(view);
+    expect(view.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  it("alerts when an edited artifact is emptied and ignores link clicks for click-to-edit", () => {
+    const onEdit = vi.fn();
+    const markdownWithLink: InteractionArtifact[] = [
+      {
+        title: "Draft",
+        format: "markdown",
+        content: "Read [the doc](https://example.com) first.",
+      },
+    ];
+    const view = render(
+      <QuestionArtifacts
+        artifacts={markdownWithLink}
+        edits={{ 0: "   " }}
+        onEdit={onEdit}
+      />,
+    );
+    expect(view.getByRole("alert").textContent).toContain(
+      "Artifact cannot be blank",
+    );
+
+    cleanup();
+    const linkView = render(
+      <QuestionArtifacts artifacts={markdownWithLink} onEdit={onEdit} />,
+    );
+    const md = linkView.getByTestId("bb-markdown");
+    const anchor = document.createElement("a");
+    anchor.href = "https://example.com";
+    anchor.textContent = "the doc";
+    md.appendChild(anchor);
+    fireEvent.click(anchor);
+    expect(linkView.queryByLabelText("Edit Draft")).toBeNull();
+  });
+
+  it("shows edited artifacts with a Final / Your edits toggle in question history", () => {
+    const record = questionResultRecord(
+      {
+        questions: [
+          {
+            question: "Post this Slack draft?",
+            header: "Draft",
+            artifacts: [
+              {
+                title: "Slack draft",
+                format: "markdown",
+                content: "Original wording.",
+              },
+            ],
+            options: [{ label: "Post it" }],
+            multiSelect: false,
+          },
+        ],
+        answers: { "Post this Slack draft?": "Post it" },
+        submission: {
+          answers: {
+            q0: {
+              selected: ["q0o0"],
+              artifactEdits: [{ index: 0, content: "Sharper wording." }],
+            },
+          },
+        },
+        annotations: {
+          "Post this Slack draft?": {
+            editedArtifacts: [
+              {
+                index: 0,
+                title: "Slack draft",
+                format: "markdown",
+                content: "Sharper wording.",
+                originalContent: "Original wording.",
+              },
+            ],
+          },
+        },
+      },
+      "question-edited",
+      null,
+    )!;
+    const view = render(<QuestionHistoryCard record={record} />);
+    expect(view.container.textContent).toContain("Edited Slack draft");
+    view.getByRole("button").click();
+    return new Promise<void>((resolve) =>
+      setTimeout(() => {
+        const region = view.getByRole("region", { name: "Slack draft" });
+        expect(region.textContent).toContain("Sharper wording.");
+        expect(
+          within(region).getByRole("button", { name: "Final" }),
+        ).toBeTruthy();
+        expect(
+          within(region).queryByRole("button", { name: "Edit" }),
+        ).toBeNull();
+        fireEvent.click(
+          within(region).getByRole("button", { name: "Your edits" }),
+        );
+        expect(region.querySelector("[data-ws-pr-diff]")).toBeTruthy();
         resolve();
       }, 0),
     );

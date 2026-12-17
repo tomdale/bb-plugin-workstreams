@@ -1,4 +1,8 @@
-import type { InteractionArtifact } from "../../server/questions/contracts.ts";
+import {
+  isArtifactEditable,
+  type InteractionArtifact,
+  type InteractionArtifactEdit,
+} from "../../server/questions/contracts.ts";
 
 export interface QuestionOption {
   value: string;
@@ -27,10 +31,13 @@ export interface QuestionAttachment {
   sizeBytes?: number;
 }
 
+export type QuestionArtifactEdit = InteractionArtifactEdit;
+
 export type QuestionAnswer = {
   selected: string[];
   freeText?: string;
   attachments?: QuestionAttachment[];
+  artifactEdits?: QuestionArtifactEdit[];
 };
 
 export interface QuestionAnswerState {
@@ -40,6 +47,8 @@ export interface QuestionAnswerState {
   /** Optional notes on the chosen option of a single-select question. */
   notes: string;
   otherAttachments: QuestionAttachment[];
+  /** Edited artifact contents keyed by artifact index. */
+  artifactEdits?: Record<number, string>;
 }
 
 export type QuestionFormState = Record<string, QuestionAnswerState>;
@@ -87,14 +96,48 @@ function validSelectedValues(
   return selectedValues.filter((value) => optionValues.has(value));
 }
 
+export function normalizedArtifactEdits(
+  question: Question,
+  state: QuestionAnswerState,
+): QuestionArtifactEdit[] {
+  const artifacts = question.artifacts;
+  const edits = state.artifactEdits;
+  if (!artifacts?.length || !edits) return [];
+  const out: QuestionArtifactEdit[] = [];
+  for (let index = 0; index < artifacts.length; index += 1) {
+    const artifact = artifacts[index]!;
+    if (!isArtifactEditable(artifact)) continue;
+    const edited = edits[index];
+    if (edited !== undefined && edited !== artifact.content) {
+      out.push({ index, content: edited });
+    }
+  }
+  return out;
+}
+
+export function hasBlankArtifactEdit(
+  question: Question,
+  state: QuestionAnswerState,
+): boolean {
+  return normalizedArtifactEdits(question, state).some(
+    (edit) => edit.content.trim().length === 0,
+  );
+}
+
 export function isQuestionAnswered(
   question: Question,
   state: QuestionAnswerState,
 ): boolean {
+  if (hasBlankArtifactEdit(question, state)) return false;
   if (validSelectedValues(question, state.selected).length > 0) return true;
-  return (
+  if (
     state.otherSelected &&
     (state.otherText.trim().length > 0 || state.otherAttachments.length > 0)
+  )
+    return true;
+  return (
+    !questionHasOptions(question) &&
+    normalizedArtifactEdits(question, state).length > 0
   );
 }
 
@@ -105,21 +148,26 @@ function buildQuestionAnswer(
   const freeText = state.otherText.trim();
   const includeFreeText = state.otherSelected && freeText.length > 0;
   const attachments = state.otherSelected ? state.otherAttachments : [];
+  const edits = normalizedArtifactEdits(question, state).filter(
+    (edit) => edit.content.trim().length > 0,
+  );
+  const artifactField = edits.length > 0 ? { artifactEdits: edits } : {};
   const freeform = {
     ...(includeFreeText ? { freeText } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
   if (question.multiSelect) {
     const selected = validSelectedValues(question, state.selected);
-    return { selected, ...freeform };
+    return { selected, ...freeform, ...artifactField };
   }
   if (state.otherSelected) {
-    return { selected: [], ...freeform };
+    return { selected: [], ...freeform, ...artifactField };
   }
   const notes = state.notes.trim();
   return {
     selected: validSelectedValues(question, state.selected),
     ...(notes.length > 0 ? { freeText: notes } : {}),
+    ...artifactField,
   };
 }
 

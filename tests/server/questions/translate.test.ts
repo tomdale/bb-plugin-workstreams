@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { toolInputSchema } from "../../../src/server/questions/contracts.ts";
+import {
+  interactionResponseSchema,
+  toolInputSchema,
+} from "../../../src/server/questions/contracts.ts";
 import { NOT_UNIQUE_MESSAGE } from "../../../src/server/questions/tool-definition.ts";
 import {
   MAX_INTERACTION_PAYLOAD_BYTES,
@@ -280,6 +283,137 @@ describe("artifacts", () => {
       }),
     );
     expect(payload.questions[0]).not.toHaveProperty("artifacts");
+  });
+
+  it("records inline artifact edits in annotations while keeping original artifacts on questions", () => {
+    const payload = buildInteractionPayload(
+      parseInput({
+        questions: [
+          {
+            question: "Post this update?",
+            header: "Update",
+            artifacts: [
+              {
+                title: "Slack draft",
+                format: "markdown",
+                content: "Original draft text.",
+              },
+              {
+                title: "Patch",
+                format: "diff",
+                path: "src/a.ts",
+                content: "@@ -1 +1 @@\n-a\n+b\n",
+              },
+              {
+                title: "Config",
+                format: "code",
+                path: "config.json",
+                content: '{"enabled": false}',
+              },
+            ],
+            options: [{ label: "Post now" }, { label: "Revise" }],
+          },
+        ],
+      }),
+    );
+
+    const result = buildToolResult(payload, {
+      answers: {
+        q0: {
+          selected: ["q0o0"],
+          artifactEdits: [
+            { index: 2, content: '{"enabled": true}' },
+            { index: 0, content: "First edit" },
+            { index: 0, content: "Tighter rephrased draft." },
+            // Diff edits and out-of-range indices are ignored.
+            { index: 1, content: "not a valid patch" },
+            { index: 3, content: "out of range" },
+          ],
+        },
+      },
+    });
+
+    expect(result.questions[0]?.artifacts?.[0]?.content).toBe(
+      "Original draft text.",
+    );
+    expect(result.annotations?.["Post this update?"]?.editedArtifacts).toEqual([
+      {
+        index: 0,
+        title: "Slack draft",
+        format: "markdown",
+        content: "Tighter rephrased draft.",
+        originalContent: "Original draft text.",
+      },
+      {
+        index: 2,
+        title: "Config",
+        format: "code",
+        path: "config.json",
+        content: '{"enabled": true}',
+        originalContent: '{"enabled": false}',
+      },
+    ]);
+    expect(
+      toolInputSchema.safeParse({ questions: result.questions }).success,
+    ).toBe(true);
+  });
+
+  it("drops no-op artifact edits and allows artifact-edit-only answers on freeform questions", () => {
+    const payload = buildInteractionPayload(
+      parseInput({
+        questions: [
+          {
+            question: "Tweak this copy?",
+            header: "Copy",
+            artifacts: [{ title: "Copy", format: "text", content: "Ship it." }],
+            options: [],
+          },
+        ],
+      }),
+    );
+
+    const noop = buildToolResult(payload, {
+      answers: {
+        q0: {
+          selected: [],
+          artifactEdits: [{ index: 0, content: "Ship it." }],
+        },
+      },
+    });
+    expect(noop.answers).toEqual({});
+    expect(noop.annotations).toBeUndefined();
+
+    const edited = buildToolResult(payload, {
+      answers: {
+        q0: {
+          selected: [],
+          artifactEdits: [{ index: 0, content: "Ship it tomorrow." }],
+        },
+      },
+    });
+    expect(edited.answers).toEqual({ "Tweak this copy?": "" });
+    expect(edited.annotations?.["Tweak this copy?"]?.editedArtifacts).toEqual([
+      {
+        index: 0,
+        title: "Copy",
+        format: "text",
+        content: "Ship it tomorrow.",
+        originalContent: "Ship it.",
+      },
+    ]);
+  });
+
+  it("rejects blank artifact edits in interactionResponseSchema", () => {
+    expect(
+      interactionResponseSchema.safeParse({
+        answers: {
+          q0: {
+            selected: ["q0o0"],
+            artifactEdits: [{ index: 0, content: "   \n  " }],
+          },
+        },
+      }).success,
+    ).toBe(false);
   });
 });
 

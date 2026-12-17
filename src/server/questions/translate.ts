@@ -4,6 +4,7 @@ import {
 } from "../../domain/deliveredCard.ts";
 import {
   MAX_OPTION_PREVIEW_LENGTH,
+  isArtifactEditable,
   type InteractionAnswer,
   type InteractionArtifact,
   type InteractionPayload,
@@ -12,6 +13,7 @@ import {
   type ToolInput,
   type ToolResult,
   type ToolResultAnnotation,
+  type ToolResultEditedArtifact,
 } from "./contracts.ts";
 import { NOT_UNIQUE_MESSAGE } from "./tool-definition.ts";
 
@@ -131,9 +133,42 @@ function buildAnswerText(
   return "";
 }
 
+function resolveEditedArtifacts(
+  question: InteractionQuestion,
+  answer: InteractionAnswer,
+): ToolResultEditedArtifact[] {
+  const artifacts = question.artifacts;
+  const rawEdits = answer.artifactEdits;
+  if (!artifacts?.length || !rawEdits?.length) return [];
+  const byIndex = new Map<number, string>();
+  for (const edit of rawEdits) {
+    const artifact = artifacts[edit.index];
+    if (!artifact || !isArtifactEditable(artifact)) continue;
+    if (edit.content === artifact.content || edit.content.trim().length === 0) {
+      byIndex.delete(edit.index);
+      continue;
+    }
+    byIndex.set(edit.index, edit.content);
+  }
+  return [...byIndex.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([index, content]) => {
+      const original = artifacts[index]!;
+      return {
+        index,
+        title: original.title,
+        format: original.format,
+        ...(original.path ? { path: original.path } : {}),
+        content,
+        originalContent: original.content,
+      };
+    });
+}
+
 function buildAnnotation(
   question: InteractionQuestion,
   answer: InteractionAnswer,
+  editedArtifacts: ToolResultEditedArtifact[],
 ): ToolResultAnnotation | null {
   const notes =
     answer.selected.length > 0 && answer.freeText !== undefined
@@ -160,12 +195,14 @@ function buildAnnotation(
   if (
     notes === undefined &&
     preview === undefined &&
+    editedArtifacts.length === 0 &&
     (attachments === undefined || attachments.length === 0)
   )
     return null;
   return {
     ...(preview === undefined ? {} : { preview }),
     ...(notes === undefined ? {} : { notes }),
+    ...(editedArtifacts.length === 0 ? {} : { editedArtifacts }),
     ...(attachments === undefined || attachments.length === 0
       ? {}
       : { attachments }),
@@ -182,8 +219,14 @@ export function buildToolResult(
   for (const question of payload.questions) {
     const answer = response.answers[question.id];
     if (answer === undefined) continue;
+    const editedArtifacts = resolveEditedArtifacts(question, answer);
     const text = buildAnswerText(question, answer);
-    if (text.length === 0 && !answer.attachments?.length) continue;
+    if (
+      text.length === 0 &&
+      !answer.attachments?.length &&
+      editedArtifacts.length === 0
+    )
+      continue;
     answers[question.prompt] = text;
     if (
       payload.questions.length === 1 &&
@@ -192,7 +235,7 @@ export function buildToolResult(
     ) {
       freeformResponse = answer.freeText;
     }
-    const annotation = buildAnnotation(question, answer);
+    const annotation = buildAnnotation(question, answer, editedArtifacts);
     if (annotation !== null) {
       annotations[question.prompt] = annotation;
     }
@@ -226,11 +269,27 @@ function indentBlock(text: string, prefix = "  "): string {
     .join("\n");
 }
 
+function appendEditedArtifacts(
+  lines: string[],
+  edits: readonly ToolResultEditedArtifact[],
+): void {
+  for (const edit of edits) {
+    const pathSuffix =
+      edit.path && edit.path !== edit.title ? ` (${edit.path})` : "";
+    lines.push(
+      `  Edited artifact "${edit.title}"${pathSuffix} (use this exact text):`,
+    );
+    const lang = edit.format === "markdown" ? "markdown" : "";
+    lines.push(indentBlock(markdownFence(edit.content, lang), "    "));
+  }
+}
+
 /**
  * Compact agent-facing Markdown summary of an `AskUserQuestion` submission.
- * Omits echoed question definitions, details, artifacts, option lists,
- * previews, and raw form submission IDs; the full record lives in `ws_question`
- * and is hydrated on demand for the timeline receipt card.
+ * Omits echoed question definitions, details, unchanged artifacts, option
+ * lists, previews, and raw form submission IDs; user-edited artifacts are
+ * included verbatim, and the full record lives in `ws_question` and is
+ * hydrated on demand for the timeline receipt card.
  */
 export function formatDeliveredQuestionMessage(
   id: string,
@@ -240,7 +299,8 @@ export function formatDeliveredQuestionMessage(
   const answered = payload.questions.filter(
     (q) =>
       result.answers[q.prompt] !== undefined ||
-      (result.annotations?.[q.prompt]?.attachments?.length ?? 0) > 0,
+      (result.annotations?.[q.prompt]?.attachments?.length ?? 0) > 0 ||
+      (result.annotations?.[q.prompt]?.editedArtifacts?.length ?? 0) > 0,
   );
   const labelCounts = new Map<string, number>();
   for (const q of answered) {
@@ -257,6 +317,7 @@ export function formatDeliveredQuestionMessage(
       ? selectedOptions(q, submissionAnswer).map((o) => o.label)
       : [];
     const attachments = annotation?.attachments ?? [];
+    const editedArtifacts = annotation?.editedArtifacts ?? [];
     const attachedSuffix =
       attachments.length > 0
         ? ` (attached: ${attachments.map((a) => a.name).join(", ")})`
@@ -271,15 +332,24 @@ export function formatDeliveredQuestionMessage(
           lines.push(`  Notes: ${annotation.notes}`);
         }
       }
+      if (editedArtifacts.length > 0) {
+        appendEditedArtifacts(lines, editedArtifacts);
+      }
     } else {
       const answer = result.answers[q.prompt] ?? "";
       if (!answer) {
-        lines.push(`- ${label}:${attachedSuffix || " (no text)"}`);
+        const fallback =
+          attachedSuffix ||
+          (editedArtifacts.length > 0 ? " (edited artifact)" : " (no text)");
+        lines.push(`- ${label}:${fallback}`);
       } else if (answer.includes("\n")) {
         lines.push(`- ${label}:${attachedSuffix}`);
         lines.push(indentBlock(markdownFence(answer), "  "));
       } else {
         lines.push(`- ${label}: ${answer}${attachedSuffix}`);
+      }
+      if (editedArtifacts.length > 0) {
+        appendEditedArtifacts(lines, editedArtifacts);
       }
     }
   }

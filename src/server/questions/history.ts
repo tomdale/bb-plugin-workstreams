@@ -45,6 +45,18 @@ export const questionResultSchema = z.object({
       z.object({
         preview: z.string().optional(),
         notes: z.string().optional(),
+        editedArtifacts: z
+          .array(
+            z.object({
+              index: z.number().int().nonnegative(),
+              title: z.string().min(1),
+              format: z.enum(ARTIFACT_FORMATS),
+              path: z.string().min(1).optional(),
+              content: z.string().min(1),
+              originalContent: z.string().min(1),
+            }),
+          )
+          .optional(),
         attachments: z
           .array(
             z.object({

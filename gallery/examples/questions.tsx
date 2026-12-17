@@ -316,6 +316,11 @@ function answerSummary(
         .filter((item) => answer.selected.includes(item.value))
         .map((item) => item.label),
       ...(answer.freeText ? [answer.freeText] : []),
+      ...(answer.artifactEdits?.length
+        ? [
+            `edited ${answer.artifactEdits.length} ${answer.artifactEdits.length === 1 ? "artifact" : "artifacts"}`,
+          ]
+        : []),
     ];
   });
   return `Answer: ${labels.join(", ")}`;

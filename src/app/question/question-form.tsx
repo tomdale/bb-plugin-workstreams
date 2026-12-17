@@ -34,7 +34,10 @@ import { Hint } from "../Hint.tsx";
 import { MentionText } from "../sidebar/MentionText.tsx";
 import { useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
 import { plainText } from "../../domain/recap.ts";
-import { QuestionArtifacts } from "./QuestionArtifacts.tsx";
+import {
+  ARTIFACT_COUNT_THRESHOLD,
+  QuestionArtifacts,
+} from "./QuestionArtifacts.tsx";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
@@ -346,6 +349,8 @@ interface QuestionInputBlockProps {
   onSelectOther: () => void;
   onFreeTextChange: (value: string) => void;
   onNotesChange: (value: string) => void;
+  onArtifactEdit: (index: number, content: string) => void;
+  onFlushEdits: () => void;
   onAttachmentsChange: (
     next:
       | QuestionAttachment[]
@@ -370,6 +375,8 @@ function QuestionInputBlock({
   onSelectOther,
   onFreeTextChange,
   onNotesChange,
+  onArtifactEdit,
+  onFlushEdits,
   onAttachmentsChange,
   onShortcutSubmit,
   advance,
@@ -495,7 +502,15 @@ function QuestionInputBlock({
         </div>
       ) : null}
       {question.artifacts?.length ? (
-        <QuestionArtifacts artifacts={question.artifacts} className="mt-2" />
+        <QuestionArtifacts
+          key={question.id}
+          artifacts={question.artifacts}
+          edits={state.artifactEdits}
+          onEdit={onArtifactEdit}
+          onFlushEdits={onFlushEdits}
+          disabled={disabled}
+          className="mt-2"
+        />
       ) : null}
       {/* Roving-tabindex arrow navigation for single-select radiogroups; multi-select uses checkboxes. */}
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
@@ -748,7 +763,14 @@ export function QuestionForm({
               typeof value.otherSelected === "boolean" &&
               typeof value.otherText === "string" &&
               (value.otherAttachments === undefined ||
-                Array.isArray(value.otherAttachments)),
+                Array.isArray(value.otherAttachments)) &&
+              (value.artifactEdits === undefined ||
+                (typeof value.artifactEdits === "object" &&
+                  value.artifactEdits !== null &&
+                  !Array.isArray(value.artifactEdits) &&
+                  Object.entries(value.artifactEdits).every(
+                    ([k, v]) => /^\d+$/.test(k) && typeof v === "string",
+                  ))),
           )
         )
           return parsed as QuestionFormState;
@@ -764,9 +786,17 @@ export function QuestionForm({
     latestFormState.current = formState;
   });
   // Keeps in-progress textarea edits off React state until a visible boundary
-  // (answered state, character counter, tab switch, or submit) needs them.
+  // (answered state, edited/blank flip, character counter, tab/mode switch, or
+  // submit) needs them.
   const textDraftsRef = useRef<
-    Record<string, { otherText?: string; notes?: string }>
+    Record<
+      string,
+      {
+        otherText?: string;
+        notes?: string;
+        artifactEdits?: Record<number, string>;
+      }
+    >
   >({});
   const persistTimerRef = useRef<number | null>(null);
   const mergeTextDrafts = useCallback(
@@ -781,9 +811,45 @@ export function QuestionForm({
         const prev = answerStateFor(merged, question);
         const nextOther = patch.otherText ?? prev.otherText;
         const nextNotes = patch.notes ?? prev.notes;
-        if (nextOther === prev.otherText && nextNotes === prev.notes) continue;
+        let nextArtifactEdits = prev.artifactEdits;
+        let artifactsChanged = false;
+        if (patch.artifactEdits) {
+          const updated: Record<number, string> = {
+            ...prev.artifactEdits,
+          };
+          for (const [rawIndex, content] of Object.entries(
+            patch.artifactEdits,
+          )) {
+            const index = Number(rawIndex);
+            const original = question.artifacts?.[index];
+            if (!original || content === original.content) {
+              if (index in updated) {
+                delete updated[index];
+                artifactsChanged = true;
+              }
+            } else if (updated[index] !== content) {
+              updated[index] = content;
+              artifactsChanged = true;
+            }
+          }
+          if (artifactsChanged) {
+            nextArtifactEdits =
+              Object.keys(updated).length > 0 ? updated : undefined;
+          }
+        }
+        if (
+          nextOther === prev.otherText &&
+          nextNotes === prev.notes &&
+          !artifactsChanged
+        )
+          continue;
         if (!changed) merged = Object.assign({}, merged);
-        merged[id] = { ...prev, otherText: nextOther, notes: nextNotes };
+        merged[id] = {
+          ...prev,
+          otherText: nextOther,
+          notes: nextNotes,
+          artifactEdits: nextArtifactEdits,
+        };
         changed = true;
       }
       return merged;
@@ -896,6 +962,52 @@ export function QuestionForm({
         (prevCommitted.otherText.length >= FREE_TEXT_COUNT_THRESHOLD ||
           value.length >= FREE_TEXT_COUNT_THRESHOLD);
       if (answeredChanged || countVisibleChanged) {
+        syncTextDrafts();
+      }
+    },
+    [schedulePersist, syncTextDrafts],
+  );
+
+  const handleArtifactDraft = useCallback(
+    (question: Question, index: number, value: string) => {
+      const original = question.artifacts?.[index];
+      if (!original) return;
+      const prevCommitted = answerStateFor(latestFormState.current, question);
+      const prevContent =
+        prevCommitted.artifactEdits?.[index] ?? original.content;
+      const pending = textDraftsRef.current[question.id] ?? {};
+      textDraftsRef.current[question.id] = {
+        ...pending,
+        artifactEdits: { ...pending.artifactEdits, [index]: value },
+      };
+      schedulePersist();
+
+      const prevEdited = prevContent !== original.content;
+      const nextEdited = value !== original.content;
+      const prevBlank = prevEdited && prevContent.trim().length === 0;
+      const nextBlank = nextEdited && value.trim().length === 0;
+      const nextArtifacts: Record<number, string> = {
+        ...prevCommitted.artifactEdits,
+      };
+      if (nextEdited) nextArtifacts[index] = value;
+      else delete nextArtifacts[index];
+      const nextState: QuestionAnswerState = {
+        ...prevCommitted,
+        artifactEdits:
+          Object.keys(nextArtifacts).length > 0 ? nextArtifacts : undefined,
+      };
+      const answeredChanged =
+        isQuestionAnswered(question, prevCommitted) !==
+        isQuestionAnswered(question, nextState);
+      const countVisibleChanged =
+        prevContent.length >= ARTIFACT_COUNT_THRESHOLD ||
+        value.length >= ARTIFACT_COUNT_THRESHOLD;
+      if (
+        prevEdited !== nextEdited ||
+        prevBlank !== nextBlank ||
+        answeredChanged ||
+        countVisibleChanged
+      ) {
         syncTextDrafts();
       }
     },
@@ -1118,6 +1230,10 @@ export function QuestionForm({
             onNotesChange={(value) =>
               handleTextDraft(currentQuestion, "notes", value)
             }
+            onArtifactEdit={(index, content) =>
+              handleArtifactDraft(currentQuestion, index, content)
+            }
+            onFlushEdits={syncTextDrafts}
             onAttachmentsChange={(next) =>
               updateQuestionState(currentQuestion, (state) => ({
                 ...state,

@@ -427,4 +427,53 @@ describe("asking a question", () => {
     expect(await resultText(result)).toContain("too large to display");
     expect(host.harness.pendingInteractions).toHaveLength(0);
   });
+
+  it("persists and delivers inline artifact edits", async () => {
+    const { host, store, send } = createHost();
+    await host.harness.callAgentTool(TOOL_NAME, {
+      questions: [
+        {
+          question: "Post this Slack draft?",
+          header: "Draft",
+          multiSelect: false,
+          artifacts: [
+            {
+              title: "Draft post",
+              format: "markdown",
+              content: "Original Slack message.",
+            },
+          ],
+          options: [{ label: "Post now (Recommended)" }, { label: "Hold off" }],
+        },
+      ],
+    });
+    const pending = store.pending("thread-test")!;
+    await store.answer("thread-test", pending.id, {
+      answers: {
+        q0: {
+          selected: ["q0o0"],
+          artifactEdits: [
+            { index: 0, content: "Tweaked Slack message with clearer ask." },
+          ],
+        },
+      },
+    });
+
+    const { text, result } = delivered(store, send);
+    expect(text).toContain(
+      'Edited artifact "Draft post" (use this exact text):',
+    );
+    expect(text).toContain("Tweaked Slack message with clearer ask.");
+    expect(
+      result.annotations?.["Post this Slack draft?"]?.editedArtifacts,
+    ).toEqual([
+      {
+        index: 0,
+        title: "Draft post",
+        format: "markdown",
+        content: "Tweaked Slack message with clearer ask.",
+        originalContent: "Original Slack message.",
+      },
+    ]);
+  });
 });

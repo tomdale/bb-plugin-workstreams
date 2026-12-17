@@ -1321,7 +1321,8 @@ export class QuestionStore {
           (answer) =>
             answer.selected.length > 0 ||
             answer.freeText?.trim() ||
-            answer.attachments?.length,
+            answer.attachments?.length ||
+            answer.artifactEdits?.length,
         )
       )
         throw new Error("Please answer at least one question");

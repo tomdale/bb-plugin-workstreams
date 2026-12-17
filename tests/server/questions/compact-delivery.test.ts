@@ -116,6 +116,54 @@ describe("compact delivered card messages", () => {
     expect(text).toContain("- Which prod target?: eu-west");
   });
 
+  it("includes user-edited artifacts verbatim with safe fences while omitting unchanged ones", () => {
+    const payload = buildInteractionPayload(
+      toolInputSchema.parse({
+        questions: [
+          {
+            header: "Draft",
+            question: "How would you like to proceed with this draft?",
+            artifacts: [
+              {
+                title: "Slack post",
+                format: "markdown",
+                content: "Original Slack post.",
+              },
+              {
+                title: "Unchanged appendix",
+                format: "text",
+                content: "SECRET_UNCHANGED_APPENDIX",
+              },
+            ],
+            options: [
+              { label: "Post to #release-updates (Recommended)" },
+              { label: "Revise first" },
+            ],
+          },
+        ],
+      }),
+    );
+    const editedBody = "Rephrased post with snippet:\n```ts\nconst x = 1;\n```";
+    const result = buildToolResult(payload, {
+      answers: {
+        q0: {
+          selected: ["q0o0"],
+          freeText: "Also mention the docs team",
+          artifactEdits: [{ index: 0, content: editedBody }],
+        },
+      },
+    });
+    const text = formatDeliveredQuestionMessage("q-art-edit", payload, result);
+    expect(text).toContain("- Draft: Post to #release-updates (Recommended)");
+    expect(text).toContain("  Notes: Also mention the docs team");
+    expect(text).toContain(
+      '  Edited artifact "Slack post" (use this exact text):',
+    );
+    expect(text).toContain("````markdown");
+    expect(text).toContain("Rephrased post with snippet:");
+    expect(text).not.toContain("SECRET_UNCHANGED_APPENDIX");
+  });
+
   it("keeps unedited PR approvals tiny and sends only edited fields with safe fences when edited", () => {
     const bigBody = `## Summary\n\n${"Detail line.\n".repeat(400)}`;
     const payload = buildPrApprovalPayload(

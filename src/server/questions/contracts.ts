@@ -18,6 +18,13 @@ export const MAX_ARTIFACT_LENGTH = 40_000;
  */
 export const ARTIFACT_FORMATS = ["markdown", "diff", "code", "text"] as const;
 
+/** Unified diffs carry line-numbered hunk headers that break under raw edits. */
+export function isArtifactEditable(artifact: {
+  format: (typeof ARTIFACT_FORMATS)[number];
+}): boolean {
+  return artifact.format !== "diff";
+}
+
 const nonBlank = (value: string) => value.trim().length > 0;
 
 const interactionOptionSchema = z.object({
@@ -64,6 +71,22 @@ export const interactionAttachmentSchema = z.object({
 });
 export type InteractionAttachment = z.infer<typeof interactionAttachmentSchema>;
 
+export const interactionArtifactEditSchema = z.object({
+  index: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_ARTIFACTS - 1),
+  content: z
+    .string()
+    .min(1)
+    .max(MAX_ARTIFACT_LENGTH)
+    .refine(nonBlank, "Edited artifact content cannot be blank"),
+});
+export type InteractionArtifactEdit = z.infer<
+  typeof interactionArtifactEditSchema
+>;
+
 const interactionAnswerSchema = z.object({
   selected: z.array(z.string().min(1)).max(MAX_SELECTED),
   freeText: z
@@ -73,6 +96,10 @@ const interactionAnswerSchema = z.object({
     .refine(nonBlank, "Free text cannot be blank")
     .optional(),
   attachments: z.array(interactionAttachmentSchema).max(100).optional(),
+  artifactEdits: z
+    .array(interactionArtifactEditSchema)
+    .max(MAX_ARTIFACTS)
+    .optional(),
 });
 export type InteractionAnswer = z.infer<typeof interactionAnswerSchema>;
 
@@ -199,9 +226,19 @@ interface ToolResultQuestion {
   multiSelect: boolean;
 }
 
+export interface ToolResultEditedArtifact {
+  index: number;
+  title: string;
+  format: (typeof ARTIFACT_FORMATS)[number];
+  path?: string;
+  content: string;
+  originalContent: string;
+}
+
 export interface ToolResultAnnotation {
   preview?: string;
   notes?: string;
+  editedArtifacts?: ToolResultEditedArtifact[];
   attachments?: Array<{
     type: "localImage" | "localFile";
     projectId: string;

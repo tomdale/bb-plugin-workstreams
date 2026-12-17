@@ -26,8 +26,11 @@ timeline when Enhanced responses are off or skipped) and inside the
 - **Verbatim artifacts:** When an agent asks you to approve exact text, code, or
   a patch, the card displays up to `4` artifacts directly between the question
   and its options (rendered as Markdown, syntax-highlighted code, BB's diff
-  viewer, or plain text). Use the arrows beside the artifact title (or `←`/`→`)
-  to step between multiple artifacts.
+  viewer, or plain text). Switch to **Edit** (or click the preview text) to
+  tweak Markdown, code, or plain-text artifacts inline, review **Your edits** as
+  a diff, or click **Reset** to restore the original; Workstreams sends your
+  edited text verbatim alongside your answer. Use the arrows beside the artifact
+  title (or `←`/`→`) to step between multiple artifacts.
 - **Freeform notes and attachments:** Every question includes an **Other…**
   freeform input that accepts pasted images and project file attachments. Press
   `Enter` to advance to the next tab or submit the final answer (`Shift+Enter`

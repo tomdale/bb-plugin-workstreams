@@ -186,6 +186,17 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                 const annotation = record.result?.annotations?.[q.prompt];
                 const attachments =
                   submitted?.attachments ?? annotation?.attachments ?? [];
+                const editedArtifacts = annotation?.editedArtifacts ?? [];
+                const editedSummary =
+                  editedArtifacts.length === 1
+                    ? `Edited ${editedArtifacts[0]!.title}`
+                    : editedArtifacts.length > 1
+                      ? `Edited ${editedArtifacts.length} artifacts`
+                      : submitted?.artifactEdits?.length === 1
+                        ? "Edited artifact"
+                        : (submitted?.artifactEdits?.length ?? 0) > 1
+                          ? `Edited ${submitted!.artifactEdits!.length} artifacts`
+                          : null;
                 const parts = submitted
                   ? [
                       ...submitted.selected.map(
@@ -194,10 +205,12 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                             ?.label ?? value,
                       ),
                       submitted.freeText,
+                      editedSummary,
                       ...attachments.map((attachment) => attachment.name),
                     ].filter(Boolean)
                   : [
                       record.result?.answers[q.prompt],
+                      editedSummary,
                       ...attachments.map((attachment) => attachment.name),
                     ].filter(Boolean);
                 return (
@@ -231,6 +244,22 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
               const answer = record.result?.answers[q.prompt];
               const attachments =
                 submitted?.attachments ?? annotation?.attachments ?? [];
+              const editedArtifacts = annotation?.editedArtifacts ?? [];
+              const artifactEdits =
+                editedArtifacts.length > 0
+                  ? Object.fromEntries(
+                      editedArtifacts.map((edit) => [edit.index, edit.content]),
+                    )
+                  : submitted?.artifactEdits?.length
+                    ? Object.fromEntries(
+                        submitted.artifactEdits.map((edit) => [
+                          edit.index,
+                          edit.content,
+                        ]),
+                      )
+                    : undefined;
+              const editedCount =
+                editedArtifacts.length || submitted?.artifactEdits?.length || 0;
               return (
                 <section key={q.id} className="min-w-0">
                   <p className="mb-1 text-xs font-medium text-muted-foreground">
@@ -251,6 +280,8 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                   {q.artifacts?.length ? (
                     <QuestionArtifacts
                       artifacts={q.artifacts}
+                      edits={artifactEdits}
+                      readOnly
                       className="mt-2"
                     />
                   ) : null}
@@ -326,7 +357,19 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                     {!submitted?.selected.length &&
                     !submitted?.freeText &&
                     !answer &&
-                    !attachments.length ? (
+                    !attachments.length &&
+                    editedCount > 0 ? (
+                      <p className="text-sm">
+                        {editedArtifacts.length === 1
+                          ? `Edited ${editedArtifacts[0]!.title}`
+                          : `Edited ${editedCount} ${editedCount === 1 ? "artifact" : "artifacts"}`}
+                      </p>
+                    ) : null}
+                    {!submitted?.selected.length &&
+                    !submitted?.freeText &&
+                    !answer &&
+                    !attachments.length &&
+                    editedCount === 0 ? (
                       <p className="text-sm">
                         {unansweredLabel(record.status)}
                       </p>

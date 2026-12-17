@@ -1538,5 +1538,110 @@ describe("question interaction adapter", () => {
       expect(slot.getByText("2 of 2")).toBeTruthy();
       expect(slot.getByText("Vercel")).toBeTruthy();
     });
+
+    it("submits inline artifact edits alongside the chosen option and resets cleanly", () => {
+      const submit = vi.fn(async (_value: unknown) => undefined);
+      const payload: InteractionPayload = {
+        questions: [
+          {
+            id: "q0",
+            prompt: "How would you like to proceed with this draft?",
+            shortLabel: "Draft",
+            multiSelect: false,
+            allowFreeText: true,
+            artifacts: [
+              {
+                title: "Draft post",
+                format: "markdown",
+                content: "Original post body.",
+              },
+            ],
+            options: [
+              { value: "q0o0", label: "Post now (Recommended)" },
+              { value: "q0o1", label: "Hold off" },
+            ],
+          },
+        ],
+      };
+      const slot = render(payload, { submit });
+      fireEvent.click(slot.getByRole("button", { name: "Edit" }));
+      const editor = slot.getByLabelText(
+        "Edit Draft post",
+      ) as HTMLTextAreaElement;
+
+      // Digit keys and Enter stay inside the artifact editor instead of choosing options or submitting.
+      fireEvent.keyDown(editor, { key: "1" });
+      fireEvent.keyDown(editor, { key: "Enter" });
+      expect(submit).not.toHaveBeenCalled();
+
+      // Emptying the artifact disables Submit even after selecting an option.
+      fireEvent.click(getButtonByText(slot, "Post now (Recommended)"));
+      fireEvent.change(editor, { target: { value: "   " } });
+      expect(getButtonByText(slot, "Submit")).toHaveProperty("disabled", true);
+      expect(slot.getByRole("alert").textContent).toContain(
+        "Artifact cannot be blank",
+      );
+
+      // Typing a real tweak (multiple keystrokes, including ref-buffered ones) re-enables Submit.
+      fireEvent.change(editor, { target: { value: "Tweaked post" } });
+      fireEvent.change(editor, { target: { value: "Tweaked post body." } });
+      expect(getButtonByText(slot, "Submit")).toHaveProperty("disabled", false);
+
+      fireEvent.click(getButtonByText(slot, "Submit"));
+      expect(submit).toHaveBeenCalledWith({
+        answers: {
+          q0: {
+            selected: ["q0o0"],
+            artifactEdits: [{ index: 0, content: "Tweaked post body." }],
+          },
+        },
+      });
+    });
+
+    it("omits artifactEdits when reset to original and allows submitting freeform artifact edits alone", () => {
+      const submit = vi.fn(async (_value: unknown) => undefined);
+      const payload: InteractionPayload = {
+        questions: [
+          {
+            id: "q0",
+            prompt: "Adjust the release note if needed.",
+            shortLabel: "Release note",
+            multiSelect: false,
+            allowFreeText: true,
+            artifacts: [
+              {
+                title: "Release note",
+                format: "text",
+                content: "Initial note.",
+              },
+            ],
+            options: [],
+          },
+        ],
+      };
+      const slot = render(payload, { submit });
+      expect(getButtonByText(slot, "Submit")).toHaveProperty("disabled", true);
+
+      fireEvent.click(slot.getByRole("button", { name: "Edit" }));
+      const editor = slot.getByLabelText("Edit Release note");
+      fireEvent.change(editor, { target: { value: "Polished note." } });
+      expect(getButtonByText(slot, "Submit")).toHaveProperty("disabled", false);
+
+      // Resetting returns to unedited and disables Submit again.
+      fireEvent.click(slot.getByRole("button", { name: "Reset" }));
+      expect(getButtonByText(slot, "Submit")).toHaveProperty("disabled", true);
+
+      // Editing again and submitting sends only artifactEdits.
+      fireEvent.change(editor, { target: { value: "Polished final note." } });
+      fireEvent.click(getButtonByText(slot, "Submit"));
+      expect(submit).toHaveBeenCalledWith({
+        answers: {
+          q0: {
+            selected: [],
+            artifactEdits: [{ index: 0, content: "Polished final note." }],
+          },
+        },
+      });
+    });
   });
 });
