@@ -174,98 +174,118 @@ export function ThreadHeaderPreview({
         data-scroll-state={scrollState}
         data-heading-scroll={threads.headingScroll}
         data-heading-align={threads.headingAlign}
-        className="flex flex-col overflow-hidden rounded-lg border border-border bg-background select-none @min-[44rem]/settings:flex-row"
+        className="flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-sm select-none @min-[44rem]/settings:flex-row"
       >
         <div
           data-thread-preview-row=""
-          className="border-b border-border/70 bg-sidebar p-2.5 text-sidebar-foreground @min-[44rem]/settings:w-52 @min-[44rem]/settings:shrink-0 @min-[44rem]/settings:border-r @min-[44rem]/settings:border-b-0"
+          className="flex flex-col border-b border-border/70 bg-sidebar text-sidebar-foreground @min-[44rem]/settings:w-52 @min-[44rem]/settings:shrink-0 @min-[44rem]/settings:border-r @min-[44rem]/settings:border-b-0"
         >
           <div
-            className="ws-workstream-name flex items-center gap-1 px-1.5 py-1 text-xs font-semibold"
-            style={billingStyle}
+            data-thread-preview-chrome=""
+            aria-hidden="true"
+            className="flex h-11 shrink-0 items-center justify-between border-b border-border/60 px-3"
           >
-            <FoldChevron open />
-            <span className="truncate">{THREAD_WORKSTREAM}</span>
+            {/* slop-ok: 1 user asked for macOS traffic lights and window chrome */}
+            <div className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-(--ws-window-close) ring-1 ring-inset ring-foreground/15" />
+              <span className="size-2.5 rounded-full bg-(--ws-window-minimize) ring-1 ring-inset ring-foreground/15" />
+              <span className="size-2.5 rounded-full bg-(--ws-window-zoom) ring-1 ring-inset ring-foreground/15" />
+            </div>
+            <Icon name="Plus" className="size-3.5 text-muted-foreground/70" />
           </div>
 
-          <div className="mt-0.5 space-y-0.5">
-            <div className="flex items-center justify-between gap-1.5 rounded-md bg-accent/70 px-1.5 py-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <StatusDot tone="bg-(--ws-needs-input)" />
-                <span className="truncate text-xs font-medium text-sidebar-foreground">
-                  {THREAD_TITLE}
-                </span>
-              </div>
-              {hasRowActions ? (
-                <div
-                  data-thread-preview-row-actions=""
-                  className="flex shrink-0 items-center gap-0.5 text-muted-foreground"
-                >
-                  {threads.showRowPinButton ? (
-                    <span
-                      data-row-action="pin"
-                      role="img"
-                      aria-label="Pin on row hover"
-                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
-                    >
-                      <Icon name="Pin" className="size-3" aria-hidden="true" />
-                    </span>
-                  ) : null}
-                  {threads.showRowSnoozeButton ? (
-                    <span
-                      data-row-action="snooze"
-                      role="img"
-                      aria-label="Snooze on row hover"
-                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
-                    >
-                      <SnoozeIcon className="size-3" />
-                    </span>
-                  ) : null}
-                  {threads.showRowArchiveButton ? (
-                    <span
-                      data-row-action="archive"
-                      role="img"
-                      aria-label="Archive on row hover"
-                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
-                    >
-                      <Icon
-                        name="Archive"
-                        className="size-3"
-                        aria-hidden="true"
-                      />
-                    </span>
-                  ) : null}
-                </div>
-              ) : (
-                <span
-                  data-thread-preview-row-age=""
-                  className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
-                >
-                  2m
-                </span>
-              )}
+          <div className="p-2.5">
+            <div
+              className="ws-workstream-name flex items-center gap-1 px-1.5 py-1 text-xs font-semibold"
+              style={billingStyle}
+            >
+              <FoldChevron open />
+              <span className="truncate">{THREAD_WORKSTREAM}</span>
             </div>
 
-            {SIBLING_THREADS.map((item) => (
-              <div
-                key={item.id}
-                className="hidden items-center justify-between gap-2 px-1.5 py-1 @min-[44rem]/settings:flex"
-              >
-                <span className="truncate pl-3 text-xs text-muted-foreground">
-                  {item.title}
-                </span>
-                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                  {item.age}
-                </span>
+            <div className="mt-0.5 space-y-0.5">
+              <div className="flex items-center justify-between gap-1.5 rounded-md bg-accent/70 px-1.5 py-1">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <StatusDot tone="bg-(--ws-needs-input)" />
+                  <span className="truncate text-xs font-medium text-sidebar-foreground">
+                    {THREAD_TITLE}
+                  </span>
+                </div>
+                {hasRowActions ? (
+                  <div
+                    data-thread-preview-row-actions=""
+                    className="flex shrink-0 items-center gap-0.5 text-muted-foreground"
+                  >
+                    {threads.showRowPinButton ? (
+                      <span
+                        data-row-action="pin"
+                        role="img"
+                        aria-label="Pin on row hover"
+                        className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
+                      >
+                        <Icon
+                          name="Pin"
+                          className="size-3"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    ) : null}
+                    {threads.showRowSnoozeButton ? (
+                      <span
+                        data-row-action="snooze"
+                        role="img"
+                        aria-label="Snooze on row hover"
+                        className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
+                      >
+                        <SnoozeIcon className="size-3" />
+                      </span>
+                    ) : null}
+                    {threads.showRowArchiveButton ? (
+                      <span
+                        data-row-action="archive"
+                        role="img"
+                        aria-label="Archive on row hover"
+                        className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
+                      >
+                        <Icon
+                          name="Archive"
+                          className="size-3"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span
+                    data-thread-preview-row-age=""
+                    className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+                  >
+                    2m
+                  </span>
+                )}
               </div>
-            ))}
+
+              {SIBLING_THREADS.map((item) => (
+                <div
+                  key={item.id}
+                  className="hidden items-center justify-between gap-2 px-1.5 py-1 @min-[44rem]/settings:flex"
+                >
+                  <span className="truncate pl-3 text-xs text-muted-foreground">
+                    {item.title}
+                  </span>
+                  <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                    {item.age}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <div
             data-thread-preview-bar=""
-            className="flex h-11 items-center gap-2 border-b border-border/70 px-3"
+            className="flex h-11 items-center gap-2 border-b border-border/60 px-3"
           >
             {centered ? (
               <>

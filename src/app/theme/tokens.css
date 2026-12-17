@@ -249,6 +249,11 @@
   --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
   --ws-gh-check-done: #1a7f37;
 
+  /* macOS traffic-light window controls for the Threads settings window preview. */
+  --ws-window-close: #ff5f57;
+  --ws-window-minimize: #febc2e;
+  --ws-window-zoom: #28c840;
+
   /* Enhanced response interactive disclosure row hover tint: lighter than
      --state-hover (calibrated for compact buttons) for wide editorial rows
      and disclosure summaries between hairline dividers. */
