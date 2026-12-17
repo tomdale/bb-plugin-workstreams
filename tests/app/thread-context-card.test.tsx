@@ -11,7 +11,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FixedClock } from "../../src/app/clock.ts";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import {
@@ -385,13 +385,16 @@ describe("Workstreams thread context card", () => {
 
     const row = await slot.findByTestId("bb-thread-context-card-row");
     const goal = slot.container.querySelector("[data-ws-thread-goal]");
+    const goalText = slot.container.querySelector("[data-ws-thread-goal-text]");
     const meta = slot.container.querySelector("[data-ws-thread-timestamps]");
     expect(goal).not.toBeNull();
+    expect(goal?.tagName).toBe("P");
+    expect(goal?.getAttribute("role")).toBeNull();
     expect(goal?.textContent).toBe(
       "Help users see a thread's assigned workstream and find related threads.",
     );
-    expect(goal?.className).toContain("line-clamp-3");
     expect(goal?.className).toContain("px-2");
+    expect(goalText?.className).toContain("line-clamp-3");
     expect(
       Boolean(
         row.compareDocumentPosition(goal!) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -402,6 +405,80 @@ describe("Workstreams thread context card", () => {
         goal!.compareDocumentPosition(meta!) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
+  });
+
+  it("expands and collapses a truncated goal on click or keyboard without blocking thread chips", async () => {
+    const scrollHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-ws-thread-goal-text") ? 80 : 0;
+      });
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.hasAttribute("data-ws-thread-goal-text")) return 0;
+        return this.classList.contains("line-clamp-3") ? 48 : 80;
+      });
+
+    try {
+      const slot = mountCard({
+        threads: [
+          sidebarThread("t1", {
+            title: "Current task",
+            sectionId: "sec_ws1",
+            createdAt: NOW - 86_400_000,
+            latestAttentionAt: NOW - 60_000,
+          }),
+          sidebarThread("t2", {
+            title: "Linked thread",
+            sectionId: "sec_ws1",
+            latestAttentionAt: NOW - 30_000,
+          }),
+        ],
+        analysis: {
+          t1: {
+            goal: "Track the full context card redesign from @thread:t2 so long thread goals stay readable in the narrow sidebar pane without losing detail.",
+          },
+        },
+      });
+
+      await slot.findByTestId("bb-thread-context-card-row");
+      const goal = slot.container.querySelector<HTMLElement>(
+        "[data-ws-thread-goal]",
+      );
+      const goalText = slot.container.querySelector<HTMLElement>(
+        "[data-ws-thread-goal-text]",
+      );
+      expect(goal?.getAttribute("role")).toBe("button");
+      expect(goal?.getAttribute("aria-expanded")).toBe("false");
+      expect(goalText?.className).toContain("line-clamp-3");
+
+      // Clicking a nested thread chip must not toggle goal expansion.
+      const chip = slot.container.querySelector<HTMLElement>(
+        '[data-doc-thread="t2"]',
+      );
+      expect(chip).not.toBeNull();
+      fireEvent.click(chip!);
+      expect(goal?.getAttribute("aria-expanded")).toBe("false");
+
+      // Clicking the goal expands it and removes the 3-line clamp.
+      fireEvent.click(goal!);
+      expect(goal?.getAttribute("aria-expanded")).toBe("true");
+      expect(goalText?.className).not.toContain("line-clamp-3");
+
+      // Pressing Enter collapses it back to 3 lines.
+      fireEvent.keyDown(goal!, { key: "Enter" });
+      expect(goal?.getAttribute("aria-expanded")).toBe("false");
+      expect(goalText?.className).toContain("line-clamp-3");
+
+      // Pressing Space expands it again.
+      fireEvent.keyDown(goal!, { key: " " });
+      expect(goal?.getAttribute("aria-expanded")).toBe("true");
+      expect(goalText?.className).not.toContain("line-clamp-3");
+    } finally {
+      scrollHeightSpy.mockRestore();
+      clientHeightSpy.mockRestore();
+    }
   });
 
   it("uses just now for sub-minute ages and picks up newer status transitions", async () => {

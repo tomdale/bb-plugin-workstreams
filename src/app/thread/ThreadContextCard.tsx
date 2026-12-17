@@ -4,8 +4,8 @@
  * - `ThreadWorkstreamCardRow`: shows the thread's assigned or classified
  *   workstream in the card's top row block (clicking opens the workstream's
  *   Overview; hovering reveals the Move to picker on non-fork threads), with
- *   its goal (up to 3 lines) and compact Created and Updated relative
- *   timestamps directly below it.
+ *   its goal (up to 3 lines, expanding on click when truncated) and compact
+ *   Created and Updated relative timestamps directly below it.
  * - `ThreadSimilarThreadsCardSection`: foldable "Similar threads" section
  *   listing top-level threads linked by summary-embedding similarity, shared
  *   pull requests, or bidirectional `@thread:` references, capped with BB's
@@ -17,7 +17,9 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
 } from "react";
@@ -34,6 +36,7 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import {
   relativeAge,
   relativeAgeLabel,
@@ -199,6 +202,108 @@ function ThreadTimestampsMetadata({
   );
 }
 
+function isNestedInteractiveTarget(
+  target: EventTarget | null,
+  root: HTMLElement,
+): boolean {
+  if (!(target instanceof Element)) return false;
+  const hit = target.closest(
+    'a, button, input, select, textarea, [role="button"]',
+  );
+  return hit !== null && hit !== root && root.contains(hit);
+}
+
+function hasSelectionInside(root: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !selection.toString()) {
+    return false;
+  }
+  return (
+    (selection.anchorNode !== null && root.contains(selection.anchorNode)) ||
+    (selection.focusNode !== null && root.contains(selection.focusNode))
+  );
+}
+
+function ThreadGoal({ goal }: { goal: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const canToggle = truncated || expanded;
+
+  useLayoutEffect(() => {
+    if (expanded) return;
+    const node = textRef.current;
+    if (!node) return;
+    const measure = () => {
+      const next = node.scrollHeight > node.clientHeight + 1;
+      setTruncated((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [goal, expanded, canToggle]);
+
+  const toggle = useCallback(() => {
+    setExpanded((open) => !open);
+  }, []);
+
+  const content = (
+    <span
+      ref={textRef}
+      data-ws-thread-goal-text=""
+      className={cn(
+        "block break-words [text-wrap:pretty]",
+        !expanded && "line-clamp-3",
+      )}
+    >
+      <ThreadMentionText text={goal} />
+    </span>
+  );
+
+  if (!canToggle) {
+    return (
+      <p
+        data-ws-thread-goal=""
+        className="m-0 px-2 py-1 text-xs leading-4 text-foreground/85"
+      >
+        {content}
+      </p>
+    );
+  }
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      data-ws-thread-goal=""
+      className="cursor-pointer rounded-md px-2 py-1 text-xs leading-4 text-foreground/85 transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          hasSelectionInside(event.currentTarget) ||
+          isNestedInteractiveTarget(event.target, event.currentTarget)
+        ) {
+          return;
+        }
+        toggle();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        if (isNestedInteractiveTarget(event.target, event.currentTarget)) {
+          return;
+        }
+        event.preventDefault();
+        toggle();
+      }}
+    >
+      {content}
+    </div>
+  );
+}
+
 function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
   const navigate = useBbNavigate();
   const tree = useSharedServerStateSelector((server) => server.tree);
@@ -270,14 +375,7 @@ function ThreadWorkstreamCardRowContent({ threadId }: { threadId: string }) {
           }
         />
       ) : null}
-      {goal ? (
-        <p
-          data-ws-thread-goal=""
-          className="m-0 line-clamp-3 break-words px-2 pt-0.5 pb-1 text-xs leading-4 text-foreground/85 [text-wrap:pretty]"
-        >
-          <ThreadMentionText text={goal} />
-        </p>
-      ) : null}
+      {goal ? <ThreadGoal key={threadId} goal={goal} /> : null}
       {timestamps ? (
         <ThreadTimestampsMetadata
           createdAt={timestamps.createdAt}
