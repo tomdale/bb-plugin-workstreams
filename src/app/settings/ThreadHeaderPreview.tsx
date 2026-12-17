@@ -1,6 +1,7 @@
 /**
- * Live preview of a thread's title bar, scrolling heading, and hovered sidebar
- * row actions inside the Threads settings tab.
+ * Live preview of BB's sidebar row hover actions alongside a thread pane's
+ * title bar, scrolling heading, timeline, and composer inside the Threads
+ * settings tab.
  */
 import type { CSSProperties } from "react";
 import { Icon } from "@/components/ui/icon";
@@ -8,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { Prefs } from "../../domain/prefs.ts";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import { SegmentedControl, StatusDot } from "../primitives/index.ts";
+import { FoldChevron } from "../sidebar/Fold.tsx";
 import { SnoozeIcon } from "../snooze/icons.tsx";
 import { WORKSTREAM_ICON } from "../workstream-icon.ts";
 
@@ -19,6 +21,11 @@ const THREAD_WORKSTREAM = "Billing";
 const THREAD_TITLE = "Fix retry backoff";
 const THREAD_GOAL =
   "Cap retry backoff at 15m and add a timeout regression test";
+
+const SIBLING_THREADS = [
+  { id: "refunds", title: "Refund status sync", age: "14m" },
+  { id: "invoices", title: "Invoice PDF worker", age: "1h" },
+] as const;
 
 export function ThreadHeaderPreview({
   threads,
@@ -122,13 +129,28 @@ export function ThreadHeaderPreview({
         />
         <span className="truncate">{THREAD_WORKSTREAM}</span>
       </div>
-      <p className="mt-0.5 truncate text-lg font-medium leading-snug tracking-tight text-foreground">
+      <p className="mt-0.5 truncate text-base font-medium leading-snug tracking-tight text-foreground">
         {THREAD_TITLE}
       </p>
       <p className="mt-0.5 truncate text-xs leading-relaxed text-muted-foreground">
         {THREAD_GOAL}
       </p>
     </div>
+  );
+
+  const userBubble = (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-xl bg-muted/70 px-3 py-1.5 text-xs leading-relaxed text-foreground">
+        Retries keep hammering the endpoint after a 500. Cap them at 15 minutes.
+      </div>
+    </div>
+  );
+
+  const assistantReply = (
+    <p className="max-w-[92%] text-xs leading-relaxed text-muted-foreground">
+      Capped the backoff at 900 seconds in retryDelay and updated the timeout
+      test to cover repeated failures.
+    </p>
   );
 
   return (
@@ -152,144 +174,143 @@ export function ThreadHeaderPreview({
         data-scroll-state={scrollState}
         data-heading-scroll={threads.headingScroll}
         data-heading-align={threads.headingAlign}
-        className="overflow-hidden rounded-lg border border-border bg-background select-none"
+        className="flex flex-col overflow-hidden rounded-lg border border-border bg-background select-none @min-[44rem]/settings:flex-row"
       >
         <div
-          data-thread-preview-bar=""
-          className="flex h-11 items-center gap-2 border-b border-border/70 px-3"
-        >
-          {centered ? (
-            <>
-              <div
-                aria-hidden="true"
-                className="hidden flex-1 @min-[24rem]/settings:block"
-              />
-              <div className="min-w-0 max-w-full shrink">
-                {minimizedHeading}
-              </div>
-              <div className="flex flex-1 justify-end">
-                {hasTitleActions ? titleActions : null}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="min-w-0 flex-1">{minimizedHeading}</div>
-              {hasTitleActions ? titleActions : null}
-            </>
-          )}
-        </div>
-
-        <div className="min-h-40 px-4 py-3">
-          {minimized ? (
-            <div className="space-y-2 text-xs leading-relaxed">
-              <p className="text-muted-foreground">
-                Why do timed-out retries keep backing off past 15 minutes?
-              </p>
-              <p className="text-foreground">
-                The retry delay doubles on every attempt without an upper bound.
-              </p>
-              <p className="text-muted-foreground">
-                Capped the delay at 900 seconds in retryDelay and added a
-                regression test for repeated timeouts.
-              </p>
-              <p className="text-foreground">
-                Updated the retry timeout test to cover repeated failures.
-              </p>
-            </div>
-          ) : (
-            <div>
-              {expandedHeading}
-              <div
-                className={cn(
-                  "space-y-1.5 text-xs leading-relaxed",
-                  floating ? "pt-2.5" : "mt-3",
-                )}
-              >
-                {floating ? (
-                  <>
-                    <p className="truncate text-muted-foreground">
-                      Capped the delay at 900 seconds in retryDelay and added a
-                      regression test.
-                    </p>
-                    <p className="truncate text-foreground">
-                      Updated the retry timeout test to cover repeated failures.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="truncate text-foreground">
-                      Why do timed-out retries keep backing off past 15 minutes?
-                    </p>
-                    <p className="truncate text-muted-foreground">
-                      The retry delay doubles on every attempt without an upper
-                      bound.
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div
           data-thread-preview-row=""
-          className="border-t border-border/70 bg-sidebar px-3 py-2 text-sidebar-foreground"
+          className="border-b border-border/70 bg-sidebar p-2.5 text-sidebar-foreground @min-[44rem]/settings:w-52 @min-[44rem]/settings:shrink-0 @min-[44rem]/settings:border-r @min-[44rem]/settings:border-b-0"
         >
-          <div className="flex items-center justify-between gap-2 rounded-md bg-accent/70 px-2 py-1.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <StatusDot tone="bg-(--ws-needs-input)" />
-              <span className="truncate text-xs font-medium text-sidebar-foreground">
-                {THREAD_TITLE}
-              </span>
+          <div
+            className="ws-workstream-name flex items-center gap-1 px-1.5 py-1 text-xs font-semibold"
+            style={billingStyle}
+          >
+            <FoldChevron open />
+            <span className="truncate">{THREAD_WORKSTREAM}</span>
+          </div>
+
+          <div className="mt-0.5 space-y-0.5">
+            <div className="flex items-center justify-between gap-1.5 rounded-md bg-accent/70 px-1.5 py-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <StatusDot tone="bg-(--ws-needs-input)" />
+                <span className="truncate text-xs font-medium text-sidebar-foreground">
+                  {THREAD_TITLE}
+                </span>
+              </div>
+              {hasRowActions ? (
+                <div
+                  data-thread-preview-row-actions=""
+                  className="flex shrink-0 items-center gap-0.5 text-muted-foreground"
+                >
+                  {threads.showRowPinButton ? (
+                    <span
+                      data-row-action="pin"
+                      role="img"
+                      aria-label="Pin on row hover"
+                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
+                    >
+                      <Icon name="Pin" className="size-3" aria-hidden="true" />
+                    </span>
+                  ) : null}
+                  {threads.showRowSnoozeButton ? (
+                    <span
+                      data-row-action="snooze"
+                      role="img"
+                      aria-label="Snooze on row hover"
+                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
+                    >
+                      <SnoozeIcon className="size-3" />
+                    </span>
+                  ) : null}
+                  {threads.showRowArchiveButton ? (
+                    <span
+                      data-row-action="archive"
+                      role="img"
+                      aria-label="Archive on row hover"
+                      className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
+                    >
+                      <Icon
+                        name="Archive"
+                        className="size-3"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <span
+                  data-thread-preview-row-age=""
+                  className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+                >
+                  2m
+                </span>
+              )}
             </div>
-            {hasRowActions ? (
+
+            {SIBLING_THREADS.map((item) => (
               <div
-                data-thread-preview-row-actions=""
-                className="flex shrink-0 items-center gap-0.5 text-muted-foreground"
+                key={item.id}
+                className="hidden items-center justify-between gap-2 px-1.5 py-1 @min-[44rem]/settings:flex"
               >
-                {threads.showRowPinButton ? (
-                  <span
-                    data-row-action="pin"
-                    role="img"
-                    aria-label="Pin on row hover"
-                    className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
-                  >
-                    <Icon name="Pin" className="size-3" aria-hidden="true" />
-                  </span>
-                ) : null}
-                {threads.showRowSnoozeButton ? (
-                  <span
-                    data-row-action="snooze"
-                    role="img"
-                    aria-label="Snooze on row hover"
-                    className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
-                  >
-                    <SnoozeIcon className="size-3" />
-                  </span>
-                ) : null}
-                {threads.showRowArchiveButton ? (
-                  <span
-                    data-row-action="archive"
-                    role="img"
-                    aria-label="Archive on row hover"
-                    className="inline-flex size-5 items-center justify-center rounded text-muted-foreground"
-                  >
-                    <Icon
-                      name="Archive"
-                      className="size-3"
-                      aria-hidden="true"
-                    />
-                  </span>
-                ) : null}
+                <span className="truncate pl-3 text-xs text-muted-foreground">
+                  {item.title}
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                  {item.age}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div
+            data-thread-preview-bar=""
+            className="flex h-11 items-center gap-2 border-b border-border/70 px-3"
+          >
+            {centered ? (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="hidden flex-1 @min-[24rem]/settings:block"
+                />
+                <div className="min-w-0 max-w-full shrink">
+                  {minimizedHeading}
+                </div>
+                <div className="flex flex-1 justify-end">
+                  {hasTitleActions ? titleActions : null}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="min-w-0 flex-1">{minimizedHeading}</div>
+                {hasTitleActions ? titleActions : null}
+              </>
+            )}
+          </div>
+
+          <div className="flex min-h-48 flex-1 flex-col justify-between gap-3 px-4 py-3">
+            {minimized ? (
+              <div className="space-y-3">
+                {userBubble}
+                {assistantReply}
               </div>
             ) : (
-              <span
-                data-thread-preview-row-age=""
-                className="shrink-0 text-xs tabular-nums text-muted-foreground"
-              >
-                2m
-              </span>
+              <div className="space-y-2.5">
+                {expandedHeading}
+                {floating ? assistantReply : userBubble}
+              </div>
             )}
+
+            <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/20 px-3 py-1.5">
+              {/* slop-ok: 2 BB's thread composer input inside the embedded thread preview */}
+              <span className="text-xs text-muted-foreground">Reply…</span>
+              <span
+                aria-hidden="true"
+                className="inline-flex size-5 items-center justify-center rounded-full bg-foreground/15 text-muted-foreground"
+              >
+                <Icon name="ArrowUp" className="size-3" />
+              </span>
+            </div>
           </div>
         </div>
       </div>
