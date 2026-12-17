@@ -82,20 +82,17 @@ function setup() {
 }
 
 describe("durable questions", () => {
-  it("signals only the question's thread, including when its waiter stops and after a restart", async () => {
+  it("signals only the question's thread, including after a restart", async () => {
     const { host, store } = setup();
     const signals = () =>
       host.harness.inspection.realtimeSignals.map((signal) => signal.channel);
     const payload = buildInteractionPayload(input);
-    const id = store().open("thread", payload);
+    store().open("thread", payload);
     store().open("other", payload);
     expect(signals()).toEqual(["question:thread", "question:other"]);
-    store().interrupted(id);
-    expect(signals().at(-1)).toBe("question:thread");
     expect(store().pending("thread")?.recoverable).toBe(true);
     expect(signals()).not.toContain("changed");
-    // A new process signals every thread whose question it can no longer
-    // answer through a waiter.
+    // A new process signals every thread with an open question.
     const before = signals().length;
     new QuestionStore(openDatabase(host.bb), host.bb);
     expect(signals().slice(before).sort()).toEqual([
@@ -125,18 +122,9 @@ describe("durable questions", () => {
     ]);
     expect(changed).toEqual(["thr_a", "thr_b", "thr_c"]);
 
-    // An interrupted native waiter leaves the durable question open.
-    store.interrupted(idA);
-    expect(store.pendingThreadIds().sort()).toEqual([
-      "thr_a",
-      "thr_b",
-      "thr_c",
-    ]);
-    expect(changed).toEqual(["thr_a", "thr_b", "thr_c"]);
-
     // Dismissing, finishing, superseding, and forgetting each drop the thread.
     await store.recover("thr_a", idA, null, true);
-    store.finish(idB, null, "answered");
+    store.finish(idB, null);
     await store.supersede("thr_c");
     expect(store.pendingThreadIds()).toEqual([]);
     expect(changed).toEqual([
@@ -193,30 +181,6 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  it("does not resolve an unrelated or stale native interaction", async () => {
-    const { host, store } = setup();
-    const id = store().open("thread", buildInteractionPayload(input));
-    host.harness.sdk.stub("threads.interactions.list", async () => [
-      {
-        id: "other",
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-        status: "pending",
-        payload: { kind: "plugin", data: { durableId: "other" } },
-      },
-    ]);
-    await expect(
-      store().answer("other-thread", id, { answers: {} }),
-    ).rejects.toThrow("no longer pending");
-    await expect(store().answer("thread", id, { answers: {} })).rejects.toThrow(
-      "no longer active",
-    );
-    expect(store().pending("thread")?.id).toBe(id);
-    await host.harness.lifecycle.dispose();
-  });
   it("looks up a saved answer at its exact interaction row", async () => {
     const { host, store } = setup();
     const id = store().open("thread", {
@@ -232,11 +196,7 @@ describe("durable questions", () => {
       ],
     });
     store().attach("thread", "interaction");
-    store().finish(
-      id,
-      { ...input, answers: { "Ship it?": "Tomorrow" } },
-      "answered",
-    );
+    store().finish(id, { ...input, answers: { "Ship it?": "Tomorrow" } });
     expect(await store().atInteraction("thread", "interaction")).toMatchObject({
       id,
       status: "answered",
@@ -321,7 +281,6 @@ describe("durable questions", () => {
         },
       ],
     });
-    store().interrupted(id);
     await store().recover("thread", id, null, true);
     expect(send).not.toHaveBeenCalled();
     expect(store().pending("thread")).toBeNull();
@@ -341,9 +300,7 @@ describe("durable questions", () => {
 
   it("treats recover(dismiss: true) as a no-op when message.dispatch already superseded the question", async () => {
     const { host, send, store } = setup();
-    const id = store().open("thread", buildInteractionPayload(input), "t1", {
-      live: false,
-    });
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
     expect(
       await store().onDispatch({
         thread: { id: "thread" },
@@ -384,7 +341,6 @@ describe("durable questions", () => {
     const { host, store } = setup();
     const id = store().open("thread", buildInteractionPayload(input));
     // No waiter holds a recovered question, so hiding it only hides the card.
-    store().interrupted(id);
     expect(store().pending("thread")).toMatchObject({ id, hidden: false });
     await store().setHidden("thread", id, true);
     expect(store().pending("thread")).toMatchObject({ id, hidden: true });
@@ -423,45 +379,6 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  it("restores hidden state when cancelling a legacy live native waiter fails", async () => {
-    const { host, store } = setup();
-    const id = store().open("thread", buildInteractionPayload(input));
-    host.harness.sdk.stub("threads.interactions.list", async () => [
-      {
-        id: "pint_live",
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-        status: "pending",
-        payload: { kind: "plugin", data: { durableId: id } },
-      },
-    ]);
-    host.harness.sdk.stub("threads.interactions.cancel", async () => {
-      throw new Error("offline");
-    });
-
-    await expect(store().setHidden("thread", id, true)).rejects.toThrow(
-      "offline",
-    );
-    expect(store().pending("thread")).toMatchObject({
-      recoverable: false,
-      hidden: false,
-    });
-    await host.harness.lifecycle.dispose();
-  });
-
-  it("dismisses a live question's card when its waiter already ended", async () => {
-    const ctx = setup();
-    const { host, store } = ctx;
-    const id = store().open("thread", buildInteractionPayload(input));
-    host.harness.sdk.stub("threads.interactions.list", async () => []);
-    await store().setHidden("thread", id, true);
-    expect(store().pending("thread")).toMatchObject({ id, hidden: true });
-    await host.harness.lifecycle.dispose();
-  });
-
   it("retains questions on send failure and rejects empty answers", async () => {
     const { host, send, store } = setup();
     const payload = {
@@ -477,7 +394,6 @@ describe("durable questions", () => {
       ],
     };
     const id = store().open("thread", payload);
-    store().interrupted(id);
     await expect(
       store().recover("thread", id, { answers: {} }, false),
     ).rejects.toThrow("at least one");
@@ -498,7 +414,6 @@ describe("durable questions", () => {
     const { host, send, store } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
     store().attach("thread", "pint_1", { id });
-    store().interrupted(id);
     expect(store().pending("thread")).toMatchObject({
       id,
       recoverable: true,
@@ -555,7 +470,6 @@ describe("durable questions", () => {
   it("ignores Workstreams reminders and delivered question answers on dispatch", async () => {
     const { host, store } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(id);
 
     for (const text of [
       "[Workstreams recap 0f3a 1 50]\nYour turn ended without a recap.",
@@ -574,7 +488,6 @@ describe("durable questions", () => {
   it("supersedes on thread.active when a newer turn or message ran, while ignoring Workstreams reminders", async () => {
     const { host, store, events } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(id);
 
     // Only a Workstreams recap reminder ran after t1: stay open.
     events.current = [
@@ -648,7 +561,6 @@ describe("durable questions", () => {
   it("keeps a question answerable when the user steers a message into the same turn", async () => {
     const { host, store, events, send } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(id);
 
     // The user sent "include screenshots in the PR" while t1 was running, so
     // that message belongs to t1 and does not pass the question by.
@@ -685,7 +597,6 @@ describe("durable questions", () => {
 
     // A steer into a later turn still passes a question from t1 by.
     const next = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(next);
     events.current = [
       {
         seq: 5,
@@ -709,7 +620,6 @@ describe("durable questions", () => {
   it("keeps a question open when an automatic delivery (such as a subagent completion) joined the same turn", async () => {
     const { host, store, events, send } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(id);
 
     // A background subagent finished while t1 was still running, so BB delivered
     // its output into t1 as an automatic request before the card opened.
@@ -749,7 +659,6 @@ describe("durable questions", () => {
 
     // An automatic delivery without a matching expectedTurnId still supersedes.
     const next = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(next);
     events.current = [
       {
         seq: 5,
@@ -773,7 +682,6 @@ describe("durable questions", () => {
   it("supersedes on a later-turn WorkstreamsRecap while keeping a same-turn dismissed question open", async () => {
     const { host, store } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(id);
     await store().setHidden("thread", id, true);
 
     // Same-turn blocked recap after user dismissed the card: keep open.
@@ -793,7 +701,6 @@ describe("durable questions", () => {
   it("supersedes an earlier pending question when a new AskUserQuestion opens", async () => {
     const { host, store } = setup();
     const first = store().open("thread", buildInteractionPayload(input), "t1");
-    store().interrupted(first);
 
     const second = store().open("thread", buildInteractionPayload(input), "t2");
     expect(second).not.toBe(first);
@@ -811,7 +718,6 @@ describe("durable questions", () => {
   it("refuses and supersedes a stale recovery even when earlier events were missed (including legacy rows without turn_id)", async () => {
     const { host, send, store, events } = setup();
     const id = store().open("thread", buildInteractionPayload(input));
-    store().interrupted(id);
     const later = Date.now() + 5_000;
     events.current = [
       {
@@ -852,7 +758,6 @@ describe("durable questions", () => {
       "legacy-thread",
       buildInteractionPayload(input),
     );
-    store().interrupted(legacy);
     await store().reconcilePending();
     expect(store().pending("legacy-thread")).toBeNull();
     expect(recorded("legacy-thread")[0]).toMatchObject({

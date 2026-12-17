@@ -241,7 +241,6 @@ type PendingRecord = PendingRow & {
 };
 
 export class QuestionStore {
-  private live = new Set<string>();
   private disposed = false;
   constructor(
     private db: Database,
@@ -291,18 +290,6 @@ export class QuestionStore {
     }
   }
 
-  private changedQuestion(id: string) {
-    if (this.disposed) return;
-    try {
-      const row = this.db
-        .prepare("SELECT thread_id FROM ws_question WHERE id = ?")
-        .get(id) as { thread_id: string } | undefined;
-      if (row) this.changed(row.thread_id);
-    } catch {
-      /* Teardown raced with a status read. */
-    }
-  }
-
   private pendingRow(threadId: string): PendingRow | undefined {
     // The partial unique index allows one pending or sending row per thread.
     const row = this.db
@@ -345,11 +332,10 @@ export class QuestionStore {
     threadId: string,
     payload: PendingInteractionPayload,
     turnId: string | null = null,
-    options?: { live?: boolean },
   ) {
     // Supersede any earlier pending question on this thread before inserting
     // the new one so only the newest question stays open.
-    const prior = this.markSuperseded(
+    this.markSuperseded(
       threadId,
       undefined,
       isPrReviewPayload(payload) || isReviewTriagePayload(payload)
@@ -370,11 +356,8 @@ export class QuestionStore {
         "INSERT INTO ws_question (id, thread_id, payload, status, created_at, turn_id) VALUES (?, ?, ?, 'pending', ?, ?)",
       )
       .run(id, threadId, JSON.stringify(payload), Date.now(), turnId);
-    if (options?.live !== false) this.live.add(id);
     this.changed(threadId);
     this.onPendingChange?.(threadId);
-    if (prior?.wasLive)
-      void this.cancelSupersededInteraction(threadId, prior.id);
     return id;
   }
 
@@ -386,9 +369,7 @@ export class QuestionStore {
    * survives plugin reloads without aborting tool calls.
    */
   openInteraction(request: OpenInteractionRequest): string {
-    const id = this.open(request.threadId, request.payload, request.turnId, {
-      live: false,
-    });
+    const id = this.open(request.threadId, request.payload, request.turnId);
     this.onQuestionOpened?.(request.threadId, request.turnId);
     return id;
   }
@@ -550,7 +531,7 @@ export class QuestionStore {
           turnId: row.turn_id,
           status,
           outcome,
-          recoverable: status === "pending" && !this.live.has(row.id),
+          recoverable: status === "pending",
           hidden: row.hidden === 1,
           createdAt: row.created_at,
           decision: result?.decision ?? null,
@@ -637,7 +618,7 @@ export class QuestionStore {
       ? {
           id: row.id,
           turnId: row.turn_id,
-          recoverable: !this.live.has(row.id),
+          recoverable: true,
           hidden: row.hidden === 1,
           payload: pendingInteractionPayloadSchema.parse(
             JSON.parse(row.payload),
@@ -649,12 +630,6 @@ export class QuestionStore {
   /**
    * Dismisses the card, or shows it again, on every client. The question
    * stays open and answerable.
-   *
-   * BB blocks the composer's Send while a native waiter is pending, so
-   * dismissing a live question also cancels that waiter: the agent stops
-   * waiting, and the question becomes recoverable like one whose turn was
-   * interrupted. The user's next message closes it; an answer reaches the
-   * agent as a message.
    */
   async setHidden(threadId: string, id: string, hidden: boolean) {
     const changed = this.db
@@ -664,35 +639,13 @@ export class QuestionStore {
       .run(hidden ? 1 : 0, id, threadId);
     if (!changed.changes) throw new Error("This question is no longer pending");
     this.changed(threadId);
-    if (!hidden || !this.live.has(id)) return;
-    try {
-      await this.release(threadId, id);
-    } catch (error) {
-      this.db.prepare("UPDATE ws_question SET hidden = 0 WHERE id = ?").run(id);
-      this.changed(threadId);
-      throw error;
-    }
-  }
-
-  /**
-   * Cancels a live question's native waiter without resolving the question.
-   * A waiter that already ended has nothing to cancel; its tool call settles
-   * the record itself.
-   */
-  private async release(threadId: string, id: string) {
-    const interaction = await this.activeInteraction(threadId, id);
-    if (!interaction) return;
-    await this.bb.sdk.threads.interactions.cancel({
-      threadId,
-      interactionId: interaction.id,
-    });
   }
 
   private markSuperseded(
     threadId: string,
     onlyId?: string,
     keepSession?: string,
-  ): { id: string; wasLive: boolean } | null {
+  ): boolean {
     const row = onlyId
       ? (this.db
           .prepare(
@@ -700,46 +653,26 @@ export class QuestionStore {
           )
           .get(onlyId, threadId) as { id: string } | undefined)
       : this.pendingRow(threadId);
-    if (!row) return null;
+    if (!row) return false;
     const updated = this.db
       .prepare(
         "UPDATE ws_question SET status = 'resolved', result = NULL, outcome = 'superseded' WHERE id = ? AND status = 'pending'",
       )
       .run(row.id);
-    if (!updated.changes) return null;
+    if (!updated.changes) return false;
     this.closeReview(row.id, "superseded", keepSession);
-    const wasLive = this.live.delete(row.id);
-    return { id: row.id, wasLive };
-  }
-
-  private async cancelSupersededInteraction(threadId: string, id: string) {
-    try {
-      const interaction = await this.activeInteraction(threadId, id);
-      if (interaction) {
-        await this.bb.sdk.threads.interactions.cancel({
-          threadId,
-          interactionId: interaction.id,
-        });
-      }
-    } catch (error) {
-      this.bb.log.warn(
-        `Cancelling superseded question ${id} failed: ${String(error)}`,
-      );
-    }
+    return true;
   }
 
   /**
-   * Marks any pending question for `threadId` as superseded and cancels its
-   * live native waiter, if any. Leaves a question whose answer is currently
-   * being sent (`status = 'sending'`) untouched.
+   * Marks any pending question for `threadId` as superseded. Leaves a question
+   * whose answer is currently being sent (`status = 'sending'`) untouched.
    */
   async supersede(threadId: string, onlyId?: string): Promise<boolean> {
     const marked = this.markSuperseded(threadId, onlyId);
     if (!marked) return false;
     this.changed(threadId);
     this.onPendingChange?.(threadId);
-    if (marked.wasLive)
-      await this.cancelSupersededInteraction(threadId, marked.id);
     return true;
   }
 
@@ -931,9 +864,8 @@ export class QuestionStore {
       .prepare("SELECT id, status FROM ws_question WHERE thread_id = ?")
       .all(threadId) as { id: string; status: string }[];
     let hadPending = false;
-    for (const { id, status } of rows) {
+    for (const { status } of rows) {
       if (status === "pending" || status === "sending") hadPending = true;
-      this.live.delete(id);
     }
     this.db
       .prepare("DELETE FROM ws_question WHERE thread_id = ?")
@@ -1127,45 +1059,38 @@ export class QuestionStore {
     return null;
   }
 
-  /** The question's waiter stopped; its card becomes recoverable. */
-  interrupted(id: string) {
-    this.live.delete(id);
-    this.changedQuestion(id);
-  }
-
   finish(
     id: string,
-    result?: InteractionResult | null,
-    outcome: "answered" | "dismissed" | "superseded" | "unknown" = "unknown",
+    result: InteractionResult | null,
+    options?: { readonly reviewHistory?: unknown },
   ) {
-    this.live.delete(id);
     const row = this.db
       .prepare("SELECT thread_id, status FROM ws_question WHERE id = ?")
       .get(id) as { thread_id: string; status: string } | undefined;
-    const wasPending = row?.status === "pending" || row?.status === "sending";
-    const where =
-      outcome === "answered"
-        ? "WHERE id = ?"
-        : "WHERE id = ? AND status IN ('pending', 'sending')";
+    if (!row) return;
+    const wasPending = row.status === "pending" || row.status === "sending";
     if (result && "kind" in result && result.kind === "pull-request-review")
       result = prReviewToolResultSchema.parse(result);
     else if (result && "kind" in result && result.kind === "review-triage")
       result = reviewTriageToolResultSchema.parse(result);
     const updated = this.db
       .prepare(
-        `UPDATE ws_question SET status = 'resolved', result = ?, outcome = ? ${where}`,
+        "UPDATE ws_question SET status = 'resolved', result = ?, outcome = 'answered' WHERE id = ?",
       )
-      .run(result ? JSON.stringify(result) : null, outcome, id);
+      .run(result ? JSON.stringify(result) : null, id);
     if (updated.changes) {
-      if (result && "kind" in result && result.kind === "pull-request-review") {
-        const target =
-          row ??
-          (this.db
-            .prepare("SELECT thread_id FROM ws_question WHERE id=?")
-            .get(id) as { thread_id: string });
+      if (options?.reviewHistory !== undefined) {
+        this.db
+          .prepare("UPDATE ws_question SET review_history=? WHERE id=?")
+          .run(JSON.stringify(options.reviewHistory), id);
+      } else if (
+        result &&
+        "kind" in result &&
+        result.kind === "pull-request-review"
+      ) {
         const record = prReviewResultRecord(
           result,
-          this.reviews.get(target.thread_id, result.session),
+          this.reviews.get(row.thread_id, result.session),
         );
         this.db
           .prepare("UPDATE ws_question SET review_history=? WHERE id=?")
@@ -1175,30 +1100,19 @@ export class QuestionStore {
         "kind" in result &&
         result.kind === "review-triage"
       ) {
-        const target =
-          row ??
-          (this.db
-            .prepare("SELECT thread_id FROM ws_question WHERE id=?")
-            .get(id) as { thread_id: string });
         const record = reviewTriageResultRecord(
           result,
-          this.triages.get(target.thread_id, result.session),
+          this.triages.get(row.thread_id, result.session),
         );
         this.db
           .prepare("UPDATE ws_question SET review_history=? WHERE id=?")
           .run(JSON.stringify(record), id);
-      } else if (!result)
-        this.closeReview(
-          id,
-          outcome === "unknown" || outcome === "answered"
-            ? "cancelled"
-            : outcome,
-        );
+      } else if (!result) {
+        this.closeReview(id, "cancelled");
+      }
     }
-    if (row) {
-      this.changed(row.thread_id);
-      if (wasPending && updated.changes) this.onPendingChange?.(row.thread_id);
-    }
+    this.changed(row.thread_id);
+    if (wasPending && updated.changes) this.onPendingChange?.(row.thread_id);
   }
 
   finishReview(
@@ -1207,7 +1121,10 @@ export class QuestionStore {
     {
       result,
       response,
-    }: Pick<ReturnType<typeof parseReviewAnswer>, "result" | "response">,
+      reviewHistory,
+    }: Pick<ReturnType<typeof parseReviewAnswer>, "result" | "response"> & {
+      readonly reviewHistory?: unknown;
+    },
   ) {
     this.db.transaction(() => {
       this.reviews.markOutcome({
@@ -1218,7 +1135,7 @@ export class QuestionStore {
         approval: result.approval,
         githubPlan: result.github,
       });
-      this.finish(id, result, "answered");
+      this.finish(id, result, { reviewHistory });
     })();
   }
 
@@ -1228,62 +1145,20 @@ export class QuestionStore {
     {
       result,
       response,
-    }: Pick<ReturnType<typeof parseReviewTriageAnswer>, "result" | "response">,
+      reviewHistory,
+    }: Pick<
+      ReturnType<typeof parseReviewTriageAnswer>,
+      "result" | "response"
+    > & { readonly reviewHistory?: unknown },
   ) {
     this.db.transaction(() => {
       this.triages.finish(threadId, result.session, result, response);
-      this.finish(id, result, "answered");
+      this.finish(id, result, { reviewHistory });
     })();
   }
 
-  /** The pending native interaction that renders this durable question. */
-  private async activeInteraction(threadId: string, id: string) {
-    const interactions = await this.bb.sdk.threads.interactions.list({
-      threadId,
-    });
-    return interactions.find(
-      (item) =>
-        item.status === "pending" &&
-        item.origin?.kind === "plugin" &&
-        item.origin.pluginId === this.bb.pluginId &&
-        isQuestionRenderer(item.origin.rendererId) &&
-        item.payload.kind === "plugin" &&
-        item.payload.data !== null &&
-        typeof item.payload.data === "object" &&
-        !Array.isArray(item.payload.data) &&
-        item.payload.data.durableId === id,
-    );
-  }
-
   async answer(threadId: string, id: string, value: unknown) {
-    const row = this.pendingRecord(threadId);
-    if (!row || row.id !== id)
-      throw new Error("This question is no longer pending");
-    if (!this.live.has(id)) return this.recover(threadId, id, value, false);
-    if (
-      row.status === "pending" &&
-      (await this.hasMovedOn(threadId, row).catch(() => false))
-    ) {
-      await this.supersede(threadId, id);
-      throw new UserError("This question was superseded by a newer turn.");
-    }
-    const interaction = await this.activeInteraction(threadId, id);
-    if (!interaction) throw new Error("This question is no longer active");
-    const payload = pendingInteractionPayloadSchema.parse(
-      JSON.parse(row.payload),
-    );
-    const parsedValue = isReviewTriagePayload(payload)
-      ? parseReviewTriageAnswer(this.triages, threadId, payload, value).response
-      : isPrReviewPayload(payload)
-        ? parseReviewAnswer(this.reviews, threadId, payload, value).response
-        : isPrApprovalPayload(payload)
-          ? prApprovalResponseSchema.parse(value)
-          : interactionResponseSchema.parse(value);
-    await this.bb.sdk.threads.interactions.respond({
-      threadId,
-      interactionId: interaction.id,
-      value: parsedValue,
-    });
+    return this.recover(threadId, id, value, false);
   }
 
   async recover(
@@ -1314,8 +1189,6 @@ export class QuestionStore {
       }
       throw new Error("This question is no longer pending");
     }
-    if (this.live.has(id))
-      throw new Error("Answer the active question card instead");
     if (dismiss) {
       // Dismissal only clears the card. The user's next message reaches the
       // agent as an ordinary turn, so nothing is sent on their behalf.
@@ -1327,27 +1200,18 @@ export class QuestionStore {
       if (!dismissed.changes)
         throw new Error("This answer is already being sent");
       this.closeReview(id, "dismissed");
-      this.live.delete(id);
       this.changed(threadId);
       this.onPendingChange?.(threadId);
       return;
     }
-    await this.deliverAnswer(threadId, id, value, { live: false });
+    await this.deliverAnswer(threadId, id, value);
   }
 
-  private async deliverAnswer(
-    threadId: string,
-    id: string,
-    value: unknown,
-    { live }: { live: boolean },
-  ) {
+  private async deliverAnswer(threadId: string, id: string, value: unknown) {
     const row = this.pendingRecord(threadId);
     if (!row || row.id !== id)
       throw new Error("This question is no longer pending");
-    if (!live && this.live.has(id))
-      throw new Error("Answer the active question card instead");
     if (
-      !live &&
       row.status === "pending" &&
       (await this.hasMovedOn(threadId, row).catch(() => false))
     ) {
@@ -1357,7 +1221,7 @@ export class QuestionStore {
     const payload = pendingInteractionPayloadSchema.parse(
       JSON.parse(row.payload),
     );
-    let afterSend: (() => void) | undefined;
+    let afterSend: ((reviewHistory: unknown) => void) | undefined;
     let needsProject = false;
     let deliver: (projectId: string | null) => Promise<{
       text: string;
@@ -1385,8 +1249,12 @@ export class QuestionStore {
         reviewHistory: reviewTriageResultRecord(result, session),
         attachments: [],
       });
-      afterSend = () =>
-        this.finishReviewTriage(id, threadId, { result, response });
+      afterSend = (reviewHistory) =>
+        this.finishReviewTriage(id, threadId, {
+          result,
+          response,
+          reviewHistory,
+        });
     } else if (isPrReviewPayload(payload)) {
       const watchByDefault = loadPrefs(this.db).pullRequests.watchByDefault;
       const { session, response, result } = parseReviewAnswer(
@@ -1407,7 +1275,8 @@ export class QuestionStore {
         reviewHistory: prReviewResultRecord(result, session),
         attachments: [],
       });
-      afterSend = () => this.finishReview(id, threadId, { result, response });
+      afterSend = (reviewHistory) =>
+        this.finishReview(id, threadId, { result, response, reviewHistory });
     } else if (isPrApprovalPayload(payload)) {
       const submitted = prApprovalResponseSchema.parse(value);
       if (
@@ -1529,8 +1398,8 @@ export class QuestionStore {
           ...extraInputs,
         ],
       });
-      if (afterSend) afterSend();
-      else this.finish(id, result, "answered");
+      if (afterSend) afterSend(reviewHistory);
+      else this.finish(id, result);
     } catch (error) {
       if (!this.disposed) {
         this.db

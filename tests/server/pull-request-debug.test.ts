@@ -232,7 +232,6 @@ describe("collectPullRequestDebugSnapshot", () => {
         ],
       },
       "turn_1",
-      { live: false },
     );
 
     const githubContext = new GitHubContextFetcher({
