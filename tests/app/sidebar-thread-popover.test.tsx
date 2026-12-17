@@ -670,6 +670,18 @@ describe("sidebar thread row hover detail popover", () => {
         tree: {
           workstreams: [workstream("ws_plugins", "bb Plugins", null)],
           groups: { sec_a: "ws_plugins" },
+          categories: {
+            ws_plugins: {
+              id: "gen_plugins",
+              categories: [
+                {
+                  id: "cat_deploy",
+                  name: "Deployments",
+                  threadIds: ["b1"],
+                },
+              ],
+            },
+          },
         },
         recaps: {
           b1: {
@@ -683,7 +695,7 @@ describe("sidebar thread row hover detail popover", () => {
               "Create a new token in Vercel team settings",
               "Save it as VERCEL_TOKEN in repository secrets",
             ],
-            review: [],
+            review: ["Check preview deployment URL", "Verify token scope"],
             links: [],
           },
         },
@@ -769,6 +781,8 @@ describe("sidebar thread row hover detail popover", () => {
     )!;
     expect(header).not.toBeNull();
     expect(header.textContent).toContain("bb Plugins");
+    expect(header.textContent).toContain("Deployments");
+    expect(blockedCard.textContent).not.toContain("2 steps");
 
     const footer = blockedCard.querySelector(
       "[data-ws-thread-popover-footer]",

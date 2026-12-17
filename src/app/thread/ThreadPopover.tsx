@@ -208,35 +208,44 @@ function threadPopoverPrCue(pr: TrackedPullRequest): string | null {
 
 function WorkstreamHeaderLabel({
   name,
+  category,
   color,
   prefixColor,
 }: {
   name: string;
+  category?: string | null;
   color: WorkstreamColor | null;
   prefixColor?: WorkstreamColor;
 }) {
   return (
     <span
-      className="flex min-w-0 items-center gap-1.5"
+      className="flex min-w-0 items-start gap-1.5"
       style={color ? (workstreamColorStyle(color) as CSSProperties) : undefined}
     >
       <span
         aria-hidden="true"
         className={cn(
-          "inline-flex shrink-0 items-center",
+          "inline-flex h-4 shrink-0 items-center",
           color ? "ws-workstream-name" : "text-muted-foreground",
         )}
       >
         <Icon name={WORKSTREAM_ICON} className="size-3.5" />
       </span>
-      <WorkstreamName
-        name={name}
-        accent={Boolean(color)}
-        muted={!color}
-        showSeparator
-        prefixColor={prefixColor}
-        className="min-w-0 text-[12px] font-medium leading-4"
-      />
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <WorkstreamName
+          name={name}
+          accent={Boolean(color)}
+          muted={!color}
+          showSeparator
+          prefixColor={prefixColor}
+          className="min-w-0 text-[12px] font-medium leading-4"
+        />
+        {category ? (
+          <span className="min-w-0 truncate text-[12px] font-normal leading-4 text-muted-foreground">
+            {category}
+          </span>
+        ) : null}
+      </span>
     </span>
   );
 }
@@ -415,7 +424,6 @@ export function ThreadPopoverBody({
       ? []
       : rawUnblockSteps;
   const distinctGoal = cleanDistinct(analysis?.goal, title, summary);
-  const reviewCount = !isArchived && recap ? recap.review.length : 0;
 
   const visiblePrs = linkedPrs.slice(0, MAX_LINKED_PRS);
   const extraPrs = linkedPrs.length - visiblePrs.length;
@@ -431,12 +439,13 @@ export function ThreadPopoverBody({
       <div className="px-3.5 py-3">
         {hasTopLine ? (
           <div
-            className="flex items-center justify-between gap-3"
+            className="flex items-start justify-between gap-3"
             data-ws-thread-popover-header=""
           >
             {workstreamName ? (
               <WorkstreamHeaderLabel
                 name={workstreamName}
+                category={categoryName}
                 color={workstreamColor}
                 prefixColor={prefixColor}
               />
@@ -446,7 +455,7 @@ export function ThreadPopoverBody({
               </span>
             )}
             {age ? (
-              <span className="shrink-0 tabular-nums text-muted-foreground">
+              <span className="shrink-0 leading-4 tabular-nums text-muted-foreground">
                 {age}
               </span>
             ) : null}
@@ -507,20 +516,6 @@ export function ThreadPopoverBody({
           <p className="ws-pr-popover-wrap m-0 mt-1.5 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
             <span className="mr-1 font-medium text-foreground">Goal</span>
             <MentionText text={distinctGoal} />
-          </p>
-        ) : null}
-
-        {categoryName ? (
-          <p className="m-0 mt-1.5 truncate text-muted-foreground">
-            <span className="mr-1 font-medium text-foreground">Category</span>
-            {categoryName}
-          </p>
-        ) : null}
-
-        {reviewCount > 0 ? (
-          <p className="m-0 mt-1.5 tabular-nums text-muted-foreground">
-            <span className="mr-1 font-medium text-foreground">Review</span>
-            {reviewCount} {reviewCount === 1 ? "step" : "steps"}
           </p>
         ) : null}
 
