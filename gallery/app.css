@@ -383,11 +383,20 @@
 }
 
 .gallery-stage-canvas {
+  position: relative;
   min-width: 0;
   overflow: clip;
   padding: 36px 40px;
   border-top: 1px solid var(--gallery-mat-rule);
   border-bottom: 1px solid var(--gallery-mat-rule);
+  background: var(--background);
+}
+
+.gallery-stage-canvas:not([data-flush="true"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background-color: var(--gallery-canvas);
   background-image: repeating-linear-gradient(
     -45deg,
@@ -396,31 +405,42 @@
     var(--gallery-hatch) 10px,
     var(--gallery-hatch) 11px
   );
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 0, #000 10px, transparent 38px),
+    linear-gradient(to top, #000 0, #000 10px, transparent 38px),
+    linear-gradient(to right, #000 0, #000 12px, transparent 42px),
+    linear-gradient(to left, #000 0, #000 12px, transparent 42px);
+  mask-image:
+    linear-gradient(to bottom, #000 0, #000 10px, transparent 38px),
+    linear-gradient(to top, #000 0, #000 10px, transparent 38px),
+    linear-gradient(to right, #000 0, #000 12px, transparent 42px),
+    linear-gradient(to left, #000 0, #000 12px, transparent 42px);
 }
 
 .gallery-stage[data-size="lg"] .gallery-stage-canvas:not([data-flush="true"]) {
-  padding: 44px 44px;
+  padding: 44px 48px;
+}
+
+.gallery-stage[data-size="lg"]
+  .gallery-stage-canvas:not([data-flush="true"])::before {
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 0, #000 12px, transparent 44px),
+    linear-gradient(to top, #000 0, #000 12px, transparent 44px),
+    linear-gradient(to right, #000 0, #000 14px, transparent 48px),
+    linear-gradient(to left, #000 0, #000 14px, transparent 48px);
+  mask-image:
+    linear-gradient(to bottom, #000 0, #000 12px, transparent 44px),
+    linear-gradient(to top, #000 0, #000 12px, transparent 44px),
+    linear-gradient(to right, #000 0, #000 14px, transparent 48px),
+    linear-gradient(to left, #000 0, #000 14px, transparent 48px);
 }
 
 .gallery-stage .gallery-stage-canvas[data-flush="true"] {
   padding: 0;
 }
 
-.gallery-specimen-well {
-  width: 100%;
-  min-width: 0;
-  border-radius: var(--radius);
-  background: var(--background);
-  box-shadow: 0 0 24px 14px var(--background);
-}
-
-.gallery-stage-canvas[data-align="center"] .gallery-specimen-well {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
 .gallery-specimen-container {
+  position: relative;
   container-type: inline-size;
   width: 100%;
   min-width: 0;
@@ -716,15 +736,41 @@
 }
 
 .gallery-variants > .gallery-variant {
+  position: relative;
   overflow: clip;
-  padding: 20px 26px 28px;
+  padding: 20px 28px 30px;
   border-right: 1px dashed var(--gallery-mat-cell-rule);
   border-bottom: 1px dashed var(--gallery-mat-cell-rule);
+  background: var(--background);
+}
+
+.gallery-variants > .gallery-variant::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--gallery-canvas);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0,
+    transparent 10px,
+    var(--gallery-hatch) 10px,
+    var(--gallery-hatch) 11px
+  );
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 0, #000 22px, transparent 48px),
+    linear-gradient(to top, #000 0, #000 8px, transparent 30px),
+    linear-gradient(to right, #000 0, #000 8px, transparent 28px),
+    linear-gradient(to left, #000 0, #000 8px, transparent 28px);
+  mask-image:
+    linear-gradient(to bottom, #000 0, #000 22px, transparent 48px),
+    linear-gradient(to top, #000 0, #000 8px, transparent 30px),
+    linear-gradient(to right, #000 0, #000 8px, transparent 28px),
+    linear-gradient(to left, #000 0, #000 8px, transparent 28px);
 }
 
 .gallery-variant-heading {
   position: relative;
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -749,16 +795,9 @@
 }
 
 .gallery-variant-body {
+  position: relative;
   min-width: 0;
   width: 100%;
-}
-
-.gallery-variants > .gallery-variant > .gallery-variant-body {
-  width: 100%;
-  min-width: 0;
-  border-radius: var(--radius);
-  background: var(--background);
-  box-shadow: 0 0 18px 10px var(--background);
 }
 
 /* Labeled specimen table for compact inline variants */
@@ -811,10 +850,20 @@
 }
 
 .gallery-variant-table-specimen {
+  position: relative;
   overflow: clip;
-  padding: 16px 24px;
+  padding: 14px 24px;
   border-left: 1px dashed var(--gallery-mat-cell-rule);
   border-right: 1px dashed var(--gallery-mat-cell-rule);
+  background: var(--background);
+  vertical-align: middle;
+}
+
+.gallery-variant-table-specimen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background-color: var(--gallery-canvas);
   background-image: repeating-linear-gradient(
     -45deg,
@@ -823,7 +872,16 @@
     var(--gallery-hatch) 10px,
     var(--gallery-hatch) 11px
   );
-  vertical-align: middle;
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 0, #000 3px, transparent 14px),
+    linear-gradient(to top, #000 0, #000 3px, transparent 14px),
+    linear-gradient(to right, #000 0, #000 6px, transparent 22px),
+    linear-gradient(to left, #000 0, #000 6px, transparent 22px);
+  mask-image:
+    linear-gradient(to bottom, #000 0, #000 3px, transparent 14px),
+    linear-gradient(to top, #000 0, #000 3px, transparent 14px),
+    linear-gradient(to right, #000 0, #000 6px, transparent 22px),
+    linear-gradient(to left, #000 0, #000 6px, transparent 22px);
 }
 
 .gallery-variant-table tbody td:last-child.gallery-variant-table-specimen {
@@ -831,15 +889,12 @@
 }
 
 .gallery-variant-table-cell {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
   min-width: 0;
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--background);
-  box-shadow: 0 0 12px 8px var(--background);
 }
 
 .gallery-variant-table-note {

@@ -164,11 +164,7 @@ export function Stage({
           role={label ? "region" : undefined}
           aria-label={label}
         >
-          {flush ? (
-            children
-          ) : (
-            <div className="gallery-specimen-well">{children}</div>
-          )}
+          {children}
         </div>
       </div>
       {hasFooter && (
