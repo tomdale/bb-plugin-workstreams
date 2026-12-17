@@ -4892,15 +4892,24 @@ function PullRequestModule({
   useLayoutEffect(() => {
     const wasClosing = prevClosingRef.current;
     prevClosingRef.current = closing;
-    if (wasClosing && !closing && collapsed) {
+    if (!closing) {
       cardRef.current?.removeAttribute("data-ghpr-inline-reveal");
-      if (inlineSummaryRevealedRef.current) {
+      if (!collapsed) {
+        const anim = summaryAnimRef.current;
+        if (anim) {
+          summaryAnimRef.current = null;
+          anim.cancel();
+        }
         inlineSummaryRevealedRef.current = false;
-      } else {
-        summaryAnimRef.current?.cancel();
-        summaryAnimRef.current = fadeInDisclosurePreview(
-          collapsedSummaryRef.current,
-        );
+      } else if (wasClosing) {
+        if (inlineSummaryRevealedRef.current) {
+          inlineSummaryRevealedRef.current = false;
+        } else {
+          summaryAnimRef.current?.cancel();
+          summaryAnimRef.current = fadeInDisclosurePreview(
+            collapsedSummaryRef.current,
+          );
+        }
       }
     }
   }, [closing, collapsed]);
@@ -4927,16 +4936,18 @@ function PullRequestModule({
       calm: boolean;
     }) => {
       cancelSummaryAnim();
-      // When the collapsed summary fits on the existing header line without
-      // adding height, cross-fade it in across the second half of the body
-      // collapse so it arrives as part of the same motion instead of popping
-      // in after the card stops moving.
-      if (targetHeight < 1 && !calm) {
+      // Reveal the collapsed summary in place (on both single-line and wrapped
+      // two-line headers; AnimatedCollapse overlaps wrapped header growth with
+      // a matching negative top margin) and fade it in across the collapse
+      // tail. Wrapped headers wait until 65% of duration (just as the body's
+      // 70% opacity fade clears) so two lines of text never share pixels.
+      if (!calm) {
         cardRef.current?.setAttribute("data-ghpr-inline-reveal", "");
         inlineSummaryRevealedRef.current = true;
+        const delayRatio = targetHeight >= 1 ? 0.65 : 0.45;
         summaryAnimRef.current = fadeInDisclosurePreview(
           collapsedSummaryRef.current,
-          { delay: Math.round(duration * 0.45) },
+          { delay: Math.round(duration * delayRatio) },
         );
       }
     },
@@ -4960,13 +4971,11 @@ function PullRequestModule({
 
   const toggleCollapsed = () => {
     if (collapsed) {
-      cancelSummaryAnim();
       closedHeaderHeightRef.current =
         headerRef.current?.getBoundingClientRect().height ?? null;
       setClosing(false);
       setCollapsed(false);
     } else {
-      cancelSummaryAnim();
       closedHeaderHeightRef.current = null;
       setClosing(canAnimateDisclosures());
       setCollapsed(true);
@@ -5077,7 +5086,9 @@ function PullRequestModule({
 
       <AnimatedCollapse
         open={!collapsed}
+        className="ws-ghpr-collapse"
         getCloseHeight={getCloseHeight}
+        overlapCloseTarget
         getOpenFromHeight={getOpenFromHeight}
         onCloseStart={handleCloseStart}
         onCloseComplete={handleCloseComplete}

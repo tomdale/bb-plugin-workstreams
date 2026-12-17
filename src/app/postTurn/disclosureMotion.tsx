@@ -494,6 +494,7 @@ export function AnimatedCollapse({
   className,
   children,
   getCloseHeight,
+  overlapCloseTarget = false,
   getOpenFromHeight,
   onCloseStart,
   onCloseComplete,
@@ -503,6 +504,8 @@ export function AnimatedCollapse({
   children: ReactNode;
   /** Optional target height (px) when closing so sibling UI can settle without a layout jump. */
   getCloseHeight?: () => number;
+  /** When true, applies `marginTop: -targetHeight` during close so a taller sibling header can reveal in place without shifting the collapsing body downward. */
+  overlapCloseTarget?: boolean;
   /** Optional starting height (px) when opening after sibling UI shrinks. */
   getOpenFromHeight?: () => number;
   /** Called synchronously before paint when a close animation starts. */
@@ -646,11 +649,23 @@ export function AnimatedCollapse({
         );
       } else {
         closeDuration = disclosureCloseMs(delta);
+        const overlapMargin =
+          overlapCloseTarget && toHeight > 0
+            ? { marginTop: px(-toHeight) }
+            : {};
         animations.push(
           el.animate(
             [
-              { height: px(fromHeight), overflow: "clip" },
-              { height: px(toHeight), overflow: "clip" },
+              {
+                height: px(fromHeight),
+                ...overlapMargin,
+                overflow: "clip",
+              },
+              {
+                height: px(toHeight),
+                ...overlapMargin,
+                overflow: "clip",
+              },
             ],
             { duration: closeDuration, easing: EASE_IN_OUT, fill: "forwards" },
           ),
@@ -682,7 +697,7 @@ export function AnimatedCollapse({
         setPresent(false);
       };
     }
-  }, [cancelRunning, open, present]);
+  }, [cancelRunning, open, overlapCloseTarget, present]);
 
   if (!present) return null;
 

@@ -2248,32 +2248,54 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         running = false;
 
         const collapseHeights: number[] = [];
-        const closingSummaryDisplays: string[] = [];
+        const closingSummaryOpacities: number[] = [];
+        const overlapPairs: Array<{ bodyOp: number; sumOp: number }> = [];
         running = true;
         tick = () => {
           collapseHeights.push(section.getBoundingClientRect().height);
           const summary = section.querySelector<HTMLElement>(
             "[data-ghpr-collapsed-summary]",
           );
+          const body = section.querySelector<HTMLElement>(
+            "[data-ghpr-content]",
+          )?.parentElement;
           if (section.hasAttribute("data-ghpr-closing") && summary) {
-            closingSummaryDisplays.push(getComputedStyle(summary).display);
+            const style = getComputedStyle(summary);
+            const sumOp = style.display === "none" ? 0 : Number(style.opacity);
+            closingSummaryOpacities.push(sumOp);
+            if (body) {
+              overlapPairs.push({
+                bodyOp: Number(getComputedStyle(body).opacity),
+                sumOp,
+              });
+            }
           }
           if (running) requestAnimationFrame(tick);
         };
         collapseHeights.push(section.getBoundingClientRect().height);
         requestAnimationFrame(tick);
         toggle.click();
-        await new Promise((r) => setTimeout(r, 480));
+        await new Promise((r) => setTimeout(r, 520));
         running = false;
 
         return {
           expandHeights,
           collapseHeights,
-          closingSummaryDisplays: [...new Set(closingSummaryDisplays)],
+          closingSummaryOpacities,
+          overlapPairs,
         };
       });
 
-      expect(narrowCycle.closingSummaryDisplays).toEqual(["none"]);
+      // Wrapped narrow header begins fading in during the collapse tail (no
+      // dead pause waiting for settle) while avoiding double-exposed text
+      // while the body is still visibly opaque.
+      expect(narrowCycle.closingSummaryOpacities[0]).toBe(0);
+      expect(narrowCycle.closingSummaryOpacities.some((op) => op > 0.05)).toBe(
+        true,
+      );
+      for (const pair of narrowCycle.overlapPairs) {
+        expect(pair.bodyOp > 0.15 && pair.sumOp > 0.1).toBe(false);
+      }
       expect(narrowCycle.expandHeights.at(-1)!).toBeGreaterThan(
         narrowCycle.expandHeights[0]! + 50,
       );

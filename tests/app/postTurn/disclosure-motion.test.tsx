@@ -340,6 +340,7 @@ describe("disclosureMotion", () => {
           <AnimatedCollapse
             open={open}
             getCloseHeight={() => 20}
+            overlapCloseTarget
             getOpenFromHeight={() => 20}
             onCloseStart={onCloseStart}
             onCloseComplete={onCloseComplete}
@@ -353,6 +354,10 @@ describe("disclosureMotion", () => {
     const view = render(<Harness />);
     fireEvent.click(view.getByRole("button", { name: "Toggle" }));
     expect(effects[0]?.frames.map((f) => f.height)).toEqual(["180px", "20px"]);
+    expect(effects[0]?.frames.map((f) => f.marginTop)).toEqual([
+      "-20px",
+      "-20px",
+    ]);
     expect(onCloseStart).toHaveBeenCalledWith({
       duration: disclosureCloseMs(160),
       targetHeight: 20,
