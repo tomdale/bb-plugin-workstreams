@@ -1310,15 +1310,15 @@ button.ws-sha-chip:focus-visible,
 .ws-thread-pop-category {
   color: color-mix(
     in oklab,
-    var(--ws-color-light, var(--muted-foreground)) 65%,
+    var(--ws-color-light, var(--muted-foreground)) 50%,
     var(--foreground)
   );
 }
 .dark .ws-thread-pop-category {
   color: color-mix(
     in oklab,
-    var(--ws-color-dark, var(--muted-foreground)) 65%,
-    var(--muted-foreground)
+    var(--ws-color-dark, var(--muted-foreground)) 68%,
+    var(--popover)
   );
 }
 .ws-thread-pop-steps {
