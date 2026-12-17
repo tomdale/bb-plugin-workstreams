@@ -115,8 +115,13 @@ export function buildReviewTriageToolResult(
 
     const rawReply =
       entry.reply ?? session.decisions[entry.id]?.reply ?? stored.reply;
+    const includeReply =
+      entry.decision === "reply" ||
+      (entry.decision === "discuss" &&
+        Boolean(session.pullRequest) &&
+        entry.reply !== undefined);
     const normalizedReply =
-      entry.decision === "reply" && rawReply
+      includeReply && rawReply
         ? {
             body: rawReply.body,
             resolveThread: Boolean(
@@ -182,7 +187,6 @@ export function buildReviewTriageToolResult(
     outcome === "confirm"
       ? buildReviewTriageGithubPlan({
           pullRequest: session.pullRequest,
-          storedItems: session.items,
           resultItems: items,
         })
       : undefined;
@@ -257,11 +261,37 @@ export function formatDeliveredReviewTriageMessage(
     lines.push(
       `Outcome: discuss — ${result.title}${prSuffix} (session \`${result.session}\`) — do not post replies or edit code yet.`,
     );
+    const discussedIds = new Set(
+      result.items.filter((i) => i.decision === "discuss").map((i) => i.id),
+    );
+    const decidedCounts = {
+      fix: result.counts.fix,
+      reply: result.counts.reply,
+      defer: result.counts.defer,
+      skip: result.counts.skip,
+    };
+    if (
+      decidedCounts.fix +
+        decidedCounts.reply +
+        decidedCounts.defer +
+        decidedCounts.skip ===
+      0
+    ) {
+      for (const item of session.items) {
+        if (discussedIds.has(item.id)) continue;
+        const saved = session.decisions[item.id];
+        if (!saved || saved.revision !== item.revision) continue;
+        if (saved.decision === "fix") decidedCounts.fix += 1;
+        else if (saved.decision === "reply") decidedCounts.reply += 1;
+        else if (saved.decision === "defer") decidedCounts.defer += 1;
+        else if (saved.decision === "skip") decidedCounts.skip += 1;
+      }
+    }
     const decided: string[] = [];
-    if (result.counts.fix > 0) decided.push(`${result.counts.fix} fix`);
-    if (result.counts.reply > 0) decided.push(`${result.counts.reply} reply`);
-    if (result.counts.defer > 0) decided.push(`${result.counts.defer} defer`);
-    if (result.counts.skip > 0) decided.push(`${result.counts.skip} skip`);
+    if (decidedCounts.fix > 0) decided.push(`${decidedCounts.fix} fix`);
+    if (decidedCounts.reply > 0) decided.push(`${decidedCounts.reply} reply`);
+    if (decidedCounts.defer > 0) decided.push(`${decidedCounts.defer} defer`);
+    if (decidedCounts.skip > 0) decided.push(`${decidedCounts.skip} skip`);
     if (decided.length > 0) {
       lines.push(`Decided so far: ${decided.join(", ")}.`);
     }

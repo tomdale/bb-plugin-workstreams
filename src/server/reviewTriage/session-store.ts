@@ -104,6 +104,29 @@ export class ReviewTriageSessionStore {
     );
   }
 
+  orphaned(threadId: string): ReviewTriageSession[] {
+    const rows = this.db
+      .prepare(
+        `SELECT data_json FROM ws_review_triage_session s
+      WHERE thread_id=? AND status='awaiting_review' AND NOT EXISTS (
+        SELECT 1 FROM ws_question q WHERE q.thread_id=s.thread_id AND q.status IN ('pending','sending')
+        AND json_extract(q.payload,'$.session')=s.session)`,
+      )
+      .all(threadId);
+    return rows.map((row) => this.decode(row)!);
+  }
+
+  dismissOrphaned(
+    threadId: string,
+    matches: (s: ReviewTriageSession) => boolean = () => true,
+  ): boolean {
+    const abandoned = this.orphaned(threadId).filter(matches);
+    for (const s of abandoned) {
+      this.persist({ ...s, status: "dismissed", hidden: false });
+    }
+    return abandoned.length > 0;
+  }
+
   deleteByThread(threadId: string): void {
     this.db
       .prepare("DELETE FROM ws_review_triage_session WHERE thread_id=?")
@@ -230,9 +253,17 @@ export class ReviewTriageSessionStore {
     if (decision) {
       const stored = current.items.find((item) => item.id === decision.itemId);
       if (!stored) throw new Error("Unknown triage item");
+      // Ignore stale debounced saves from an earlier item revision so a late
+      // request cannot clobber decisions recorded against the current revision.
+      if (
+        decision.revision !== undefined &&
+        decision.revision !== stored.revision
+      ) {
+        return current;
+      }
       next.decisions[decision.itemId] = {
         ...decision,
-        revision: decision.revision ?? stored.revision,
+        revision: stored.revision,
         updatedAt: Date.now(),
       };
     }
@@ -256,6 +287,7 @@ export class ReviewTriageSessionStore {
           itemId: item.id,
           decision: item.decision,
           revision: stored.revision,
+          ...(current.decisions[item.id]?.restored ? { restored: true } : {}),
           ...(item.reply ? { reply: item.reply } : {}),
           ...(item.feedback ? { feedback: item.feedback } : {}),
           ...(item.feedbackScope ? { feedbackScope: item.feedbackScope } : {}),

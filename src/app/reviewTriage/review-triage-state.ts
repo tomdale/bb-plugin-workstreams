@@ -131,7 +131,9 @@ export function toDecisionInput(
     decision: draft.decision,
     revision: item.revision,
     ...(draft.restored ? { restored: true } : {}),
-    ...(draft.reply.body.length > 0 || draft.reply.resolveThread
+    ...(draft.reply.body.length > 0 ||
+    draft.reply.resolveThread ||
+    item.reply !== undefined
       ? { reply: draft.reply }
       : {}),
     ...(draft.feedback.trim().length > 0

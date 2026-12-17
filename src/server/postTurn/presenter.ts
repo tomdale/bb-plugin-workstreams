@@ -18,6 +18,7 @@
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { splitCommitHashes } from "../../domain/commitHash.ts";
+import { DELIVERED_CARD_TOOLS } from "../../domain/deliveredCard.ts";
 import {
   checkEnhancedResponseCompleteness,
   isEnhancedResponseDocument,
@@ -70,17 +71,14 @@ const SHORT_PLAIN_SKIP_CHARS = 450;
 const SHORT_WAITING_SKIP_CHARS = 800;
 const SHORT_HANDOFF_SKIP_CHARS = 800;
 
-const INTERACTIVE_CARD_TOOLS = new Set([
-  "AskUserQuestion",
-  "RequestPullRequestApproval",
-  "RequestPullRequestReviewApproval",
-]);
+const INTERACTIVE_CARD_TOOLS = new Set<string>(DELIVERED_CARD_TOOLS);
 const SHORT_INTERACTIVE_ACK_CHARS = 200;
 const INTERACTIVE_STRUCTURE = /^\s*(?:[-*+]|\d+\.)\s|^\s*#{1,6}\s|\|[^\n|]+\|/m;
 const DIRECTORY_SWITCH_TOOL = "update_environment_directory";
 const RECAP_TOOL = "WorkstreamsRecap";
-const CARD_RELOAD_RETRY_PROMPT =
-  /^Your earlier (?:AskUserQuestion|RequestPullRequestApproval|RequestPullRequestReviewApproval) tool call failed:/;
+const CARD_RELOAD_RETRY_PROMPT = new RegExp(
+  `^Your earlier (?:${DELIVERED_CARD_TOOLS.join("|")}) tool call failed:`,
+);
 
 /**
  * Returns a skip reason when a turn only performed a mechanical handoff

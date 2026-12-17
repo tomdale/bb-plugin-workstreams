@@ -360,6 +360,10 @@ export class QuestionStore {
       threadId,
       (s) => !isPrReviewPayload(payload) || s.session !== payload.session,
     );
+    this.triages.dismissOrphaned(
+      threadId,
+      (s) => !isReviewTriagePayload(payload) || s.session !== payload.session,
+    );
     const id = randomUUID();
     this.db
       .prepare(
@@ -749,7 +753,9 @@ export class QuestionStore {
     input: { text: string };
   }): Promise<boolean> {
     if (isNonSupersedingRequest(ctx.input.text)) return false;
-    const closed = this.reviews.dismissOrphaned(ctx.thread.id);
+    const closed =
+      this.reviews.dismissOrphaned(ctx.thread.id) ||
+      this.triages.dismissOrphaned(ctx.thread.id);
     return (await this.supersede(ctx.thread.id)) || closed;
   }
 
@@ -778,6 +784,21 @@ export class QuestionStore {
                 s.updatedAt === orphan.updatedAt,
             ) || closed;
       }
+      for (const orphan of this.triages.orphaned(threadId)) {
+        if (
+          await this.hasMovedOn(threadId, {
+            turn_id: null,
+            created_at: orphan.updatedAt,
+          })
+        )
+          closed =
+            this.triages.dismissOrphaned(
+              threadId,
+              (s) =>
+                s.session === orphan.session &&
+                s.updatedAt === orphan.updatedAt,
+            ) || closed;
+      }
       if (row && (await this.hasMovedOn(threadId, row)))
         return await this.supersede(threadId, row.id);
     } catch {
@@ -793,7 +814,9 @@ export class QuestionStore {
    * finished that turn with a blocked recap).
    */
   async onRecap(threadId: string, turnId: string | null): Promise<boolean> {
-    const closed = this.reviews.dismissOrphaned(threadId);
+    const closed =
+      this.reviews.dismissOrphaned(threadId) ||
+      this.triages.dismissOrphaned(threadId);
     const row = this.pendingRow(threadId);
     if (!row) return closed;
     if (turnId !== null && row.turn_id !== null) {
@@ -817,7 +840,8 @@ export class QuestionStore {
     const rows = this.db
       .prepare(
         `SELECT thread_id FROM ws_question WHERE status = 'pending'
-         UNION SELECT thread_id FROM ws_pr_review_session WHERE status IN ('streaming','awaiting_review')`,
+         UNION SELECT thread_id FROM ws_pr_review_session WHERE status IN ('streaming','awaiting_review')
+         UNION SELECT thread_id FROM ws_review_triage_session WHERE status = 'awaiting_review'`,
       )
       .all() as { thread_id: string }[];
     for (const { thread_id } of rows) {

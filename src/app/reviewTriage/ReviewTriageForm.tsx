@@ -149,14 +149,17 @@ function useCodeCache(
   const ensure = useCallback((item: ReviewTriageStoredItem, path?: string) => {
     const filePath = path ?? item.location?.path;
     if (!filePath) return;
-    const key = codeKey(item, headRef.current, path);
+    const requestHead = headRef.current;
+    const key = codeKey(item, requestHead, path);
     if (cache.current.has(key) || inflight.current.has(key)) return;
     inflight.current.add(key);
     void load
       .current(item.id, path)
       .then((code) => {
         cache.current.set(key, { code, error: false });
-        byPath.current.set(filePath, code);
+        if (!code.error && headRef.current === requestHead) {
+          byPath.current.set(filePath, code);
+        }
       })
       .catch(() => {
         cache.current.set(key, { code: null, error: true });
@@ -366,7 +369,12 @@ export function ReviewTriageForm({
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTimersRef = useRef(
+    new Map<
+      string,
+      { timer: ReturnType<typeof setTimeout>; run: () => void }
+    >(),
+  );
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const syncedRevisions = useRef(
@@ -420,20 +428,48 @@ export function ReviewTriageForm({
   }, [holdKey]);
 
   useEffect(() => {
+    const timers = saveTimersRef.current;
     return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      for (const pending of timers.values()) {
+        clearTimeout(pending.timer);
+        pending.run();
+      }
+      timers.clear();
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
     };
   }, []);
+
+  // Fill any newly appended session items during render so children like
+  // TriageRail and TriageConfirmStep never read undefined before the sync
+  // effect runs.
+  const effectiveDrafts = useMemo(() => {
+    let missing = false;
+    for (const item of session.items) {
+      if (!Object.hasOwn(drafts, item.id)) {
+        missing = true;
+        break;
+      }
+    }
+    if (!missing) return drafts;
+    const filled: Record<string, TriageItemDraft> = { ...drafts };
+    for (const item of session.items) {
+      if (!Object.hasOwn(filled, item.id)) {
+        filled[item.id] = effectiveDraft(
+          session,
+          item,
+          session.decisions[item.id],
+        );
+      }
+    }
+    return filled;
+  }, [drafts, session]);
 
   const current = useMemo(() => {
     if (step.kind !== "item") return null;
     return session.items.find((item) => item.id === step.id) ?? null;
   }, [session.items, step]);
 
-  const currentDraft = current
-    ? (drafts[current.id] ?? effectiveDraft(session, current))
-    : null;
+  const currentDraft = current ? effectiveDrafts[current.id]! : null;
 
   const head = session.pullRequest?.headSha ?? "workspace";
   const codeCache = useCodeCache(loadCode, head);
@@ -448,19 +484,22 @@ export function ReviewTriageForm({
 
   const currentCodeEntry = current?.location ? codeCache.read(current) : null;
   const displayCode = current?.location
-    ? (currentCodeEntry?.code ?? codeCache.lastFor(current.location.path))
+    ? (currentCodeEntry?.code ??
+      (currentCodeEntry?.error
+        ? null
+        : codeCache.lastFor(current.location.path)))
     : null;
   const codeLoading = Boolean(
     expanded && current?.location && currentCodeEntry === null,
   );
 
   const counts = useMemo(
-    () => triageCounts(session, drafts),
-    [session, drafts],
+    () => triageCounts(session, effectiveDrafts),
+    [session, effectiveDrafts],
   );
   const firstUndecided = useMemo(
-    () => firstUndecidedId(session, drafts),
-    [session, drafts],
+    () => firstUndecidedId(session, effectiveDrafts),
+    [session, effectiveDrafts],
   );
   const doneCount = decidedCount(counts);
 
@@ -476,17 +515,22 @@ export function ReviewTriageForm({
       draft: TriageItemDraft,
       immediate = true,
     ) => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
+      const existing = saveTimersRef.current.get(item.id);
+      if (existing) {
+        clearTimeout(existing.timer);
+        saveTimersRef.current.delete(item.id);
       }
       const run = () => {
+        saveTimersRef.current.delete(item.id);
         void saveDraft({ decision: toDecisionInput(item, draft) }).catch(
           () => {},
         );
       };
       if (immediate) run();
-      else saveTimerRef.current = setTimeout(run, TEXT_SAVE_MS);
+      else {
+        const timer = setTimeout(run, TEXT_SAVE_MS);
+        saveTimersRef.current.set(item.id, { timer, run });
+      }
     },
     [saveDraft],
   );
@@ -882,7 +926,7 @@ export function ReviewTriageForm({
 
         <TriageRail
           session={session}
-          drafts={drafts}
+          drafts={effectiveDrafts}
           step={step}
           onSelect={(nextStep) => openModal(nextStep)}
           borderless
@@ -1270,7 +1314,7 @@ export function ReviewTriageForm({
     step.kind === "confirm" ? (
       <TriageConfirmStep
         session={session}
-        drafts={drafts}
+        drafts={effectiveDrafts}
         counts={counts}
         firstUndecided={firstUndecided}
         onJump={(itemId) => select({ kind: "item", id: itemId })}
@@ -1344,7 +1388,7 @@ export function ReviewTriageForm({
       <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 lg:hidden">
         <TriageRail
           session={session}
-          drafts={drafts}
+          drafts={effectiveDrafts}
           step={step}
           onSelect={select}
           borderless
@@ -1355,7 +1399,7 @@ export function ReviewTriageForm({
         <div className="hidden min-h-0 w-64 shrink-0 border-r border-border/70 bg-surface-recessed/40 lg:flex">
           <TriageList
             session={session}
-            drafts={drafts}
+            drafts={effectiveDrafts}
             step={step}
             onSelect={select}
           />

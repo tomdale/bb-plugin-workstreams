@@ -195,7 +195,8 @@ function useCodeCache(
   );
   const ensure = useCallback(
     (finding: PrReviewStoredFinding, path?: string) => {
-      const key = codeKey(finding, headRef.current, path);
+      const requestHead = headRef.current;
+      const key = codeKey(finding, requestHead, path);
       if (cache.current.has(key) || inflight.current.has(key)) return;
       inflight.current.add(key);
       load
@@ -203,7 +204,7 @@ function useCodeCache(
         .then(
           (code) => {
             cache.current.set(key, { code, error: false });
-            if (!code.error) {
+            if (!code.error && headRef.current === requestHead) {
               byPath.current.set(
                 code.path || path || finding.orientation.path,
                 code,

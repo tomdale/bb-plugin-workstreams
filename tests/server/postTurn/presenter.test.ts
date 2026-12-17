@@ -1177,9 +1177,22 @@ describe("PostTurnPresenter", () => {
     ).toBe("The turn is a short interactive card handoff.");
     expect(
       mechanicalHandoffSkipReason({
+        text: "Opened the review triage card.",
+        turnTools: ["RequestReviewTriage"],
+      }),
+    ).toBe("The turn is a short interactive card handoff.");
+    expect(
+      mechanicalHandoffSkipReason({
         text: "Re-sent the approval card for [acme/api#88](https://github.com/acme/api/pull/88).",
         userPrompt:
           'Your earlier RequestPullRequestReviewApproval tool call failed:\n\nTool "RequestPullRequestReviewApproval" failed: plugin reloaded.',
+      }),
+    ).toBe("The turn is a short card retry after a plugin reload.");
+    expect(
+      mechanicalHandoffSkipReason({
+        text: "Re-sent the triage card.",
+        userPrompt:
+          'Your earlier RequestReviewTriage tool call failed:\n\nTool "RequestReviewTriage" failed: plugin reloaded.',
       }),
     ).toBe("The turn is a short card retry after a plugin reload.");
     // Long substantive breakdowns before a question still compose.

@@ -394,4 +394,186 @@ describe("RequestReviewTriage tool and session lifecycle", () => {
       buildReviewTriageToolResult(session, response, false).instruction,
     ).not.toContain("WatchPullRequest");
   });
+
+  it("preserves inline reply edits and decided summary during Discuss delivery", async () => {
+    const { formatDeliveredReviewTriageMessage } =
+      await import("../../../src/server/reviewTriage/translate.ts");
+    const session = reviewTriageSessionSchema.parse({
+      session: "tri-discuss-edits",
+      threadId: "t1",
+      title: "Triage comments",
+      pullRequest: PR,
+      status: "awaiting_review",
+      items: [
+        {
+          ...makeItem("flag-name", {
+            recommendedAction: "reply",
+            reply: { body: "Original draft", resolveThread: false },
+          }),
+          addedAt: 1,
+          revision: 1,
+        },
+        {
+          ...makeItem("other-item", { recommendedAction: "fix" }),
+          addedAt: 1,
+          revision: 1,
+        },
+      ],
+      decisions: {
+        "other-item": {
+          itemId: "other-item",
+          decision: "fix",
+          revision: 1,
+        },
+      },
+      hidden: false,
+      updatedAt: 1,
+    });
+    const result = buildReviewTriageToolResult(session, {
+      kind: "review-triage",
+      session: "tri-discuss-edits",
+      outcome: "discuss",
+      items: [
+        {
+          id: "flag-name",
+          decision: "discuss",
+          edited: true,
+          reply: { body: "Edited reply draft", resolveThread: true },
+          feedback: "Check wording?",
+        },
+      ],
+    });
+    expect(result.items[0]?.edited).toBe(true);
+    expect(result.items[0]?.reply).toEqual({
+      body: "Edited reply draft",
+      resolveThread: true,
+    });
+    const msg = formatDeliveredReviewTriageMessage("card-1", session, result);
+    expect(msg).toContain("Decided so far: 1 fix.");
+    expect(msg).toContain("Inline reply edits saved in card:");
+    expect(msg).toContain("Edited reply draft");
+  });
+
+  it("ignores stale draft revisions, preserves restored flag across finish, and dismisses orphaned sessions on new dispatch", async () => {
+    world = await fakeWorld();
+    const w = world;
+    const alpha = w.addSection("Alpha");
+    w.addThread("t-orphan", { sectionId: alpha.id, title: "Triage lifecycle" });
+    await w.harness.behavior.callRpc("refresh", null);
+
+    await w.harness.behavior.callAgentTool(
+      REVIEW_TRIAGE_TOOL_NAME,
+      {
+        title: "Lifecycle test",
+        pullRequest: PR,
+        items: [
+          makeItem("a", { withdrawn: true }),
+          makeItem("b", { recommendedAction: "fix" }),
+        ],
+      },
+      { threadId: "t-orphan" },
+    );
+    const active = reviewTriageSessionSchema.parse(
+      await w.harness.behavior.callRpc("review_triage_active", {
+        threadId: "t-orphan",
+      }),
+    );
+
+    // Restore withdrawn item `a` via draft save.
+    await w.harness.behavior.callRpc("review_triage_save_draft", {
+      threadId: "t-orphan",
+      session: active.session,
+      decision: {
+        itemId: "a",
+        decision: "discuss",
+        revision: 1,
+        restored: true,
+        feedback: "Keep this item",
+      },
+    });
+
+    // Submit Discuss -> pending question resolves, session stays awaiting_review with restored preserved.
+    const pending = (await w.harness.behavior.callRpc("question_pending", {
+      threadId: "t-orphan",
+    })) as { id: string } | null;
+    expect(pending?.id).toBeTruthy();
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId: "t-orphan",
+      id: pending!.id,
+      value: {
+        kind: "review-triage",
+        session: active.session,
+        outcome: "discuss",
+        items: [
+          {
+            id: "a",
+            decision: "discuss",
+            edited: false,
+            feedback: "Keep this item",
+          },
+        ],
+      },
+    });
+    const afterDiscuss = reviewTriageSessionSchema.parse(
+      await w.harness.behavior.callRpc("review_triage_active", {
+        threadId: "t-orphan",
+      }),
+    );
+    expect(afterDiscuss.decisions["a"]?.restored).toBe(true);
+
+    // Revise item `b` to revision 2, save a rev-2 draft, then send a stale rev-1 draft.
+    await w.harness.behavior.callAgentTool(
+      REVIEW_TRIAGE_TOOL_NAME,
+      {
+        session: active.session,
+        items: [makeItem("b", { recommendedAction: "defer" })],
+      },
+      { threadId: "t-orphan" },
+    );
+    await w.harness.behavior.callRpc("review_triage_save_draft", {
+      threadId: "t-orphan",
+      session: active.session,
+      decision: { itemId: "b", decision: "fix", revision: 2 },
+    });
+    await w.harness.behavior.callRpc("review_triage_save_draft", {
+      threadId: "t-orphan",
+      session: active.session,
+      decision: { itemId: "b", decision: "skip", revision: 1 },
+    });
+    const afterStale = reviewTriageSessionSchema.parse(
+      await w.harness.behavior.callRpc("review_triage_active", {
+        threadId: "t-orphan",
+      }),
+    );
+    expect(afterStale.decisions["b"]?.decision).toBe("fix");
+    expect(afterStale.decisions["b"]?.revision).toBe(2);
+
+    // Submit Discuss again, then dispatch a brand new user message -> orphaned session is dismissed.
+    const pending2 = (await w.harness.behavior.callRpc("question_pending", {
+      threadId: "t-orphan",
+    })) as { id: string } | null;
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId: "t-orphan",
+      id: pending2!.id,
+      value: {
+        kind: "review-triage",
+        session: active.session,
+        outcome: "discuss",
+        items: [{ id: "b", decision: "discuss", edited: false, feedback: "?" }],
+      },
+    });
+    const hook = w.harness.registrations.hooks["message.dispatch"]!;
+    await hook({
+      thread: { id: "t-orphan" },
+      input: { text: "Move on to something else", blocks: [] },
+      queuedMessages: [],
+    } as never);
+    const afterMoveOn = await w.harness.behavior.callRpc(
+      "review_triage_active",
+      {
+        threadId: "t-orphan",
+      },
+    );
+    expect(afterMoveOn).toBeNull();
+  });
 });

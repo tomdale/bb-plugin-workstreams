@@ -379,4 +379,62 @@ describe("ReviewTriageForm", () => {
     fireEvent.click(view.getByRole("button", { name: "Show edits" }));
     expect(view.getByRole("button", { name: "Hide edits" })).toBeTruthy();
   });
+
+  it("renders cleanly when a live session update appends a new item and preserves cleared agent replies", async () => {
+    const initial = makeSession();
+    const saveDraft = vi.fn(async () => undefined);
+    const view = renderSlot(
+      { component: ReviewTriageForm },
+      {
+        session: initial,
+        submittable: true,
+        loadCode: vi.fn(async () => SAMPLE_CODE),
+        saveDraft,
+        onSubmit: vi.fn(),
+        onDismiss: vi.fn(),
+        busy: false,
+        defaultExpanded: false,
+      },
+    );
+
+    const withAppended = makeSession({
+      items: [
+        ...initial.items,
+        {
+          id: "newly-appended",
+          title: "Freshly added item",
+          severity: "non_blocking",
+          assessment: { summary: "Added while form was mounted." },
+          recommendedAction: "defer",
+          addedAt: 2,
+          revision: 1,
+        },
+      ],
+    });
+    expect(() =>
+      view.rerender(
+        <ReviewTriageForm
+          session={withAppended}
+          submittable={true}
+          loadCode={vi.fn(async () => SAMPLE_CODE)}
+          saveDraft={saveDraft}
+          onSubmit={vi.fn()}
+          onDismiss={vi.fn()}
+          busy={false}
+          defaultExpanded={false}
+        />,
+      ),
+    ).not.toThrow();
+
+    const { effectiveDraft, toDecisionInput } =
+      await import("../../../src/app/reviewTriage/review-triage-state.ts");
+    const item = initial.items[0]!;
+    const clearedDraft = {
+      ...effectiveDraft(initial, item),
+      reply: { body: "", resolveThread: false },
+    };
+    const saved = toDecisionInput(item, clearedDraft);
+    expect(saved.reply).toEqual({ body: "", resolveThread: false });
+    expect(effectiveDraft(initial, item, saved).reply.body).toBe("");
+  });
 });

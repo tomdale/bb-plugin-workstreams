@@ -8,7 +8,10 @@
  * than guess.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { isCompactDeliveredCardMessage } from "../../domain/deliveredCard.ts";
+import {
+  DELIVERED_CARD_TOOLS,
+  isCompactDeliveredCardMessage,
+} from "../../domain/deliveredCard.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import {
   assistantMessageId,
@@ -59,10 +62,8 @@ export type FinalMessage = AssistantMessageRef & {
   isOpeningContinuation?: boolean;
 };
 
-const INTERACTIVE_CARD_TOOLS = new Set([
-  "AskUserQuestion",
-  "RequestPullRequestApproval",
-  "RequestPullRequestReviewApproval",
+const INTERACTIVE_CARD_TOOLS = new Set<string>([
+  ...DELIVERED_CARD_TOOLS,
   "AddPullRequestReviewFinding",
 ]);
 
