@@ -692,11 +692,13 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
         ),
       ).toBe(true),
     );
-    expect(
-      window.sessionStorage.getItem(
-        `ws-feedback-draft:${baseRequest.threadId}`,
-      ),
-    ).toBeNull();
+    await waitFor(() =>
+      expect(
+        window.sessionStorage.getItem(
+          `ws-feedback-draft:${baseRequest.threadId}`,
+        ),
+      ).toBeNull(),
+    );
     secondMount.unmount();
   });
 });

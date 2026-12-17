@@ -297,6 +297,7 @@ export function FeedbackDialog({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const screenshotsRef = useRef<LocalScreenshot[]>(screenshots);
+  const draftGenerationRef = useRef(0);
   useEffect(() => {
     screenshotsRef.current = screenshots;
   });
@@ -355,13 +356,14 @@ export function FeedbackDialog({
       message,
       ...(existing?.screenshots ? { screenshots: existing.screenshots } : {}),
     });
+    const generation = draftGenerationRef.current;
     let cancelled = false;
     void (async () => {
       const persisted: PersistedScreenshot[] = [];
       let totalBytes = 0;
       for (const shot of screenshots) {
         const dataUrl = await readFileAsDataUrl(shot.file);
-        if (cancelled) return;
+        if (cancelled || draftGenerationRef.current !== generation) return;
         if (!dataUrl) continue;
         if (totalBytes + dataUrl.length > MAX_PERSISTED_SCREENSHOT_BYTES) break;
         totalBytes += dataUrl.length;
@@ -375,7 +377,7 @@ export function FeedbackDialog({
           kind: shot.kind,
         });
       }
-      if (!cancelled) {
+      if (!cancelled && draftGenerationRef.current === generation) {
         writeFeedbackDraft(threadId, {
           message,
           ...(persisted.length > 0 ? { screenshots: persisted } : {}),
@@ -389,6 +391,7 @@ export function FeedbackDialog({
 
   const clearDraft = useCallback(
     (clearStorage = true) => {
+      draftGenerationRef.current += 1;
       if (clearStorage && threadId) {
         clearStoredFeedbackDraft(threadId);
       }
