@@ -1,21 +1,64 @@
 import type { Recap } from "../../domain/recap.ts";
+import { getMeta, setMeta, type Database } from "../db.ts";
 
 export const THREAD_RESPONSE_SKILL = "workstreams-response";
 export const THREAD_RESPONSE_INSTRUCTIONS = `In Thread agent mode, you write the finished Markdown. For substantial answers, use the ${THREAD_RESPONSE_SKILL} skill before reporting the result. When WorkstreamsRecap is available, use its feedback to shape the reply. Keep exact-output requests exact.`;
 
+const THREAD_AGENT_RESPONSES_KEY = "thread-agent-responses";
+
 export class ThreadAgentResponses {
   private readonly authors = new Map<string, string | null>();
 
-  constructor(private readonly enabled: () => boolean) {}
+  constructor(
+    private readonly enabled: () => boolean,
+    private readonly db?: Database,
+  ) {
+    if (db) this.load(db);
+  }
+
+  private load(db: Database) {
+    const raw = getMeta(db, THREAD_AGENT_RESPONSES_KEY);
+    if (!raw) return;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        return;
+      for (const [threadId, value] of Object.entries(
+        parsed as Record<string, unknown>,
+      )) {
+        if (typeof value === "string" || value === null) {
+          this.authors.set(threadId, value);
+        }
+      }
+    } catch {
+      /* Ignore malformed stored state and start clean. */
+    }
+  }
+
+  private persist() {
+    if (!this.db) return;
+    setMeta(
+      this.db,
+      THREAD_AGENT_RESPONSES_KEY,
+      JSON.stringify(Object.fromEntries(this.authors)),
+    );
+  }
 
   configure(threadId: string, selected: boolean) {
-    if (!selected) this.authors.delete(threadId);
-    else if (!this.authors.has(threadId)) this.authors.set(threadId, null);
+    if (!selected) {
+      if (this.authors.delete(threadId)) this.persist();
+    } else if (!this.authors.has(threadId)) {
+      this.authors.set(threadId, null);
+      this.persist();
+    }
   }
 
   feedback(threadId: string, recap: Recap) {
     if (!this.enabled() || !this.authors.has(threadId)) return null;
-    this.authors.set(threadId, recap.id);
+    if (this.authors.get(threadId) !== recap.id) {
+      this.authors.set(threadId, recap.id);
+      this.persist();
+    }
     return threadResponseFeedback(recap);
   }
 
@@ -30,7 +73,10 @@ export class ThreadAgentResponses {
   // A switch to Presenter after tool execution must not recompose that same reply.
   finish(threadId: string) {
     const reported = this.authors.get(threadId);
-    if (reported) this.authors.set(threadId, null);
+    if (reported) {
+      this.authors.set(threadId, null);
+      this.persist();
+    }
     return Boolean(reported);
   }
 }

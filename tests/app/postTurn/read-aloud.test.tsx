@@ -16,7 +16,6 @@ import {
   ENHANCED_RESPONSE_VERSION,
   DOCUMENT_VERSION,
   type EnhancedResponseDocument,
-  type BlocksDocument,
   type PlanDocument,
 } from "../../../src/domain/postTurn/document.ts";
 
@@ -46,17 +45,6 @@ const SAMPLE_PLAN: PlanDocument = {
     summary: "Wire both plugins together.",
     steps: [{ title: "Add bridge" }, { title: "Render button" }],
   },
-};
-
-const SAMPLE_DOC: BlocksDocument = {
-  version: DOCUMENT_VERSION,
-  blocks: [
-    {
-      type: "section",
-      title: "Overview",
-      blocks: [{ type: "paragraph", text: "Legacy document summary." }],
-    },
-  ],
 };
 
 function clearBridge() {
@@ -222,26 +210,6 @@ describe("PostTurnDocuments Read Aloud integration", () => {
 
     await waitFor(() =>
       expect(element.querySelector("[data-tts-player-host]")).toBeNull(),
-    );
-    slot.lifecycle.unmount();
-  });
-
-  it("exposes Read Aloud on legacy Documents", async () => {
-    const fake = installFakeBridge();
-    const { element } = createRow(T1);
-    const slot = mountDocuments(SAMPLE_DOC);
-
-    const button = await waitFor(() => {
-      const found = element.querySelector<HTMLButtonElement>(
-        "[data-ws-read-aloud]",
-      );
-      expect(found).not.toBeNull();
-      return found!;
-    });
-
-    fireEvent.click(button);
-    expect(fake.toggleCalls[0]?.text).toBe(
-      "Overview. Legacy document summary.",
     );
     slot.lifecycle.unmount();
   });

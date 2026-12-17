@@ -3,6 +3,7 @@ import { createInitializedTestPluginHost } from "../test-host.ts";
 import { openDatabase } from "../../../src/server/db.ts";
 import { findFinalMessage } from "../../../src/server/postTurn/anchor.ts";
 import { PresentationStore } from "../../../src/server/postTurn/store.ts";
+import { ThreadAgentResponses } from "../../../src/server/postTurn/threadAgent.ts";
 import {
   isInternalTurnPrompt,
   isSingleCodeFenceResponse,
@@ -13,7 +14,10 @@ import {
   type ComposeResult,
 } from "../../../src/server/postTurn/presenter.ts";
 import type { Recap } from "../../../src/domain/recap.ts";
-import { isEnhancedResponseDocument } from "../../../src/domain/postTurn/document.ts";
+import {
+  isEnhancedResponseDocument,
+  validateDocument,
+} from "../../../src/domain/postTurn/document.ts";
 import { PRESENTATION_LIMITS } from "../../../src/domain/postTurn/limits.ts";
 import {
   assistantMessageId,
@@ -399,9 +403,13 @@ describe("PostTurnPresenter", () => {
       "the document is invalid",
       {
         kind: "document",
-        document: { version: 1, blocks: [{ type: "script" }] },
+        document: {
+          version: 2,
+          kind: "brief",
+          modules: [{ type: "script" }],
+        },
       },
-      /^The document is invalid: blocks\[0\]\.type/,
+      /^The document is invalid: modules\[0\]\.type/,
     ],
   ] as const)("stores nothing when %s", async (_, result, reason) => {
     const w = await setup({ compose: async () => result as ComposeResult });
@@ -1687,6 +1695,13 @@ describe("PresentationStore", () => {
 
       expect(store.list(THREAD)).toEqual([]);
       expect(store.has(messageId)).toBe(false);
+      // A freshly initialized store excludes schema-invalid brief rows from
+      // enhancedResponseTurnKeys so RecapCard never collapses into Crown mode.
+      const reloaded = new PresentationStore(db);
+      expect(reloaded.enhancedResponseTurnKeys().has(`${THREAD}:t-old`)).toBe(
+        false,
+      );
+      expect(reloaded.hasEnhancedResponseForTurn(THREAD, "t-old")).toBe(false);
 
       const compose = vi.fn<Compose>(async () => ({
         kind: "document",
@@ -1717,6 +1732,106 @@ describe("PresentationStore", () => {
         { messageId, document: DEPLOYED_CHANGE },
       ]);
       presenter.dispose();
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
+
+  it("migrates retired finding.id keys on read while keeping validateDocument strict", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const messageId = idOf("t-finding-id", "m-finding-id");
+      const storedWithRetiredId = {
+        version: 2,
+        kind: "brief",
+        verdict: { headline: "Audit complete" },
+        modules: [
+          {
+            type: "findings",
+            sections: [
+              {
+                title: "Blocking",
+                items: [
+                  {
+                    id: "F1",
+                    kind: "bug",
+                    severity: "high",
+                    summary: "Token TTL is never checked.",
+                  },
+                ],
+              },
+              {
+                title: "Follow-up",
+                groups: [
+                  {
+                    title: "Auth",
+                    items: [
+                      {
+                        id: "F2",
+                        kind: "risk",
+                        severity: "medium",
+                        summary: "Fallback path skips scope validation.",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      expect(validateDocument(storedWithRetiredId).ok).toBe(false);
+
+      db.prepare(
+        "INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at) VALUES (?, ?, 't-finding-id', NULL, ?, 1)",
+      ).run(messageId, THREAD, JSON.stringify(storedWithRetiredId));
+
+      const store = new PresentationStore(db);
+      expect(
+        store.enhancedResponseTurnKeys().has(`${THREAD}:t-finding-id`),
+      ).toBe(true);
+      const loaded = store.get(messageId);
+      expect(loaded).not.toBeNull();
+      expect(loaded?.document.version).toBe(2);
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
+
+  it("persists ThreadAgentResponses state across reloads in ws_meta", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const recap: Recap = {
+        id: "recap-1",
+        turnId: "t1",
+        state: "complete",
+        headline: "Finished cleanup",
+        latest: [],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [],
+        at: 100,
+      };
+
+      const beforeReload = new ThreadAgentResponses(() => true, db);
+      beforeReload.configure(THREAD, true);
+      expect(beforeReload.feedback(THREAD, recap)).toBeTruthy();
+      expect(beforeReload.isLive(THREAD, recap)).toBe(true);
+
+      // Simulate a plugin reload constructing a fresh ThreadAgentResponses.
+      const afterReload = new ThreadAgentResponses(() => true, db);
+      expect(afterReload.isLive(THREAD, recap)).toBe(true);
+      expect(afterReload.finish(THREAD)).toBe(true);
+      expect(afterReload.isLive(THREAD, recap)).toBe(false);
+
+      // Finish cleared the reported recap id durably.
+      const afterSecondReload = new ThreadAgentResponses(() => true, db);
+      expect(afterSecondReload.isLive(THREAD, recap)).toBe(false);
+      expect(afterSecondReload.finish(THREAD)).toBe(false);
     } finally {
       await host.harness.lifecycle.dispose();
     }

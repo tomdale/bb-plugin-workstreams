@@ -17,9 +17,7 @@ import {
 import {
   allFindingItems,
   isEnhancedResponseDocument,
-  isPlanDocument,
   listItemParts,
-  type Block,
   type EnhancedDocument,
   type FindingLocation,
   type LinkItem,
@@ -222,28 +220,6 @@ export function extractDocumentPullRequests(
             }
           }
           break;
-        case "flow":
-          addRichText(mod.title);
-          addRichText(mod.intro);
-          for (const lane of mod.lanes) {
-            addRichText(lane.label);
-            for (const step of lane.steps) addRichText(step);
-            for (const exit of lane.exits ?? []) {
-              addRichText(exit.label);
-              addRichText(exit.detail);
-            }
-          }
-          break;
-        case "bars":
-          addRichText(mod.title);
-          addRichText(mod.intro);
-          for (const item of mod.items) {
-            addRichText(item.label);
-            addRichText(item.summary);
-            addRichText(item.caption);
-            for (const seg of item.segments) addRichText(seg.label);
-          }
-          break;
         case "links":
           addRichText(mod.title);
           for (const item of mod.items) addLink(item);
@@ -264,92 +240,28 @@ export function extractDocumentPullRequests(
     return [...seen.values()];
   }
 
-  if (isPlanDocument(document)) {
-    addRichText(document.plan.title);
-    addRichText(document.plan.summary);
-    for (const step of document.plan.steps) {
-      addRichText(step.title);
-      addRichText(step.detail);
-      for (const block of step.blocks ?? []) {
-        if (block.type === "paragraph") {
-          addRichText(block.text);
-        } else {
-          for (const item of block.items) {
-            const parts = listItemParts(item);
-            addRichText(parts.text);
-            addRichText(parts.detail);
-          }
+  addRichText(document.plan.title);
+  addRichText(document.plan.summary);
+  for (const step of document.plan.steps) {
+    addRichText(step.title);
+    addRichText(step.detail);
+    for (const block of step.blocks ?? []) {
+      if (block.type === "paragraph") {
+        addRichText(block.text);
+      } else {
+        for (const item of block.items) {
+          const parts = listItemParts(item);
+          addRichText(parts.text);
+          addRichText(parts.detail);
         }
       }
     }
-    for (const risk of document.plan.risks ?? []) addRichText(risk);
-    for (const note of document.plan.notes ?? []) {
-      addRichText(note.label);
-      addRichText(note.text);
-    }
-    for (const reply of document.plan.replies ?? []) addText(reply);
-    return [...seen.values()];
   }
-
-  const visitBlocks = (blocks: readonly Block[]) => {
-    for (const block of blocks) {
-      switch (block.type) {
-        case "paragraph":
-        case "note":
-          addRichText(block.text);
-          break;
-        case "code":
-          addRichText(block.label);
-          break;
-        case "callout":
-          addRichText(block.label);
-          addRichText(block.title);
-          addRichText(block.text);
-          break;
-        case "list":
-          for (const item of block.items) {
-            const parts = listItemParts(item);
-            addRichText(parts.text);
-            addRichText(parts.detail);
-          }
-          break;
-        case "rows":
-          addRichText(block.title);
-          for (const row of block.items) {
-            addRichText(row.label);
-            addRichText(row.text);
-            addRichText(row.detail);
-          }
-          break;
-        case "links":
-          addRichText(block.title);
-          for (const item of block.items) addLink(item);
-          break;
-        case "checks":
-          addRichText(block.title);
-          addRichText(block.scope);
-          for (const item of block.items) {
-            addRichText(item.name);
-            addRichText(item.detail);
-          }
-          break;
-        case "table":
-          addRichText(block.title);
-          addRichText(block.caption);
-          for (const col of block.columns) addRichText(col);
-          for (const row of block.rows) {
-            for (const cell of row) {
-              if (typeof cell !== "number") addRichText(cell);
-            }
-          }
-          break;
-        case "section":
-          addRichText(block.title);
-          visitBlocks(block.blocks);
-          break;
-      }
-    }
-  };
-  visitBlocks(document.blocks);
+  for (const risk of document.plan.risks ?? []) addRichText(risk);
+  for (const note of document.plan.notes ?? []) {
+    addRichText(note.label);
+    addRichText(note.text);
+  }
+  for (const reply of document.plan.replies ?? []) addText(reply);
   return [...seen.values()];
 }

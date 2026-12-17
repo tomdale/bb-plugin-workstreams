@@ -32,6 +32,8 @@ import {
 import { WindowClipOverlay } from "./WindowClipOverlay.tsx";
 
 const MAX_SCREENSHOTS = 10;
+const FEEDBACK_DRAFT_PREFIX = "ws-feedback-draft:";
+const MAX_PERSISTED_SCREENSHOT_BYTES = 1_500_000;
 
 type LocalScreenshot = {
   readonly id: string;
@@ -41,6 +43,139 @@ type LocalScreenshot = {
   readonly height?: number;
   readonly kind: "clip" | "full-window" | "upload";
 };
+
+type PersistedScreenshot = {
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly dataUrl: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly kind: "clip" | "full-window" | "upload";
+};
+
+type PersistedFeedbackDraft = {
+  readonly message: string;
+  readonly screenshots?: readonly PersistedScreenshot[];
+};
+
+function feedbackDraftKey(threadId: string): string {
+  return `${FEEDBACK_DRAFT_PREFIX}${threadId}`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string | null> {
+  if (typeof FileReader === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+function fileFromDataUrl(
+  dataUrl: string,
+  name: string,
+  mimeType: string,
+): File | null {
+  const match = /^data:([^;,]+)?;base64,(.+)$/.exec(dataUrl);
+  if (!match) return null;
+  try {
+    const binary = atob(match[2]!);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new File([bytes], name, {
+      type: mimeType || match[1] || "image/png",
+    });
+  } catch {
+    return null;
+  }
+}
+
+function readFeedbackDraft(threadId: string): PersistedFeedbackDraft | null {
+  try {
+    const raw = sessionStorage.getItem(feedbackDraftKey(threadId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return null;
+    const record = parsed as Record<string, unknown>;
+    const message = typeof record.message === "string" ? record.message : "";
+    const rawShots = Array.isArray(record.screenshots)
+      ? record.screenshots
+      : [];
+    const screenshots: PersistedScreenshot[] = [];
+    for (const item of rawShots) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const shot = item as Record<string, unknown>;
+      if (
+        typeof shot.id !== "string" ||
+        typeof shot.name !== "string" ||
+        typeof shot.mimeType !== "string" ||
+        typeof shot.dataUrl !== "string" ||
+        (shot.kind !== "clip" &&
+          shot.kind !== "full-window" &&
+          shot.kind !== "upload")
+      ) {
+        continue;
+      }
+      screenshots.push({
+        id: shot.id,
+        name: shot.name,
+        mimeType: shot.mimeType,
+        dataUrl: shot.dataUrl,
+        ...(typeof shot.width === "number" ? { width: shot.width } : {}),
+        ...(typeof shot.height === "number" ? { height: shot.height } : {}),
+        kind: shot.kind,
+      });
+    }
+    if (!message && screenshots.length === 0) return null;
+    return {
+      message,
+      ...(screenshots.length > 0 ? { screenshots } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeFeedbackDraft(
+  threadId: string,
+  draft: PersistedFeedbackDraft,
+): void {
+  const key = feedbackDraftKey(threadId);
+  const hasMessage = draft.message.length > 0;
+  const hasShots = (draft.screenshots?.length ?? 0) > 0;
+  try {
+    if (!hasMessage && !hasShots) {
+      sessionStorage.removeItem(key);
+      return;
+    }
+    sessionStorage.setItem(key, JSON.stringify(draft));
+  } catch {
+    // QuotaExceededError on screenshots: fall back to preserving the text draft.
+    try {
+      if (hasMessage) {
+        sessionStorage.setItem(key, JSON.stringify({ message: draft.message }));
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      /* Storage unavailable or full. */
+    }
+  }
+}
+
+function clearStoredFeedbackDraft(threadId: string): void {
+  try {
+    sessionStorage.removeItem(feedbackDraftKey(threadId));
+  } catch {
+    /* Storage unavailable. */
+  }
+}
 
 type TargetInfo = {
   readonly projectId: string | null;
@@ -83,6 +218,25 @@ function readImageDimensions(
   });
 }
 
+function restoreScreenshots(
+  saved: PersistedFeedbackDraft | null,
+): LocalScreenshot[] {
+  const restored: LocalScreenshot[] = [];
+  for (const shot of saved?.screenshots ?? []) {
+    const file = fileFromDataUrl(shot.dataUrl, shot.name, shot.mimeType);
+    if (!file) continue;
+    restored.push({
+      id: shot.id,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      ...(shot.width ? { width: shot.width } : {}),
+      ...(shot.height ? { height: shot.height } : {}),
+      kind: shot.kind,
+    });
+  }
+  return restored;
+}
+
 export function FeedbackDialog({
   open,
   request,
@@ -99,8 +253,17 @@ export function FeedbackDialog({
   const navigate = useBbNavigate();
   const thread = useSidebarThread(request?.threadId ?? "");
 
-  const [message, setMessage] = useState("");
-  const [screenshots, setScreenshots] = useState<LocalScreenshot[]>([]);
+  const threadId = request?.threadId ?? null;
+  const [wasOpen, setWasOpen] = useState(open);
+  const [message, setMessage] = useState(() =>
+    open && threadId ? (readFeedbackDraft(threadId)?.message ?? "") : "",
+  );
+  const [screenshots, setScreenshots] = useState<LocalScreenshot[]>(() =>
+    open && threadId ? restoreScreenshots(readFeedbackDraft(threadId)) : [],
+  );
+  const [draftThreadId, setDraftThreadId] = useState<string | null>(() =>
+    open ? threadId : null,
+  );
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [clipping, setClipping] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -110,6 +273,26 @@ export function FeedbackDialog({
   const submitting = submittingMode !== null;
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<TargetInfo | null>(null);
+
+  // Hydrate any saved sessionStorage draft whenever the dialog opens for a thread.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setError(null);
+      setPreviewId(null);
+      setTarget(null);
+      if (threadId) {
+        const saved = readFeedbackDraft(threadId);
+        setMessage(saved?.message ?? "");
+        setScreenshots(restoreScreenshots(saved));
+        setDraftThreadId(threadId);
+      } else {
+        setMessage("");
+        setScreenshots([]);
+        setDraftThreadId(null);
+      }
+    }
+  }
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -133,54 +316,97 @@ export function FeedbackDialog({
     return () => revokeAll(screenshotsRef.current);
   }, [revokeAll]);
 
-  // Reset draft whenever a fresh session opens for a thread.
-  const prevOpen = useRef(false);
+  // Load target info whenever the dialog opens.
   useEffect(() => {
-    if (open && !prevOpen.current) {
-      setError(null);
-      setPreviewId(null);
-      setTarget(null);
-      let active = true;
-      void rpc
-        .call("debugFeedbackTarget", null)
-        .then((result) => {
-          if (active) setTarget(result);
-        })
-        .catch((cause) => {
-          if (active) {
-            setTarget({
-              projectId: null,
-              projectName: null,
-              workstreamId: null,
-              workstreamName: null,
-              error: errorText(cause),
-            });
-          }
-        });
-      return () => {
-        active = false;
-      };
-    }
-    prevOpen.current = open;
-    return undefined;
+    if (!open) return undefined;
+    let active = true;
+    void rpc
+      .call("debugFeedbackTarget", null)
+      .then((result) => {
+        if (active) setTarget(result);
+      })
+      .catch((cause) => {
+        if (active) {
+          setTarget({
+            projectId: null,
+            projectName: null,
+            workstreamId: null,
+            workstreamName: null,
+            error: errorText(cause),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [open, rpc]);
 
+  // Persist the active thread's draft in sessionStorage so plugin reloads or
+  // closing the dialog to inspect the thread do not lose unsent feedback.
   useEffect(() => {
-    prevOpen.current = open;
-  }, [open]);
+    if (!open || !threadId || draftThreadId !== threadId) return;
+    if (screenshots.length === 0) {
+      writeFeedbackDraft(threadId, { message });
+      return;
+    }
+    // Synchronously preserve the text first, then upgrade with screenshots if they fit.
+    const existing = readFeedbackDraft(threadId);
+    writeFeedbackDraft(threadId, {
+      message,
+      ...(existing?.screenshots ? { screenshots: existing.screenshots } : {}),
+    });
+    let cancelled = false;
+    void (async () => {
+      const persisted: PersistedScreenshot[] = [];
+      let totalBytes = 0;
+      for (const shot of screenshots) {
+        const dataUrl = await readFileAsDataUrl(shot.file);
+        if (cancelled) return;
+        if (!dataUrl) continue;
+        if (totalBytes + dataUrl.length > MAX_PERSISTED_SCREENSHOT_BYTES) break;
+        totalBytes += dataUrl.length;
+        persisted.push({
+          id: shot.id,
+          name: shot.file.name,
+          mimeType: shot.file.type || "image/png",
+          dataUrl,
+          ...(shot.width ? { width: shot.width } : {}),
+          ...(shot.height ? { height: shot.height } : {}),
+          kind: shot.kind,
+        });
+      }
+      if (!cancelled) {
+        writeFeedbackDraft(threadId, {
+          message,
+          ...(persisted.length > 0 ? { screenshots: persisted } : {}),
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [draftThreadId, message, open, screenshots, threadId]);
 
-  const clearDraft = useCallback(() => {
-    revokeAll(screenshotsRef.current);
-    setScreenshots([]);
-    setMessage("");
-    setPreviewId(null);
-    setError(null);
-  }, [revokeAll]);
+  const clearDraft = useCallback(
+    (clearStorage = true) => {
+      if (clearStorage && threadId) {
+        clearStoredFeedbackDraft(threadId);
+      }
+      setDraftThreadId(null);
+      revokeAll(screenshotsRef.current);
+      setScreenshots([]);
+      setMessage("");
+      setPreviewId(null);
+      setError(null);
+    },
+    [revokeAll, threadId],
+  );
 
   const handleClose = useCallback(
     (nextOpen: boolean) => {
       if (!nextOpen && !clipping && !capturing && !submitting) {
-        clearDraft();
+        // Keep the sessionStorage draft so reopening or a plugin reload recovers it.
+        clearDraft(false);
         onOpenChange(false);
       }
     },

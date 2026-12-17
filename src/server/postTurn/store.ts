@@ -78,20 +78,90 @@ const outcomeOf = (row: OutcomeRow): PlanOutcome | null => {
 /** At most this many documents are read for one thread view. */
 const THREAD_LIMIT = 200;
 
+/**
+ * Strips retired keys from stored `ws_post_turn_document` JSON before
+ * re-validation so harmless field removals (such as removing `finding.id`)
+ * do not orphan recent briefs while keeping `validateDocument` strict on fresh
+ * model output.
+ */
+function migrateStoredDocument(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const doc = raw as Record<string, unknown>;
+  if (doc.kind !== "brief" || !Array.isArray(doc.modules)) return raw;
+  let changed = false;
+  const stripItemId = (item: unknown): unknown => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    if (!("id" in item)) return item;
+    changed = true;
+    const { id: _retired, ...rest } = item as Record<string, unknown>;
+    return rest;
+  };
+  const modules = doc.modules.map((mod) => {
+    if (!mod || typeof mod !== "object" || Array.isArray(mod)) return mod;
+    const record = mod as Record<string, unknown>;
+    if (record.type !== "findings" || !Array.isArray(record.sections))
+      return mod;
+    let modChanged = false;
+    const sections = record.sections.map((sec) => {
+      if (!sec || typeof sec !== "object" || Array.isArray(sec)) return sec;
+      const section = sec as Record<string, unknown>;
+      let secChanged = false;
+      const next: Record<string, unknown> = { ...section };
+      if (Array.isArray(section.items)) {
+        const items = section.items.map((item) => {
+          const cleaned = stripItemId(item);
+          if (cleaned !== item) secChanged = true;
+          return cleaned;
+        });
+        if (secChanged) next.items = items;
+      }
+      if (Array.isArray(section.groups)) {
+        let groupsChanged = false;
+        const groups = section.groups.map((grp) => {
+          if (!grp || typeof grp !== "object" || Array.isArray(grp)) return grp;
+          const group = grp as Record<string, unknown>;
+          if (!Array.isArray(group.items)) return grp;
+          let groupItemsChanged = false;
+          const items = group.items.map((item) => {
+            const cleaned = stripItemId(item);
+            if (cleaned !== item) groupItemsChanged = true;
+            return cleaned;
+          });
+          if (!groupItemsChanged) return grp;
+          groupsChanged = true;
+          return { ...group, items };
+        });
+        if (groupsChanged) {
+          secChanged = true;
+          next.groups = groups;
+        }
+      }
+      if (!secChanged) return sec;
+      modChanged = true;
+      return next;
+    });
+    return modChanged ? { ...record, sections } : mod;
+  });
+  return changed ? { ...doc, modules } : raw;
+}
+
 export class PresentationStore {
-  /** In-memory index of `${threadId}:${turnId}` keys for stored enhanced responses. */
+  /** In-memory index of `${threadId}:${turnId}` keys for valid stored enhanced responses. */
   private readonly enhancedResponseTurns: Set<string>;
 
   constructor(private readonly db: Database) {
     this.enhancedResponseTurns = new Set<string>();
     const rows = this.db
       .prepare(
-        `SELECT thread_id, turn_id FROM ws_post_turn_document
+        `SELECT * FROM ws_post_turn_document
          WHERE json_extract(document, '$.kind') = 'brief'`,
       )
-      .all() as { thread_id: string; turn_id: string }[];
-    for (const row of rows)
-      this.enhancedResponseTurns.add(`${row.thread_id}:${row.turn_id}`);
+      .all() as Row[];
+    for (const row of rows) {
+      if (this.parse(row) !== null) {
+        this.enhancedResponseTurns.add(`${row.thread_id}:${row.turn_id}`);
+      }
+    }
   }
 
   /** True when a valid document is stored for `messageId`. */
@@ -472,7 +542,7 @@ export class PresentationStore {
     } catch {
       return null;
     }
-    const valid = validateDocument(raw);
+    const valid = validateDocument(migrateStoredDocument(raw));
     if (!valid.ok) return null;
     return {
       messageId: row.message_id,

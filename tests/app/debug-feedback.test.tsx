@@ -21,6 +21,7 @@ import { debugFeedbackThreadAction } from "../../src/app/thread/threadActions.ts
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   toast.mockClear();
   toast.error.mockClear();
   if (!URL.createObjectURL) {
@@ -584,5 +585,118 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
 
       slot.unmount();
     }
+  });
+
+  it("persists draft text and screenshots across unmount/reload and clears on submit", async () => {
+    const capture = vi.fn(async () => ({
+      file: new File([new Uint8Array([137, 80, 78, 71])], "reload-clip.png", {
+        type: "image/png",
+      }),
+      previewUrl: "blob:reload-clip",
+      width: 320,
+      height: 180,
+      kind: "full-window" as const,
+    }));
+
+    const firstMount = renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange: vi.fn(),
+        capture,
+      },
+      {
+        settings: {},
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+        } as never,
+      },
+    );
+
+    const textarea = await screen.findByRole("textbox", {
+      name: "Feedback or question",
+    });
+    fireEvent.change(textarea, {
+      target: { value: "Unsent bug report before reload" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Clip window" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Full window" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Preview screenshot 1" }),
+      ).not.toBeNull(),
+    );
+    await waitFor(() =>
+      expect(
+        window.sessionStorage.getItem(
+          `ws-feedback-draft:${baseRequest.threadId}`,
+        ),
+      ).toContain("reload-clip.png"),
+    );
+
+    // Simulate a plugin reload tearing down the React tree without closing.
+    firstMount.unmount();
+
+    const secondMount = renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange: vi.fn(),
+        capture,
+      },
+      {
+        settings: {},
+        sdk: {
+          projects: {
+            attachments: {
+              upload: vi.fn(async ({ projectId, clientFile }) => ({
+                type: "localImage" as const,
+                path: `.bb/attachments/${projectId}/${clientFile.name}`,
+                name: clientFile.name,
+                mimeType: "image/png",
+                sizeBytes: 4,
+              })),
+            },
+          },
+        } as never,
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+          debugFeedback: () => ({
+            threadId: "thr_feedback_reloaded",
+            projectId: "proj_ws_plugin",
+            workstreamId: "ws_plugin",
+          }),
+        } as never,
+      },
+    );
+
+    expect(
+      (
+        (await screen.findByRole("textbox", {
+          name: "Feedback or question",
+        })) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Unsent bug report before reload");
+    expect(
+      await screen.findByRole("button", { name: "Preview screenshot 1" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
+    await waitFor(() =>
+      expect(
+        secondMount.inspection.rpcCalls.some(
+          (c) => c.method === "debugFeedback",
+        ),
+      ).toBe(true),
+    );
+    expect(
+      window.sessionStorage.getItem(
+        `ws-feedback-draft:${baseRequest.threadId}`,
+      ),
+    ).toBeNull();
+    secondMount.unmount();
   });
 });

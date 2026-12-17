@@ -226,32 +226,6 @@ describe("Enhanced response component text-rendering invariants", () => {
         ],
       },
       {
-        type: "flow",
-        intro: MULTI_PARA_TOKENS,
-        lanes: [
-          {
-            label: RICH_TOKENS,
-            steps: [RICH_TOKENS, "Done"],
-            exits: [{ label: RICH_TOKENS, detail: RICH_TOKENS }],
-          },
-        ],
-      },
-      {
-        type: "bars",
-        intro: MULTI_PARA_TOKENS,
-        items: [
-          {
-            label: RICH_TOKENS,
-            summary: RICH_TOKENS,
-            caption: MULTI_PARA_TOKENS,
-            segments: [
-              { label: RICH_TOKENS, count: 20 },
-              { label: "Rest", count: 80 },
-            ],
-          },
-        ],
-      },
-      {
         type: "caveat",
         tone: "warning",
         title: "Heads up",
@@ -355,16 +329,6 @@ describe("Enhanced response component text-rendering invariants", () => {
     expect(decEl.querySelectorAll("p").length).toBeGreaterThanOrEqual(3);
     assertInlineContract(decEl.querySelector("[data-doc-decision-option]")!);
 
-    // Flow (compact HTML renders full rich tokens; SVG strips raw backticks via plainText)
-    const flowEl = container.querySelector("[data-doc-flow]")!;
-    assertInlineContract(flowEl.querySelector(".ws-enhanced-flow-compact")!);
-    expect(flowEl.querySelector("svg")?.textContent).not.toContain("`");
-
-    // Bars (label, summary, segment, caption)
-    const barsEl = container.querySelector("[data-doc-bars]")!;
-    expect(barsEl.querySelectorAll("p").length).toBeGreaterThanOrEqual(4);
-    assertInlineContract(barsEl.querySelector("[data-doc-bar-item]")!);
-
     // Caveats (warning & info both split blank-line paragraphs)
     const warnEl = container.querySelector('[data-doc-caveat="warning"]')!;
     expect(warnEl.querySelectorAll("p").length).toBeGreaterThanOrEqual(3);
@@ -395,7 +359,7 @@ describe("Enhanced response component text-rendering invariants", () => {
     expect(prEl.querySelector(".ws-ghpr-mention")).toBeNull();
   });
 
-  it("renders newlines and rich tokens in Plan views and parses rich labels in flow, bars, and decisions normalization", () => {
+  it("renders newlines and rich tokens in Plan views and parses rich labels in decisions normalization", () => {
     const planDoc: PlanDocument = {
       version: 1,
       plan: {
@@ -451,7 +415,7 @@ describe("Enhanced response component text-rendering invariants", () => {
     );
     assertInlineContract(container);
 
-    // Normalizer parses inline Markdown in decision option labels, flow lanes/steps/exits, and bar labels/summaries/segments.
+    // Normalizer parses inline Markdown in decision option labels.
     const normalized = normalizePresentationOutput({
       kind: "brief",
       plan: null,
@@ -485,35 +449,6 @@ describe("Enhanced response component text-rendering invariants", () => {
               },
             ],
           },
-          {
-            type: "flow",
-            title: "",
-            intro: "",
-            lanes: [
-              {
-                label: "Lane `one`",
-                tone: "",
-                steps: ["Step `a`", "Step `b`"],
-                exits: [{ label: "Exit `x`", detail: "See `y`" }],
-              },
-            ],
-          },
-          {
-            type: "bars",
-            title: "",
-            intro: "",
-            items: [
-              {
-                label: "Bar `one`",
-                summary: "`10ms`",
-                caption: "",
-                segments: [
-                  { label: "Seg `a`", count: 5, tone: "" },
-                  { label: "Seg `b`", count: 5, tone: "" },
-                ],
-              },
-            ],
-          },
         ],
       },
     });
@@ -521,27 +456,9 @@ describe("Enhanced response component text-rendering invariants", () => {
     if (normalized.kind !== "document") return;
     const mods = (normalized.candidate as EnhancedResponseDocument).modules;
     const decMod = mods[0];
-    const flowMod = mods[1];
-    const barsMod = mods[2];
     expect(
       decMod?.type === "decisions" &&
         Array.isArray(decMod.items[0]?.options[0]?.label),
-    ).toBe(true);
-    expect(
-      flowMod?.type === "flow" && Array.isArray(flowMod.lanes[0]?.label),
-    ).toBe(true);
-    expect(
-      flowMod?.type === "flow" && Array.isArray(flowMod.lanes[0]?.steps[0]),
-    ).toBe(true);
-    expect(
-      barsMod?.type === "bars" && Array.isArray(barsMod.items[0]?.label),
-    ).toBe(true);
-    expect(
-      barsMod?.type === "bars" && Array.isArray(barsMod.items[0]?.summary),
-    ).toBe(true);
-    expect(
-      barsMod?.type === "bars" &&
-        Array.isArray(barsMod.items[0]?.segments[0]?.label),
     ).toBe(true);
   });
 });

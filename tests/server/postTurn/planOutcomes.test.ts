@@ -132,7 +132,13 @@ describe("PlanOutcomes", () => {
       threadId: THREAD,
       turnId: "t1",
       workstream: null,
-      document: { version: 1, blocks: [{ type: "paragraph", text: "Hi." }] },
+      document: {
+        version: 2,
+        kind: "brief",
+        modules: [
+          { type: "prose", blocks: [{ type: "paragraph", text: "Hi." }] },
+        ],
+      },
       createdAt: 2,
     });
     await expect(

@@ -1,5 +1,5 @@
 import type { CheckResult } from "../../domain/postTurn/document.ts";
-import { CHECK, Glyph, MARK_CLASS } from "../recap/marks.tsx";
+import { CHECK } from "../recap/marks.tsx";
 
 export type StatusShape = {
   word: string;
@@ -26,26 +26,8 @@ export const CHECK_STATUS: Record<CheckResult, StatusShape> = {
   untested: { word: "Untested", path: RING, dashed: true, tone: MUTED },
 };
 
-export const SECONDARY_CLASS = "text-[12px] leading-[18px]";
-
 export const reportsFailure = (status: string): boolean =>
   status === "failed" || status === "blocked";
-
-export function StatusMark({ status }: { status: StatusShape }) {
-  return (
-    <span aria-hidden="true" className={`flex ${status.tone}`}>
-      <Glyph path={status.path} className={MARK_CLASS} dashed={status.dashed} />
-    </span>
-  );
-}
-
-export function StatusWord({ status }: { status: StatusShape }) {
-  return (
-    <span className={`text-[11px] font-medium leading-[17.6px] ${status.tone}`}>
-      {status.word}
-    </span>
-  );
-}
 
 function encodedFilePath(path: string): string | null {
   try {

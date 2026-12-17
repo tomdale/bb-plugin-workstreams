@@ -1048,7 +1048,10 @@ export default async function plugin(bb: BbPluginApi) {
   });
   let presentationPrefs = loadPresentationPrefs(db);
   const author = () => responseMode(presentationPrefs);
-  const threadResponses = new ThreadAgentResponses(() => author() === "thread");
+  const threadResponses = new ThreadAgentResponses(
+    () => author() === "thread",
+    db,
+  );
   recaps = new AgentRecaps({
     feedback: (threadId, recap) => threadResponses.feedback(threadId, recap),
     bb,

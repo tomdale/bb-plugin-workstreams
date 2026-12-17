@@ -27,24 +27,12 @@ export const ENHANCED_RESPONSE_VERSION = 2;
  * overshoot or dense technical content still validates on the first call.
  */
 export const DOCUMENT_LIMITS = {
-  /** Serialized JSON size, in characters. */
+  /** Serialized JSON size for a plan document, in characters. */
   chars: 48_000,
-  /** Blocks counted at every depth. */
-  blocks: 40,
-  /** A section may hold one more level of sections, no deeper. */
-  sectionDepth: 2,
-  /** Characters in one paragraph, note, list item, callout body, or plan step detail. */
+  /** Characters in one paragraph, list item, note, or plan step detail. */
   text: 4_000,
   /** Characters in a title, label, check name, or column heading. */
   title: 300,
-  /** Characters in one row's gutter label. */
-  rowLabel: 100,
-  /** Characters in one link chip's label. */
-  linkLabel: 140,
-  /** Characters in one table cell. */
-  cell: 600,
-  /** Characters in one code block. */
-  codeBlock: 8_000,
   /** Characters in a file path. */
   filePath: 1_024,
   /** Characters in a URL. */
@@ -52,11 +40,6 @@ export const DOCUMENT_LIMITS = {
   /** Spans in one rich-text value. */
   spans: 250,
   listItems: 20,
-  rowItems: 20,
-  links: 16,
-  checks: 24,
-  columns: 6,
-  rows: 30,
   /** Steps in a plan. */
   steps: 20,
   /** Structured paragraph/list blocks inside one plan step. */
@@ -151,23 +134,6 @@ export const ENHANCED_RESPONSE_LIMITS = {
   decisionOptionLabel: 140,
   decisionOptionDescription: 500,
   decisionReplyText: 500,
-  flowTitle: 120,
-  flowIntro: 500,
-  flowLanes: 2,
-  flowLaneLabel: 120,
-  flowSteps: 5,
-  flowStepLabel: 80,
-  flowExits: 4,
-  flowExitLabel: 80,
-  flowExitDetail: 140,
-  barsTitle: 120,
-  barsIntro: 500,
-  barsItems: 4,
-  barsItemLabel: 80,
-  barsItemSummary: 60,
-  barsItemCaption: 320,
-  barsSegments: 6,
-  barsSegmentLabel: 60,
   links: 12,
   images: 6,
   imageCaption: 120,
@@ -328,81 +294,6 @@ const checkItem = z.strictObject({
 export type CheckItem = z.infer<typeof checkItem>;
 
 const cell = z.union([richText, z.number().finite()]);
-
-type BlockShape =
-  | { type: "paragraph"; text: RichText }
-  | { type: "list"; ordered?: boolean; items: ListItem[] }
-  | { type: "rows"; title?: RichText; items: RowItem[] }
-  | { type: "links"; title?: RichText; items: LinkItem[] }
-  | { type: "code"; label?: RichText; code: string }
-  | { type: "note"; text: RichText }
-  | { type: "callout"; label?: RichText; title: RichText; text?: RichText }
-  | {
-      type: "checks";
-      title?: RichText;
-      scope?: RichText;
-      items: CheckItem[];
-    }
-  | {
-      type: "table";
-      title?: RichText;
-      caption?: RichText;
-      columns: RichText[];
-      rows: (RichText | number)[][];
-    }
-  | { type: "section"; title: RichText; blocks: BlockShape[] };
-
-const block: z.ZodType<BlockShape> = z.lazy(() =>
-  z.discriminatedUnion("type", [
-    z.strictObject({ type: z.literal("paragraph"), text: richText }),
-    z.strictObject({
-      type: z.literal("list"),
-      ordered: z.boolean().optional(),
-      items: z.array(listItem).min(1),
-    }),
-    z.strictObject({
-      type: z.literal("rows"),
-      title: richText.optional(),
-      items: z.array(rowItem).min(1),
-    }),
-    z.strictObject({
-      type: z.literal("links"),
-      title: richText.optional(),
-      items: z.array(linkItem).min(1),
-    }),
-    z.strictObject({
-      type: z.literal("code"),
-      label: richText.optional(),
-      code: z.string().min(1),
-    }),
-    z.strictObject({ type: z.literal("note"), text: richText }),
-    z.strictObject({
-      type: z.literal("callout"),
-      label: richText.optional(),
-      title: richText,
-      text: richText.optional(),
-    }),
-    z.strictObject({
-      type: z.literal("checks"),
-      title: richText.optional(),
-      scope: richText.optional(),
-      items: z.array(checkItem).min(1),
-    }),
-    z.strictObject({
-      type: z.literal("table"),
-      title: richText.optional(),
-      caption: richText.optional(),
-      columns: z.array(richText).min(1),
-      rows: z.array(z.array(cell)),
-    }),
-    z.strictObject({
-      type: z.literal("section"),
-      title: richText,
-      blocks: z.array(block).min(1),
-    }),
-  ]),
-);
-export type Block = BlockShape;
 
 const proseBlockSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -673,44 +564,6 @@ const slackMessageItem = z.strictObject({
 });
 export type SlackMessageItem = z.infer<typeof slackMessageItem>;
 
-export const VISUAL_TONES = [
-  "neutral",
-  "accent",
-  "attention",
-  "complete",
-  "failed",
-] as const;
-export type VisualTone = (typeof VISUAL_TONES)[number];
-
-const flowExitSchema = z.strictObject({
-  label: richText,
-  detail: richText.optional(),
-});
-export type FlowExit = z.infer<typeof flowExitSchema>;
-
-const flowLaneSchema = z.strictObject({
-  label: richText,
-  tone: z.enum(VISUAL_TONES).optional(),
-  steps: z.array(richText).min(2),
-  exits: z.array(flowExitSchema).min(1).optional(),
-});
-export type FlowLane = z.infer<typeof flowLaneSchema>;
-
-const barSegmentSchema = z.strictObject({
-  label: richText,
-  count: z.number().finite().positive(),
-  tone: z.enum(VISUAL_TONES).optional(),
-});
-export type BarSegment = z.infer<typeof barSegmentSchema>;
-
-const barItemSchema = z.strictObject({
-  label: richText,
-  summary: richText.optional(),
-  caption: richText.optional(),
-  segments: z.array(barSegmentSchema).min(2),
-});
-export type BarItem = z.infer<typeof barItemSchema>;
-
 const decisionOptionSchema = z.strictObject({
   label: richText,
   description: richText.optional(),
@@ -781,18 +634,6 @@ const enhancedResponseModuleSchema = z.discriminatedUnion("type", [
     items: z.array(decisionItemSchema).min(1),
   }),
   z.strictObject({
-    type: z.literal("flow"),
-    title: richText.optional(),
-    intro: richText.optional(),
-    lanes: z.array(flowLaneSchema).min(1),
-  }),
-  z.strictObject({
-    type: z.literal("bars"),
-    title: richText.optional(),
-    intro: richText.optional(),
-    items: z.array(barItemSchema).min(1),
-  }),
-  z.strictObject({
     type: z.literal("links"),
     title: richText.optional(),
     items: z.array(linkItem).min(1),
@@ -841,14 +682,6 @@ export type DecisionsEnhancedResponseModule = Extract<
   EnhancedResponseModule,
   { type: "decisions" }
 >;
-export type FlowEnhancedResponseModule = Extract<
-  EnhancedResponseModule,
-  { type: "flow" }
->;
-export type BarsEnhancedResponseModule = Extract<
-  EnhancedResponseModule,
-  { type: "bars" }
->;
 export type SlackEnhancedResponseModule = Extract<
   EnhancedResponseModule,
   { type: "slack" }
@@ -884,18 +717,12 @@ export type EnhancedResponseDocument = z.infer<
   typeof enhancedResponseDocumentSchema
 >;
 
-const blocksDocumentSchema = z.strictObject({
-  version: z.literal(DOCUMENT_VERSION),
-  blocks: z.array(block).min(1),
-});
 const planDocumentSchema = z.strictObject({
   version: z.literal(DOCUMENT_VERSION),
   plan: planSchema,
 });
-export type BlocksDocument = { version: 1; blocks: Block[] };
 export type PlanDocument = { version: 1; plan: Plan };
-export type EnhancedDocument =
-  EnhancedResponseDocument | BlocksDocument | PlanDocument;
+export type EnhancedDocument = EnhancedResponseDocument | PlanDocument;
 
 export function isPlanDocument(
   document: EnhancedDocument,
@@ -1030,11 +857,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
   const planned =
     !!candidate && typeof candidate === "object" && "plan" in candidate;
   const parsed = (
-    isEnhancedResponseCandidate
-      ? enhancedResponseDocumentSchema
-      : planned
-        ? planDocumentSchema
-        : blocksDocumentSchema
+    planned ? planDocumentSchema : enhancedResponseDocumentSchema
   ).safeParse(candidate);
   if (!parsed.success) {
     for (const issue of parsed.error.issues)
@@ -1042,7 +865,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     return { ok: false, issues };
   }
   const document = parsed.data as EnhancedDocument;
-  let blocks = 0;
   const checkFileTarget = (
     file: string,
     line: number | undefined,
@@ -1161,135 +983,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     limit: number,
   ) => {
     if (value !== undefined) text(value, path, limit);
-  };
-  const visit = (list: readonly Block[], path: string, depth: number) => {
-    list.forEach((item, i) => {
-      const at = `${path}[${i}]`;
-      blocks++;
-      switch (item.type) {
-        case "paragraph":
-        case "note":
-          text(item.text, `${at}.text`, DOCUMENT_LIMITS.text);
-          break;
-        case "list":
-          if (item.items.length > DOCUMENT_LIMITS.listItems)
-            add(
-              `${at}.items`,
-              `Use at most ${DOCUMENT_LIMITS.listItems} items.`,
-            );
-          item.items.forEach((entry, j) => {
-            const parts = listItemParts(entry);
-            const where = `${at}.items[${j}]`;
-            if (typeof entry === "object" && !Array.isArray(entry)) {
-              text(parts.text, `${where}.text`, DOCUMENT_LIMITS.text);
-              optional(parts.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
-            } else {
-              text(parts.text, where, DOCUMENT_LIMITS.text);
-            }
-          });
-          break;
-        case "rows":
-          optional(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          if (item.items.length > DOCUMENT_LIMITS.rowItems)
-            add(`${at}.items`, `Use at most ${DOCUMENT_LIMITS.rowItems} rows.`);
-          item.items.forEach((row, j) => {
-            const where = `${at}.items[${j}]`;
-            text(row.label, `${where}.label`, DOCUMENT_LIMITS.rowLabel);
-            text(row.text, `${where}.text`, DOCUMENT_LIMITS.text);
-            optional(row.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
-          });
-          break;
-        case "links":
-          optional(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          if (item.items.length > DOCUMENT_LIMITS.links)
-            add(`${at}.items`, `Use at most ${DOCUMENT_LIMITS.links} links.`);
-          item.items.forEach((entry, j) => {
-            const where = `${at}.items[${j}]`;
-            checkPlainLabel(
-              entry.label,
-              `${where}.label`,
-              DOCUMENT_LIMITS.linkLabel,
-            );
-            if ("url" in entry) checkUrlTarget(entry.url, where);
-            else checkFileTarget(entry.file, entry.line, entry.endLine, where);
-          });
-          break;
-        case "code":
-          optional(item.label, `${at}.label`, DOCUMENT_LIMITS.title);
-          if (!item.code.trim()) add(`${at}.code`, "Code block is empty.");
-          if (item.code.length > DOCUMENT_LIMITS.codeBlock)
-            add(
-              `${at}.code`,
-              `Code block is ${item.code.length} characters; the limit is ${DOCUMENT_LIMITS.codeBlock}.`,
-            );
-          if (CONTROL.test(item.code))
-            add(`${at}.code`, "Code block contains control characters.");
-          break;
-        case "callout":
-          optional(item.label, `${at}.label`, DOCUMENT_LIMITS.title);
-          text(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          optional(item.text, `${at}.text`, DOCUMENT_LIMITS.text);
-          break;
-        case "checks":
-          optional(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          optional(item.scope, `${at}.scope`, DOCUMENT_LIMITS.title);
-          if (item.items.length > DOCUMENT_LIMITS.checks)
-            add(`${at}.items`, `Use at most ${DOCUMENT_LIMITS.checks} checks.`);
-          item.items.forEach((check, j) => {
-            const where = `${at}.items[${j}]`;
-            text(check.name, `${where}.name`, DOCUMENT_LIMITS.title);
-            optional(check.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
-            const totals = check.totals;
-            if (!totals) return;
-            const reported = [totals.passed, totals.failed, totals.skipped];
-            if (reported.every((n) => n === undefined))
-              add(
-                `${where}.totals`,
-                "Report at least one count, or omit totals.",
-              );
-            if (check.result === "passed" && (totals.failed ?? 0) > 0)
-              add(
-                `${where}.result`,
-                `A check that reports ${totals.failed} failed tests did not pass.`,
-              );
-          });
-          break;
-        case "table":
-          optional(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          optional(item.caption, `${at}.caption`, DOCUMENT_LIMITS.text);
-          if (item.columns.length > DOCUMENT_LIMITS.columns)
-            add(
-              `${at}.columns`,
-              `Use at most ${DOCUMENT_LIMITS.columns} columns.`,
-            );
-          item.columns.forEach((column, j) =>
-            text(column, `${at}.columns[${j}]`, DOCUMENT_LIMITS.title),
-          );
-          if (item.rows.length > DOCUMENT_LIMITS.rows)
-            add(`${at}.rows`, `Use at most ${DOCUMENT_LIMITS.rows} rows.`);
-          item.rows.forEach((row, j) => {
-            if (row.length !== item.columns.length)
-              add(
-                `${at}.rows[${j}]`,
-                `Row has ${row.length} cells; the table has ${item.columns.length} columns.`,
-              );
-            row.forEach((value, k) => {
-              if (typeof value !== "number")
-                text(value, `${at}.rows[${j}][${k}]`, DOCUMENT_LIMITS.cell);
-            });
-          });
-          break;
-        case "section":
-          text(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          if (depth >= DOCUMENT_LIMITS.sectionDepth)
-            add(
-              at,
-              `Sections nest at most ${DOCUMENT_LIMITS.sectionDepth} deep.`,
-            );
-          else visit(item.blocks, `${at}.blocks`, depth + 1);
-          break;
-      }
-    });
   };
   const bounded = (
     count: number,
@@ -2091,115 +1784,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             }
           });
           break;
-        case "flow":
-          optional(
-            mod.title,
-            `${at}.title`,
-            ENHANCED_RESPONSE_LIMITS.flowTitle,
-          );
-          optional(
-            mod.intro,
-            `${at}.intro`,
-            ENHANCED_RESPONSE_LIMITS.flowIntro,
-          );
-          bounded(
-            mod.lanes.length,
-            ENHANCED_RESPONSE_LIMITS.flowLanes,
-            `${at}.lanes`,
-            "lanes",
-          );
-          mod.lanes.forEach((lane, j) => {
-            const lanePath = `${at}.lanes[${j}]`;
-            text(
-              lane.label,
-              `${lanePath}.label`,
-              ENHANCED_RESPONSE_LIMITS.flowLaneLabel,
-            );
-            bounded(
-              lane.steps.length,
-              ENHANCED_RESPONSE_LIMITS.flowSteps,
-              `${lanePath}.steps`,
-              "steps",
-            );
-            lane.steps.forEach((step, k) =>
-              text(
-                step,
-                `${lanePath}.steps[${k}]`,
-                ENHANCED_RESPONSE_LIMITS.flowStepLabel,
-              ),
-            );
-            if (lane.exits) {
-              bounded(
-                lane.exits.length,
-                ENHANCED_RESPONSE_LIMITS.flowExits,
-                `${lanePath}.exits`,
-                "exits",
-              );
-              lane.exits.forEach((exit, k) => {
-                const exitPath = `${lanePath}.exits[${k}]`;
-                text(
-                  exit.label,
-                  `${exitPath}.label`,
-                  ENHANCED_RESPONSE_LIMITS.flowExitLabel,
-                );
-                optional(
-                  exit.detail,
-                  `${exitPath}.detail`,
-                  ENHANCED_RESPONSE_LIMITS.flowExitDetail,
-                );
-              });
-            }
-          });
-          break;
-        case "bars":
-          optional(
-            mod.title,
-            `${at}.title`,
-            ENHANCED_RESPONSE_LIMITS.barsTitle,
-          );
-          optional(
-            mod.intro,
-            `${at}.intro`,
-            ENHANCED_RESPONSE_LIMITS.barsIntro,
-          );
-          bounded(
-            mod.items.length,
-            ENHANCED_RESPONSE_LIMITS.barsItems,
-            `${at}.items`,
-            "bars",
-          );
-          mod.items.forEach((item, j) => {
-            const barPath = `${at}.items[${j}]`;
-            text(
-              item.label,
-              `${barPath}.label`,
-              ENHANCED_RESPONSE_LIMITS.barsItemLabel,
-            );
-            optional(
-              item.summary,
-              `${barPath}.summary`,
-              ENHANCED_RESPONSE_LIMITS.barsItemSummary,
-            );
-            optional(
-              item.caption,
-              `${barPath}.caption`,
-              ENHANCED_RESPONSE_LIMITS.barsItemCaption,
-            );
-            bounded(
-              item.segments.length,
-              ENHANCED_RESPONSE_LIMITS.barsSegments,
-              `${barPath}.segments`,
-              "segments",
-            );
-            item.segments.forEach((seg, k) => {
-              text(
-                seg.label,
-                `${barPath}.segments[${k}].label`,
-                ENHANCED_RESPONSE_LIMITS.barsSegmentLabel,
-              );
-            });
-          });
-          break;
         case "links":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
@@ -2371,72 +1955,66 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     bounded(caveats, ENHANCED_RESPONSE_LIMITS.caveats, "modules", "caveats");
     return issues.length ? { ok: false, issues } : { ok: true, document };
   }
-  if (isPlanDocument(document)) {
-    const plan = document.plan;
-    text(plan.title, "plan.title", DOCUMENT_LIMITS.title);
-    optional(plan.summary, "plan.summary", DOCUMENT_LIMITS.text);
-    bounded(plan.steps.length, DOCUMENT_LIMITS.steps, "plan.steps", "steps");
-    plan.steps.forEach((step, i) => {
-      const stepPath = `plan.steps[${i}]`;
-      text(step.title, `${stepPath}.title`, DOCUMENT_LIMITS.title);
-      optional(step.detail, `${stepPath}.detail`, DOCUMENT_LIMITS.text);
-      if (step.blocks) {
-        bounded(
-          step.blocks.length,
-          DOCUMENT_LIMITS.stepBlocks,
-          `${stepPath}.blocks`,
-          "blocks",
-        );
-        step.blocks.forEach((entry, j) => {
-          const bPath = `${stepPath}.blocks[${j}]`;
-          if (entry.type === "paragraph") {
-            text(entry.text, `${bPath}.text`, DOCUMENT_LIMITS.text);
-          } else {
-            bounded(
-              entry.items.length,
-              DOCUMENT_LIMITS.listItems,
-              `${bPath}.items`,
-              "items",
-            );
-            entry.items.forEach((item, k) => {
-              const where = `${bPath}.items[${k}]`;
-              const parts = listItemParts(item);
-              text(parts.text, `${where}.text`, DOCUMENT_LIMITS.text);
-              optional(parts.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
-            });
-          }
-        });
-      }
-    });
-    const risks = plan.risks ?? [];
-    bounded(risks.length, DOCUMENT_LIMITS.listItems, "plan.risks", "risks");
-    risks.forEach((risk, i) =>
-      text(risk, `plan.risks[${i}]`, DOCUMENT_LIMITS.text),
-    );
-    const notes = plan.notes ?? [];
-    bounded(notes.length, DOCUMENT_LIMITS.notes, "plan.notes", "notes");
-    notes.forEach((note, i) => {
-      optional(note.label, `plan.notes[${i}].label`, DOCUMENT_LIMITS.title);
-      text(note.text, `plan.notes[${i}].text`, DOCUMENT_LIMITS.text);
-    });
-    const replies = plan.replies ?? [];
-    bounded(replies.length, DOCUMENT_LIMITS.replies, "plan.replies", "replies");
-    const seen = new Set<string>();
-    replies.forEach((reply, i) => {
-      const at = `plan.replies[${i}]`;
-      text(reply, at, DOCUMENT_LIMITS.title);
-      if (/\n/.test(reply)) add(at, "A reply is one line.");
-      const key = reply.trim().toLowerCase();
-      if (seen.has(key)) add(at, "Replies repeat.");
-      seen.add(key);
-      if (key === PLAN_APPROVAL_MESSAGE.toLowerCase())
-        add(at, "Approve already sends this; offer another reply.");
-    });
-    return issues.length ? { ok: false, issues } : { ok: true, document };
-  }
-  visit(document.blocks, "blocks", 0);
-  if (blocks > DOCUMENT_LIMITS.blocks)
-    add("blocks", `Use at most ${DOCUMENT_LIMITS.blocks} blocks in all.`);
+  const plan = document.plan;
+  text(plan.title, "plan.title", DOCUMENT_LIMITS.title);
+  optional(plan.summary, "plan.summary", DOCUMENT_LIMITS.text);
+  bounded(plan.steps.length, DOCUMENT_LIMITS.steps, "plan.steps", "steps");
+  plan.steps.forEach((step, i) => {
+    const stepPath = `plan.steps[${i}]`;
+    text(step.title, `${stepPath}.title`, DOCUMENT_LIMITS.title);
+    optional(step.detail, `${stepPath}.detail`, DOCUMENT_LIMITS.text);
+    if (step.blocks) {
+      bounded(
+        step.blocks.length,
+        DOCUMENT_LIMITS.stepBlocks,
+        `${stepPath}.blocks`,
+        "blocks",
+      );
+      step.blocks.forEach((entry, j) => {
+        const bPath = `${stepPath}.blocks[${j}]`;
+        if (entry.type === "paragraph") {
+          text(entry.text, `${bPath}.text`, DOCUMENT_LIMITS.text);
+        } else {
+          bounded(
+            entry.items.length,
+            DOCUMENT_LIMITS.listItems,
+            `${bPath}.items`,
+            "items",
+          );
+          entry.items.forEach((item, k) => {
+            const where = `${bPath}.items[${k}]`;
+            const parts = listItemParts(item);
+            text(parts.text, `${where}.text`, DOCUMENT_LIMITS.text);
+            optional(parts.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
+          });
+        }
+      });
+    }
+  });
+  const risks = plan.risks ?? [];
+  bounded(risks.length, DOCUMENT_LIMITS.listItems, "plan.risks", "risks");
+  risks.forEach((risk, i) =>
+    text(risk, `plan.risks[${i}]`, DOCUMENT_LIMITS.text),
+  );
+  const notes = plan.notes ?? [];
+  bounded(notes.length, DOCUMENT_LIMITS.notes, "plan.notes", "notes");
+  notes.forEach((note, i) => {
+    optional(note.label, `plan.notes[${i}].label`, DOCUMENT_LIMITS.title);
+    text(note.text, `plan.notes[${i}].text`, DOCUMENT_LIMITS.text);
+  });
+  const replies = plan.replies ?? [];
+  bounded(replies.length, DOCUMENT_LIMITS.replies, "plan.replies", "replies");
+  const seen = new Set<string>();
+  replies.forEach((reply, i) => {
+    const at = `plan.replies[${i}]`;
+    text(reply, at, DOCUMENT_LIMITS.title);
+    if (/\n/.test(reply)) add(at, "A reply is one line.");
+    const key = reply.trim().toLowerCase();
+    if (seen.has(key)) add(at, "Replies repeat.");
+    seen.add(key);
+    if (key === PLAN_APPROVAL_MESSAGE.toLowerCase())
+      add(at, "Approve already sends this; offer another reply.");
+  });
   return issues.length ? { ok: false, issues } : { ok: true, document };
 }
 
@@ -2647,117 +2225,7 @@ export function documentText(
     out.push(...enhancedResponseText(document));
     return out.join("\n\n");
   }
-  if (isPlanDocument(document)) {
-    out.push(...planText(document.plan));
-    return out.join("\n\n");
-  }
-  const visit = (list: readonly Block[], depth: number) => {
-    for (const item of list) {
-      switch (item.type) {
-        case "paragraph":
-          out.push(richMarkdown(item.text));
-          break;
-        case "note":
-          out.push(`Note: ${richMarkdown(item.text)}`);
-          break;
-        case "list":
-          out.push(
-            item.items
-              .map((entry, i) => {
-                const { text, detail } = listItemParts(entry);
-                const prefix = item.ordered ? `${i + 1}.` : "-";
-                const indent = " ".repeat(prefix.length + 1);
-                return detail
-                  ? `${prefix} ${richMarkdown(text)}\n${indent}${richMarkdown(detail)}`
-                  : `${prefix} ${richMarkdown(text)}`;
-              })
-              .join("\n"),
-          );
-          break;
-        case "rows": {
-          const lines: string[] = [];
-          if (item.title) lines.push(richMarkdown(item.title), "");
-          for (const row of item.items) {
-            lines.push(
-              `- ${richMarkdown(row.label)}: ${richMarkdown(row.text)}${
-                row.detail ? `\n  ${richMarkdown(row.detail)}` : ""
-              }`,
-            );
-          }
-          out.push(lines.join("\n"));
-          break;
-        }
-        case "links": {
-          const lines: string[] = [];
-          if (item.title) lines.push(richMarkdown(item.title), "");
-          for (const link of item.items) {
-            const target =
-              "url" in link
-                ? link.url
-                : fileMarkdownTarget(link.file, link.line, link.endLine);
-            lines.push(`- [${link.label}](${target})`);
-          }
-          out.push(lines.join("\n"));
-          break;
-        }
-        case "code": {
-          const lines: string[] = [];
-          if (item.label) lines.push(richMarkdown(item.label), "");
-          lines.push(fencedCode(item.code));
-          out.push(lines.join("\n"));
-          break;
-        }
-        case "callout":
-          out.push(
-            [
-              item.label
-                ? `${richMarkdown(item.label)}: ${richMarkdown(item.title)}`
-                : richMarkdown(item.title),
-              item.text ? richMarkdown(item.text) : null,
-            ]
-              .filter(Boolean)
-              .join("\n"),
-          );
-          break;
-        case "checks": {
-          const qualifier = scopeQualifier(item.scope);
-          const lines = [
-            `${item.title ? richMarkdown(item.title) : checksSummary(item.items, qualifier)}${
-              item.scope && !qualifier ? ` (${richMarkdown(item.scope)})` : ""
-            }:`,
-          ];
-          for (const check of item.items) {
-            const totals = check.totals ? ` (${totalsText(check.totals)})` : "";
-            lines.push(
-              `- ${richMarkdown(check.name)}: ${check.result}${totals}${
-                check.detail ? `. ${richMarkdown(check.detail)}` : ""
-              }`,
-            );
-          }
-          out.push(lines.join("\n"));
-          break;
-        }
-        case "table": {
-          const lines: string[] = [];
-          if (item.title) lines.push(richMarkdown(item.title), "");
-          lines.push(`| ${item.columns.map(cellText).join(" | ")} |`);
-          lines.push(`| ${item.columns.map(() => "---").join(" | ")} |`);
-          for (const row of item.rows)
-            lines.push(`| ${row.map(cellText).join(" | ")} |`);
-          if (item.caption) lines.push("", richMarkdown(item.caption));
-          out.push(lines.join("\n"));
-          break;
-        }
-        case "section":
-          out.push(
-            `${"#".repeat(Math.min(depth + 2, 4))} ${richMarkdown(item.title)}`,
-          );
-          visit(item.blocks, depth + 1);
-          break;
-      }
-    }
-  };
-  visit(document.blocks, 0);
+  out.push(...planText(document.plan));
   return out.join("\n\n");
 }
 
@@ -3081,50 +2549,6 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
         out.push(blocks.join("\n\n"));
         break;
       }
-      case "flow": {
-        const blocks: string[] = [mod.title ? richMarkdown(mod.title) : "Flow"];
-        if (mod.intro) blocks.push(richMarkdown(mod.intro));
-        const laneLines = mod.lanes.map((lane) => {
-          const lines = [
-            `- ${richMarkdown(lane.label)}: ${lane.steps.map(richMarkdown).join(" -> ")}`,
-          ];
-          if (lane.exits?.length) {
-            for (const exit of lane.exits) {
-              lines.push(
-                `  - ${richMarkdown(exit.label)}${exit.detail ? ` (${richMarkdown(exit.detail)})` : ""}`,
-              );
-            }
-          }
-          return lines.join("\n");
-        });
-        blocks.push(laneLines.join("\n"));
-        out.push(blocks.join("\n\n"));
-        break;
-      }
-      case "bars": {
-        const blocks: string[] = [
-          mod.title ? richMarkdown(mod.title) : "Breakdown",
-        ];
-        if (mod.intro) blocks.push(richMarkdown(mod.intro));
-        const barLines = mod.items.map((item) => {
-          const summary = item.summary
-            ? ` (${richMarkdown(item.summary)})`
-            : "";
-          const segments = item.segments
-            .map(
-              (seg) =>
-                `${richMarkdown(seg.label)}: ${seg.count.toLocaleString("en-US")}`,
-            )
-            .join(", ");
-          const head = `- ${richMarkdown(item.label)}${summary}: ${segments}`;
-          return item.caption
-            ? `${head}\n  ${richMarkdown(item.caption)}`
-            : head;
-        });
-        blocks.push(barLines.join("\n"));
-        out.push(blocks.join("\n\n"));
-        break;
-      }
       case "links": {
         const lines: string[] = [];
         if (mod.title) lines.push(richMarkdown(mod.title), "");
@@ -3348,11 +2772,7 @@ function enhancedResponseItemCount(document: EnhancedResponseDocument): number {
         count += (mod.paragraphs?.length ?? 0) + (mod.items?.length ?? 0);
         break;
       case "decisions":
-      case "bars":
         count += mod.items.length;
-        break;
-      case "flow":
-        count += mod.lanes.length;
         break;
       case "slack":
         count += mod.messages.length;

@@ -1,6 +1,6 @@
 /**
- * Turns a validated enhanced response document (enhanced response, Plan, or legacy
- * BlocksDocument) into natural spoken prose for Read Aloud.
+ * Turns a validated enhanced response document (enhanced response or Plan) into
+ * natural spoken prose for Read Aloud.
  *
  * Unlike `documentText` (which emits full Markdown for clipboard copy), this
  * serializer optimizes for listening: it reads visible headlines, prose,
@@ -16,10 +16,8 @@ import {
   checksSummary,
   fileDisplayLabel,
   isEnhancedResponseDocument,
-  isPlanDocument,
   listItemParts,
   scopeQualifier,
-  type Block,
   type EnhancedResponseDocument,
   type EnhancedResponseModule,
   type CheckItem,
@@ -400,48 +398,6 @@ function enhancedResponseModuleSpeech(
       });
       break;
     }
-    case "flow": {
-      if (mod.title) pushSentence(out, richSpeech(mod.title));
-      if (mod.intro) pushSentence(out, richSpeech(mod.intro));
-      for (const lane of mod.lanes) {
-        const steps = lane.steps.map(richSpeech).join(", then ");
-        pushSentence(out, joinLabelAndBody(richSpeech(lane.label), steps));
-        if (lane.exits?.length) {
-          const exits = lane.exits
-            .map((exit) =>
-              exit.detail
-                ? `${richSpeech(exit.label)} (${richSpeech(exit.detail)})`
-                : richSpeech(exit.label),
-            )
-            .join("; ");
-          pushSentence(out, `Exits: ${exits}`);
-        }
-      }
-      break;
-    }
-    case "bars": {
-      if (mod.title) pushSentence(out, richSpeech(mod.title));
-      if (mod.intro) pushSentence(out, richSpeech(mod.intro));
-      for (const item of mod.items) {
-        const head = item.summary
-          ? `${richSpeech(item.label)} (${richSpeech(item.summary)})`
-          : richSpeech(item.label);
-        const total = item.segments.reduce((sum, s) => sum + s.count, 0);
-        const parts = item.segments
-          .map((seg) => {
-            const pct = total > 0 ? Math.round((seg.count / total) * 100) : 0;
-            return `${richSpeech(seg.label)} ${pct}%`;
-          })
-          .join(", ");
-        const combined = joinLabelAndBody(head, parts);
-        const caption = item.caption ? richSpeech(item.caption) : "";
-        pushSentence(
-          out,
-          caption ? `${asSentence(combined)} ${caption}` : combined,
-        );
-      }
-      break;
-    }
     case "slack": {
       const channelName =
         mod.channel ??
@@ -575,87 +531,9 @@ function planSpeech(plan: Plan): string[] {
   return out;
 }
 
-function blocksSpeech(blocks: readonly Block[], out: string[]): void {
-  for (const item of blocks) {
-    switch (item.type) {
-      case "paragraph":
-        pushSentence(out, richSpeech(item.text));
-        break;
-      case "note":
-        pushSentence(out, joinLabelAndBody("Note", richSpeech(item.text)));
-        break;
-      case "list":
-        item.items.forEach((entry, index) => {
-          const parts = listItemParts(entry);
-          const lead = richSpeech(parts.text);
-          const detail = parts.detail ? richSpeech(parts.detail) : "";
-          const body = detail ? `${asSentence(lead)} ${detail}` : lead;
-          pushSentence(out, item.ordered ? `${index + 1}. ${body}` : body);
-        });
-        break;
-      case "rows":
-        if (item.title) pushSentence(out, richSpeech(item.title));
-        for (const row of item.items) {
-          const combined = joinLabelAndBody(
-            richSpeech(row.label),
-            richSpeech(row.text),
-          );
-          const detail = row.detail ? richSpeech(row.detail) : "";
-          pushSentence(
-            out,
-            detail ? `${asSentence(combined)} ${detail}` : combined,
-          );
-        }
-        break;
-      case "callout": {
-        const label = item.label ? richSpeech(item.label) : "";
-        const title = richSpeech(item.title);
-        pushSentence(out, label ? joinLabelAndBody(label, title) : title);
-        if (item.text) pushSentence(out, richSpeech(item.text));
-        break;
-      }
-      case "checks":
-        out.push(...checksSpeech(item.items, item.title, item.scope));
-        break;
-      case "table":
-        if (item.title) pushSentence(out, richSpeech(item.title));
-        out.push(
-          ...tableRowsSpeech(
-            item.columns,
-            item.rows.map((cells) => ({ cells })),
-          ),
-        );
-        if (item.caption) pushSentence(out, richSpeech(item.caption));
-        break;
-      case "section":
-        pushSentence(out, richSpeech(item.title));
-        blocksSpeech(item.blocks, out);
-        break;
-      case "code":
-      case "links":
-        break;
-    }
-  }
-}
-
 export function documentSpeechText(document: EnhancedDocument): string {
   if (isEnhancedResponseDocument(document)) {
     return enhancedResponseSpeech(document).join(" ");
   }
-  if (isPlanDocument(document)) {
-    return planSpeech(document.plan).join(" ");
-  }
-  const out: string[] = [];
-  blocksSpeech(document.blocks, out);
-  if (out.length === 0) {
-    for (const item of document.blocks) {
-      if (item.type === "links") {
-        if (item.title) pushSentence(out, richSpeech(item.title));
-        for (const link of item.items) pushSentence(out, link.label);
-      } else if (item.type === "code" && item.label) {
-        pushSentence(out, richSpeech(item.label));
-      }
-    }
-  }
-  return out.join(" ");
+  return planSpeech(document.plan).join(" ");
 }

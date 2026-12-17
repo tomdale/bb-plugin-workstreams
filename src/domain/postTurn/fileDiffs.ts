@@ -349,29 +349,6 @@ function visitModuleShas(
         }
       }
       break;
-    case "flow":
-      visitRichTextShas(mod.title, out, seen);
-      visitRichTextShas(mod.intro, out, seen);
-      for (const lane of mod.lanes) {
-        visitRichTextShas(lane.label, out, seen);
-        for (const step of lane.steps) visitRichTextShas(step, out, seen);
-        for (const exit of lane.exits ?? []) {
-          visitRichTextShas(exit.label, out, seen);
-          visitRichTextShas(exit.detail, out, seen);
-        }
-      }
-      break;
-    case "bars":
-      visitRichTextShas(mod.title, out, seen);
-      visitRichTextShas(mod.intro, out, seen);
-      for (const item of mod.items) {
-        visitRichTextShas(item.label, out, seen);
-        visitRichTextShas(item.summary, out, seen);
-        visitRichTextShas(item.caption, out, seen);
-        for (const seg of item.segments)
-          visitRichTextShas(seg.label, out, seen);
-      }
-      break;
     case "links":
       for (const item of mod.items) {
         if ("url" in item) {
@@ -795,29 +772,6 @@ function visitModuleCommitRefs(
         }
       }
       break;
-    case "flow":
-      visitRichTextCommitRefs(mod.title, out);
-      visitRichTextCommitRefs(mod.intro, out);
-      for (const lane of mod.lanes) {
-        visitRichTextCommitRefs(lane.label, out);
-        for (const step of lane.steps) visitRichTextCommitRefs(step, out);
-        for (const exit of lane.exits ?? []) {
-          visitRichTextCommitRefs(exit.label, out);
-          visitRichTextCommitRefs(exit.detail, out);
-        }
-      }
-      break;
-    case "bars":
-      visitRichTextCommitRefs(mod.title, out);
-      visitRichTextCommitRefs(mod.intro, out);
-      for (const item of mod.items) {
-        visitRichTextCommitRefs(item.label, out);
-        visitRichTextCommitRefs(item.summary, out);
-        visitRichTextCommitRefs(item.caption, out);
-        for (const seg of item.segments)
-          visitRichTextCommitRefs(seg.label, out);
-      }
-      break;
     case "links":
       for (const item of mod.items) {
         if ("url" in item) {
@@ -842,10 +796,9 @@ function visitModuleCommitRefs(
 
 /**
  * Computes deterministic, deduplicated placement for collapsed git-hydrated
- * commit disclosures across an enhanced response (v2 `modules` or v1 `blocks`). Each
- * unique commit appears at most once: on the first `rows` or `list` item that
- * cites it, or in `trailing` if cited only in the header, artifacts, links, or
- * other modules.
+ * commit disclosures across an enhanced response. Each unique commit appears at
+ * most once: on the first `rows`, `list`, or `prose` item that cites it, or in
+ * `trailing` if cited only in the header, artifacts, links, or other modules.
  */
 export function extractEnhancedResponseCommitPlacement(
   document: EnhancedDocument,
@@ -929,96 +882,6 @@ export function extractEnhancedResponseCommitPlacement(
         });
       }
     });
-  } else if ("blocks" in document) {
-    const visitBlocks = (
-      blocks: typeof document.blocks,
-      prefix: string,
-    ): void => {
-      blocks.forEach((block, blockIndex) => {
-        const at = `${prefix}[${blockIndex}]`;
-        switch (block.type) {
-          case "rows":
-            visitRichTextCommitRefs(block.title, merged);
-            block.items.forEach((item, itemIndex) => {
-              const refs = extractRichTextCommitRefs([
-                item.label,
-                item.text,
-                item.detail,
-              ]);
-              for (const ref of refs) upsertCommitRef(merged, ref);
-              if (refs.length > 0) {
-                itemCandidates.push({
-                  key: `${at}.items[${itemIndex}]`,
-                  refs,
-                });
-              }
-            });
-            break;
-          case "list":
-            block.items.forEach((item, itemIndex) => {
-              const parts = listItemParts(item);
-              const refs = extractRichTextCommitRefs([
-                parts.text,
-                parts.detail,
-              ]);
-              for (const ref of refs) upsertCommitRef(merged, ref);
-              if (refs.length > 0) {
-                itemCandidates.push({
-                  key: `${at}.items[${itemIndex}]`,
-                  refs,
-                });
-              }
-            });
-            break;
-          case "links":
-            for (const item of block.items) {
-              if ("url" in item) {
-                const commit = parseGitHubCommitUrl(item.url);
-                if (commit) {
-                  upsertCommitRef(merged, {
-                    sha: commit.sha,
-                    url: commit.url,
-                    repository: commit.repository,
-                  });
-                }
-              }
-            }
-            break;
-          case "callout":
-            visitRichTextCommitRefs(block.title, merged);
-            visitRichTextCommitRefs(block.text, merged);
-            break;
-          case "paragraph":
-          case "note":
-            visitRichTextCommitRefs(block.text, merged);
-            break;
-          case "checks":
-            visitRichTextCommitRefs(block.title, merged);
-            for (const item of block.items) {
-              visitRichTextCommitRefs(item.name, merged);
-              visitRichTextCommitRefs(item.detail, merged);
-            }
-            break;
-          case "table":
-            visitRichTextCommitRefs(block.title, merged);
-            visitRichTextCommitRefs(block.caption, merged);
-            for (const row of block.rows) {
-              for (const cell of row) {
-                if (typeof cell !== "number")
-                  visitRichTextCommitRefs(cell, merged);
-              }
-            }
-            break;
-          case "section":
-            visitRichTextCommitRefs(block.title, merged);
-            visitBlocks(block.blocks, `${at}.blocks`);
-            break;
-          case "code":
-            break;
-        }
-      });
-    };
-    visitBlocks(document.blocks, "blocks");
   }
 
   const canonicalOf = (sha: string): EnhancedResponseCommitRef | undefined =>
