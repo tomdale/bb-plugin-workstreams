@@ -1,13 +1,12 @@
 import { memo } from "react";
-import { cn } from "@/lib/utils";
 import {
   LIMIT_KEYS,
   LIMIT_METRIC,
   LIMIT_WINDOW,
-  type LimitLevel,
   type LimitState,
   type UsageReport,
 } from "../../domain/usage.ts";
+import { MeterBar } from "../primitives/index.ts";
 import {
   LIMIT_LABEL,
   formatAmount,
@@ -16,13 +15,6 @@ import {
   usedText,
 } from "./text.ts";
 
-/** The bar's fill is the one thing that changes with a limit's level. */
-const FILL: Record<LimitLevel, string> = {
-  ok: "bg-foreground/55",
-  warning: "bg-(--warning)",
-  capped: "bg-destructive",
-};
-
 /**
  * How far a limit's window has come toward its pause threshold, or toward
  * its warning when it has no cap. A tick marks the warning on the way to a
@@ -30,29 +22,23 @@ const FILL: Record<LimitLevel, string> = {
  */
 function LimitBar({ limit }: { limit: LimitState }) {
   const full = limit.cap ?? limit.warn ?? 0;
-  const share = full > 0 ? Math.min(1, limit.used / full) : 1;
   const amount = (value: number) => formatAmount(limit.metric, value);
   return (
-    <div
-      role="meter"
-      aria-label={LIMIT_LABEL[limit.key]}
-      aria-valuemin={0}
-      aria-valuemax={full}
-      aria-valuenow={Math.min(limit.used, full)}
-      aria-valuetext={`${amount(limit.used)} of ${amount(full)}`}
-      className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-border"
-    >
-      <div
-        className={cn("h-full", FILL[limit.level])}
-        style={{ width: `${share * 100}%` }}
-      />
-      {limit.warn !== null && limit.cap !== null && limit.warn < limit.cap ? (
-        <div
-          className="absolute inset-y-0 w-0.5 bg-background"
-          style={{ left: `${(limit.warn / limit.cap) * 100}%` }}
-        />
-      ) : null}
-    </div>
+    <MeterBar
+      label={LIMIT_LABEL[limit.key]}
+      value={limit.used}
+      max={full}
+      valueText={`${amount(limit.used)} of ${amount(full)}`}
+      tone={
+        limit.level === "capped"
+          ? "danger"
+          : limit.level === "warning"
+            ? "warning"
+            : "default"
+      }
+      threshold={limit.cap !== null ? limit.warn : null}
+      className="mt-1.5"
+    />
   );
 }
 

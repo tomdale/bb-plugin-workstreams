@@ -187,6 +187,15 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         "json-disclosure": ["Collapsed by default", "Initially open"],
         drawer: ["Slide-over drawer", "Widths md, lg, and xl"],
         "menu-trigger": ["Sizes xs and sm", "Inside a dropdown menu"],
+        "meter-bar": ["Progress toward a cap", "Tones", "Threshold tick"],
+        "code-frame": [
+          "Framed patch with copy and diffstat",
+          "Plain code without header",
+        ],
+        "file-diff-row": [
+          "Changed file summary rows",
+          "With leading and trailing slots",
+        ],
       };
       for (const [id, variants] of Object.entries(pages)) {
         await page.goto(`${server.url}#${id}`);

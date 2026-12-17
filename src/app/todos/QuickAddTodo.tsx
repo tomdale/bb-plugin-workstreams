@@ -27,21 +27,14 @@ import { InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { rowActionClass } from "../sidebar/HoverActions.tsx";
 import { dueDaysFromNow } from "./actions.ts";
+import {
+  TODO_DUE_PRESET_OPTIONS,
+  TODO_PRIORITY_OPTIONS,
+  workstreamTodoOptions,
+  type TodoDuePreset,
+} from "./TodoCheckButton.tsx";
 
-const PRIORITY_OPTIONS = [
-  { value: "normal", label: "Normal" },
-  { value: "critical", label: "Critical" },
-  { value: "low", label: "Low" },
-] as const;
-
-type DuePreset = "none" | "today" | "tomorrow" | "week";
-
-const DUE_OPTIONS: readonly { value: DuePreset; label: string }[] = [
-  { value: "none", label: "No due date" },
-  { value: "today", label: "Due today" },
-  { value: "tomorrow", label: "Due tomorrow" },
-  { value: "week", label: "Due in 1 week" },
-];
+type DuePreset = TodoDuePreset;
 
 export function QuickAddTodo({
   workstreams,
@@ -59,13 +52,7 @@ export function QuickAddTodo({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const workstreamOptions = [
-    { value: "", label: "No workstream" },
-    ...workstreams
-      .filter((w) => !workstreams.some((child) => child.parentId === w.id))
-      .map((w) => ({ value: w.id, label: w.name }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
-  ];
+  const workstreamOptions = workstreamTodoOptions(workstreams);
 
   const reset = () => {
     setTitle("");
@@ -186,14 +173,14 @@ export function QuickAddTodo({
             <SelectField
               label="Priority"
               value={priority}
-              options={PRIORITY_OPTIONS}
+              options={TODO_PRIORITY_OPTIONS}
               onChange={(next) => setPriority(next)}
               className="h-8 text-xs"
             />
             <SelectField
               label="Due date"
               value={duePreset}
-              options={DUE_OPTIONS}
+              options={TODO_DUE_PRESET_OPTIONS}
               onChange={(next) => setDuePreset(next)}
               className="h-8 text-xs"
             />

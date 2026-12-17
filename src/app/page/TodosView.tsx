@@ -46,6 +46,12 @@ import {
 } from "../snooze/SnoozeMenuItems.tsx";
 import { CustomSnoozeDialog } from "../snooze/CustomSnoozeDialog.tsx";
 import type { useWorkstreams } from "../useWorkstreams.ts";
+import {
+  TODO_DUE_PRESET_OPTIONS,
+  TODO_PRIORITY_OPTIONS,
+  TodoCheckButton,
+  workstreamTodoOptions,
+} from "../todos/TodoCheckButton.tsx";
 import { TodoEditDialog } from "../todos/TodoEditDialog.tsx";
 import {
   completeTodoWithUndo,
@@ -61,12 +67,6 @@ type StatusFilter = "open" | "snoozed" | "done";
 type PriorityFilter = "all" | TodoPriority;
 type DuePreset = "none" | "today" | "tomorrow" | "week" | "custom";
 
-const PRIORITY_OPTIONS = [
-  { value: "normal", label: "Normal" },
-  { value: "critical", label: "Critical" },
-  { value: "low", label: "Low" },
-] as const;
-
 const PRIORITY_FILTER_OPTIONS = [
   { value: "all", label: "All priorities" },
   { value: "critical", label: "Critical" },
@@ -75,10 +75,7 @@ const PRIORITY_FILTER_OPTIONS = [
 ] as const;
 
 const DUE_PRESET_OPTIONS: readonly { value: DuePreset; label: string }[] = [
-  { value: "none", label: "No due date" },
-  { value: "today", label: "Due today" },
-  { value: "tomorrow", label: "Due tomorrow" },
-  { value: "week", label: "Due in 1 week" },
+  ...TODO_DUE_PRESET_OPTIONS,
   { value: "custom", label: "Pick date…" },
 ];
 
@@ -124,11 +121,8 @@ export function TodosView({
     [workstreams],
   );
   const workstreamOptions = useMemo(
-    () => [
-      { value: "", label: "No workstream" },
-      ...leafWorkstreams.map((w) => ({ value: w.id, label: w.name })),
-    ],
-    [leafWorkstreams],
+    () => workstreamTodoOptions(workstreams),
+    [workstreams],
   );
   const workstreamFilterOptions = useMemo(
     () => [
@@ -312,7 +306,7 @@ export function TodosView({
           <SelectField
             label="Priority"
             value={priority}
-            options={PRIORITY_OPTIONS}
+            options={TODO_PRIORITY_OPTIONS}
             onChange={(next) => setPriority(next)}
             className="h-8 w-28 text-xs"
           />
@@ -423,36 +417,19 @@ export function TodosView({
                   highlighted && "bg-sidebar-accent/50",
                 )}
               >
-                <Hint label={isDone ? "Reopen todo" : "Mark done"}>
-                  <button
-                    type="button"
-                    aria-label={
-                      isDone
-                        ? `Reopen "${todo.title}"`
-                        : `Mark "${todo.title}" done`
-                    }
-                    onClick={() =>
-                      void (isDone
-                        ? reopenTodoWithToast(ws.rpc, todo)
-                        : completeTodoWithUndo(ws.rpc, todo))
-                    }
-                    className={cn(
-                      "mt-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors",
-                      isDone
-                        ? "border-(--ws-complete) bg-(--ws-complete-surface) text-(--ws-complete-text)"
-                        : isCriticalOrOverdue
-                          ? "border-(--ws-blocked) text-(--ws-blocked-text) hover:bg-(--ws-blocked-surface)"
-                          : isDueSoon
-                            ? "border-(--ws-needs-input) text-(--ws-needs-input-text) hover:bg-(--ws-needs-input-surface)"
-                            : "border-muted-foreground/60 text-muted-foreground hover:border-foreground hover:text-foreground",
-                    )}
-                  >
-                    <Icon
-                      name="Check"
-                      className={cn("size-2.5", !isDone && "opacity-40")}
-                    />
-                  </button>
-                </Hint>
+                <TodoCheckButton
+                  title={todo.title}
+                  done={isDone}
+                  critical={isCriticalOrOverdue}
+                  dueSoon={isDueSoon}
+                  hint={isDone ? "Reopen todo" : "Mark done"}
+                  className="mt-0.5"
+                  onClick={() =>
+                    void (isDone
+                      ? reopenTodoWithToast(ws.rpc, todo)
+                      : completeTodoWithUndo(ws.rpc, todo))
+                  }
+                />
 
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">

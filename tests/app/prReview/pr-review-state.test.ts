@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  parsePatch,
-  patchShowsRange,
-} from "../../../src/app/prReview/FindingCode.tsx";
+import { parsePatch } from "../../../src/app/kits/code/index.ts";
+import { patchShowsRange } from "../../../src/app/prReview/FindingCode.tsx";
 import type { TrackedPullRequest } from "../../../src/domain/pullRequests.ts";
 import {
   approveBlockedReason,

@@ -23,7 +23,6 @@
  * Keys: 1–3 send a reply (⇧ edits it first), R reply, S snooze (1–6 in its
  * menu), E archive, O open, U undo, ↓ → skip ahead, ↑ ← skip back.
  */
-import { KeyChip } from "../../primitives/KeyChip.tsx";
 import {
   useCallback,
   useEffect,
@@ -39,7 +38,6 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import type {
   RpcContract,
@@ -80,7 +78,8 @@ import {
 import { HEADING_BLOCK_MIN_HEIGHT, PAGE_TOP } from "./layout.ts";
 import { useQueueMotion, type Direction } from "./motion.ts";
 import { STACK_WINDOW } from "./stackEngine.ts";
-import { useQueueActions, type Receipt } from "./useQueueActions.ts";
+import { useQueueActions } from "./useQueueActions.ts";
+import { ReceiptLine } from "../ReceiptLine.tsx";
 import { PATH_SEPARATOR } from "../../../domain/workstream-path.ts";
 import { counted } from "../../../domain/plural.ts";
 
@@ -782,7 +781,11 @@ export function Queue({
           >
             <div ref={motion.content} className="relative">
               <div style={{ minHeight: HEADING_BLOCK_MIN_HEIGHT }}>
-                <ReceiptLine receipt={receipt} onUndo={undo} />
+                <ReceiptLine
+                  receipt={receipt}
+                  onUndo={undo}
+                  variant="floating"
+                />
                 {heading ? (
                   <div key={current} data-queue-part="heading">
                     <Heading
@@ -940,58 +943,5 @@ function SkipButton({
     >
       <Icon name={icon} className="size-4" />
     </button>
-  );
-}
-
-/** The latest action, above the next item, with Undo while it can be. */
-function ReceiptLine({
-  receipt,
-  onUndo,
-}: {
-  receipt: Receipt | null;
-  onUndo: () => void;
-}) {
-  if (!receipt) return null;
-  const title = <span className="text-foreground/80">{receipt.title}</span>;
-  const text =
-    receipt.kind === "sent" ? (
-      <>Sent to {title}</>
-    ) : receipt.kind === "archived" ? (
-      <>Archived {title}</>
-    ) : receipt.kind === "snoozed" ? (
-      <>
-        Snoozed {title} {receipt.detail}
-      </>
-    ) : receipt.kind === "answered" ? (
-      <>Answered {title}</>
-    ) : receipt.kind === "question-dismissed" ? (
-      <>Dismissed question for {title}</>
-    ) : receipt.kind === "dismissed" ? (
-      <>Dismissed recap for {title}</>
-    ) : receipt.kind === "accepted" ? (
-      <>Accepted {title}</>
-    ) : (
-      <>Declined {title}</>
-    );
-  return (
-    <div
-      role="status"
-      data-queue-part="receipt"
-      data-receipt-key={`${receipt.itemId}:${receipt.kind}`}
-      className={cn(
-        "absolute inset-x-0 -top-[30px] flex h-5 min-w-0 items-center gap-3 text-[13px] text-muted-foreground",
-      )}
-    >
-      <span className="min-w-0 truncate">{text}</span>
-      {receipt.undoable ? (
-        <button
-          type="button"
-          onClick={onUndo}
-          className="flex shrink-0 cursor-pointer items-center gap-1.5 text-foreground/80 hover:text-foreground"
-        >
-          Undo <KeyChip>U</KeyChip>
-        </button>
-      ) : null}
-    </div>
   );
 }

@@ -17,7 +17,6 @@ import {
 } from "../../domain/todos.ts";
 import type { SnoozePrefs } from "../../domain/snooze.ts";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
-import { Hint } from "../Hint.tsx";
 import {
   MENU_ITEM_CLASS,
   MENU_SEPARATOR_CLASS,
@@ -29,12 +28,8 @@ import {
   CurrentSnoozeMenuItems,
   plainMenuKit,
 } from "../snooze/SnoozeMenuItems.tsx";
-import {
-  HoverAction,
-  HoverMenuButton,
-  RowActions,
-  RowPressButton,
-} from "./HoverActions.tsx";
+import { HoverAction, HoverMenuButton, RowActions } from "./HoverActions.tsx";
+import { TodoCheckButton } from "../todos/TodoCheckButton.tsx";
 import type { RowWorkstream } from "./Row.tsx";
 import { MentionText } from "./MentionText.tsx";
 import { FULL_SLOT_PX } from "./statusSlot.ts";
@@ -95,25 +90,14 @@ export function SidebarTodoRow({
           className="mt-0.5 flex shrink-0 items-center justify-center"
           style={{ width: Math.max(effectiveSlot, FULL_SLOT_PX) }}
         >
-          <Hint label="Mark done">
-            <RowPressButton
-              aria-label={`Mark "${todo.title}" done`}
-              onClick={() => void completeTodoWithUndo(rpc, todo)}
-              className={cn(
-                "group/check flex size-3.5 cursor-pointer items-center justify-center rounded-full border transition-[background-color,border-color,color] duration-150",
-                isCriticalOrOverdue
-                  ? "border-(--ws-blocked) text-(--ws-blocked-text) hover:bg-(--ws-blocked-surface)"
-                  : isDueSoon
-                    ? "border-(--ws-needs-input) text-(--ws-needs-input-text) hover:bg-(--ws-needs-input-surface)"
-                    : "border-muted-foreground/60 text-muted-foreground hover:border-foreground hover:text-foreground",
-              )}
-            >
-              <Icon
-                name="Check"
-                className="size-2.5 opacity-0 transition-opacity duration-150 group-hover/check:opacity-100"
-              />
-            </RowPressButton>
-          </Hint>
+          <TodoCheckButton
+            title={todo.title}
+            critical={isCriticalOrOverdue}
+            dueSoon={isDueSoon}
+            size="sm"
+            stopPointerDown
+            onClick={() => void completeTodoWithUndo(rpc, todo)}
+          />
         </span>
 
         <button

@@ -29,7 +29,7 @@ import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
-import { PLAIN_CODE_CLASS, parsePatch } from "./FindingCode.tsx";
+import { PLAIN_CODE_CLASS, PatchFallbackView } from "../kits/code/index.ts";
 import {
   anchoredLines,
   defaultLineTarget,
@@ -95,29 +95,7 @@ function SuggestionPreview({
       {hostProvides("experimental_Diff") ? (
         <Diff patch={patch} path={path} overflow="wrap" />
       ) : (
-        <pre className={cn(PLAIN_CODE_CLASS, "min-w-0 overflow-x-auto")}>
-          {parsePatch(patch)
-            .filter((line) => line.kind !== "hunk")
-            .map((line, index) => (
-              <span
-                key={index}
-                className={cn(
-                  "block px-3",
-                  line.kind === "add" &&
-                    "bg-[color-mix(in_oklab,var(--ws-complete)_12%,transparent)] text-(--ws-complete-text)",
-                  line.kind === "remove" &&
-                    "bg-[color-mix(in_oklab,var(--ws-failed)_12%,transparent)] text-(--ws-failed-text)",
-                )}
-              >
-                {line.kind === "add"
-                  ? "+ "
-                  : line.kind === "remove"
-                    ? "- "
-                    : "  "}
-                {line.text}
-              </span>
-            ))}
-        </pre>
+        <PatchFallbackView patch={patch} />
       )}
     </div>
   );

@@ -93,7 +93,8 @@ import {
 } from "../../snooze/SnoozeMenuItems.tsx";
 import { snoozeThreads } from "../../snooze/actions.ts";
 import type { useWorkstreams } from "../../useWorkstreams.ts";
-import { useQueueActions, type Receipt } from "../queue/useQueueActions.ts";
+import { useQueueActions } from "../queue/useQueueActions.ts";
+import { ReceiptLine } from "../ReceiptLine.tsx";
 
 type Workstreams = ReturnType<typeof useWorkstreams>;
 type Row = OverviewRow<PluginSidebarThread>;
@@ -270,7 +271,11 @@ export function Overview({
               table never moves under the pointer that just pressed a button
               in it. */}
           {receipt?.undoable ? (
-            <ReceiptLine receipt={receipt} onUndo={actions.undo} />
+            <ReceiptLine
+              receipt={receipt}
+              onUndo={actions.undo}
+              variant="inline"
+            />
           ) : shown.length ? (
             <p className={cn("m-0 mt-0.5 text-muted-foreground", TEXT)}>
               {overviewCounts(shown)}
@@ -387,41 +392,6 @@ export function BackButton({ onClick }: { onClick: () => void }) {
       <Icon name="ChevronLeft" className="size-3.5" />
       Back
     </button>
-  );
-}
-
-/** The latest send or archive, while Undo can still take it back. */
-function ReceiptLine({
-  receipt,
-  onUndo,
-}: {
-  receipt: Receipt;
-  onUndo: () => void;
-}) {
-  const title = <span className="text-foreground">{receipt.title}</span>;
-  return (
-    <div
-      role="status"
-      className={cn(
-        "mt-0.5 flex min-w-0 items-center gap-3 text-muted-foreground",
-        TEXT,
-      )}
-    >
-      <span className="min-w-0 truncate">
-        {receipt.kind === "sent" ? (
-          <>Sending to {title}</>
-        ) : (
-          <>Archived {title}</>
-        )}
-      </span>
-      <button
-        type="button"
-        onClick={onUndo}
-        className="shrink-0 cursor-pointer text-foreground hover:underline"
-      >
-        Undo
-      </button>
-    </div>
   );
 }
 

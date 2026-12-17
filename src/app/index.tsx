@@ -77,6 +77,7 @@ import {
 import { GIT_COMMIT_ICON, WORKSTREAM_ICON } from "./workstream-icon.ts";
 import "./theme/tokens.css";
 import "./styles.css";
+import "./debug/debug.css";
 
 const ThreadCommitTab = experimental_lazy(() =>
   import("./commit/CommitTab.tsx").then((m) => ({

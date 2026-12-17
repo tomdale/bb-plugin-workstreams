@@ -34,85 +34,13 @@ import { safeExternalUrl } from "../pullRequests/model.ts";
 import { fileLines, lineRangeLabel } from "./pr-review-state.ts";
 import { KeyChip, SegmentedControl, TextButton } from "../primitives/index.ts";
 import { hostProvides } from "../hostRuntime.ts";
+import { PLAIN_CODE_CLASS, parsePatch } from "../kits/code/index.ts";
 
 export type CodeView = "diff" | "file";
 
 export interface LineRange {
   start: number;
   end: number;
-}
-
-export const PLAIN_CODE_CLASS =
-  "m-0 w-full py-1.5 font-mono text-[12px] leading-[1.55] text-foreground [font-variant-ligatures:none]";
-
-type PatchLine =
-  | { kind: "hunk"; text: string }
-  | {
-      kind: "add" | "remove" | "context";
-      text: string;
-      oldLine: number | null;
-      newLine: number | null;
-    };
-
-/**
- * Parses a unified patch into display lines. Inside a hunk every line is
- * content, so a removed SQL comment (`--- note`) or an added `+++` line is
- * not mistaken for a file header; header lines are skipped only between
- * hunks, once the hunk header's line counts are used up.
- */
-export function parsePatch(patch: string): PatchLine[] {
-  const out: PatchLine[] = [];
-  let oldLine = 0;
-  let newLine = 0;
-  let oldLeft = 0;
-  let newLeft = 0;
-  for (const raw of patch.replace(/\r\n/g, "\n").split("\n")) {
-    const inHunk = oldLeft > 0 || newLeft > 0;
-    if (raw.startsWith("diff --git")) {
-      oldLeft = 0;
-      newLeft = 0;
-      continue;
-    }
-    if (
-      !inHunk &&
-      (raw.startsWith("--- ") ||
-        raw.startsWith("+++ ") ||
-        raw.startsWith("index "))
-    )
-      continue;
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(raw);
-    if (hunk) {
-      oldLine = Number(hunk[1]);
-      oldLeft = hunk[2] === undefined ? 1 : Number(hunk[2]);
-      newLine = Number(hunk[3]);
-      newLeft = hunk[4] === undefined ? 1 : Number(hunk[4]);
-      out.push({ kind: "hunk", text: raw });
-      continue;
-    }
-    if (raw.startsWith("\\")) continue;
-    if (raw.startsWith("+")) {
-      out.push({ kind: "add", text: raw.slice(1), oldLine: null, newLine });
-      newLine += 1;
-      newLeft = Math.max(0, newLeft - 1);
-    } else if (raw.startsWith("-")) {
-      out.push({ kind: "remove", text: raw.slice(1), oldLine, newLine: null });
-      oldLine += 1;
-      oldLeft = Math.max(0, oldLeft - 1);
-    } else if (out.length > 0) {
-      out.push({
-        kind: "context",
-        text: raw.startsWith(" ") ? raw.slice(1) : raw,
-        oldLine,
-        newLine,
-      });
-      oldLine += 1;
-      newLine += 1;
-      oldLeft = Math.max(0, oldLeft - 1);
-      newLeft = Math.max(0, newLeft - 1);
-    }
-  }
-  while (out.at(-1)?.kind === "context" && out.at(-1)?.text === "") out.pop();
-  return out;
 }
 
 /** Whether the patch shows every line of the range on the given side. */

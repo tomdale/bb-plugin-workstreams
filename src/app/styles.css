@@ -3590,41 +3590,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     max-width: var(--ws-width-card);
   }
 
-  /* Workstreams debug section (thread context card + Info tab). Uses a tighter
-     label track in the narrow context card and widens to match BB's Info tab
-     details column at >= 24rem. */
-  .ws-debug-sub {
-    display: block;
-    margin-top: var(--ws-space-0-5);
-    font-size: 0.6875rem;
-    line-height: 1rem;
-    color: var(--muted-foreground);
-    overflow-wrap: anywhere;
-  }
-  .ws-debug-prose {
-    margin: 0;
-    font-size: var(--ws-t-label-size);
-    line-height: 1.125rem;
-    color: var(--foreground);
-    text-wrap: pretty;
-    overflow-wrap: anywhere;
-  }
-  .ws-debug-status[data-state="complete"] {
-    color: var(--ws-complete-text);
-  }
-  .ws-debug-status[data-state="needs-input"] {
-    color: var(--ws-needs-input-text);
-  }
-  .ws-debug-status[data-state="waiting"] {
-    color: var(--ws-waiting-text);
-  }
-  .ws-debug-status[data-state="blocked"] {
-    color: var(--ws-blocked-text);
-  }
-  .ws-debug-action-btn {
-    flex: 1 1 auto;
-  }
-
   @container (max-width: 24rem) {
     .ws-kv,
     .ws-kv[data-label-width="compact"],
@@ -3670,20 +3635,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 
   @container (min-width: 24rem) {
-    .ws-debug-sub[data-inline="true"] {
-      display: inline;
-      margin-top: 0;
-      margin-left: var(--ws-space-2);
-      font-size: var(--ws-t-label-size);
-    }
-    .ws-debug-prose {
-      font-size: var(--ws-t-body-size);
-      line-height: var(--ws-t-body-lh);
-      max-width: var(--ws-measure-prose);
-    }
-    .ws-debug-action-btn {
-      flex: 0 0 auto;
-    }
     .ws-split[data-stack="medium"] {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }

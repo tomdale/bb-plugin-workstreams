@@ -23,7 +23,10 @@ import { JsonDisclosure } from "../../src/app/primitives/JsonDisclosure";
 import { MenuTrigger } from "../../src/app/primitives/MenuTrigger";
 import { Button } from "../../components/ui/button";
 import { Icon } from "../../components/ui/icon";
+import { CodeFrame } from "../../src/app/kits/code/CodeFrame";
 import { Diffstat } from "../../src/app/kits/code/Diffstat";
+import { FileDiffRow } from "../../src/app/kits/code/FileDiffRow";
+import { PatchFallbackView } from "../../src/app/kits/code/UnifiedPatchView";
 import {
   FILE_CHANGE_META,
   FileChangeBadge,
@@ -39,6 +42,7 @@ import { HeaderActionButton } from "../../src/app/primitives/HeaderActionButton"
 import { InlineError } from "../../src/app/primitives/InlineError";
 import { KeyChip } from "../../src/app/primitives/KeyChip";
 import { LoadingState } from "../../src/app/primitives/LoadingState";
+import { MeterBar } from "../../src/app/primitives/MeterBar";
 import { SectionHeading } from "../../src/app/primitives/SectionHeading";
 import { StatusDot } from "../../src/app/primitives/StatusDot";
 import { TimeHint } from "../../src/app/primitives/TimeHint";
@@ -3121,6 +3125,205 @@ function DrawerExample() {
   );
 }
 
+const samplePatch = [
+  "diff --git a/src/app/Header.tsx b/src/app/Header.tsx",
+  "--- a/src/app/Header.tsx",
+  "+++ b/src/app/Header.tsx",
+  "@@ -12,3 +12,6 @@ export function Header() {",
+  "   const title = useTitle();",
+  "-  return <h1>{title}</h1>;",
+  "+  const subtitle = useSubtitle();",
+  "+  return (",
+  "+    <h1>{title}</h1>",
+  "+  );",
+  " }",
+].join("\n");
+
+function MeterBarExample() {
+  return (
+    <PrimitivePage
+      file="MeterBar.tsx"
+      source={`import { MeterBar } from "../src/app/primitives/MeterBar";
+
+<MeterBar label="Daily spend" value={42} max={100} valueText="$42 of $100" />
+<MeterBar label="Daily spend" value={92} max={100} tone="danger" />
+<MeterBar label="Daily spend" value={60} max={100} threshold={80} />`}
+      lead={{
+        label: "Progress toward a cap",
+        content: (
+          <Block>
+            <MeterBar
+              label="Daily spend"
+              value={42}
+              max={100}
+              valueText="$42 of $100"
+            />
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "Tones",
+          description:
+            "The fill is neutral by default, then warning and danger as the cap nears.",
+          content: (
+            <Block>
+              <div className="flex flex-col gap-3">
+                <MeterBar label="Default" value={30} max={100} />
+                <MeterBar label="Warning" value={70} max={100} tone="warning" />
+                <MeterBar label="Danger" value={100} max={100} tone="danger" />
+              </div>
+            </Block>
+          ),
+        },
+        {
+          label: "Threshold tick",
+          description:
+            "A tick marks an intermediate point, drawn only when it falls strictly between 0 and the maximum.",
+          content: (
+            <Block>
+              <div className="flex flex-col gap-3">
+                <MeterBar
+                  label="Below the tick"
+                  value={50}
+                  max={100}
+                  threshold={80}
+                />
+                <MeterBar
+                  label="Past the tick"
+                  value={90}
+                  max={100}
+                  threshold={80}
+                  tone="warning"
+                />
+                <MeterBar
+                  label="No tick at the maximum"
+                  value={50}
+                  max={100}
+                  threshold={100}
+                />
+              </div>
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function CodeFrameExample() {
+  return (
+    <PrimitivePage
+      file="CodeFrame.tsx"
+      dir={CODE_KIT}
+      source={`import { CodeFrame } from "../src/app/kits/code/CodeFrame";
+import { PatchFallbackView } from "../src/app/kits/code/UnifiedPatchView";
+
+<CodeFrame title={path} additions={4} deletions={1} copyText={patch}>
+  <PatchFallbackView patch={patch} />
+</CodeFrame>
+<CodeFrame>
+  <pre>{code}</pre>
+</CodeFrame>`}
+      lead={{
+        label: "Framed patch with copy and diffstat",
+        content: (
+          <Block>
+            <CodeFrame
+              title="src/app/Header.tsx"
+              additions={4}
+              deletions={1}
+              copyText={samplePatch}
+            >
+              <PatchFallbackView patch={samplePatch} />
+            </CodeFrame>
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "Plain code without header",
+          description:
+            "With no title, diffstat, copy text, or actions, the frame draws only its border and body.",
+          content: (
+            <Block>
+              <CodeFrame>
+                <PatchFallbackView patch={samplePatch} showHunks />
+              </CodeFrame>
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function FileDiffRowExample() {
+  return (
+    <PrimitivePage
+      file="FileDiffRow.tsx"
+      dir={CODE_KIT}
+      source={`import { FileDiffRow } from "../src/app/kits/code/FileDiffRow";
+
+<FileDiffRow path={file.path} status={file.kind} additions={file.additions} deletions={file.deletions} />
+<FileDiffRow
+  path={file.path}
+  status="modified"
+  leading={<input type="checkbox" aria-label="Include" />}
+  trailing={<button type="button">Review</button>}
+/>`}
+      lead={{
+        label: "Changed file summary rows",
+        content: (
+          <Block>
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {changedFiles.map(({ kind, path, additions, deletions }) => (
+                <li key={path}>
+                  <FileDiffRow
+                    path={path}
+                    status={kind}
+                    additions={additions}
+                    deletions={deletions}
+                  />
+                </li>
+              ))}
+            </ul>
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "With leading and trailing slots",
+          description:
+            "A leading control sits before the badge and a trailing control after the diffstat.",
+          content: (
+            <Block>
+              <FileDiffRow
+                path="src/app/Header.tsx"
+                status="modified"
+                additions={4}
+                deletions={1}
+                leading={
+                  <input
+                    type="checkbox"
+                    aria-label="Include Header.tsx"
+                    defaultChecked
+                  />
+                }
+                trailing={
+                  <Button variant="ghost" size="sm">
+                    Review
+                  </Button>
+                }
+              />
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 function MenuTriggerExample() {
   return (
     <PrimitivePage
@@ -3433,5 +3636,29 @@ export const primitiveExamples: GalleryExample[] = [
     description:
       "The ellipsis button that opens a row's or card's action menu.",
     render: () => <MenuTriggerExample />,
+  },
+  {
+    id: "meter-bar",
+    title: "Meter bar",
+    group: "Primitives",
+    description:
+      "A thin horizontal meter for progress toward a cap, with an optional threshold tick.",
+    render: () => <MeterBarExample />,
+  },
+  {
+    id: "code-frame",
+    title: "Code frame",
+    group: "Primitives",
+    description:
+      "A bordered frame for code or a patch, with an optional title, diffstat, and copy button.",
+    render: () => <CodeFrameExample />,
+  },
+  {
+    id: "file-diff-row",
+    title: "File diff row",
+    group: "Primitives",
+    description:
+      "A one-line summary of a changed file: its badge, path, and diffstat.",
+    render: () => <FileDiffRowExample />,
   },
 ];

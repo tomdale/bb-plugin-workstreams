@@ -90,6 +90,7 @@ export {
   type MenuTriggerProps,
   type MenuTriggerSize,
 } from "./MenuTrigger.tsx";
+export { MeterBar, type MeterBarTone } from "./MeterBar.tsx";
 export {
   NEUTRAL_RADIO_CLASS,
   NeutralRadioGroupItem,

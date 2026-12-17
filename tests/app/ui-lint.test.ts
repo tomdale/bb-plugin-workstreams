@@ -27,9 +27,16 @@
  * 12. No conditional, looped, or post-return React hook calls in `src/app/`,
  *     unless explicitly annotated with `react-hooks/rules-of-hooks` for
  *     lifetime-constant host/mount branches.
+ * 13. Component-library ratchets in `src/app/`: no import of a retired UI
+ *     barrel (`settings/ui`, `prReview/ui`, `page/controls`,
+ *     `prReview/submitHold`); no raw `<details>` outside
+ *     `postTurn/disclosureMotion.tsx`; no raw `<input type="search">` outside
+ *     `primitives/`; no raw `<RadioGroupItem` outside
+ *     `primitives/NeutralRadioGroupItem.tsx`; no hand-drawn `×` dismiss SVG
+ *     paths (use `<Icon name="X">`).
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, posix, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -444,6 +451,105 @@ function lintConditionalHooks(file: string, rawSource: string): LintFinding[] {
   return findings;
 }
 
+const RETIRED_UI_BARRELS = [
+  "settings/ui",
+  "prReview/ui",
+  "page/controls",
+  "prReview/submitHold",
+];
+
+const DISMISS_SVG_PATHS = ["M4 4l8 8M12 4l-8 8", "M2.5 2.5l7 7M9.5 2.5l-7 7"];
+
+const RAW_DETAILS_HOME = "src/app/postTurn/disclosureMotion.tsx";
+const RAW_RADIO_ITEM_HOME = "src/app/primitives/NeutralRadioGroupItem.tsx";
+const RAW_SEARCH_INPUT_HOME = "src/app/primitives/";
+
+/**
+ * Wave 5 component-library ratchets: the retired UI barrels stay deleted and
+ * each raw control that has a standard wrapper is used only inside that
+ * wrapper's own file.
+ */
+function lintComponentLibraryRatchets(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+
+  for (const match of source.matchAll(
+    /(?:\bfrom|\bimport|\bmock|\brequire)\s*\(?\s*(["'])([^"'\n]+)\1/g,
+  )) {
+    const specifier = match[2]!;
+    const resolved = (
+      specifier.startsWith(".")
+        ? posix.normalize(posix.join(posix.dirname(file), specifier))
+        : specifier
+    ).replace(/\.tsx?$/, "");
+    const barrel = RETIRED_UI_BARRELS.find((name) =>
+      new RegExp(`(?:^|/)${name}(?:/index)?$`).test(resolved),
+    );
+    if (barrel) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: `import of retired UI barrel ${barrel} (import the component from its own module or src/app/primitives)`,
+        snippet: specifier,
+      });
+    }
+  }
+
+  for (const tag of scanHtmlTags(source)) {
+    const line = lineAt(source, tag.index);
+
+    if (tag.tag === "details" && file !== RAW_DETAILS_HOME) {
+      findings.push({
+        file,
+        line,
+        rule: "raw <details> (use Disclosure / ExpandableListRow / JsonDisclosure)",
+        snippet: "<details>",
+      });
+    }
+
+    if (
+      tag.tag === "input" &&
+      !file.startsWith(RAW_SEARCH_INPUT_HOME) &&
+      /(?<![\w-])type\s*=\s*\{?\s*["']search["']/.test(tag.attrs)
+    ) {
+      findings.push({
+        file,
+        line,
+        rule: 'raw <input type="search"> (use SearchInput)',
+        snippet: '<input type="search">',
+      });
+    }
+  }
+
+  if (file !== RAW_RADIO_ITEM_HOME) {
+    for (const match of source.matchAll(/<RadioGroupItem(?![\w.])/g)) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: "raw <RadioGroupItem (use NeutralRadioGroupItem)",
+        snippet: "<RadioGroupItem",
+      });
+    }
+  }
+
+  for (const path of DISMISS_SVG_PATHS) {
+    for (let at = source.indexOf(`d="${path}"`); at !== -1;) {
+      findings.push({
+        file,
+        line: lineAt(source, at),
+        rule: 'hand-drawn × dismiss SVG path (use <Icon name="X">)',
+        snippet: `d="${path}"`,
+      });
+      at = source.indexOf(`d="${path}"`, at + 1);
+    }
+  }
+
+  return findings;
+}
+
 function formatFinding(f: LintFinding): string {
   return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
 }
@@ -498,6 +604,19 @@ describe("BB UI and DOM safety lint", () => {
     for (const full of walk(APP_ROOT, /\.tsx?$/)) {
       findings.push(
         ...lintConditionalHooks(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("enforces standardized component library ratchets across src/app", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, /\.tsx?$/)) {
+      findings.push(
+        ...lintComponentLibraryRatchets(
           relative(ROOT, full),
           readFileSync(full, "utf8"),
         ),
@@ -585,6 +704,36 @@ describe("BB UI and DOM safety lint", () => {
       "5:useState(item)",
       "7:useEffect(() => {}, [])",
     ]);
+
+    const library = lintComponentLibraryRatchets(
+      "src/app/settings/Example.tsx",
+      [
+        'import { Row } from "./ui";',
+        'import { Row as Other } from "./ui.tsx";',
+        'import { Pill } from "../prReview/ui.tsx";',
+        'import { Hold } from "../prReview/submitHold";',
+        'import { Tile } from "../page/controls.ts";',
+        'const lazy = () => import("../page/controls");',
+        "<details><summary>More</summary></details>;",
+        '<input type="search" value={q} />;',
+        "<RadioGroupItem value={v} />;",
+        '<path d="M4 4l8 8M12 4l-8 8" />;',
+        '<path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />;',
+      ].join("\n"),
+    );
+    expect(library.map((f) => `${f.line}:${f.snippet}`)).toEqual([
+      "1:./ui",
+      "2:./ui.tsx",
+      "3:../prReview/ui.tsx",
+      "4:../prReview/submitHold",
+      "5:../page/controls.ts",
+      "6:../page/controls",
+      "7:<details>",
+      '8:<input type="search">',
+      "9:<RadioGroupItem",
+      '10:d="M4 4l8 8M12 4l-8 8"',
+      '11:d="M2.5 2.5l7 7M9.5 2.5l-7 7"',
+    ]);
   });
 
   it("allows compliant controls, arrow-function props, iframes, and PopoverAnchor", () => {
@@ -604,6 +753,38 @@ describe("BB UI and DOM safety lint", () => {
       lintGlobalSafety(
         "src/app/Example.tsx",
         'const x = confirmDialog(); console.warn("ok");',
+      ),
+    ).toEqual([]);
+    expect(
+      lintComponentLibraryRatchets(
+        "src/app/Example.tsx",
+        [
+          "/* <details> and <RadioGroupItem in comments are ignored */",
+          'import { Row } from "./settings/SettingsRow";',
+          'import { SearchInput } from "./primitives";',
+          'import { Tile } from "./page/ControlsTile";',
+          '<input type="text" />;',
+          "<NeutralRadioGroupItem value={v} />;",
+          '<Icon name="X" />;',
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+    expect(
+      lintComponentLibraryRatchets(
+        "src/app/postTurn/disclosureMotion.tsx",
+        "<details><summary>More</summary></details>;",
+      ),
+    ).toEqual([]);
+    expect(
+      lintComponentLibraryRatchets(
+        "src/app/primitives/NeutralRadioGroupItem.tsx",
+        "<RadioGroupItem value={v} />;",
+      ),
+    ).toEqual([]);
+    expect(
+      lintComponentLibraryRatchets(
+        "src/app/primitives/SearchInput.tsx",
+        '<input type="search" value={q} />;',
       ),
     ).toEqual([]);
     expect(

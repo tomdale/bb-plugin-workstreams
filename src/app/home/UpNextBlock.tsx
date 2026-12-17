@@ -26,6 +26,7 @@ import { hasStatusMark } from "../sidebar/presentation.ts";
 import { FocusIcon } from "../sidebar/FocusIcon.tsx";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
 import { completeTodoWithUndo, openTodoTarget } from "../todos/actions.ts";
+import { TodoCheckButton } from "../todos/TodoCheckButton.tsx";
 import { HIDDEN_NOW, HomeThreadRow } from "./HomeRow.tsx";
 import { presenceProps, useSpringList } from "../sidebar/motion.ts";
 import { counted } from "../../domain/plural.ts";
@@ -240,21 +241,13 @@ export function UpNextBlock({
                 className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/60"
                 {...presenceProps(slot.leaving ? "leave" : "idle")}
               >
-                <button
-                  type="button"
-                  aria-label={`Mark "${todoItem.todo.title}" done`}
+                <TodoCheckButton
+                  title={todoItem.todo.title}
+                  critical={isCrit}
+                  dueSoon={todoItem.priority.dueSoon}
+                  hint={null}
                   onClick={() => void completeTodoWithUndo(rpc, todoItem.todo)}
-                  className={cn(
-                    "flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border",
-                    isCrit
-                      ? "border-(--ws-blocked) text-(--ws-blocked-text)"
-                      : todoItem.priority.dueSoon
-                        ? "border-(--ws-needs-input) text-(--ws-needs-input-text)"
-                        : "border-muted-foreground/60 text-muted-foreground",
-                  )}
-                >
-                  <Icon name="Check" className="size-2.5 opacity-60" />
-                </button>
+                />
                 <button
                   type="button"
                   onClick={() => openTodoTarget(todoItem.todo, navigate)}
