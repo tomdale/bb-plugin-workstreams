@@ -103,8 +103,11 @@ import {
 } from "../postTurn/activeEnhancedResponses.ts";
 import {
   notifyThreadSubmitted,
+  observeComposerSendModifier,
   registerThreadComposerDraft,
 } from "../upNext/advanceOnSend.ts";
+import { isMacPlatform } from "../debug/feedbackStore.ts";
+import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
 
 const CARD_CLASS =
   "@container/recap relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border text-foreground";
@@ -1090,17 +1093,27 @@ function useRecap(threadId: string | null) {
     [rpc, threadId, load],
   );
   const sendNext = useCallback(
-    async (recapId: string, action: string) => {
+    async (
+      recapId: string,
+      action: string,
+      options?: NextActionSendOptions,
+    ) => {
       if (!threadId) return;
       await rpc
         .call("recap_send", { threadId, recapId, action })
-        .then(() => notifyThreadSubmitted(threadId))
+        .then(() => notifyThreadSubmitted(threadId, options))
         .catch(() => {});
     },
     [rpc, threadId],
   );
   return { ...state, dismiss, restore, sendNext };
 }
+
+type NextActionSendOptions = {
+  readonly invertAdvance?: boolean;
+};
+
+type AdvanceMode = "on" | "off" | null;
 
 type CardProps = {
   recap: Recap;
@@ -1141,12 +1154,14 @@ function NextActionItem({
   action,
   onSend,
   onCompose,
+  advanceMode = null,
   disabled,
   crown = false,
 }: {
   action: NextAction;
-  onSend?: (message: string) => Promise<void>;
+  onSend?: (message: string, options?: NextActionSendOptions) => Promise<void>;
   onCompose?: (message: string) => void;
+  advanceMode?: AdvanceMode;
   disabled: boolean;
   crown?: boolean;
 }) {
@@ -1166,7 +1181,7 @@ function NextActionItem({
       disabled={disabled || (!onSend && !onCompose)}
       onClick={(event) => {
         if (event.shiftKey) onCompose?.(message);
-        else if (onSend) void onSend(message);
+        else if (onSend) void onSend(message, { invertAdvance: event.altKey });
       }}
     >
       <span>
@@ -1174,12 +1189,17 @@ function NextActionItem({
       </span>
     </Button>
   );
-  if (!description && !onCompose) return button;
+  const showAdvanceHint = advanceMode !== null && Boolean(onSend);
+  if (!description && !onCompose && !showAdvanceHint) return button;
   return (
     <Hint
       arrow
       label={
-        <ActionHint description={description} canCompose={Boolean(onCompose)} />
+        <ActionHint
+          description={description}
+          canCompose={Boolean(onCompose)}
+          advanceMode={showAdvanceHint ? advanceMode : null}
+        />
       }
     >
       {button}
@@ -1189,14 +1209,16 @@ function NextActionItem({
 
 /**
  * What an action's button does, for its terse label: the intent behind it,
- * then what a plain click and a Shift-click each do with its message.
+ * then what a plain click, Shift-click, and Option-click each do with it.
  */
 function ActionHint({
   description,
   canCompose,
+  advanceMode,
 }: {
   description: string | null | undefined;
   canCompose: boolean;
+  advanceMode: AdvanceMode;
 }) {
   return (
     <>
@@ -1220,6 +1242,21 @@ function ActionHint({
           </span>
         </span>
       ) : null}
+      {advanceMode !== null ? (
+        <span
+          className={cn(
+            "flex items-center gap-1 text-muted-foreground",
+            canCompose ? "mt-0.5" : description && "mt-1",
+          )}
+        >
+          <OptionKey />
+          <span>
+            {advanceMode === "on"
+              ? "click to send and stay"
+              : "click to send and advance"}
+          </span>
+        </span>
+      ) : null}
     </>
   );
 }
@@ -1237,36 +1274,99 @@ function ShiftKey() {
   );
 }
 
+/** The `⌥` / `Alt` key chip shown for inverting Auto-advance on one action. */
+function OptionKey() {
+  const mac = isMacPlatform();
+  return (
+    <KeyChip
+      inline
+      aria-label={mac ? "Option" : "Alt"}
+      className={cn(
+        "inline-flex h-4 min-w-4 items-center justify-center rounded-[3px] text-[10px] leading-none",
+        mac ? "px-0.5" : "px-1",
+      )}
+    >
+      {mac ? "⌥" : "Alt"}
+    </KeyChip>
+  );
+}
+
 /**
- * Whether Shift is held, while `active`. A menu row sends on a plain pick and
- * edits in the composer on a Shift pick, but the menu's select event carries
- * no modifier, so the menu reads the key from the keyboard and shows its
- * Shift hint while it is down.
+ * Whether Shift or Option (Alt) is held while `active`. A menu row sends on a
+ * plain pick, edits in the composer on a Shift pick, and inverts Auto-advance
+ * on an Option pick, but Radix's `onSelect` carries no modifiers — so the menu
+ * tracks both keys and also keeps a ref for synchronous pointer clicks.
  */
-function useShiftHeld(active: boolean) {
-  const [held, setHeld] = useState(false);
-  if (!active && held) setHeld(false);
+function useActionModifiers(active: boolean) {
+  const [modifiers, setModifiers] = useState({ shift: false, alt: false });
+  const keyRef = useRef({ shift: false, alt: false });
+  const pointerRef = useRef({ shift: false, alt: false });
+  if (!active && (modifiers.shift || modifiers.alt)) {
+    setModifiers({ shift: false, alt: false });
+  }
   useEffect(() => {
-    if (!active) return;
-    // Watched on the window, which the menu's trapped focus only helps: Shift
-    // pressed before the menu opens, or while a row has focus, both count.
+    if (!active) {
+      keyRef.current = { shift: false, alt: false };
+      pointerRef.current = { shift: false, alt: false };
+      return;
+    }
+    const updateKeys = (shift: boolean, alt: boolean) => {
+      keyRef.current = { shift, alt };
+      setModifiers((current) =>
+        current.shift === shift && current.alt === alt
+          ? current
+          : { shift, alt },
+      );
+    };
+    // Watched on the window, which the menu's trapped focus only helps:
+    // modifiers pressed before the menu opens, or while a row has focus,
+    // both count.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Shift") setHeld(true);
+      updateKeys(
+        event.shiftKey || event.key === "Shift",
+        event.altKey || event.key === "Alt",
+      );
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Shift") setHeld(false);
+      updateKeys(
+        event.shiftKey && event.key !== "Shift",
+        event.altKey && event.key !== "Alt",
+      );
     };
-    const onBlur = () => setHeld(false);
+    const onPointer = (event: PointerEvent | MouseEvent) => {
+      if (!event.shiftKey && !event.altKey) return;
+      pointerRef.current = { shift: event.shiftKey, alt: event.altKey };
+      queueMicrotask(() => {
+        pointerRef.current = { shift: false, alt: false };
+      });
+    };
+    const onBlur = () => {
+      pointerRef.current = { shift: false, alt: false };
+      updateKeys(false, false);
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("click", onPointer, true);
     window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("click", onPointer, true);
       window.removeEventListener("blur", onBlur);
+      keyRef.current = { shift: false, alt: false };
+      pointerRef.current = { shift: false, alt: false };
     };
   }, [active]);
-  return held;
+  const readCurrent = useCallback(
+    () => ({
+      shift: keyRef.current.shift || pointerRef.current.shift,
+      alt: keyRef.current.alt || pointerRef.current.alt,
+    }),
+    [],
+  );
+  return { ...modifiers, readCurrent };
 }
 
 /** Actions stay as individual buttons only when all fit on one line. */
@@ -1274,18 +1374,20 @@ const NextActions = memo(function NextActions({
   actions,
   onSend,
   onCompose,
+  advanceMode = null,
   state,
   crown = false,
 }: {
   actions: readonly NextAction[];
-  onSend?: (message: string) => Promise<void>;
+  onSend?: (message: string, options?: NextActionSendOptions) => Promise<void>;
   onCompose?: (message: string) => void;
+  advanceMode?: AdvanceMode;
   state: WorkState;
   crown?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [menu, setMenu] = useState(false);
-  const shiftHeld = useShiftHeld(menu);
+  const modifiers = useActionModifiers(menu);
   const portalScope = usePortalScopeProps();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -1314,11 +1416,11 @@ const NextActions = memo(function NextActions({
   }, [actions.length]);
 
   const send = useCallback(
-    async (message: string) => {
+    async (message: string, options?: NextActionSendOptions) => {
       if (!onSend || pending) return;
       setPending(true);
       try {
-        await onSend(message);
+        await onSend(message, options);
       } finally {
         setPending(false);
       }
@@ -1381,8 +1483,9 @@ const NextActions = memo(function NextActions({
                   disabled={pending || !onSend}
                   onSelect={() => {
                     const message = nextActionMessage(action);
-                    if (shiftHeld) onCompose?.(message);
-                    else void send(message);
+                    const current = modifiers.readCurrent();
+                    if (current.shift) onCompose?.(message);
+                    else void send(message, { invertAdvance: current.alt });
                   }}
                   className="flex cursor-pointer flex-col gap-0.5 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50"
                 >
@@ -1394,12 +1497,24 @@ const NextActions = memo(function NextActions({
                   )}
                 </DropdownMenu.Item>
               ))}
-              {shiftHeld ? (
+              {modifiers.shift ? (
                 <>
                   <DropdownMenu.Separator className="my-1 h-px bg-border" />
                   <DropdownMenu.Label className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-muted-foreground">
                     <ShiftKey />
                     <span>Edit in composer</span>
+                  </DropdownMenu.Label>
+                </>
+              ) : modifiers.alt && advanceMode !== null ? (
+                <>
+                  <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                  <DropdownMenu.Label className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-muted-foreground">
+                    <OptionKey />
+                    <span>
+                      {advanceMode === "on"
+                        ? "Send and stay"
+                        : "Send and advance"}
+                    </span>
                   </DropdownMenu.Label>
                 </>
               ) : null}
@@ -1418,6 +1533,7 @@ const NextActions = memo(function NextActions({
                 action={action}
                 onSend={send}
                 onCompose={onCompose}
+                advanceMode={advanceMode}
                 disabled={pending}
                 crown={crown}
               />
@@ -1438,14 +1554,16 @@ export const CardBody = memo(function CardBody({
   archiveBusy,
   archiveError,
   waitingCancelled,
+  advanceMode = null,
   onArchive,
   onDismiss,
   onSend,
   onCompose,
 }: CardProps & {
+  advanceMode?: AdvanceMode;
   onArchive?: () => void;
   onDismiss?: () => void;
-  onSend?: (action: string) => Promise<void>;
+  onSend?: (action: string, options?: NextActionSendOptions) => Promise<void>;
   onCompose?: (message: string) => void;
 }) {
   const compact = layout === "minimal";
@@ -1510,6 +1628,7 @@ export const CardBody = memo(function CardBody({
               actions={recap.next}
               onSend={onSend}
               onCompose={onCompose}
+              advanceMode={advanceMode}
               state={recap.state}
             />
           ) : null}
@@ -1652,6 +1771,7 @@ const CrownBody = memo(function CrownBody({
   showArchive,
   archiveBusy,
   archiveError,
+  advanceMode = null,
   dismissLabel = "Dismiss recap",
   onArchive,
   onDismiss,
@@ -1663,10 +1783,11 @@ const CrownBody = memo(function CrownBody({
   showArchive: boolean;
   archiveBusy: boolean;
   archiveError: string | null;
+  advanceMode?: AdvanceMode;
   dismissLabel?: string;
   onArchive?: () => void;
   onDismiss?: () => void;
-  onSend?: (action: string) => Promise<void>;
+  onSend?: (action: string, options?: NextActionSendOptions) => Promise<void>;
   onCompose?: (message: string) => void;
 }) {
   return (
@@ -1676,6 +1797,7 @@ const CrownBody = memo(function CrownBody({
           actions={next}
           onSend={onSend}
           onCompose={onCompose}
+          advanceMode={advanceMode}
           state={state}
           crown
         />
@@ -1984,6 +2106,14 @@ export function RecapCard() {
     Record<string, number>
   >({});
   const { prefs } = useRecapPrefs();
+  usePrefsRealtime();
+  const advanceMode = usePrefsSelector<AdvanceMode>((p) =>
+    p?.upNext.showAdvanceToggle
+      ? p.upNext.advanceOnSend
+        ? "on"
+        : "off"
+      : null,
+  );
   // A phone has no room for the full card, whatever the preference says.
   const isPhone = useIsCompactViewport();
   const layout: RecapLayout = isPhone ? "minimal" : (prefs?.layout ?? "full");
@@ -2070,8 +2200,8 @@ export function RecapCard() {
     }
   }, [dismiss, visibleRecapId, threadId, fallbackRevision, rpc]);
   const onSend = useCallback(
-    (action: string) => {
-      if (visibleRecapId) return sendNext(visibleRecapId, action);
+    (action: string, options?: NextActionSendOptions) => {
+      if (visibleRecapId) return sendNext(visibleRecapId, action, options);
       if (threadId && fallbackRevision !== null) {
         return rpc
           .call("analysis_send_next", {
@@ -2079,7 +2209,7 @@ export function RecapCard() {
             revision: fallbackRevision,
             action,
           })
-          .then(() => notifyThreadSubmitted(threadId))
+          .then(() => notifyThreadSubmitted(threadId, options))
           .catch(() => {});
       }
       return Promise.resolve();
@@ -2124,11 +2254,22 @@ export function RecapCard() {
 
   useEffect(() => {
     if (!threadId || inlineEditor) return;
-    return composer.onSubmitted(() => {
+    const primary = markerRef.current?.closest<HTMLElement>(
+      '[data-app-composer-role="primary"]',
+    );
+    const stopSendModifier =
+      primary && !primary.closest('[role="dialog"]')
+        ? observeComposerSendModifier(primary, threadId)
+        : null;
+    const stopSubmitted = composer.onSubmitted(() => {
       if (markerRef.current?.closest("[data-inline-message-editor-frame]"))
         return;
       notifyThreadSubmitted(threadId);
     });
+    return () => {
+      stopSendModifier?.();
+      stopSubmitted();
+    };
   }, [composer, threadId, inlineEditor]);
 
   const liveRecap = useSharedServerStateSelector((server) => {
@@ -2320,6 +2461,7 @@ export function RecapCard() {
                       showArchive={frame.showArchive}
                       archiveBusy={frame.archiveBusy}
                       archiveError={frame.archiveError}
+                      advanceMode={advanceMode}
                       dismissLabel="Dismiss suggested actions"
                       onArchive={onArchive}
                       onDismiss={onDismiss}
@@ -2360,6 +2502,7 @@ export function RecapCard() {
                               showArchive={frame.showArchive}
                               archiveBusy={frame.archiveBusy}
                               archiveError={frame.archiveError}
+                              advanceMode={advanceMode}
                               onArchive={onArchive}
                               onDismiss={onDismiss}
                               onSend={onSend}
@@ -2384,6 +2527,7 @@ export function RecapCard() {
                   <CardBody
                     {...frame}
                     recap={sending ? { ...frame.recap, next: [] } : frame.recap}
+                    advanceMode={advanceMode}
                     onArchive={onArchive}
                     onDismiss={onDismiss}
                     onSend={onSend}

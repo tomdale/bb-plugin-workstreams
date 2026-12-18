@@ -2060,6 +2060,102 @@ it("edits an overflow action into the composer while Shift is held", async () =>
   ).toBe(false);
 });
 
+it("shows Option-click Auto-advance hints on action tooltips and in the overflow menu", async () => {
+  const { parsePrefs } = await import("../../src/domain/prefs.ts");
+  const slot = await mount({
+    recap: { next: ["Run tests"] },
+    watchRpc: {
+      prefs: () => ({
+        prefs: parsePrefs({
+          upNext: { showAdvanceToggle: true, advanceOnSend: true },
+        }),
+      }),
+    },
+  });
+  await slot.findByRole("region", { name: "Latest recap" });
+  const button = slot.getByRole("button", { name: "Run tests" });
+
+  // Auto ON -> Option clicks send and stay.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  expect(await hintText(button)).toContain("click to send and stay");
+
+  // Auto OFF -> Option clicks send and advance.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: true, advanceOnSend: false },
+      }),
+    });
+  });
+  expect(await hintText(button)).toContain("click to send and advance");
+
+  // Show Auto toggle OFF -> Option hint disappears.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: false, advanceOnSend: false },
+      }),
+    });
+  });
+  const withoutToggle = await hintText(button);
+  expect(withoutToggle).not.toContain("click to send and stay");
+  expect(withoutToggle).not.toContain("click to send and advance");
+  vi.useRealTimers();
+  slot.lifecycle.unmount();
+
+  // Overflow menu shows the Option footer when Alt is held, with Shift taking precedence.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.classList.contains("basis-0") ? 80 : 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.hasAttribute("data-next-actions-measure") ? 240 : 0;
+    },
+  );
+  const menuSlot = await mount({
+    recap: { next: ["Review the diff"] },
+    watchRpc: {
+      prefs: () => ({
+        prefs: parsePrefs({
+          upNext: { showAdvanceToggle: true, advanceOnSend: true },
+        }),
+      }),
+    },
+  });
+  await menuSlot.findByRole("region", { name: "Latest recap" });
+  fireEvent(window, new Event("resize"));
+  const trigger = await menuSlot.findByRole("button", { name: "Next actions" });
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  await menuSlot.findByRole("menuitem", { name: "Review the diff" });
+
+  fireEvent.keyDown(window, { key: "Alt" });
+  expect(await menuSlot.findByText("Send and stay")).toBeTruthy();
+
+  // Holding Shift alongside Alt keeps Shift's Edit in composer footer.
+  fireEvent.keyDown(window, { key: "Shift", altKey: true });
+  expect(await menuSlot.findByText("Edit in composer")).toBeTruthy();
+  expect(menuSlot.queryByText("Send and stay")).toBeNull();
+
+  fireEvent.keyUp(window, { key: "Shift", altKey: true });
+  expect(await menuSlot.findByText("Send and stay")).toBeTruthy();
+
+  await act(async () => {
+    await menuSlot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: true, advanceOnSend: false },
+      }),
+    });
+  });
+  expect(await menuSlot.findByText("Send and advance")).toBeTruthy();
+
+  fireEvent.keyUp(window, { key: "Alt" });
+  await waitFor(() =>
+    expect(menuSlot.queryByText("Send and advance")).toBeNull(),
+  );
+});
+
 it("collapses wrapping action buttons into a menu", async () => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
     function (this: HTMLElement) {

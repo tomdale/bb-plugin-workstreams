@@ -482,8 +482,14 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    thread or when a card submission would leave an unsent composer draft behind.
    The **Auto** switch persists across reloads; turning **Show Auto toggle** off
    in **Settings → Workstreams → Up Next** hides the switch and disables
-   advancing after sending. Child threads do not appear as separate Up Next
-   entries; find them under their parent in your workstream.
+   advancing after sending. While **Show Auto toggle** is on, holding `Option`
+   (`Alt` on Windows and Linux) inverts **Auto** for one action: `Option+Enter`
+   (the rebindable **Workstreams: send and invert Advance after sending**
+   composer command) or `Option+Click` on the composer Send button, a recap
+   **Next action** button or menu item, or an interactive card submit button
+   keeps the current thread open when **Auto** is on, and advances once to the
+   next Up Next thread when **Auto** is off. Child threads do not appear as
+   separate Up Next entries; find them under their parent in your workstream.
    - **Focus:** While any focused workstream has visible threads, Up Next
      applies these rules to focused workstreams' threads only and marks its
      header with the focus icon. If every focused thread is running, waiting, or
@@ -1042,10 +1048,13 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   including recommendations in the reply. Agents execute authorized
   continuations and use question cards for blocking input or approval. An answer
   omits actions only when no concrete follow-up exists. **Click** an action to
-  send its message immediately; **Shift-click** to insert it for editing. When
-  the actions do not fit, **Next actions** collapses into a menu where a pick
-  sends its message, and holding `Shift` shows an **Edit in composer** hint that
-  makes the pick insert it instead.
+  send its message immediately, **Shift-click** to insert it for editing, or
+  **Option-click** (`Alt-click`) to send with **Auto** inverted for that action
+  (keeping the thread open when **Auto** is on, or advancing once to Up Next
+  when **Auto** is off). When the actions do not fit, **Next actions** collapses
+  into a menu where a pick sends its message, holding `Shift` shows an **Edit in
+  composer** hint that inserts the text, and holding `Option` (`Alt`) shows a
+  **Send and stay** or **Send and advance** hint.
 - **Fallback next actions:** When an agent ends a turn without calling
   `WorkstreamsRecap` or opening an interactive card while **End turns with a
   recap** is enabled, Workstreams asks turn-end analysis for up to `3` follow-up
@@ -1983,19 +1992,21 @@ summary, and next steps.
 
 ## Commands and keyboard shortcuts
 
-| Command / Shortcut                                              | Where                              | Action                                                                                                                                                                                                           |
-| --------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Workstreams: search threads` (`Cmd+Alt+K` / `Ctrl+Alt+K`)      | Global command palette / sidebar   | Opens the Workstreams hybrid thread search dialog, pairing instant keyword matching over live threads with semantic and lexical search across active and archived threads.                                       |
-| `Workstreams: next Up Next thread` (`Cmd+Alt+J` / `Ctrl+Alt+J`) | Global command palette / shortcut  | Opens the Up Next row after the open thread's, wrapping to the top: the thread archiving the open thread would open.                                                                                             |
-| `Workstreams: toggle Advance after sending`                     | Global command palette             | Toggles advancing to the next Up Next thread after starting a thread, sending a message, or submitting a card while **Show Auto toggle** is on; bind a shortcut in **Settings → Keyboard** (unbound by default). |
-| `Workstreams: snooze this thread`                               | Command palette (active thread)    | Snoozes the current thread using your default snooze preset.                                                                                                                                                     |
-| `Workstreams: wake this snoozed thread`                         | Command palette (snoozed thread)   | Wakes the current snoozed thread immediately.                                                                                                                                                                    |
-| `Workstreams: toggle debug UI`                                  | Global command palette             | Shows or hides the debug UI without touching recording; bind a shortcut in **Settings → Keyboard** (unbound by default).                                                                                         |
-| `1`–`3`, `Shift`, `R`, `S`, `E`, `O`, `U`, `↑`/`↓`/`←`/`→`      | Workstreams page                   | Sends a Next action (`Shift` edits it first), replies, snoozes, archives, opens, undoes, or skips (`↓`/`→`/`J` ahead, `↑`/`←`/`K` back).                                                                         |
-| `Shift+Click`                                                   | Sidebar workstream or group fold   | Expands or collapses all sibling workstreams or groups at that level to match the clicked header's new state.                                                                                                    |
-| `Shift+Click`                                                   | Recap card **Next actions** action | Copies the action's message into the composer for editing instead of sending immediately.                                                                                                                        |
-| `Shift`+pick                                                    | Recap card **Next actions** menu   | Copies the chosen action's message into the composer; holding `Shift` shows the **Edit in composer** hint.                                                                                                       |
-| `1`–`4`, `Enter` / `Shift+Enter`                                | `AskUserQuestion` card             | Selects an option by number; submits the answer (`Enter`) or inserts a newline (`Shift+Enter`).                                                                                                                  |
+| Command / Shortcut                                                                  | Where                              | Action                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Workstreams: search threads` (`Cmd+Alt+K` / `Ctrl+Alt+K`)                          | Global command palette / sidebar   | Opens the Workstreams hybrid thread search dialog, pairing instant keyword matching over live threads with semantic and lexical search across active and archived threads.                                       |
+| `Workstreams: next Up Next thread` (`Cmd+Alt+J` / `Ctrl+Alt+J`)                     | Global command palette / shortcut  | Opens the Up Next row after the open thread's, wrapping to the top: the thread archiving the open thread would open.                                                                                             |
+| `Workstreams: toggle Advance after sending`                                         | Global command palette             | Toggles advancing to the next Up Next thread after starting a thread, sending a message, or submitting a card while **Show Auto toggle** is on; bind a shortcut in **Settings → Keyboard** (unbound by default). |
+| `Workstreams: send and invert Advance after sending` (`Option+Enter` / `Alt+Enter`) | Thread & new-thread composers      | Sends the draft with **Auto** inverted for that send (keeps the current thread open while **Auto** is on, or advances once to Up Next while **Auto** is off).                                                    |
+| `Workstreams: snooze this thread`                                                   | Command palette (active thread)    | Snoozes the current thread using your default snooze preset.                                                                                                                                                     |
+| `Workstreams: wake this snoozed thread`                                             | Command palette (snoozed thread)   | Wakes the current snoozed thread immediately.                                                                                                                                                                    |
+| `Workstreams: toggle debug UI`                                                      | Global command palette             | Shows or hides the debug UI without touching recording; bind a shortcut in **Settings → Keyboard** (unbound by default).                                                                                         |
+| `1`–`3`, `Shift`, `R`, `S`, `E`, `O`, `U`, `↑`/`↓`/`←`/`→`                          | Workstreams page                   | Sends a Next action (`Shift` edits it first), replies, snoozes, archives, opens, undoes, or skips (`↓`/`→`/`J` ahead, `↑`/`←`/`K` back).                                                                         |
+| `Shift+Click`                                                                       | Sidebar workstream or group fold   | Expands or collapses all sibling workstreams or groups at that level to match the clicked header's new state.                                                                                                    |
+| `Shift+Click`                                                                       | Recap card **Next actions** action | Copies the action's message into the composer for editing instead of sending immediately.                                                                                                                        |
+| `Option+Click` / `Alt+Click`                                                        | Recap card **Next actions** / Send | Sends the action or composer draft with **Auto** inverted for that single send (keeps the thread open when **Auto** is on, or advances once when **Auto** is off).                                               |
+| `Shift`+pick / `Option`+pick                                                        | Recap card **Next actions** menu   | Holding `Shift` copies the chosen action's message into the composer (**Edit in composer**); holding `Option` (`Alt`) sends with **Auto** inverted (**Send and stay** or **Send and advance**).                  |
+| `1`–`4`, `Enter` / `Shift+Enter`                                                    | `AskUserQuestion` card             | Selects an option by number; submits the answer (`Enter`) or inserts a newline (`Shift+Enter`).                                                                                                                  |
 
 ---
 

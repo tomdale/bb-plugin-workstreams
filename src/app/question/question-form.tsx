@@ -1262,7 +1262,7 @@ export function QuestionForm({
           event.shiftKey ||
           event.metaKey ||
           event.ctrlKey ||
-          event.altKey ||
+          (event.altKey && !isLast) ||
           disabled
         )
           return;

@@ -31,6 +31,7 @@ import {
   hasWorkstreamsInteraction,
   registerAdvanceOnSendToggler,
   subscribeThreadSubmitted,
+  trackAltModifier,
   wasWorkstreamsInteractionDismissed,
 } from "./advanceOnSend.ts";
 import { announceSendAdvance } from "./moveNotice.ts";
@@ -116,10 +117,12 @@ export function AdvanceOnSend() {
     });
   }, [save, showToggle]);
 
-  return showToggle && active ? <AdvanceOnSendActive /> : null;
+  return showToggle && active !== null ? (
+    <AdvanceOnSendActive active={active} />
+  ) : null;
 }
 
-function AdvanceOnSendActive(): null {
+function AdvanceOnSendActive({ active }: { active: boolean }): null {
   const { threadId } = useBbContext();
   const navigate = useBbNavigate();
   const readUpNext = useUpNextReader();
@@ -130,6 +133,7 @@ function AdvanceOnSendActive(): null {
       threadId !== null && (server.pendingQuestions ?? []).includes(threadId),
   );
 
+  const activeRef = useRef(active);
   const routeRef = useRef(threadId);
   const hasSidebarDraftRef = useRef(hasUnsubmittedDraft);
   const hasUnsentDraft = (targetThreadId: string): boolean =>
@@ -376,12 +380,20 @@ function AdvanceOnSendActive(): null {
 
   const scheduleAdvanceRef = useRef(scheduleAdvance);
   useEffect(() => {
+    activeRef.current = active;
     routeRef.current = threadId;
     hasSidebarDraftRef.current = hasUnsubmittedDraft;
     readUpNextRef.current = readUpNext;
     navigateRef.current = navigate;
     scheduleAdvanceRef.current = scheduleAdvance;
   });
+
+  // Turning Auto off (or flipping it) mid-delay cancels any pending advance.
+  useEffect(() => {
+    clearPending();
+  }, [active]);
+
+  useEffect(() => trackAltModifier(), []);
 
   useEffect(() => {
     const pending = pendingRef.current;
@@ -413,6 +425,14 @@ function AdvanceOnSendActive(): null {
   useEffect(() => {
     const unsubscribe = subscribeThreadSubmitted(
       (submittedThreadId, options) => {
+        const invertAdvance = options?.invertAdvance === true;
+        const shouldAdvance = invertAdvance
+          ? !activeRef.current
+          : activeRef.current;
+        if (!shouldAdvance) {
+          if (submittedThreadId === routeRef.current) clearPending();
+          return;
+        }
         scheduleAdvanceRef.current(submittedThreadId, {
           preserveComposerDraft: options?.preserveComposerDraft,
         });
@@ -429,6 +449,10 @@ function AdvanceOnSendActive(): null {
   // card; advance when the active thread clears its pending interaction and
   // continues running.
   useEffect(() => {
+    if (!active) {
+      previousRef.current = null;
+      return;
+    }
     const previous = previousRef.current;
     const workstreamsOwned =
       threadId !== null &&
@@ -458,7 +482,7 @@ function AdvanceOnSendActive(): null {
       priorReading: previous.reading,
       preserveComposerDraft: true,
     });
-  }, [threadId, activeThread, hasDurableQuestion]);
+  }, [active, threadId, activeThread, hasDurableQuestion]);
 
   return null;
 }

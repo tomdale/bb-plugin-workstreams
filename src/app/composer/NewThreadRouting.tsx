@@ -18,7 +18,11 @@ import { WorkstreamPicker } from "./WorkstreamPicker.tsx";
 import { takeComposerPreset } from "./preset.ts";
 import { workstreamProject } from "../../domain/workstreamProject.ts";
 import { ComposerPullRequests } from "./ComposerPullRequests.tsx";
-import { notifyNewThreadSubmitted } from "../upNext/advanceOnSend.ts";
+import {
+  notifyNewThreadSubmitted,
+  observeComposerSendModifier,
+  registerNewThreadSubmitter,
+} from "../upNext/advanceOnSend.ts";
 
 export function NewThreadRouting() {
   const rpc = useRpc<RpcContract>();
@@ -114,8 +118,14 @@ export function NewThreadRouting() {
       notifyNewThreadSubmitted();
       void rpc.call("noteNewThreadSubmit", null).catch(() => {});
     });
+    const unregisterSubmitter = registerNewThreadSubmitter(draftKey, () =>
+      send(nativeModel, composerRef.current),
+    );
+    const stopSendModifier = observeComposerSendModifier(primary, null);
     return () => {
       live = false;
+      stopSendModifier();
+      unregisterSubmitter();
       unsubscribe();
       releaseRoutingModel(draftKey, nativeModel);
       setModel((current) => (current === nativeModel ? null : current));

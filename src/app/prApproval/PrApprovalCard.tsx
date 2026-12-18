@@ -19,6 +19,7 @@ import { InlineError } from "../primitives/index.ts";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
 import {
+  isAltModifierActive,
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
   trackWorkstreamsInteraction,
@@ -86,12 +87,14 @@ export function PrApprovalInteraction({
       cancelDisabled={busy}
       error={error}
       onSubmit={(response) => {
+        const invertAdvance = isAltModifierActive();
         setBusy(true);
         setError(null);
         void submit(JSON.parse(JSON.stringify(response)) as JsonValue).then(
           () =>
             notifyThreadSubmitted(interaction.threadId, {
               preserveComposerDraft: true,
+              invertAdvance,
             }),
           () => {
             setError("Couldn't submit your review.");

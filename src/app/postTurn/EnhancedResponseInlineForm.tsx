@@ -55,6 +55,7 @@ import {
 } from "../reviewTriage/ReviewTriageCard.tsx";
 import { useReviewTriageSession } from "../reviewTriage/store.ts";
 import {
+  isAltModifierActive,
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
   trackWorkstreamsInteraction,
@@ -401,6 +402,7 @@ export function EnhancedResponseInlineForm({
     failureMessage: string,
   ) => {
     if (!pending || busy) return;
+    const invertAdvance = isAltModifierActive();
     setBusy(true);
     setError(null);
     try {
@@ -411,7 +413,10 @@ export function EnhancedResponseInlineForm({
       });
       if (formId) clearShowFormNow(formId);
       if (pending.id !== formId) clearShowFormNow(pending.id);
-      notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
+      notifyThreadSubmitted(threadId, {
+        preserveComposerDraft: true,
+        invertAdvance,
+      });
     } catch {
       setError(failureMessage);
       setBusy(false);

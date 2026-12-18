@@ -64,7 +64,10 @@ Workstreams keeps Up Next rows in place while you interact with them:
   starting a thread, sending a message, clicking a recap **Next action**, or
   submitting a question, PR approval, review, or plan card automatically opens
   the next Up Next thread and displays a toast with **Go back** in case you want
-  to return.
+  to return. Hold `Option` (`Alt`) for a one-off override: `Option+Enter` in a
+  composer or `Option+Click` on Send, a recap **Next action**, or a card submit
+  button keeps the current thread open when **Auto** is on, and advances once to
+  Up Next when **Auto** is off.
 - **Put away and move on:** Snoozing or archiving the active thread from
   anywhere (the recap card, sidebar, thread header, or keyboard shortcut) always
   opens the next Up Next row after it, wrapping to the top, with an **Undo**
@@ -98,6 +101,10 @@ above the composer:
 - **Shift-click a Next action** (or hold `Shift` while picking from a collapsed
   **Next actions** menu) to copy the message into BB's composer so you can edit
   it before sending.
+- **Option-click (`Alt-click`) a Next action** (or hold `Option` while picking
+  from the **Next actions** menu) to send with **Auto** inverted for that action
+  (staying in the current thread when **Auto** is on, or advancing once to Up
+  Next when **Auto** is off).
 - **Hover or click interactive chips:** Workstreams renders `@thread:<id>`
   mentions as status-tinted thread chips with a hover popover showing the
   thread's title, workstream, status, summary, and linked PRs. Git commit hashes

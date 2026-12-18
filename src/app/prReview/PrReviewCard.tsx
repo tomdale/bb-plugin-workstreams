@@ -47,6 +47,7 @@ import { QUESTION_CARD_CLASS } from "../kits/cards/index.ts";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
 import {
+  isAltModifierActive,
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
   trackWorkstreamsInteraction,
@@ -212,6 +213,7 @@ export function PrReviewSurface({
 
   const onSubmit = (response: PrReviewResponse) => {
     setBusy(true);
+    const invertAdvance = isAltModifierActive();
     setError(null);
     const value = JSON.parse(JSON.stringify(response)) as JsonValue;
     const sent = live
@@ -229,7 +231,10 @@ export function PrReviewSurface({
     sent.then(
       () => {
         if (!live) setBusy(false);
-        notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
+        notifyThreadSubmitted(threadId, {
+          preserveComposerDraft: true,
+          invertAdvance,
+        });
       },
       () => {
         setError(

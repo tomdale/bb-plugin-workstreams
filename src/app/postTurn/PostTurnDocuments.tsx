@@ -42,7 +42,10 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { RpcContract } from "../../server/contract.ts";
-import { notifyThreadSubmitted } from "../upNext/advanceOnSend.ts";
+import {
+  isAltModifierActive,
+  notifyThreadSubmitted,
+} from "../upNext/advanceOnSend.ts";
 import {
   enhancedResponseImageUrl,
   documentText,
@@ -496,6 +499,7 @@ function usePlanControls(item: Item): PlanControls {
   const answer = useCallback(
     (next: Answer) => {
       if (sending || settled || item.outcome) return;
+      const invertAdvance = isAltModifierActive();
       setError(null);
       setSending(next);
       const threadId = parseAssistantRowId(item.messageId)?.threadId ?? "";
@@ -509,7 +513,10 @@ function usePlanControls(item: Item): PlanControls {
           ({ outcome }) => {
             setSettled(outcome);
             if (threadId)
-              notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
+              notifyThreadSubmitted(threadId, {
+                preserveComposerDraft: true,
+                invertAdvance,
+              });
           },
           (failure: unknown) =>
             setError(

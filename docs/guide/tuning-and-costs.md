@@ -109,18 +109,20 @@ depending on how many threads you keep open:
 
 ### Everyday keyboard shortcuts
 
-| Shortcut                                       | Where                                 | What it does                                                                                               |
-| ---------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Cmd+Alt+J` / `Ctrl+Alt+J`                     | Anywhere in BB                        | Jump to the next thread in **Up Next** (wrapping to the top).                                              |
-| `Cmd+Alt+B` / `Ctrl+Alt+B`                     | Any thread (Debug UI on)              | Open the **Feedback** composer with optional window screenshot clipping.                                   |
-| `Enter` / `Shift+Enter` / `Cmd/Ctrl+Enter`     | **Feedback** & **Debug** dialogs      | Start thread in background (`Enter`), add a newline (`Shift+Enter`), or start and open (`Cmd/Ctrl+Enter`). |
-| `Shift+Click`                                  | Sidebar workstream/group chevron      | Expand or collapse all sibling workstreams or groups at that level.                                        |
-| `Shift+Click`                                  | Recap **Next actions** button/menu    | Copy the action text into BB's composer for editing instead of sending immediately.                        |
-| `1`–`4`, `Enter` / `Shift+Enter`               | `AskUserQuestion` card                | Pick an option by number; advance or submit (`Enter`) or add a newline (`Shift+Enter`).                    |
-| `Cmd/Ctrl+Enter`                               | `RequestPullRequestApproval` card     | Approve the pull request(s) as shown.                                                                      |
-| `[` / `]` (with `Shift` for range), `D`        | PR review modal                       | Shift comment anchor lines across diff lines; press `D` to discuss a finding.                              |
-| `1`–`3`, `R`, `S`, `E`, `O`, `D`, `U`, `J`/`K` | Workstreams page **Queue**            | Send Next action, reply, snooze, archive, open, dismiss recap, undo, or step cards.                        |
-| `J`/`K`, `A`, `D`, `U`                         | Organizing Suggestions & **Organize** | Move between suggestions, accept, decline, or undo.                                                        |
+| Shortcut                                       | Where                                 | What it does                                                                                                |
+| ---------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `Cmd+Alt+J` / `Ctrl+Alt+J`                     | Anywhere in BB                        | Jump to the next thread in **Up Next** (wrapping to the top).                                               |
+| `Option+Enter` / `Alt+Enter`                   | Thread & new-thread composers         | Send the draft with **Auto** inverted for that send (keep this thread open when on, advance once when off). |
+| `Cmd+Alt+B` / `Ctrl+Alt+B`                     | Any thread (Debug UI on)              | Open the **Feedback** composer with optional window screenshot clipping.                                    |
+| `Enter` / `Shift+Enter` / `Cmd/Ctrl+Enter`     | **Feedback** & **Debug** dialogs      | Start thread in background (`Enter`), add a newline (`Shift+Enter`), or start and open (`Cmd/Ctrl+Enter`).  |
+| `Shift+Click`                                  | Sidebar workstream/group chevron      | Expand or collapse all sibling workstreams or groups at that level.                                         |
+| `Shift+Click`                                  | Recap **Next actions** button/menu    | Copy the action text into BB's composer for editing instead of sending immediately.                         |
+| `Option+Click` / `Alt+Click`                   | Recap **Next actions** / Send button  | Send with **Auto** inverted for that single action (stay when **Auto** is on, advance once when off).       |
+| `1`–`4`, `Enter` / `Shift+Enter`               | `AskUserQuestion` card                | Pick an option by number; advance or submit (`Enter`) or add a newline (`Shift+Enter`).                     |
+| `Cmd/Ctrl+Enter`                               | `RequestPullRequestApproval` card     | Approve the pull request(s) as shown.                                                                       |
+| `[` / `]` (with `Shift` for range), `D`        | PR review modal                       | Shift comment anchor lines across diff lines; press `D` to discuss a finding.                               |
+| `1`–`3`, `R`, `S`, `E`, `O`, `D`, `U`, `J`/`K` | Workstreams page **Queue**            | Send Next action, reply, snooze, archive, open, dismiss recap, undo, or step cards.                         |
+| `J`/`K`, `A`, `D`, `U`                         | Organizing Suggestions & **Organize** | Move between suggestions, accept, decline, or undo.                                                         |
 
 Bind shortcuts for **Workstreams: toggle Advance after sending** and
 **Workstreams: toggle debug UI** under **Settings → Keyboard**.

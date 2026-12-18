@@ -5,6 +5,7 @@
  * Settings → Workstreams → Up Next.
  */
 import { cn } from "@/lib/utils";
+import { isMacPlatform } from "../debug/feedbackStore.ts";
 import { Hint } from "../Hint.tsx";
 import { Switch } from "../primitives/index.ts";
 import { usePrefsRealtime, usePrefsSelector, useSavePrefs } from "../prefs.ts";
@@ -21,9 +22,10 @@ export function UpNextAdvanceSwitch({ className }: { className?: string }) {
 
   if (!visible) return null;
 
+  const mod = isMacPlatform() ? "⌥" : "Alt";
   const hint = active
-    ? "Advances to Up Next after sending. Click to turn off."
-    : "Advance to Up Next after sending is off. Click to turn on.";
+    ? `Advances to Up Next after sending. Hold ${mod} to stay for one action.`
+    : `Advance to Up Next after sending is off. Hold ${mod} to advance once.`;
 
   return (
     <Hint label={hint}>

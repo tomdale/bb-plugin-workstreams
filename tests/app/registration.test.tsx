@@ -290,6 +290,21 @@ it("registers the debug UI command under its long-standing id", async () => {
     isAvailable: expect.any(Function),
     run: expect.any(Function),
   });
+  expect(app.composerCommands).toContainEqual({
+    id: "send-invert-advance-on-send",
+    title: "Workstreams: send and invert Advance after sending",
+    scopes: ["thread", "new-thread"],
+    defaultShortcut: {
+      alt: true,
+      control: false,
+      key: "Enter",
+      meta: false,
+      mod: false,
+      shift: false,
+    },
+    isAvailable: expect.any(Function),
+    run: expect.any(Function),
+  });
   expect(app.commands).toContainEqual({
     id: "debug-feedback",
     title: "Workstreams: report feedback",

@@ -24,6 +24,7 @@ import { findTrackedPullRequest } from "../prReview/pr-review-state.ts";
 import { QUESTION_CARD_CLASS } from "../kits/cards/index.ts";
 import type { usePendingQuestion } from "../question/pending.ts";
 import {
+  isAltModifierActive,
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
   trackWorkstreamsInteraction,
@@ -154,11 +155,15 @@ export function ReviewTriageInteraction({
 
   const handleSubmit = (response: ReviewTriageResponse) => {
     if (busy) return;
+    const invertAdvance = isAltModifierActive();
     setBusy(true);
     setError(null);
     void submit(response as unknown as JsonValue)
       .then(() => {
-        notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
+        notifyThreadSubmitted(threadId, {
+          preserveComposerDraft: true,
+          invertAdvance,
+        });
       })
       .catch(() => {
         setError("Couldn't send your triage decisions.");

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -37,6 +37,7 @@ import {
   notifyNewThreadSubmitted,
   notifyThreadSubmitted,
   resetAdvanceOnSendState,
+  subscribeThreadSubmitted,
   toggleAdvanceOnSend,
   trackWorkstreamsInteraction,
 } from "../../src/app/upNext/advanceOnSend.ts";
@@ -1462,4 +1463,558 @@ it("skips AdvanceOnSend after interactive card submission when the thread compos
   await waitDelay();
   expect(withNativeDraft.inspection.navigateCalls).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
+});
+
+it("inverts Auto-advance for one action via the Option+Enter composer command in thread and new-thread composers", async () => {
+  const app = await loadPluginApp(() => import("../../src/app/index.tsx"));
+  const command = app.composerCommands.find(
+    (entry) => entry.id === "send-invert-advance-on-send",
+  );
+  expect(command).toBeDefined();
+
+  // 1. Thread composer with Auto ON: Option+Enter sends and stays put;
+  //    subsequent plain send still advances, and ArrivalTracker listeners still see the send.
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const observedSubmissions: Array<string | null> = [];
+  const stopObserved = subscribeThreadSubmitted((id) =>
+    observedSubmissions.push(id),
+  );
+  let capturedComposer: ReturnType<typeof useComposer> | null = null;
+  function CaptureComposer() {
+    capturedComposer = useComposer();
+    return null;
+  }
+  const onSlot = await mount({
+    viewed: "beta",
+    advanceOnSend: true,
+    composer: { text: "Keep working here" },
+    children: (
+      <>
+        <RecapCard />
+        <CaptureComposer />
+        <SendButton />
+      </>
+    ),
+  });
+  expect(command!.isAvailable?.({ composer: capturedComposer! } as never)).toBe(
+    true,
+  );
+  await act(async () => {
+    await command!.run({ composer: capturedComposer! } as never);
+  });
+  await waitDelay();
+  expect(observedSubmissions).toEqual(["beta"]);
+  expect(onSlot.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+
+  // A subsequent plain send still advances normally.
+  await act(async () => {
+    capturedComposer!.replace({ text: "Now advance", mentions: [] });
+  });
+  await act(async () => {
+    fireEvent.click(onSlot.getByRole("button", { name: "Host send" }));
+  });
+  await waitDelay();
+  expect(onSlot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
+  stopObserved();
+  onSlot.lifecycle.unmount();
+
+  // 2. Thread composer with Auto OFF: Option+Enter advances once;
+  //    subsequent plain send stays put; failed submit does not leak inversion.
+  vi.useRealTimers();
+  toast.mockClear();
+  capturedComposer = null;
+  const offSlot = await mount({
+    viewed: "beta",
+    advanceOnSend: false,
+    composer: { text: "One-off advance" },
+    children: (
+      <>
+        <RecapCard />
+        <CaptureComposer />
+        <SendButton />
+      </>
+    ),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  expect(command!.isAvailable?.({ composer: capturedComposer! } as never)).toBe(
+    true,
+  );
+  await act(async () => {
+    await command!.run({ composer: capturedComposer! } as never);
+  });
+  await waitDelay();
+  expect(offSlot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
+  expect(toast).toHaveBeenCalledOnce();
+
+  // Next plain send stays put because Auto is still OFF.
+  offSlot.inspection.navigateCalls.length = 0;
+  toast.mockClear();
+  await act(async () => {
+    capturedComposer!.replace({ text: "Stay here", mentions: [] });
+  });
+  await act(async () => {
+    fireEvent.click(offSlot.getByRole("button", { name: "Host send" }));
+  });
+  await waitDelay();
+  expect(offSlot.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+
+  // Failed Option+Enter submit clears its armed invert cleanly.
+  await act(async () => {
+    capturedComposer!.replace({ text: "Try again", mentions: [] });
+  });
+  const failingComposer = {
+    ...capturedComposer!,
+    submit: vi.fn(async () => {
+      throw new Error("Send failed");
+    }),
+  };
+  await expect(
+    command!.run({ composer: failingComposer } as never),
+  ).rejects.toThrow("Send failed");
+  await act(async () => {
+    fireEvent.click(offSlot.getByRole("button", { name: "Host send" }));
+  });
+  await waitDelay();
+  expect(offSlot.inspection.navigateCalls).toEqual([]);
+
+  // Refill draft so availability guards test DOM/pref checks rather than isEmpty.
+  await act(async () => {
+    capturedComposer!.replace({ text: "Ready to send", mentions: [] });
+  });
+
+  // Availability guards: typeahead menu and inline editor yield Enter to BB.
+  const menu = document.createElement("div");
+  menu.setAttribute("data-promptbox-typeahead-menu", "");
+  document.body.appendChild(menu);
+  expect(command!.isAvailable?.({ composer: capturedComposer! } as never)).toBe(
+    false,
+  );
+  menu.remove();
+
+  const editorFrame = document.createElement("div");
+  editorFrame.setAttribute("data-inline-message-editor-frame", "");
+  const editorInput = document.createElement("input");
+  editorFrame.appendChild(editorInput);
+  document.body.appendChild(editorFrame);
+  editorInput.focus();
+  expect(command!.isAvailable?.({ composer: capturedComposer! } as never)).toBe(
+    false,
+  );
+  editorFrame.remove();
+
+  // Disabling Show Auto toggle disables the composer command too.
+  await act(async () => {
+    await offSlot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: false, advanceOnSend: false },
+      }),
+    });
+  });
+  expect(command!.isAvailable?.({ composer: capturedComposer! } as never)).toBe(
+    false,
+  );
+  offSlot.lifecycle.unmount();
+
+  // 3. New-thread composer: Option+Enter preserves NewThreadRouting metadata
+  //    and inverts Auto in both directions.
+  vi.useRealTimers();
+  toast.mockClear();
+  capturedComposer = null;
+  const newThreadOff = await mount({
+    viewed: null,
+    advanceOnSend: false,
+    composer: {
+      kind: "new-thread",
+      projectId: "proj_1",
+      text: "Kick off a background task",
+    },
+    rpc: {
+      preview: () => ({
+        decision: null,
+        pullRequests: [],
+      }),
+      draftIdentity: () => ({ ok: true }),
+      noteNewThreadSubmit: () => ({ ok: true }),
+    },
+    children: (
+      <div data-app-composer-role="primary">
+        <NewThreadRouting />
+        <CaptureComposer />
+      </div>
+    ),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    await command!.run({ composer: capturedComposer! } as never);
+  });
+  await waitDelay();
+  expect(newThreadOff.inspection.composer.submits).toEqual([
+    expect.objectContaining({
+      experimental_data: expect.objectContaining({
+        draftKey: capturedComposer!.key,
+      }),
+    }),
+  ]);
+  expect(newThreadOff.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+  ]);
+  newThreadOff.lifecycle.unmount();
+
+  vi.useRealTimers();
+  toast.mockClear();
+  capturedComposer = null;
+  const newThreadOn = await mount({
+    viewed: null,
+    advanceOnSend: true,
+    composer: {
+      kind: "new-thread",
+      projectId: "proj_1",
+      text: "Stay on this new thread",
+    },
+    rpc: {
+      preview: () => ({
+        decision: null,
+        pullRequests: [],
+      }),
+      draftIdentity: () => ({ ok: true }),
+      noteNewThreadSubmit: () => ({ ok: true }),
+    },
+    children: (
+      <div data-app-composer-role="primary">
+        <NewThreadRouting />
+        <CaptureComposer />
+      </div>
+    ),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    await command!.run({ composer: capturedComposer! } as never);
+  });
+  await waitDelay();
+  expect(newThreadOn.inspection.composer.submits).toHaveLength(1);
+  expect(newThreadOn.inspection.navigateCalls).toEqual([]);
+});
+
+it("inverts Auto-advance on Option-click of BB's native Send button without leaking after a blocked click", async () => {
+  let sendComposer: ReturnType<typeof useComposer> | null = null;
+  function NativeSendButton({ blocked = false }: { blocked?: boolean }) {
+    const composer = useComposer();
+    sendComposer = composer;
+    return (
+      <button
+        type="submit"
+        data-promptbox-submit-action=""
+        onClick={() => {
+          if (!blocked) void composer.submit({ experimental_data: null });
+        }}
+      >
+        Send
+      </button>
+    );
+  }
+
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({
+    viewed: "beta",
+    advanceOnSend: true,
+    children: (
+      <div data-app-composer-role="primary">
+        <RecapCard />
+        <NativeSendButton />
+      </div>
+    ),
+  });
+
+  // Option-click Send while Auto is ON: stays put.
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: "Send" }), {
+      altKey: true,
+    });
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Plain click Send afterwards: advances normally.
+  await act(async () => {
+    sendComposer!.replace({ text: "Second message", mentions: [] });
+  });
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: "Send" }));
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
+
+  // Turn Auto OFF: Option-click Send advances once.
+  slot.inspection.navigateCalls.length = 0;
+  await act(async () => {
+    sendComposer!.replace({ text: "Third message", mentions: [] });
+  });
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: true, advanceOnSend: false },
+      }),
+    });
+  });
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: "Send" }), {
+      altKey: true,
+    });
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
+  slot.lifecycle.unmount();
+
+  // A blocked Option-click followed by plain Enter clears the armed inversion.
+  vi.useRealTimers();
+  const blockedSlot = await mount({
+    viewed: "beta",
+    advanceOnSend: false,
+    children: (
+      <div data-app-composer-role="primary">
+        <RecapCard />
+        <textarea aria-label="Prompt" />
+        <NativeSendButton blocked />
+        <SendButton />
+      </div>
+    ),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  fireEvent.click(blockedSlot.getByRole("button", { name: "Send" }), {
+    altKey: true,
+  });
+  fireEvent.keyDown(blockedSlot.getByLabelText("Prompt"), { key: "Enter" });
+  await act(async () => {
+    fireEvent.click(blockedSlot.getByRole("button", { name: "Host send" }));
+  });
+  await waitDelay();
+  expect(blockedSlot.inspection.navigateCalls).toEqual([]);
+});
+
+it("inverts Auto-advance on Option-click of RecapCard next actions in both directions and in the overflow menu", async () => {
+  const recap = {
+    id: "rec_opt",
+    turnId: "turn_opt",
+    state: "complete" as const,
+    headline: "Checks passed",
+    latest: ["Suite green"],
+    review: [],
+    links: [],
+    next: [{ title: "Ship it", message: "Open the pull request" }],
+    at: 200,
+  };
+  const threads = [
+    sidebarThread("ask", waitingOnUser(300)),
+    sidebarThread("beta", {
+      sectionId: "sec_a",
+      hasPendingInteraction: false,
+      isUnread: true,
+      latestAttentionAt: 200,
+    }),
+    sidebarThread("other", waitingOnUser(100)),
+  ];
+
+  const slot = await mount({
+    viewed: "beta",
+    advanceOnSend: true,
+    threads,
+    composer: { text: "" },
+    rpc: {
+      recap_get: () => ({
+        recap,
+        dismissed: false,
+        waitingCancelled: false,
+        files: null,
+      }),
+      recap_send: async () => ({ ok: true }),
+    },
+    children: <RecapCard />,
+  });
+
+  const actionButton = await slot.findByRole("button", { name: "Ship it" });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+  // Auto ON + Option-click: sends recap_send and stays on beta.
+  await act(async () => {
+    fireEvent.click(actionButton, { altKey: true });
+  });
+  await waitDelay();
+  expect(
+    slot.inspection.rpcCalls.filter((call) => call.method === "recap_send"),
+  ).toHaveLength(1);
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Auto OFF + Option-click: sends recap_send and advances once.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: true, advanceOnSend: false },
+      }),
+    });
+  });
+  await act(async () => {
+    fireEvent.click(actionButton, { altKey: true });
+  });
+  await waitDelay();
+  expect(
+    slot.inspection.rpcCalls.filter((call) => call.method === "recap_send"),
+  ).toHaveLength(2);
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+  ]);
+
+  // Auto OFF + plain click afterwards: stays put.
+  slot.inspection.navigateCalls.length = 0;
+  await act(async () => {
+    fireEvent.click(actionButton);
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Show Auto toggle OFF + Option-click: stays put.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: false, advanceOnSend: false },
+      }),
+    });
+  });
+  await act(async () => {
+    fireEvent.click(actionButton, { altKey: true });
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  slot.lifecycle.unmount();
+
+  // Collapsed overflow Next actions menu honors Option-held selection.
+  vi.useRealTimers();
+  const cwSpy = vi
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("basis-0") ? 80 : 0;
+    });
+  const swSpy = vi
+    .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-next-actions-measure") ? 240 : 0;
+    });
+  try {
+    const menuSlot = await mount({
+      viewed: "beta",
+      advanceOnSend: false,
+      threads,
+      composer: { text: "" },
+      rpc: {
+        recap_get: () => ({
+          recap,
+          dismissed: false,
+          waitingCancelled: false,
+          files: null,
+        }),
+        recap_send: async () => ({ ok: true }),
+      },
+      children: <RecapCard />,
+    });
+    await menuSlot.findByRole("region", { name: "Latest recap" });
+    fireEvent(window, new Event("resize"));
+    const trigger = await menuSlot.findByRole("button", {
+      name: "Next actions",
+    });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const item = await menuSlot.findByRole("menuitem", { name: /Ship it/ });
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await act(async () => {
+      fireEvent.click(item, { altKey: true });
+    });
+    await waitDelay();
+    expect(menuSlot.inspection.navigateCalls).toEqual([
+      { method: "toThread", threadId: "ask" },
+    ]);
+  } finally {
+    cwSpy.mockRestore();
+    swSpy.mockRestore();
+  }
+});
+
+it("inverts Auto-advance on Option-click of QuestionCard submit in both directions", async () => {
+  const submit = vi.fn(async () => undefined);
+  const cancel = vi.fn(async () => undefined);
+  const interaction = {
+    id: "int_opt_q",
+    threadId: "beta",
+    kind: "plugin" as const,
+    payload: {
+      questions: [
+        {
+          id: "q1",
+          shortLabel: "Mode",
+          prompt: "Which mode?",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "fast", label: "Fast" }],
+        },
+      ],
+    },
+  };
+
+  // Auto ON + Option-click Submit: stays in beta.
+  const onSlot = await mount({
+    viewed: "beta",
+    advanceOnSend: true,
+    children: (
+      <QuestionInteraction
+        interaction={interaction as never}
+        submit={submit}
+        cancel={cancel}
+      />
+    ),
+  });
+  fireEvent.click(onSlot.getByText("Fast"));
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    fireEvent.click(onSlot.getByRole("button", { name: /Submit/i }), {
+      altKey: true,
+    });
+  });
+  await waitDelay();
+  expect(submit).toHaveBeenCalledOnce();
+  expect(onSlot.inspection.navigateCalls).toEqual([]);
+  onSlot.lifecycle.unmount();
+
+  // Auto OFF + Option-click Submit: advances once.
+  vi.useRealTimers();
+  submit.mockClear();
+  const offSlot = await mount({
+    viewed: "beta",
+    advanceOnSend: false,
+    children: (
+      <QuestionInteraction
+        interaction={interaction as never}
+        submit={submit}
+        cancel={cancel}
+      />
+    ),
+  });
+  fireEvent.click(offSlot.getByText("Fast"));
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    fireEvent.click(offSlot.getByRole("button", { name: /Submit/i }), {
+      altKey: true,
+    });
+  });
+  await waitDelay();
+  expect(submit).toHaveBeenCalledOnce();
+  expect(offSlot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
 });

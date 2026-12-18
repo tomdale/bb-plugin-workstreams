@@ -47,6 +47,9 @@ import { AdvanceAfterLeaving } from "./upNext/AdvanceAfterLeaving.tsx";
 import { AdvanceOnSend } from "./upNext/AdvanceOnSend.tsx";
 import {
   isAdvanceOnSendToggleAvailable,
+  isComposerSendShortcutBlocked,
+  runWithInvertedAdvance,
+  submitNewThreadDraft,
   toggleAdvanceOnSend,
 } from "./upNext/advanceOnSend.ts";
 import {
@@ -320,6 +323,29 @@ export default definePluginApp((app) => {
     title: "Workstreams: toggle Advance after sending",
     isAvailable: () => isAdvanceOnSendToggleAvailable(),
     run: () => toggleAdvanceOnSend(),
+  });
+  app.composer.experimental_registerCommand?.({
+    id: "send-invert-advance-on-send",
+    title: "Workstreams: send and invert Advance after sending",
+    scopes: ["thread", "new-thread"],
+    defaultShortcut: { key: "Enter", alt: true },
+    isAvailable: ({ composer }) =>
+      isAdvanceOnSendToggleAvailable() &&
+      !composer.isEmpty &&
+      !composer.isSubmitting &&
+      !composer.isSubmittingBlocked &&
+      !isComposerSendShortcutBlocked(),
+    run: ({ composer }) => {
+      const threadId =
+        composer.scope.kind === "thread" ? composer.scope.threadId : null;
+      return runWithInvertedAdvance(threadId, () => {
+        if (composer.scope.kind === "new-thread") {
+          const routed = submitNewThreadDraft(composer.key);
+          if (routed) return routed;
+        }
+        return composer.submit();
+      });
+    },
   });
   // The id stays `toggle-debug-mode` so existing keyboard bindings keep
   // working; the command now shows and hides the debug UI only.

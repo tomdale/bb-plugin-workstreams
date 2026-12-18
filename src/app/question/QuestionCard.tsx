@@ -54,6 +54,7 @@ import { QuestionComposerPickers } from "./QuestionComposerPickers.tsx";
 import { usePendingQuestion, useRefreshPendingQuestion } from "./pending.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import {
+  isAltModifierActive,
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
   registerThreadComposerDraft,
@@ -575,6 +576,7 @@ export function QuestionInteraction({
         disabled={busy}
         cancelDisabled={busy}
         onSubmit={(answers) => {
+          const invertAdvance = isAltModifierActive();
           setBusy(true);
           setError(null);
           void submit(
@@ -583,6 +585,7 @@ export function QuestionInteraction({
             () =>
               notifyThreadSubmitted(interaction.threadId, {
                 preserveComposerDraft: true,
+                invertAdvance,
               }),
             () => {
               setError("Couldn't send your answer.");
