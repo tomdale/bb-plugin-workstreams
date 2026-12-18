@@ -53,6 +53,10 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   const { ThreadSearchOverlay } =
     await import("../../src/app/search/ThreadSearchDialog.tsx");
   expect(
+    app.codeFenceRenderers.find((entry) => entry.id === "enhanced-components")
+      ?.languages,
+  ).toContain("ws-checks");
+  expect(
     app.threadLists.find((entry) => entry.id === "sidebar")?.component,
   ).toBe(WorkstreamsThreadList);
   expect(

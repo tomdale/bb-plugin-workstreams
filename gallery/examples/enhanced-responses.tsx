@@ -15,6 +15,7 @@ import {
   DocumentInteractionsContext,
   DocumentView,
   FileChipLabel,
+  InlineEnhancedComponentView,
   UrlChipLabel,
   type DocumentFileLinkProps,
   type DocumentInteractions,
@@ -22,6 +23,7 @@ import {
   type DocumentShaProps,
   type DocumentUrlLinkProps,
 } from "../../src/app/postTurn/DocumentView";
+import { parseInlineComponent } from "../../src/domain/postTurn/inlineComponent";
 import type {
   EnhancedResponseDocument,
   PlanDocument,
@@ -1873,8 +1875,132 @@ function EnhancedResponseExample() {
             ]}
           </EnhancedResponseStages>
         </Section>
+
+        <Section title="Inline components interleaved with Markdown">
+          <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
+            {[
+              <Variant key="Inline stream, wide" label="Inline stream, wide">
+                <EnhancedResponseFrame>
+                  <InlineInterleavedMarkdownDemo
+                    workstream={{
+                      name: "Core Storage",
+                      color: { hue: 262, level: 0 },
+                    }}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant
+                key="Inline stream, narrow"
+                label="Inline stream, narrow"
+              >
+                <EnhancedResponseFrame narrow>
+                  <InlineInterleavedMarkdownDemo
+                    workstream={{ name: "Core Storage", color: null }}
+                  />
+                </EnhancedResponseFrame>
+              </Variant>,
+            ]}
+          </EnhancedResponseStages>
+        </Section>
       </DocumentInteractionsContext.Provider>
     </FixedClock.Provider>
+  );
+}
+
+const INLINE_DEMO_CHECKS = parseInlineComponent(
+  "ws-checks",
+  JSON.stringify({
+    title: "Verification",
+    scope: "task worktree",
+    items: [
+      {
+        name: "`npm test`",
+        result: "passed",
+        detail: "unit and UI suites",
+        totals: { passed: 142, failed: 0, skipped: 1 },
+      },
+      {
+        name: "Live reload smoke",
+        result: "passed",
+        detail: "`workstreams@2.0.0 running`",
+      },
+    ],
+  }),
+);
+
+const INLINE_DEMO_FINDINGS = parseInlineComponent(
+  "ws-findings",
+  JSON.stringify({
+    items: [
+      {
+        kind: "fixed",
+        severity: "high",
+        summary: "Tenant ID added to session cache key",
+        detail:
+          "Updated `buildCacheKey` in [cache.ts](src/cache.ts#L42) so cross-tenant reads never collide.",
+        sources: ["src/cache.ts:42-56"],
+      },
+      {
+        kind: "risk",
+        severity: "low",
+        summary: "Existing cached keys expire lazily over 15 minutes",
+        detail: "Unkeyed entries age out automatically after TTL expiry.",
+      },
+    ],
+  }),
+);
+
+const INLINE_DEMO_ROWS = parseInlineComponent(
+  "ws-rows",
+  JSON.stringify({
+    title: "Release details",
+    items: [
+      { label: "Branch", text: "`tomdale/tenant-cache-key`" },
+      {
+        label: "Commit",
+        text: "a1b2c3d ready for review",
+        detail: "Includes regression test for two-tenant reads.",
+      },
+    ],
+  }),
+);
+
+function InlineInterleavedMarkdownDemo({
+  workstream,
+}: {
+  workstream: {
+    name: string;
+    color: { hue: number; level: 0 | 1 | -1 } | null;
+  };
+}) {
+  return (
+    <div className="space-y-3 text-sm leading-relaxed text-foreground">
+      <p className="m-0">
+        Fixed the cross-tenant cache collision in <code>src/cache.ts</code> and
+        verified the suite locally.
+      </p>
+      {INLINE_DEMO_FINDINGS.ok ? (
+        <InlineEnhancedComponentView
+          component={INLINE_DEMO_FINDINGS.component}
+          workstream={workstream}
+        />
+      ) : null}
+      <p className="m-0">
+        All local checks passed before pushing to the review branch:
+      </p>
+      {INLINE_DEMO_CHECKS.ok ? (
+        <InlineEnhancedComponentView
+          component={INLINE_DEMO_CHECKS.component}
+          workstream={workstream}
+        />
+      ) : null}
+      {INLINE_DEMO_ROWS.ok ? (
+        <InlineEnhancedComponentView
+          component={INLINE_DEMO_ROWS.component}
+          workstream={workstream}
+        />
+      ) : null}
+    </div>
   );
 }
 

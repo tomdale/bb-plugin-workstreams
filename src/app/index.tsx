@@ -10,6 +10,8 @@ import { RecapCard } from "./composer/RecapCard.tsx";
 import { ArrivalCrown } from "./arrival/ArrivalCrown.tsx";
 import { ArrivalTracker } from "./arrival/ArrivalTracker.tsx";
 import { PostTurnDocuments } from "./postTurn/PostTurnDocuments.tsx";
+import { InlineComponentFence } from "./postTurn/InlineComponentFence.tsx";
+import { INLINE_COMPONENT_LANGUAGES } from "../domain/postTurn/inlineComponent.ts";
 import {
   QuestionAnchor,
   QuestionInteraction,
@@ -113,6 +115,11 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
     id: "post-turn-documents",
     component: PostTurnDocuments,
+  });
+  app.slots.experimental_codeFenceRenderer?.({
+    id: "enhanced-components",
+    languages: [...INLINE_COMPONENT_LANGUAGES],
+    component: InlineComponentFence,
   });
   app.slots.experimental_threadInfoRow?.({
     id: "workstream",

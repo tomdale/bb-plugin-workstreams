@@ -55,9 +55,12 @@ timeline when Enhanced responses are off or skipped) and inside the
 **Enhanced responses** is an opt-in experiment (**Settings → Workstreams →
 Recaps → Enhanced responses**). Turn it on and choose who writes the response:
 
-- **Thread agent** gives the agent a writing skill. If you also use recaps, the
-  agent gets feedback from the recap tool before it writes. You can read the
-  recap while BB streams the reply. Workstreams skips the second model call.
+- **Thread agent** lets the primary agent interleave Workstreams inline
+  components (`ws-checks`, `ws-findings`, `ws-rows`, `ws-comparison`,
+  `ws-decisions`, `ws-excerpt`, `ws-caveat`, `ws-review`, `ws-discussion`,
+  `ws-list`, `ws-links`, and `ws-plan` JSON fences) directly inside its Markdown
+  stream, backed by the `workstreams-response` skill and recap tool feedback,
+  with no second model call. You can read the recap while BB streams the reply.
 - **Presenter** (the default) turns the finished reply into a scannable
   **enhanced response** or an interactive **Plan** using the model you choose.
   You can still read the original Markdown underneath.

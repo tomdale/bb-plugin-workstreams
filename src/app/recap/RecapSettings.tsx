@@ -78,7 +78,7 @@ export function EnhancedResponsesRow({
             label="Response author"
             description={
               prefs.mode === "thread"
-                ? "The thread agent uses a writing skill and guidance from the recap tool. BB shows its Markdown as it arrives, without a second model."
+                ? "The thread agent streams Markdown interleaved with inline Workstreams components (`ws-*` fences), guided by a skill and recap feedback, without a second model."
                 : "A separate model rebuilds the final response as a document below it after the turn ends."
             }
             control={

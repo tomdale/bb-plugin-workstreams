@@ -90,7 +90,7 @@ export function registerAgentInstructions(
           ? "Always track PRs you open or work on while open: bb workstreams pr track <url> [--role author|review|related]. This links the PR to this thread (several threads can link one PR); GitHub reads use the last machine that successfully read it. Inspect: bb workstreams pr list --json. Unlink from this thread: bb workstreams pr unlink <url>."
           : null,
         watchByDefault ? WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS : null,
-        author !== "off" ? RESPONSE_INSTRUCTIONS : null,
+        author === "presenter" ? RESPONSE_INSTRUCTIONS : null,
         author === "thread" ? THREAD_RESPONSE_INSTRUCTIONS : null,
       ]
         .filter((text): text is string => text !== null)

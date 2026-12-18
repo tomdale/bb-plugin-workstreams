@@ -2,6 +2,7 @@
    src/app/theme/tokens.css when assigned, leaving elements to fall back to
    neutral colors when the thread has no workstream. */
 [data-ws-enhanced-response][data-ws-accented],
+[data-ws-inline-component][data-ws-accented],
 [data-ws-plan][data-ws-accented] {
   --ws-enhanced-ws: var(--ws-accent);
 }
@@ -269,12 +270,131 @@
   white-space: normal;
   text-wrap: balance;
 }
-/* Interactive decision options inside an enhanced response. */
-[data-ws-enhanced-response] .ws-enhanced-decision-option:hover {
+/* Interactive decision options inside an enhanced response or inline component. */
+[data-ws-enhanced-response] .ws-enhanced-decision-option:hover,
+[data-ws-inline-component] .ws-enhanced-decision-option:hover {
   background: var(--ws-enhanced-row-hover);
 }
-[data-ws-enhanced-response] .ws-enhanced-decision-option[data-selected] {
+[data-ws-enhanced-response] .ws-enhanced-decision-option[data-selected],
+[data-ws-inline-component] .ws-enhanced-decision-option[data-selected] {
   background: var(--ws-accent-surface, var(--ws-enhanced-row-hover));
+}
+
+/* Inline enhanced-response components rendered inside assistant Markdown
+   (Thread agent mode): flush with BB's prose column with no left margin offset. */
+[data-ws-inline-component] .ws-enhanced-spine {
+  margin-left: 0;
+}
+[data-ws-inline-component] .ws-enhanced-head {
+  display: block;
+}
+[data-ws-inline-component] .ws-enhanced-head > .ws-t-h2 {
+  margin-bottom: var(--ws-space-2);
+  text-align: start;
+  color: var(--ws-accent-muted, var(--muted-foreground));
+}
+[data-ws-inline-component] .ws-enhanced-head-rule {
+  display: none;
+}
+[data-ws-inline-component] .ws-enhanced-gutter-section {
+  display: block;
+}
+[data-ws-inline-component]
+  .ws-enhanced-gutter-section
+  > .ws-enhanced-gutter-title {
+  margin-bottom: var(--ws-space-1-5);
+  text-align: start;
+}
+[data-ws-inline-component] .ws-enhanced-gutter-list > li + li::before {
+  left: 0;
+}
+[data-ws-inline-component] [data-doc-rows] .ws-kv {
+  grid-template-columns: minmax(6.5rem, 11rem) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-inline-component] [data-doc-rows] .ws-kv-row {
+  padding-block: 0.4375rem;
+}
+[data-ws-inline-component]
+  [data-doc-rows]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
+  border-top: 0;
+}
+[data-ws-inline-component]
+  [data-doc-rows]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 55%, transparent);
+}
+[data-ws-inline-component] [data-doc-rows] .ws-kv-label,
+[data-ws-inline-component]
+  [data-doc-rows]
+  .ws-kv[data-label-align="end"]
+  .ws-kv-label {
+  padding-inline-start: 0;
+  font-size: var(--ws-t-h2-size);
+  line-height: var(--ws-t-h2-lh);
+  letter-spacing: var(--ws-t-h2-track);
+  font-weight: var(--ws-w-medium);
+  color: var(--ws-accent-muted, var(--muted-foreground));
+  text-align: start;
+  text-wrap: pretty;
+}
+[data-ws-inline-component] [data-doc-discussion] .ws-kv,
+[data-ws-inline-component] [data-doc-finding-sheet] .ws-kv {
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+  column-gap: var(--ws-space-3);
+}
+[data-ws-inline-component] [data-doc-discussion] .ws-kv-row,
+[data-ws-inline-component] [data-doc-finding-sheet] .ws-kv-row {
+  padding-block: 0.3125rem;
+}
+[data-ws-inline-component] [data-doc-discussion] .ws-kv-label,
+[data-ws-inline-component] [data-doc-finding-sheet] .ws-kv-label {
+  padding-inline-start: 0;
+  text-align: start;
+}
+[data-ws-inline-component] .ws-finding-row {
+  grid-template-columns: 5.75rem minmax(0, 1fr);
+  column-gap: var(--ws-space-3);
+}
+[data-ws-inline-component] .ws-finding-row[data-trailing="true"] {
+  grid-template-columns: 5.75rem minmax(0, 1fr) auto;
+}
+[data-ws-inline-component] .ws-finding-row[data-interactive="true"]::after {
+  inset: 0;
+  border-radius: var(--ws-radius-inline);
+}
+[data-ws-inline-component] .ws-finding-label {
+  justify-content: flex-start;
+  text-align: start;
+}
+[data-ws-inline-component] .ws-finding-detail {
+  padding-left: 0;
+}
+@container doc (max-width: 24rem) {
+  [data-ws-inline-component] [data-doc-rows] .ws-kv,
+  [data-ws-inline-component] [data-doc-discussion] .ws-kv,
+  [data-ws-inline-component] [data-doc-finding-sheet] .ws-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-ws-inline-component] .ws-finding-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--ws-gap-micro);
+  }
+  [data-ws-inline-component] .ws-finding-row[data-trailing="true"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 [data-ws-post-turn][data-ws-has-enhanced-response] {
   container-type: inline-size;

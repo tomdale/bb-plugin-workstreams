@@ -46,6 +46,8 @@ import {
   splitCommitHashes,
 } from "../../domain/commitHash.ts";
 import {
+  DOCUMENT_VERSION,
+  ENHANCED_RESPONSE_VERSION,
   checksSummary,
   excerptCopyText,
   fileDisplayLabel,
@@ -75,6 +77,7 @@ import {
   type RichText,
   type TextSpan,
 } from "../../domain/postTurn/document.ts";
+import type { InlineComponent } from "../../domain/postTurn/inlineComponent.ts";
 import {
   extractRawRichTextFileRefs,
   extractRichTextCommitShas,
@@ -4946,6 +4949,39 @@ function PlanView({
   );
 }
 
+function useAugmentedDocumentInteractions(
+  document: EnhancedDocument,
+): DocumentInteractions | null {
+  const interactions = useContext(DocumentInteractionsContext);
+  const documentPrs = useMemo(
+    () => extractDocumentPullRequests(document),
+    [document],
+  );
+  return useMemo<DocumentInteractions | null>(() => {
+    if (documentPrs.length === 0) return interactions;
+    const existingScoped = interactions?.prLookup?.scoped;
+    if (existingScoped?.length) {
+      const existingUrls = new Set(
+        existingScoped.map((pr) => pr.url.toLowerCase()),
+      );
+      if (documentPrs.every((pr) => existingUrls.has(pr.url.toLowerCase()))) {
+        return interactions;
+      }
+    }
+    const mergedScoped = mergePullRequestReferences(
+      existingScoped,
+      documentPrs,
+    );
+    return {
+      ...interactions,
+      prLookup: {
+        ...interactions?.prLookup,
+        scoped: mergedScoped,
+      },
+    };
+  }, [interactions, documentPrs]);
+}
+
 export function DocumentView({
   document,
   workstream,
@@ -4967,34 +5003,7 @@ export function DocumentView({
   /** Epoch ms when the response was generated, shown as live relative time. */
   createdAt?: number;
 }) {
-  const interactions = useContext(DocumentInteractionsContext);
-  const documentPrs = useMemo(
-    () => extractDocumentPullRequests(document),
-    [document],
-  );
-  const augmentedInteractions = useMemo<DocumentInteractions | null>(() => {
-    if (documentPrs.length === 0) return null;
-    const existingScoped = interactions?.prLookup?.scoped;
-    if (existingScoped?.length) {
-      const existingUrls = new Set(
-        existingScoped.map((pr) => pr.url.toLowerCase()),
-      );
-      if (documentPrs.every((pr) => existingUrls.has(pr.url.toLowerCase()))) {
-        return null;
-      }
-    }
-    const mergedScoped = mergePullRequestReferences(
-      existingScoped,
-      documentPrs,
-    );
-    return {
-      ...interactions,
-      prLookup: {
-        ...interactions?.prLookup,
-        scoped: mergedScoped,
-      },
-    };
-  }, [interactions, documentPrs]);
+  const effectiveInteractions = useAugmentedDocumentInteractions(document);
 
   const content: ReactNode = isEnhancedResponseDocument(document) ? (
     <EnhancedResponseView
@@ -5015,10 +5024,77 @@ export function DocumentView({
     />
   );
 
-  const effectiveInteractions = augmentedInteractions ?? interactions;
   return (
     <DocumentInteractionsContext.Provider value={effectiveInteractions}>
       {content}
+    </DocumentInteractionsContext.Provider>
+  );
+}
+
+/**
+ * Renders one or more enhanced-response modules (or an approval Plan) inline
+ * inside an assistant Markdown message, flush with surrounding Markdown prose.
+ */
+export function InlineEnhancedComponentView({
+  component,
+  workstream,
+  copy,
+  plan,
+}: {
+  component: InlineComponent;
+  workstream: DocumentWorkstream | null;
+  copy?: DocumentCopy;
+  plan?: PlanControls;
+}) {
+  const syntheticDoc = useMemo<EnhancedDocument>(
+    () =>
+      component.kind === "plan"
+        ? { version: DOCUMENT_VERSION, plan: component.plan }
+        : {
+            version: ENHANCED_RESPONSE_VERSION,
+            kind: "brief",
+            modules: component.modules,
+          },
+    [component],
+  );
+  const effectiveInteractions = useAugmentedDocumentInteractions(syntheticDoc);
+  const accented = Boolean(workstream?.color);
+  const style = (
+    workstream?.color ? workstreamColorStyle(workstream.color) : {}
+  ) as CSSProperties;
+
+  if (component.kind === "plan") {
+    return (
+      <DocumentInteractionsContext.Provider value={effectiveInteractions}>
+        <div
+          data-ws-inline-component=""
+          data-ws-accented={accented ? "" : undefined}
+          className="my-3 min-w-0"
+        >
+          <PlanView
+            plan={component.plan}
+            workstream={workstream}
+            copy={copy ?? { label: "Copy", icon: null }}
+            controls={plan}
+          />
+        </div>
+      </DocumentInteractionsContext.Provider>
+    );
+  }
+
+  return (
+    <DocumentInteractionsContext.Provider value={effectiveInteractions}>
+      <div
+        data-ws-document=""
+        data-ws-inline-component=""
+        data-ws-accented={accented ? "" : undefined}
+        style={style}
+        className="ws-t-body @container/doc my-3 min-w-0 text-foreground [overflow-wrap:anywhere]"
+      >
+        <Stack gap="module">
+          <EnhancedResponseModules modules={component.modules} />
+        </Stack>
+      </div>
     </DocumentInteractionsContext.Provider>
   );
 }

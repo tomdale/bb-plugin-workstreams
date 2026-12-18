@@ -1064,11 +1064,18 @@ with **Presenter**. Both modes leave child threads and side chats alone. BB
 picks up the skill and instructions the next time it configures the thread
 agent.
 
-- **Thread agent** gives the agent the `workstreams-response` writing skill.
-  With **End turns with a recap** on, the recap tool returns guidance based on
-  the reported results, review steps and links. The completed recap can appear
-  while BB streams the agent's Markdown. Next actions wait for the turn to end.
-  This mode makes no presenter request and creates no separate document or Plan.
+- **Thread agent** configures the thread with the `workstreams-response` skill
+  and instructions that direct the agent to emit inline Workstreams component
+  fences (`ws-checks`, `ws-findings`, `ws-rows`, `ws-comparison`,
+  `ws-decisions`, `ws-excerpt`, `ws-caveat`, `ws-review`, `ws-discussion`,
+  `ws-list`, `ws-links`, `ws-plan`, or generic `ws` / `workstreams` JSON blocks)
+  interleaved with Markdown. Workstreams validates each fence through the same
+  `DocumentView` schema and renders it live inside the assistant message via
+  BB's code-fence renderer (falling back to BB's code block when a fence is
+  invalid or Enhanced responses is off). With **End turns with a recap** on, the
+  recap tool returns guidance tailored to the reported results, review steps,
+  and links, and the completed recap appears while BB streams the reply (Next
+  actions wait for the turn to end). This mode makes no presenter request.
 - **Presenter** uses the selected AI Gateway model after the turn. Switching
   away cancels pending compositions. You can read saved documents in either mode
   while Enhanced responses is on.

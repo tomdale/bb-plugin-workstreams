@@ -378,7 +378,7 @@ const drawThread = (threadId: string, hash?: string) => (
 
 const drawSha = (props: DocumentShaProps) => <Sha {...props} />;
 
-function toPullRequestReference(
+export function toPullRequestReference(
   pr: Pick<TrackedPullRequest, "url" | "repository" | "number">,
 ): PullRequestReference {
   return {
@@ -404,7 +404,7 @@ function findTrackedPullRequest(
   );
 }
 
-const EnhancedResponsePullRequestChip = memo(
+export const EnhancedResponsePullRequestChip = memo(
   function EnhancedResponsePullRequestChip({
     pr,
     label,

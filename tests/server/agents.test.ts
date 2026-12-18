@@ -385,6 +385,11 @@ describe("configure", () => {
     const task = await resolve(w, { id: "task" });
     expect(task.skills).toEqual(["workstreams-response"]);
     expect(task.instructions).toContain("Thread agent mode");
+    expect(task.instructions).toContain("ws-checks");
+    expect(task.instructions).not.toContain(RESPONSE_INSTRUCTIONS);
+    expect(task.instructions!.length).toBeLessThanOrEqual(
+      BB_INSTRUCTIONS_MAX_CHARS,
+    );
     expect(
       (await resolve(w, { id: "kid", parentThreadId: "task" })).skills,
     ).toEqual([]);
@@ -467,7 +472,12 @@ describe("configure", () => {
     ["a task thread with Todos", { todos: true }],
     ["a provider with its own question tool", { nativeQuestions: true }],
     ["a side chat", { sideChat: true }],
-    ["a task thread with Enhanced responses", { presenting: true }],
+    ["a task thread with Enhanced responses", { presenting: "presenter" }],
+    ["a task thread in Thread agent mode", { presenting: "thread" }],
+    [
+      "a native-questions thread in Thread agent mode",
+      { nativeQuestions: true, presenting: "thread" },
+    ],
     ["a task thread with no recap", { noRecap: true }],
   ] as const)(
     "keeps each instruction contribution within bb's limit for %s",
@@ -476,7 +486,7 @@ describe("configure", () => {
       options: {
         nativeQuestions?: boolean;
         sideChat?: boolean;
-        presenting?: boolean;
+        presenting?: "presenter" | "thread";
         noRecap?: boolean;
         todos?: boolean;
       },
@@ -488,7 +498,7 @@ describe("configure", () => {
         });
       if (options.presenting)
         await w.harness.behavior.callRpc("setPresentationPrefs", {
-          patch: { enabled: true },
+          patch: { enabled: true, mode: options.presenting },
         });
       if (options.todos)
         await w.harness.behavior.callRpc("setPrefs", {

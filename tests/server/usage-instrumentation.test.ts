@@ -134,6 +134,10 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
         1,
         "the user's Approve or suggested reply on a plan, delivered as their message",
       ],
+      "src/app/postTurn/InlineComponentFence.tsx": [
+        1,
+        "the user's Approve or suggested reply on an inline ws-plan component, delivered as their message",
+      ],
     },
   },
 ];
