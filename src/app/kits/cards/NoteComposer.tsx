@@ -26,8 +26,10 @@ export function NoteComposer({
   onKeyDown,
   onPaste,
   header,
+  headerClassName,
   attachments,
   footer,
+  footerClassName,
   dataAttr,
   className,
   textareaClassName,
@@ -45,8 +47,10 @@ export function NoteComposer({
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
   header?: ReactNode;
+  headerClassName?: string;
   attachments?: ReactNode;
   footer?: ReactNode;
+  footerClassName?: string;
   dataAttr?: string;
   className?: string;
   textareaClassName?: string;
@@ -66,7 +70,12 @@ export function NoteComposer({
       )}
     >
       {header ? (
-        <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5 text-xs">
+        <div
+          className={cn(
+            "flex min-w-0 items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5 text-xs",
+            headerClassName,
+          )}
+        >
           {header}
         </div>
       ) : null}
@@ -88,7 +97,12 @@ export function NoteComposer({
       />
       {attachments}
       {showCount || footer ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border/70 px-2.5 py-1.5 text-xs">
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2 border-t border-border/70 px-2.5 py-1.5 text-xs",
+            footerClassName,
+          )}
+        >
           <div className="flex min-w-0 items-center gap-1.5">{footer}</div>
           {showCount ? (
             <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">

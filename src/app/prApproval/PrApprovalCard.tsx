@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { prApprovalPayloadSchema } from "../../server/prApproval/contracts.ts";
 import type { RpcContract } from "../../server/contract.ts";
-import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
+import { QUESTION_CARD_CLASS } from "../kits/cards/index.ts";
+import { InlineError } from "../primitives/index.ts";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
 import {
@@ -67,9 +68,7 @@ export function PrApprovalInteraction({
   };
 
   const alert = error ? (
-    <p role="alert" className="mt-2 text-xs text-(--ws-failed-text)">
-      {error}
-    </p>
+    <InlineError className="mt-2">{error}</InlineError>
   ) : null;
 
   const body = parsed.success ? (

@@ -5,7 +5,7 @@
  * syntax-highlighted `UnifiedPatchView` without sending commit metadata or
  * diffs through the presentation model.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   UrlLink,
   experimental_FileLink as FileLink,
@@ -22,7 +22,6 @@ import {
   type EnhancedResponseCommitRef,
 } from "../../domain/postTurn/fileDiffs.ts";
 import { useClock } from "../clock.ts";
-import { writeClipboard } from "../clipboard.ts";
 import {
   commitRepositoryLabel,
   formatCommitRelativeDate,
@@ -33,6 +32,7 @@ import {
 import { gitCommitContract } from "../commit/gitContract.ts";
 import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
 import { openThreadFilePreview } from "../commit/panel.ts";
+import { useCopyFeedback } from "../primitives/index.ts";
 import {
   Disclosure,
   DisclosureContent,
@@ -213,17 +213,11 @@ function ExpandedCommitPanel({
   openCommit: CommitOpener | null;
   openUrl: CommitUrlOpener | null;
 }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback(1_200);
   const [expandedFiles, setExpandedFiles] = useState<Record<string, boolean>>(
     {},
   );
   const isLocal = Boolean(environmentId && commit.source !== "github");
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_200);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
   const relativeDate = useClock((now) =>
     formatCommitRelativeDate(commit.authorDate, now),
@@ -333,9 +327,7 @@ function ExpandedCommitPanel({
                 type="button"
                 aria-label={`Copy commit ${commit.sha}`}
                 onClick={() => {
-                  void writeClipboard(commit.sha).then((ok) => {
-                    if (ok) setCopied(true);
-                  });
+                  void copy(commit.sha);
                 }}
                 className="inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >

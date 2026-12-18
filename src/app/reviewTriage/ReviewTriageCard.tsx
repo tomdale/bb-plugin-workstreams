@@ -21,7 +21,7 @@ import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import { usePullRequestSelector } from "../pullRequests/store.ts";
 import { usePrReviewEnvironmentId } from "../prReview/PrReviewCard.tsx";
 import { findTrackedPullRequest } from "../prReview/pr-review-state.ts";
-import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
+import { QUESTION_CARD_CLASS } from "../kits/cards/index.ts";
 import type { usePendingQuestion } from "../question/pending.ts";
 import {
   markWorkstreamsInteractionDismissed,

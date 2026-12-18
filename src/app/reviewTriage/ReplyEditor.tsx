@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
 import { CARD_DETAILS_CLASS, MarkdownEditor } from "../kits/cards/index.ts";
+import { InlineError } from "../primitives/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import {
   MAX_TRIAGE_REPLY_BODY_LENGTH,
@@ -202,9 +203,7 @@ export function ReplyEditor({
       />
 
       {blocked && draft.decision === "reply" ? (
-        <p role="alert" className="m-0 mt-1 text-xs text-(--ws-failed-text)">
-          {blocked}
-        </p>
+        <InlineError className="mt-1">{blocked}</InlineError>
       ) : null}
     </div>
   );

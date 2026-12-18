@@ -6,7 +6,11 @@
  */
 import { cn } from "@/lib/utils";
 import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
-import { SectionHeading, TextButton } from "../primitives/index.ts";
+import {
+  InlineError,
+  SectionHeading,
+  TextButton,
+} from "../primitives/index.ts";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import type {
   ReviewTriageSession,
@@ -106,12 +110,9 @@ export function TriageConfirmStep({
           </p>
         ) : null}
         {session.submissionError ? (
-          <p
-            role="alert"
-            className="m-0 mt-1.5 whitespace-pre-wrap text-[13px] text-(--ws-failed-text) [overflow-wrap:anywhere]"
-          >
+          <InlineError className="mt-1.5 whitespace-pre-wrap text-[13px] [overflow-wrap:anywhere]">
             GitHub rejected a previous call: {session.submissionError}
-          </p>
+          </InlineError>
         ) : null}
       </div>
 

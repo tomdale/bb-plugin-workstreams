@@ -20,7 +20,11 @@ import { DraftTextarea } from "../DraftTextarea.tsx";
 import { hostProvides } from "../hostRuntime.ts";
 import { CarouselNav } from "../kits/cards/index.ts";
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
-import { SegmentedControl, type SegmentedOption } from "../primitives/index.ts";
+import {
+  InlineError,
+  SegmentedControl,
+  type SegmentedOption,
+} from "../primitives/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { splitFilePatches } from "./artifact-patch.ts";
 
@@ -358,9 +362,9 @@ export const QuestionArtifacts = memo(function QuestionArtifacts({
       {isBlank || showCount ? (
         <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 px-3 py-1 text-xs">
           {isBlank ? (
-            <span role="alert" className="text-(--ws-failed-text)">
+            <InlineError>
               Artifact cannot be blank — add text or reset.
-            </span>
+            </InlineError>
           ) : (
             <span />
           )}

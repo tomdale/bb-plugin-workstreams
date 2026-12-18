@@ -4,13 +4,12 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
-import { writeClipboard } from "../clipboard.ts";
 import { ShaPopover } from "../commit/ShaPopover.tsx";
+import { useCopyFeedback } from "../primitives/index.ts";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
 
 /**
@@ -95,27 +94,19 @@ export function Sha({
   const openCommit = useContext(CommitOpenerContext);
   const openUrl = useContext(CommitUrlOpenerContext);
   const environmentId = useContext(CommitEnvironmentContext);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy: copyText } = useCopyFeedback(1_200);
   const knownFoundRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     knownFoundRef.current = null;
   }, [sha, environmentId]);
 
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_200);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
   const onAvailability = useCallback((found: boolean | null) => {
     knownFoundRef.current = found;
   }, []);
 
   const copy = () => {
-    void writeClipboard(sha).then((ok) => {
-      if (ok) setCopied(true);
-    });
+    void copyText(sha);
   };
 
   const short = sha.slice(0, 7);

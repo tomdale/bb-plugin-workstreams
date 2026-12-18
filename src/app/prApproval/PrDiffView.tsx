@@ -8,44 +8,9 @@
 import { memo } from "react";
 import { experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import {
-  buildUnifiedDiff,
-  computeLineDiff,
-  computeWordDiff,
-  type DiffLine,
-} from "../../domain/prDiff.ts";
+import { buildUnifiedDiff, computeWordDiff } from "../../domain/prDiff.ts";
 import { hostProvides } from "../hostRuntime.ts";
-
-/** Keeps changed lines with up to `context` surrounding lines per hunk. */
-function trimContextLines(
-  lines: readonly DiffLine[],
-  context = 2,
-): Array<DiffLine | { kind: "gap" }> {
-  const changed: number[] = [];
-  lines.forEach((line, index) => {
-    if (line.kind !== "context") changed.push(index);
-  });
-  if (changed.length === 0) return [];
-  const hunks: Array<{ start: number; end: number }> = [];
-  for (const index of changed) {
-    const start = Math.max(0, index - context);
-    const end = Math.min(lines.length - 1, index + context);
-    const prev = hunks.at(-1);
-    if (prev && start <= prev.end + 1) {
-      prev.end = Math.max(prev.end, end);
-    } else {
-      hunks.push({ start, end });
-    }
-  }
-  const out: Array<DiffLine | { kind: "gap" }> = [];
-  hunks.forEach((hunk, hunkIndex) => {
-    if (hunkIndex > 0 || hunk.start > 0) out.push({ kind: "gap" });
-    for (let i = hunk.start; i <= hunk.end; i += 1) {
-      out.push(lines[i]!);
-    }
-  });
-  return out;
-}
+import { PatchFallbackView } from "../kits/code/index.ts";
 
 export interface PrDiffViewProps {
   beforeTitle: string;
@@ -95,10 +60,6 @@ export const PrDiffView = memo(function PrDiffView({
   const patch = bodyChanged
     ? buildUnifiedDiff(beforeBody, afterBody, fileLabel)
     : null;
-  const fallbackLines =
-    bodyChanged && !hostProvides("experimental_Diff")
-      ? trimContextLines(computeLineDiff(beforeBody, afterBody))
-      : null;
 
   return (
     <div data-ws-pr-diff="" className="divide-y divide-border/70">
@@ -154,43 +115,16 @@ export const PrDiffView = memo(function PrDiffView({
         </div>
       ) : null}
 
-      {bodyChanged ? (
-        hostProvides("experimental_Diff") && patch ? (
+      {bodyChanged && patch ? (
+        hostProvides("experimental_Diff") ? (
           <div className="min-w-0">
             <Diff patch={patch} path={fileLabel} overflow="wrap" />
           </div>
         ) : (
-          <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words py-2 font-mono text-[12.5px] leading-relaxed">
-            {(fallbackLines ?? []).map((line, index) =>
-              line.kind === "gap" ? (
-                <span
-                  key={index}
-                  className="block px-3 py-0.5 text-xs text-muted-foreground"
-                >
-                  …
-                </span>
-              ) : (
-                <span
-                  key={index}
-                  className={cn(
-                    "block px-3",
-                    line.kind === "add" &&
-                      "bg-[color-mix(in_oklab,var(--ws-complete)_12%,transparent)] text-(--ws-complete-text)",
-                    line.kind === "remove" &&
-                      "bg-[color-mix(in_oklab,var(--ws-failed)_12%,transparent)] text-(--ws-failed-text)",
-                    line.kind === "context" && "text-muted-foreground",
-                  )}
-                >
-                  {line.kind === "add"
-                    ? "+ "
-                    : line.kind === "remove"
-                      ? "- "
-                      : "  "}
-                  {line.text}
-                </span>
-              ),
-            )}
-          </pre>
+          <PatchFallbackView
+            patch={patch}
+            className="whitespace-pre-wrap break-words"
+          />
         )
       ) : (
         <p className="m-0 px-3 py-2 text-xs text-muted-foreground">

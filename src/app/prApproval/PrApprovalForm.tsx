@@ -35,6 +35,7 @@ import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Hint } from "../Hint.tsx";
 import {
   FOOTER_BUTTON_CLASS,
+  InlineError,
   SegmentedControl,
   type SegmentedOption,
 } from "../primitives/index.ts";
@@ -893,9 +894,9 @@ export function PrApprovalForm({
             onChange={handleTitleDraft}
           />
           {currentTitleBlank ? (
-            <p role="alert" className="mt-1 text-xs text-(--ws-failed-text)">
+            <InlineError className="mt-1">
               Title is required before approving.
-            </p>
+            </InlineError>
           ) : currentDraft.title.length >= TITLE_COUNT_THRESHOLD ? (
             <p className="mt-0.5 text-right text-xs tabular-nums text-muted-foreground">
               {currentDraft.title.length}/{MAX_PR_TITLE_LENGTH}
@@ -1243,12 +1244,9 @@ export function PrApprovalForm({
                   }}
                 />
                 {attachmentError ? (
-                  <p
-                    role="alert"
-                    className="px-3 pb-2 text-xs text-destructive"
-                  >
+                  <InlineError className="px-3 pb-2">
                     {attachmentError}
-                  </p>
+                  </InlineError>
                 ) : null}
               </>
             }
@@ -1305,12 +1303,9 @@ export function PrApprovalForm({
         </Button>
         {error ? (
           <Hint label={error}>
-            <p
-              role="alert"
-              className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-            >
+            <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
               {error}
-            </p>
+            </InlineError>
           </Hint>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

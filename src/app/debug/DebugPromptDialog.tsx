@@ -28,7 +28,7 @@ import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport
 import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { DraftTextarea } from "../DraftTextarea.tsx";
+import { NoteComposer } from "../kits/cards/index.ts";
 import { InlineError } from "../primitives/index.ts";
 
 export type DebugSubmitMode = "background" | "open";
@@ -199,25 +199,29 @@ export function DebugPromptDialog({
             submit("background");
           }}
         >
-          <div className="overflow-hidden rounded-lg border border-border bg-background/50 focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
-            <DraftTextarea
-              ref={textareaRef}
-              aria-label={textareaLabel}
-              rows={rows}
-              value={value}
-              disabled={submitting}
-              placeholder={placeholder}
-              onChange={(event) => onValueChange(event.target.value)}
-              onKeyDown={onTextareaKeyDown}
-              onPaste={onPaste}
-              className={cn(
-                "block max-h-60 min-h-20 w-full resize-y bg-transparent px-3 py-2.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
-                textareaClassName,
-              )}
-            />
-            {composerAttachments}
-            {composerFooter}
-          </div>
+          <NoteComposer
+            textareaRef={textareaRef}
+            ariaLabel={textareaLabel}
+            rows={rows}
+            value={value}
+            disabled={submitting}
+            placeholder={placeholder}
+            onChange={onValueChange}
+            onKeyDown={onTextareaKeyDown}
+            onPaste={onPaste}
+            textareaClassName={cn(
+              "max-h-60 min-h-20 text-sm",
+              textareaClassName,
+            )}
+            attachments={
+              composerAttachments || composerFooter ? (
+                <>
+                  {composerAttachments}
+                  {composerFooter}
+                </>
+              ) : undefined
+            }
+          />
 
           {error ? (
             <InlineError>{error}</InlineError>

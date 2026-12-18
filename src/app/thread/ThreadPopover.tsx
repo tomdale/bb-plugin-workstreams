@@ -58,7 +58,12 @@ import { FixedClock, useClock } from "../clock.ts";
 import { useDebugUi } from "../debug/debug.ts";
 import { useGoalContext } from "../goalContext.ts";
 import { usePrefsSelector } from "../prefs.ts";
-import { HoverPopover, type HoverPopoverTrigger } from "../primitives/index.ts";
+import {
+  HoverPopover,
+  HoverPopoverBody,
+  HoverPopoverSection,
+  type HoverPopoverTrigger,
+} from "../primitives/index.ts";
 import {
   pullRequestCue,
   pullRequestShape,
@@ -442,167 +447,174 @@ export function ThreadPopoverBody({
 
   return (
     <div className="ws-thread-toned" data-tone={effectiveTone}>
-      <div className="px-3.5 py-3">
-        {hasTopLine ? (
-          <div
-            className="flex items-start justify-between gap-3"
-            data-ws-thread-popover-header=""
-          >
-            {workstreamName ? (
-              <WorkstreamHeaderLabel
-                name={workstreamName}
-                category={categoryName}
-                color={workstreamColor}
-                prefixColor={prefixColor}
-              />
-            ) : (
-              <span className="min-w-0 truncate text-muted-foreground">
-                {topFallbackLabel ?? "Thread"}
-              </span>
-            )}
-            {age ? (
-              <span className="shrink-0 leading-4 tabular-nums text-muted-foreground">
-                {age}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="ws-thread-pop-flow">
-          <p
-            className={cn(
-              "ws-pr-popover-title m-0 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]",
-              hasTopLine &&
-                (workstreamName && categoryName ? "mt-1.5" : "mt-1"),
-            )}
-          >
-            {thread ? <ThreadTitle threadId={threadId} /> : title}
-          </p>
-
-          {snoozeWake ? (
-            <p className="ws-pr-popover-wrap m-0 mt-1.5 font-medium text-foreground">
-              {snoozeWake}
-            </p>
-          ) : null}
-
-          {snoozeReason ? (
-            <p className="ws-pr-popover-wrap m-0 mt-1 text-muted-foreground">
-              {snoozeReason}
-            </p>
-          ) : null}
-
-          {summary && summary !== snoozeReason ? (
-            <p
-              className={cn(
-                "ws-pr-popover-wrap m-0 mt-1.5 line-clamp-4 [overflow-wrap:anywhere] [text-wrap:pretty]",
-                snoozeWake ? "text-muted-foreground" : "text-foreground",
-              )}
+      <HoverPopoverBody gap="none">
+        <div className="px-3.5 py-3">
+          {hasTopLine ? (
+            <div
+              className="flex items-start justify-between gap-3"
+              data-ws-thread-popover-header=""
             >
-              <MentionText text={summary} />
-            </p>
-          ) : null}
-
-          {unblockSteps.length > 0 ? (
-            <>
-              <p className="m-0 mt-2 font-medium text-foreground">
-                Needs you to
-              </p>
-              <ol className="ws-thread-pop-steps" data-ws-unblock-steps="">
-                {unblockSteps.map((step, index) => (
-                  <li key={index}>
-                    <span className="ws-thread-pop-step-num" aria-hidden="true">
-                      {index + 1}.
-                    </span>
-                    <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
-                      <MentionText text={step} />
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </>
-          ) : null}
-
-          {distinctGoal ? (
-            <p className="ws-pr-popover-wrap m-0 mt-1.5 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-              <span className="mr-1 font-medium text-foreground">Goal</span>
-              <MentionText text={distinctGoal} />
-            </p>
-          ) : null}
-
-          {hasDraft ? (
-            <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
-              <Icon name="Edit" aria-hidden className="size-3 shrink-0" />
-              <span>Unsent draft</span>
+              {workstreamName ? (
+                <WorkstreamHeaderLabel
+                  name={workstreamName}
+                  category={categoryName}
+                  color={workstreamColor}
+                  prefixColor={prefixColor}
+                />
+              ) : (
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {topFallbackLabel ?? "Thread"}
+                </span>
+              )}
+              {age ? (
+                <span className="shrink-0 leading-4 tabular-nums text-muted-foreground">
+                  {age}
+                </span>
+              ) : null}
             </div>
           ) : null}
-        </div>
-      </div>
 
-      {visiblePrs.length > 0 ? (
-        <div
-          className="ws-pr-popover-section ws-thread-pop-prs ws-thread-pop-flow px-3.5 py-2"
-          data-ws-linked-prs=""
-        >
-          {visiblePrs.map((item) => {
-            const cue = threadPopoverPrCue(item);
-            const prTitle = item.title.trim() || item.repository;
-            return (
-              <div
-                key={item.id}
-                data-tone={pullRequestTone(item)}
-                className="ws-pr-toned ws-thread-pop-pr"
+          <div className="ws-thread-pop-flow">
+            <p
+              className={cn(
+                "ws-pr-popover-title m-0 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]",
+                hasTopLine &&
+                  (workstreamName && categoryName ? "mt-1.5" : "mt-1"),
+              )}
+            >
+              {thread ? <ThreadTitle threadId={threadId} /> : title}
+            </p>
+
+            {snoozeWake ? (
+              <p className="ws-pr-popover-wrap m-0 mt-1.5 font-medium text-foreground">
+                {snoozeWake}
+              </p>
+            ) : null}
+
+            {snoozeReason ? (
+              <p className="ws-pr-popover-wrap m-0 mt-1 text-muted-foreground">
+                {snoozeReason}
+              </p>
+            ) : null}
+
+            {summary && summary !== snoozeReason ? (
+              <p
+                className={cn(
+                  "ws-pr-popover-wrap m-0 mt-1.5 line-clamp-4 [overflow-wrap:anywhere] [text-wrap:pretty]",
+                  snoozeWake ? "text-muted-foreground" : "text-foreground",
+                )}
               >
-                <span className="ws-row-pr-icon" aria-hidden="true">
-                  <Icon
-                    name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
-                    className="size-3.5"
-                  />
-                </span>
-                <span className="font-medium tabular-nums text-foreground">
-                  #{item.number}
-                </span>
-                <span className="min-w-0 truncate text-muted-foreground">
-                  {prTitle}
-                </span>
-                <span className="ws-pr-pop-status justify-self-end pl-1.5 font-medium whitespace-nowrap">
-                  {cue ?? ""}
-                </span>
+                <MentionText text={summary} />
+              </p>
+            ) : null}
+
+            {unblockSteps.length > 0 ? (
+              <>
+                <p className="m-0 mt-2 font-medium text-foreground">
+                  Needs you to
+                </p>
+                <ol className="ws-thread-pop-steps" data-ws-unblock-steps="">
+                  {unblockSteps.map((step, index) => (
+                    <li key={index}>
+                      <span
+                        className="ws-thread-pop-step-num"
+                        aria-hidden="true"
+                      >
+                        {index + 1}.
+                      </span>
+                      <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
+                        <MentionText text={step} />
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : null}
+
+            {distinctGoal ? (
+              <p className="ws-pr-popover-wrap m-0 mt-1.5 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
+                <span className="mr-1 font-medium text-foreground">Goal</span>
+                <MentionText text={distinctGoal} />
+              </p>
+            ) : null}
+
+            {hasDraft ? (
+              <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
+                <Icon name="Edit" aria-hidden className="size-3 shrink-0" />
+                <span>Unsent draft</span>
               </div>
-            );
-          })}
-          {extraPrs > 0 ? (
-            <span className="ws-thread-pop-pr-more">
-              +{extraPrs} more pull {extraPrs === 1 ? "request" : "requests"}
-            </span>
-          ) : null}
+            ) : null}
+          </div>
         </div>
-      ) : null}
 
-      {showUpNextReason && thread ? (
-        <ThreadUpNextReasonSection thread={thread} />
-      ) : null}
+        {visiblePrs.length > 0 ? (
+          <HoverPopoverSection className="ws-thread-pop-prs ws-thread-pop-flow px-3.5 py-2">
+            <div data-ws-linked-prs="" className="contents">
+              {visiblePrs.map((item) => {
+                const cue = threadPopoverPrCue(item);
+                const prTitle = item.title.trim() || item.repository;
+                return (
+                  <div
+                    key={item.id}
+                    data-tone={pullRequestTone(item)}
+                    className="ws-pr-toned ws-thread-pop-pr"
+                  >
+                    <span className="ws-row-pr-icon" aria-hidden="true">
+                      <Icon
+                        name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
+                        className="size-3.5"
+                      />
+                    </span>
+                    <span className="font-medium tabular-nums text-foreground">
+                      #{item.number}
+                    </span>
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      {prTitle}
+                    </span>
+                    <span className="ws-pr-pop-status justify-self-end pl-1.5 font-medium whitespace-nowrap">
+                      {cue ?? ""}
+                    </span>
+                  </div>
+                );
+              })}
+              {extraPrs > 0 ? (
+                <span className="ws-thread-pop-pr-more">
+                  +{extraPrs} more pull{" "}
+                  {extraPrs === 1 ? "request" : "requests"}
+                </span>
+              ) : null}
+            </div>
+          </HoverPopoverSection>
+        ) : null}
 
-      {showFooter ? (
-        <div
-          className="ws-pr-popover-section ws-thread-pop-flow flex items-center justify-between gap-3 px-3.5 py-2"
-          data-ws-thread-popover-footer=""
-        >
-          {effectiveStatusLabel ? (
-            <span className="ws-thread-pop-status shrink-0 font-medium">
-              {effectiveStatusLabel}
-            </span>
-          ) : (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {footerProject}
-            </span>
-          )}
-          {effectiveStatusLabel && footerProject ? (
-            <span className="max-w-[55%] shrink-0 truncate text-muted-foreground">
-              {footerProject}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+        {showUpNextReason && thread ? (
+          <ThreadUpNextReasonSection thread={thread} />
+        ) : null}
+
+        {showFooter ? (
+          <HoverPopoverSection className="ws-thread-pop-flow px-3.5 py-2">
+            <div
+              className="flex items-center justify-between gap-3"
+              data-ws-thread-popover-footer=""
+            >
+              {effectiveStatusLabel ? (
+                <span className="ws-thread-pop-status shrink-0 font-medium">
+                  {effectiveStatusLabel}
+                </span>
+              ) : (
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {footerProject}
+                </span>
+              )}
+              {effectiveStatusLabel && footerProject ? (
+                <span className="max-w-[55%] shrink-0 truncate text-muted-foreground">
+                  {footerProject}
+                </span>
+              ) : null}
+            </div>
+          </HoverPopoverSection>
+        ) : null}
+      </HoverPopoverBody>
     </div>
   );
 }

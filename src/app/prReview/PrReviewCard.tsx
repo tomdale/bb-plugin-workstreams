@@ -31,7 +31,7 @@ import {
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { FloatingRestorePill } from "../primitives/index.ts";
+import { FloatingRestorePill, InlineError } from "../primitives/index.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   prReviewPayloadSchema,
@@ -388,11 +388,7 @@ export function PrReviewInteraction({
         <p className="text-[14px] text-muted-foreground max-md:pointer-coarse:text-base">
           This pull request review could not be displayed.
         </p>
-        {error ? (
-          <p role="alert" className="mt-2 text-xs text-(--ws-failed-text)">
-            {error}
-          </p>
-        ) : null}
+        {error ? <InlineError className="mt-2">{error}</InlineError> : null}
         <Button
           type="button"
           variant="outline"

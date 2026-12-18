@@ -46,6 +46,7 @@ import {
 } from "../kits/cards/index.ts";
 import {
   FOOTER_BUTTON_CLASS,
+  InlineError,
   KeyChip,
   TextButton,
 } from "../primitives/index.ts";
@@ -1346,12 +1347,9 @@ export function PrReviewForm({
             Dismiss
           </Button>
           {footerError ? (
-            <p
-              role="alert"
-              className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-            >
+            <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
               {footerError}
-            </p>
+            </InlineError>
           ) : null}
         </>
       }
@@ -1691,12 +1689,9 @@ export function PrReviewForm({
         )}
 
         {session.submissionError ? (
-          <p
-            role="alert"
-            className="m-0 whitespace-pre-wrap text-[12.5px] leading-[1.45] text-(--ws-failed-text) [overflow-wrap:anywhere]"
-          >
+          <InlineError className="whitespace-pre-wrap text-[12.5px] leading-[1.45] [overflow-wrap:anywhere]">
             GitHub rejected the review: {session.submissionError}
-          </p>
+          </InlineError>
         ) : null}
         {queuedSend && counts.discuss > 0 ? (
           <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
@@ -1734,12 +1729,9 @@ export function PrReviewForm({
               Dismiss
             </Button>
             {footerError ? (
-              <p
-                role="alert"
-                className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-              >
+              <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
                 {footerError}
-              </p>
+              </InlineError>
             ) : null}
           </>
         }

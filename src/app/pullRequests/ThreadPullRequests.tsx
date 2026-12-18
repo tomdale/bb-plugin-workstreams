@@ -37,7 +37,10 @@ import { useClock } from "../clock.ts";
 import { Hint } from "../Hint.tsx";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
-import { PullRequestChip } from "./PullRequestChip.tsx";
+import {
+  PullRequestBarChipContent,
+  PullRequestChip,
+} from "./PullRequestChip.tsx";
 import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import {
   activeWatchForPullRequest,
@@ -419,23 +422,6 @@ export const ThreadPullRequestBarChip = memo(function ThreadPullRequestBarChip({
   const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue}` : ""}`;
   const tone = pullRequestTone(pr);
   const shape = pullRequestShape(pr.status);
-  const content = (
-    <>
-      <span className="ws-thread-pr-icon" aria-hidden>
-        <Icon
-          name={PULL_REQUEST_ICON[shape]}
-          aria-hidden
-          className="size-3.5"
-        />
-      </span>
-      <span className="ws-thread-pr-id" aria-hidden>
-        #{pr.number}
-      </span>
-      <span className="ws-thread-pr-title" aria-hidden>
-        {title}
-      </span>
-    </>
-  );
   return (
     <PullRequestChip
       variant="bar"
@@ -454,7 +440,11 @@ export const ThreadPullRequestBarChip = memo(function ThreadPullRequestBarChip({
           : undefined
       }
     >
-      {content}
+      <PullRequestBarChipContent
+        shape={shape}
+        number={pr.number}
+        title={title}
+      />
     </PullRequestChip>
   );
 });

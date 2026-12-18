@@ -847,34 +847,17 @@ const ALLOWED_UNGUARDED_KEYDOWN_FILES = new Set([
 ]);
 
 const ALLOWED_RAW_ALERT_FILES = new Set([
-  "src/app/commit/CommitTab.tsx",
   "src/app/composer/NewThreadRouting.tsx",
   "src/app/debug/ThreadActivity.tsx",
   "src/app/debug/ThreadContextDebug.tsx",
   "src/app/home/HomeSection.tsx",
   "src/app/postTurn/DocumentView.tsx",
-  "src/app/prApproval/PrApprovalCard.tsx",
-  "src/app/prApproval/PrApprovalForm.tsx",
-  "src/app/prReview/PrReviewCard.tsx",
-  "src/app/prReview/PrReviewForm.tsx",
-  "src/app/prReview/SubmitStep.tsx",
-  "src/app/pullRequests/LinkPullRequestForm.tsx",
-  "src/app/question/QuestionArtifacts.tsx",
-  "src/app/reviewTriage/ReplyEditor.tsx",
-  "src/app/reviewTriage/ReviewTriageForm.tsx",
-  "src/app/reviewTriage/TriageConfirmStep.tsx",
   "src/app/sidebar/ThreadList.tsx",
 ]);
 
 const ALLOWED_RAW_CHECKBOX_FILES = new Set([
   "src/app/page/Activity.tsx",
   "src/app/reviewTriage/ReplyEditor.tsx",
-]);
-
-const ALLOWED_WRITE_CLIPBOARD_FILES = new Set([
-  "src/app/commit/CommitTab.tsx",
-  "src/app/postTurn/EnhancedResponseCommitDisclosures.tsx",
-  "src/app/recap/Sha.tsx",
 ]);
 
 function assertWithShrinkingFileAllowlist(
@@ -1024,10 +1007,7 @@ describe("BB UI and DOM safety lint", () => {
       checkboxFindings,
       ALLOWED_RAW_CHECKBOX_FILES,
     );
-    assertWithShrinkingFileAllowlist(
-      clipboardFindings,
-      ALLOWED_WRITE_CLIPBOARD_FILES,
-    );
+    expect(clipboardFindings.map(formatFinding)).toEqual([]);
   });
 
   it("catches each kind of UI and safety violation", () => {

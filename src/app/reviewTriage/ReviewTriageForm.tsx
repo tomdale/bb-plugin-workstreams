@@ -33,7 +33,6 @@ import {
   type ReviewTriageSession,
   type ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
-import { DraftTextarea } from "../DraftTextarea.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import type { CodeView } from "../prReview/FindingCode.tsx";
 import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
@@ -41,6 +40,7 @@ import {
   CardActionFooter,
   CardModalCloseButton,
   CardModalShell,
+  NoteComposer,
   cancelSubmitHold,
   isTypingTarget,
   setSubmitHoldUndoHandler,
@@ -49,6 +49,7 @@ import {
 } from "../kits/cards/index.ts";
 import {
   FOOTER_BUTTON_CLASS,
+  InlineError,
   KeyChip,
   SectionHeading,
   SegmentedControl,
@@ -263,57 +264,58 @@ function DockedNoteComposer({
           />
         ) : null}
       </div>
-      <div className="overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
-        <DraftTextarea
-          ref={noteRef}
-          aria-label="Note to the agent"
-          rows={2}
-          value={text}
-          disabled={disabled}
-          maxLength={MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH}
-          placeholder="Ask a question or say what to change"
-          onChange={(event) => {
-            const next = event.target.value;
-            setText(next);
-            onFeedback(next);
-          }}
-          onKeyDown={onKeyDown}
-          className="block max-h-36 min-h-14 w-full resize-y bg-transparent px-3 py-2 text-[13px] leading-[1.5] text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
-        />
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-surface-recessed px-2 py-1.5">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            disabled={disabled}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 bg-background/60 px-2.5 text-xs"
-            disabled={disabled || empty}
-            onClick={onSave}
-            aria-keyshortcuts="Meta+Enter"
-          >
-            Save note
-            <KeyChip variant="quiet">⌘↩</KeyChip>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={disabled || empty}
-            onClick={onSend}
-          >
-            Send now
-          </Button>
-        </div>
-      </div>
+      <NoteComposer
+        className="rounded-md bg-background"
+        footerClassName="justify-end bg-surface-recessed px-2"
+        textareaRef={noteRef}
+        ariaLabel="Note to the agent"
+        rows={2}
+        value={text}
+        disabled={disabled}
+        maxLength={MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH}
+        placeholder="Ask a question or say what to change"
+        onChange={(next) => {
+          setText(next);
+          onFeedback(next);
+        }}
+        onKeyDown={onKeyDown}
+        textareaClassName="max-h-36 py-2 text-[13px] leading-[1.5]"
+        footer={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={disabled}
+              onClick={onClose}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 bg-background/60 px-2.5 text-xs"
+              disabled={disabled || empty}
+              onClick={onSave}
+              aria-keyshortcuts="Meta+Enter"
+            >
+              Save note
+              <KeyChip variant="quiet">⌘↩</KeyChip>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={disabled || empty}
+              onClick={onSend}
+            >
+              Send now
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -964,12 +966,9 @@ export function ReviewTriageForm({
         />
 
         {session.submissionError ? (
-          <p
-            role="alert"
-            className="m-0 whitespace-pre-wrap text-[12.5px] leading-[1.45] text-(--ws-failed-text) [overflow-wrap:anywhere]"
-          >
+          <InlineError className="whitespace-pre-wrap text-[12.5px] leading-[1.45] [overflow-wrap:anywhere]">
             GitHub rejected a previous call: {session.submissionError}
-          </p>
+          </InlineError>
         ) : null}
       </div>
 
@@ -994,12 +993,9 @@ export function ReviewTriageForm({
               Dismiss
             </Button>
             {footerError ? (
-              <p
-                role="alert"
-                className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-              >
+              <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
                 {footerError}
-              </p>
+              </InlineError>
             ) : null}
           </>
         }
@@ -1148,12 +1144,9 @@ export function ReviewTriageForm({
           </div>
 
           {footerError ? (
-            <p
-              role="alert"
-              className="line-clamp-2 min-w-0 flex-1 text-xs text-(--ws-failed-text)"
-            >
+            <InlineError className="line-clamp-2 min-w-0 flex-1">
               {footerError}
-            </p>
+            </InlineError>
           ) : null}
 
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">

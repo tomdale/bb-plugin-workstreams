@@ -9,10 +9,12 @@
  */
 import type { MouseEvent, ReactNode } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
+import { Icon } from "@/components/ui/icon";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
 import { Hint } from "../Hint.tsx";
 import { Chip } from "../primitives/index.ts";
+import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import type { PullRequestShape, PullRequestTone } from "./model.ts";
 
@@ -48,6 +50,35 @@ export interface PullRequestChipProps {
   children: ReactNode;
 }
 
+/** Standard icon + `#number` + clipped title body for `bar` PR chips. */
+export function PullRequestBarChipContent({
+  shape,
+  number,
+  title,
+}: {
+  shape: PullRequestShape;
+  number: number;
+  title: string;
+}) {
+  return (
+    <>
+      <span className="ws-thread-pr-icon" aria-hidden>
+        <Icon
+          name={PULL_REQUEST_ICON[shape]}
+          aria-hidden
+          className="size-3.5"
+        />
+      </span>
+      <span className="ws-thread-pr-id" aria-hidden>
+        #{number}
+      </span>
+      <span className="ws-thread-pr-title" aria-hidden>
+        {title}
+      </span>
+    </>
+  );
+}
+
 export function PullRequestChip({
   variant = "inline",
   tracked,
@@ -80,6 +111,7 @@ export function PullRequestChip({
                 <UrlLink
                   href={href}
                   data-doc-pr={docRef}
+                  data-pr-state={shape}
                   data-status={tracked.status}
                   aria-label={ariaLabel}
                   aria-describedby={trigger["aria-describedby"]}
@@ -101,6 +133,7 @@ export function PullRequestChip({
                 <button
                   type="button"
                   data-doc-pr={docRef}
+                  data-pr-state={shape}
                   data-status={tracked.status}
                   aria-label={ariaLabel}
                   onPointerEnter={trigger.onPointerEnter}
@@ -124,6 +157,7 @@ export function PullRequestChip({
       <UrlLink
         href={href}
         data-doc-pr={docRef}
+        data-pr-state={shape}
         aria-label={ariaLabel}
         onClick={onNavigate}
       >
@@ -136,6 +170,7 @@ export function PullRequestChip({
       tone={tone}
       role="img"
       data-doc-pr={docRef}
+      data-pr-state={shape}
       aria-label={ariaLabel}
       className={className}
     >

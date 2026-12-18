@@ -19,7 +19,6 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { DraftTextarea } from "../DraftTextarea.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import {
   ThreadMentionMarkdown,
@@ -34,7 +33,7 @@ import {
   type PrReviewStoredFinding,
   type PrReviewVerifierOutcome,
 } from "../../server/prReview/contracts.ts";
-import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
+import { CARD_DETAILS_CLASS, NoteComposer } from "../kits/cards/index.ts";
 import { CommentEditor, type CommentView } from "./CommentEditor.tsx";
 import { ExistingThreads, FindingCode, type CodeView } from "./FindingCode.tsx";
 import {
@@ -130,78 +129,80 @@ function NoteDrawer({
     }
   };
   return (
-    <div
-      data-ws-pr-review-note=""
-      className="mt-3 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30"
-    >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3 py-1.5 text-xs">
-        <span className="font-medium text-muted-foreground">
-          Note to the agent
-        </span>
-        {undecidedCount > 1 ? (
-          <SegmentedControl<FeedbackScope>
-            label="Note applies to"
-            variant="subtle"
-            value={scope}
+    <NoteComposer
+      dataAttr="data-ws-pr-review-note"
+      className="mt-3 rounded-md bg-background"
+      headerClassName="flex-wrap bg-surface-recessed"
+      footerClassName="justify-end bg-surface-recessed px-2"
+      textareaRef={noteRef}
+      ariaLabel="Note to the agent"
+      rows={2}
+      value={text}
+      disabled={disabled}
+      maxLength={MAX_DISCUSS_FEEDBACK_LENGTH}
+      placeholder="Ask a question or say what to change"
+      onChange={(next) => {
+        setText(next);
+        onFeedback(next);
+      }}
+      onKeyDown={onKeyDown}
+      textareaClassName="text-[13.5px]"
+      header={
+        <>
+          <span className="font-medium text-muted-foreground">
+            Note to the agent
+          </span>
+          {undecidedCount > 1 ? (
+            <SegmentedControl<FeedbackScope>
+              label="Note applies to"
+              variant="subtle"
+              value={scope}
+              disabled={disabled}
+              onChange={onScope}
+              options={[
+                { value: "finding", label: "This finding" },
+                { value: "undecided", label: "All undecided" },
+              ]}
+            />
+          ) : null}
+        </>
+      }
+      footer={
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
             disabled={disabled}
-            onChange={onScope}
-            options={[
-              { value: "finding", label: "This finding" },
-              { value: "undecided", label: "All undecided" },
-            ]}
-          />
-        ) : null}
-      </div>
-      <DraftTextarea
-        ref={noteRef}
-        aria-label="Note to the agent"
-        rows={2}
-        value={text}
-        disabled={disabled}
-        maxLength={MAX_DISCUSS_FEEDBACK_LENGTH}
-        placeholder="Ask a question or say what to change"
-        onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          onFeedback(next);
-        }}
-        onKeyDown={onKeyDown}
-        className="block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[13.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
-      />
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-surface-recessed px-2 py-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-7 px-2 text-xs"
-          disabled={disabled}
-          onClick={onClose}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="h-7 bg-background/60 px-2.5 text-xs"
-          disabled={disabled || empty}
-          onClick={onSave}
-          aria-keyshortcuts="Meta+Enter"
-        >
-          Save note
-          <KeyChip variant="quiet">⌘↩</KeyChip>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 px-2.5 text-xs"
-          disabled={disabled || empty}
-          onClick={onSend}
-        >
-          {canSendNow ? "Send now" : "Send after the last finding"}
-        </Button>
-      </div>
-    </div>
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 bg-background/60 px-2.5 text-xs"
+            disabled={disabled || empty}
+            onClick={onSave}
+            aria-keyshortcuts="Meta+Enter"
+          >
+            Save note
+            <KeyChip variant="quiet">⌘↩</KeyChip>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            disabled={disabled || empty}
+            onClick={onSend}
+          >
+            {canSendNow ? "Send now" : "Send after the last finding"}
+          </Button>
+        </>
+      }
+    />
   );
 }
 

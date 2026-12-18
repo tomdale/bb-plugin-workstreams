@@ -9,6 +9,7 @@ import {
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import { InlineError } from "../primitives/index.ts";
 import { usePullRequestsReload } from "./store.ts";
 
 /**
@@ -135,12 +136,9 @@ export function LinkPullRequestForm({
         ) : null}
       </div>
       {error ? (
-        <p
-          role="alert"
-          className="m-0 mt-1.5 text-[12px] leading-4 text-[color:var(--ws-failed-text)] [overflow-wrap:anywhere]"
-        >
+        <InlineError className="mt-1.5 text-[12px] leading-4 [overflow-wrap:anywhere]">
           {error}
-        </p>
+        </InlineError>
       ) : null}
     </form>
   );

@@ -39,6 +39,7 @@ import {
   type ReviewCounts,
 } from "./pr-review-state.ts";
 import {
+  InlineError,
   RadioCardGroup,
   RadioCardOption,
   SectionHeading,
@@ -168,12 +169,9 @@ export function SubmitStep({
           </p>
         ) : null}
         {session.submissionError ? (
-          <p
-            role="alert"
-            className="m-0 mt-1 whitespace-pre-wrap text-[13px] text-(--ws-failed-text) [overflow-wrap:anywhere]"
-          >
+          <InlineError className="mt-1 whitespace-pre-wrap text-[13px] [overflow-wrap:anywhere]">
             GitHub rejected the review: {session.submissionError}
-          </p>
+          </InlineError>
         ) : null}
       </div>
 

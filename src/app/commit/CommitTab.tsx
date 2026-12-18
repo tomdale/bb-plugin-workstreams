@@ -21,7 +21,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import {
   COMMIT_SHA_PATTERN,
   parseCommitTabParams,
@@ -34,9 +33,11 @@ import {
   Disclosure,
   DisclosureContent,
   DisclosureTrigger,
-} from "../Disclosure.tsx";
-import { Hint } from "../Hint.tsx";
-import { writeClipboard } from "../clipboard.ts";
+  Hint,
+  InlineError,
+  SegmentedControl,
+  useCopyFeedback,
+} from "../primitives/index.ts";
 import { gitCommitContract, type GitCommitFile } from "./gitContract.ts";
 import { HOME_COMMIT_TAB, THREAD_COMMIT_TAB, openCommitTab } from "./panel.ts";
 
@@ -60,21 +61,14 @@ function isCommitMissingError(message: string): boolean {
 }
 
 function CopyShaButton({ sha }: { sha: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1_500);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const { copied, copy } = useCopyFeedback();
   return (
     <Hint label={copied ? "Copied" : `Copy ${sha}`} side="bottom">
       <button
         type="button"
         aria-label={`Copy commit ${sha}`}
         onClick={() => {
-          void writeClipboard(sha).then((ok) => {
-            if (ok) setCopied(true);
-          });
+          void copy(sha);
         }}
         className="inline-flex h-6 cursor-pointer items-center gap-1 rounded border border-border bg-background/60 px-1.5 font-mono text-[11px] text-foreground/85 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
@@ -449,9 +443,7 @@ function CommitView({
           </div>
         ) : filesQuery.error ? (
           <div className="space-y-2 p-2 text-xs text-muted-foreground">
-            <p role="alert" className="text-destructive">
-              Couldn’t load commit diff.
-            </p>
+            <InlineError>Couldn’t load commit diff.</InlineError>
             <Button
               type="button"
               variant="outline"
@@ -468,9 +460,9 @@ function CommitView({
           </p>
         ) : filesData?.outcome === "unavailable" ? (
           <div className="space-y-2 p-2 text-xs text-muted-foreground">
-            <p role="alert" className="text-foreground">
+            <InlineError className="text-foreground">
               {filesData.failure.message}
-            </p>
+            </InlineError>
             <Button
               type="button"
               variant="outline"
@@ -508,28 +500,17 @@ function CommitView({
                     {anyExpanded ? "Collapse all" : "Expand all"}
                   </button>
                 ) : null}
-                <div
+                <SegmentedControl<DiffViewMode>
+                  label="Diff layout"
+                  variant="subtle"
                   role="group"
-                  aria-label="Diff layout"
-                  className="inline-flex rounded-md border border-border p-0.5"
-                >
-                  {(["unified", "split"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={view === mode}
-                      onClick={() => setView(mode)}
-                      className={cn(
-                        "cursor-pointer rounded-sm px-1.5 py-0.5 text-[11px] capitalize transition-colors",
-                        view === mode
-                          ? "bg-accent font-medium text-foreground"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: "unified", label: "unified" },
+                    { value: "split", label: "split" },
+                  ]}
+                />
               </div>
             </div>
             {filesData?.outcome === "available" && filesData.truncated ? (
