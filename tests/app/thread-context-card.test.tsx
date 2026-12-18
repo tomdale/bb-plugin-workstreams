@@ -276,6 +276,157 @@ describe("Workstreams thread context card", () => {
     );
   });
 
+  it("separates lower-relevance archived matches behind a toggle while keeping active and high-relevance archived matches primary", async () => {
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", {
+          title: "Current task",
+          sectionId: "sec_ws1",
+          latestAttentionAt: NOW - 5 * 60_000,
+        }),
+        sidebarThread("t_active", {
+          title: "Active peer",
+          sectionId: "sec_ws1",
+          latestAttentionAt: NOW - 2 * 60_000,
+        }),
+      ],
+      similarItems: [
+        similarItem("t_active", {
+          title: "Active peer",
+          score: 0.34,
+          reasons: ["semantic"],
+        }),
+        similarItem("t_arch_high", {
+          title: "Promoted archived peer",
+          isArchived: true,
+          archivedAt: NOW - 24 * 3_600_000,
+          updatedAt: NOW - 24 * 3_600_000,
+          score: 0.61,
+          reasons: ["semantic", "shared-pr"],
+        }),
+        similarItem("t_arch_low_1", {
+          title: "Older archived neighbor",
+          isArchived: true,
+          archivedAt: NOW - 48 * 3_600_000,
+          updatedAt: NOW - 48 * 3_600_000,
+          score: 0.44,
+          reasons: ["semantic"],
+        }),
+        similarItem("t_arch_low_2", {
+          title: "Distant archived neighbor",
+          isArchived: true,
+          archivedAt: NOW - 72 * 3_600_000,
+          updatedAt: NOW - 72 * 3_600_000,
+          score: 0.33,
+          reasons: ["semantic"],
+        }),
+      ],
+    });
+
+    const section = await slot.findByRole("region", {
+      name: /Similar threads/,
+    });
+    // Primary shows active peer + promoted archived match; lower archived rows stay collapsed.
+    expect(section.textContent).toContain("Active peer");
+    expect(section.textContent).toContain("Promoted archived peer");
+    expect(section.textContent).not.toContain("Older archived neighbor");
+    expect(
+      section.querySelector('[data-ws-similar-reason="shared-pr"]'),
+    ).not.toBeNull();
+
+    const toggle = within(section).getByRole("button", {
+      name: "2 more archived",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.textContent).toContain("Hide archived");
+    expect(section.textContent).toContain("Older archived neighbor");
+    expect(section.textContent).toContain("Distant archived neighbor");
+
+    fireEvent.click(toggle);
+    expect(section.textContent).not.toContain("Older archived neighbor");
+  });
+
+  it("keeps archived-only matches collapsed behind an N archived toggle and enriches archived hover popovers", async () => {
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", {
+          title: "Current task",
+          sectionId: "sec_ws1",
+          latestAttentionAt: NOW - 5 * 60_000,
+        }),
+      ],
+      similarItems: [
+        similarItem("t_arch_only", {
+          title: "Archived prior investigation",
+          isArchived: true,
+          archivedAt: NOW - 48 * 3_600_000,
+          updatedAt: NOW - 48 * 3_600_000,
+          score: 0.42,
+          reasons: ["semantic", "mention"],
+          goal: "Keep hover previews informative for archived matches.",
+          digest: "Investigated missing analysis fields in archived popovers.",
+          workstreamId: "ws1",
+          workstreamName: "Workstreams",
+        }),
+      ],
+    });
+
+    const section = await slot.findByRole("region", {
+      name: /Similar threads/,
+    });
+    const toggle = within(section).getByRole("button", { name: "1 archived" });
+    expect(section.textContent).not.toContain("Archived prior investigation");
+
+    fireEvent.click(toggle);
+    const row = within(section).getByTestId("bb-thread-context-card-row");
+    expect(
+      section.querySelector('[data-ws-similar-reason="mention"]'),
+    ).not.toBeNull();
+
+    fireEvent.focus(row);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Archived prior investigation");
+    expect(popover.textContent).toContain("bb › Workstreams");
+    expect(popover.textContent).toContain("2 days ago");
+    expect(popover.textContent).toContain(
+      "Investigated missing analysis fields in archived popovers.",
+    );
+    expect(popover.textContent).toContain(
+      "Keep hover previews informative for archived matches.",
+    );
+    expect(popover.textContent).toContain("Direct thread reference");
+  });
+
+  it("copies @thread:<id> from the row hover action without navigating", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", { title: "Current", sectionId: "sec_ws1" }),
+        sidebarThread("t2", { title: "Peer thread", sectionId: "sec_ws1" }),
+      ],
+      similarItems: [similarItem("t2", { title: "Peer thread" })],
+    });
+
+    const section = await slot.findByRole("region", {
+      name: /Similar threads/,
+    });
+    const copyButton = within(section).getByRole("button", {
+      name: /Copy @thread reference for Peer thread/,
+    });
+    fireEvent.click(copyButton);
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("@thread:t2"));
+    expect(slot.inspection.navigateCalls).toEqual([]);
+  });
+
   it("shows ThreadPopover on focus and closes on blur", async () => {
     const slot = mountCard({
       threads: [

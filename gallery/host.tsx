@@ -73,6 +73,7 @@ const assets: Readonly<Record<string, string>> = {
     .href,
   "workstreams/trace": new URL("../assets/trace.svg", import.meta.url).href,
   "workstreams/watch": new URL("../assets/watch.svg", import.meta.url).href,
+  "workstreams/mention": new URL("../assets/mention.svg", import.meta.url).href,
 };
 
 function GalleryIcon({
@@ -337,43 +338,147 @@ export function installGalleryHost(): () => void {
       }: {
         children: React.ReactNode;
       }) => React.createElement(React.Fragment, null, children),
+      experimental_InfoSection: ({
+        label,
+        count,
+        children,
+      }: {
+        label: string;
+        count?: number;
+        children: React.ReactNode;
+      }) =>
+        React.createElement(
+          "section",
+          { className: "flex flex-col gap-1" },
+          React.createElement(
+            "div",
+            {
+              className:
+                "flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium text-muted-foreground",
+            },
+            React.createElement("span", null, label),
+            typeof count === "number"
+              ? React.createElement(
+                  "span",
+                  {
+                    className:
+                      "inline-flex min-w-4 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] leading-4 tabular-nums text-muted-foreground",
+                  },
+                  count,
+                )
+              : null,
+          ),
+          children,
+        ),
+      experimental_InfoList: function GalleryInfoList<Item>({
+        items,
+        getKey,
+        renderItem,
+        limit = 5,
+      }: {
+        items: readonly Item[];
+        getKey(item: Item): string;
+        renderItem(item: Item): React.ReactNode;
+        limit?: number;
+      }) {
+        const [expanded, setExpanded] = React.useState(false);
+        const visible = expanded ? items : items.slice(0, limit);
+        const hiddenCount = items.length - visible.length;
+        return React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(
+            "ul",
+            { className: "m-0 flex list-none flex-col p-0" },
+            visible.map((item) =>
+              React.createElement(
+                React.Fragment,
+                { key: getKey(item) },
+                renderItem(item),
+              ),
+            ),
+          ),
+          hiddenCount > 0
+            ? React.createElement(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => setExpanded(true),
+                  className:
+                    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-state-hover hover:text-foreground",
+                },
+                React.createElement(
+                  "span",
+                  {
+                    className:
+                      "inline-flex size-3.5 shrink-0 items-center justify-center",
+                  },
+                  React.createElement(GalleryIcon, {
+                    name: "ChevronDown",
+                    className: "size-3",
+                  }),
+                ),
+                React.createElement("span", null, `${hiddenCount} more`),
+              )
+            : null,
+        );
+      },
       experimental_ThreadContextCardRow: ({
         leading,
-        title,
-        meta,
+        label,
         trailing,
+        action,
         onClick,
       }: {
         leading?: React.ReactNode;
-        title?: React.ReactNode;
-        meta?: React.ReactNode;
+        label: React.ReactNode;
         trailing?: React.ReactNode;
+        action?: React.ReactNode;
         onClick?: () => void;
       }) =>
         React.createElement(
-          "button",
+          "div",
           {
-            type: "button",
-            onClick,
             className:
-              "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-state-hover",
+              "group flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-state-hover",
           },
-          leading,
           React.createElement(
-            "span",
+            "button",
             {
-              className: "min-w-0 flex-1 truncate font-medium text-foreground",
+              type: "button",
+              onClick,
+              className:
+                "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
             },
-            title,
+            leading,
+            React.createElement(
+              "span",
+              {
+                className:
+                  "min-w-0 flex-1 truncate font-medium text-foreground",
+              },
+              label,
+            ),
           ),
-          meta
+          trailing
             ? React.createElement(
                 "span",
-                { className: "shrink-0 text-muted-foreground" },
-                meta,
+                {
+                  className: `shrink-0 text-muted-foreground ${action ? "group-hover:hidden group-focus-within:hidden" : ""}`,
+                },
+                trailing,
               )
             : null,
-          trailing,
+          action
+            ? React.createElement(
+                "span",
+                {
+                  className:
+                    "hidden shrink-0 items-center group-hover:inline-flex group-focus-within:inline-flex",
+                },
+                action,
+              )
+            : null,
         ),
     } satisfies Partial<PluginSdkApp>,
   };

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+  partitionSimilarThreads,
   rankSimilarThreads,
+  similarThreadRelationNote,
   type SimilarThreadCandidate,
+  type SimilarThreadItem,
 } from "../../src/domain/similarThreads.ts";
 import {
   HARD_LINK_SCORE_FLOOR,
@@ -163,5 +167,66 @@ describe("rankSimilarThreads", () => {
     for (const order of orders) {
       expect(order).toEqual(orders[0]);
     }
+  });
+});
+
+const item = (
+  threadId: string,
+  overrides: Partial<SimilarThreadItem> = {},
+): SimilarThreadItem => ({
+  threadId,
+  projectId: "proj_1",
+  title: threadId,
+  status: "idle",
+  isArchived: false,
+  updatedAt: 1_000,
+  archivedAt: null,
+  score: 0.4,
+  reasons: ["semantic"],
+  ...overrides,
+});
+
+describe("partitionSimilarThreads", () => {
+  it("puts active threads first, promotes high-relevance archived matches, and separates weaker archived matches", () => {
+    const result = partitionSimilarThreads([
+      item("arch_high", { isArchived: true, score: 0.62 }),
+      item("arch_boundary", {
+        isArchived: true,
+        score: SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+        reasons: ["mention"],
+      }),
+      item("arch_below", { isArchived: true, score: 0.5499 }),
+      item("active_1", { isArchived: false, score: 0.34 }),
+      item("active_2", { isArchived: false, score: 0.29 }),
+      item("arch_low", { isArchived: true, score: 0.31 }),
+    ]);
+
+    expect(result.primary.map((entry) => entry.threadId)).toEqual([
+      "active_1",
+      "active_2",
+      "arch_high",
+      "arch_boundary",
+    ]);
+    expect(result.archived.map((entry) => entry.threadId)).toEqual([
+      "arch_below",
+      "arch_low",
+    ]);
+    expect(result.activeCount).toBe(2);
+    expect(result.promotedArchivedCount).toBe(2);
+  });
+});
+
+describe("similarThreadRelationNote", () => {
+  it("returns plain-English notes for explicit links and null for semantic-only matches", () => {
+    expect(similarThreadRelationNote(["semantic"])).toBeNull();
+    expect(similarThreadRelationNote(["semantic", "shared-pr"])).toBe(
+      "Shares a linked pull request",
+    );
+    expect(similarThreadRelationNote(["mention"])).toBe(
+      "Direct thread reference",
+    );
+    expect(similarThreadRelationNote(["shared-pr", "mention"])).toBe(
+      "Shares a linked pull request and references this thread",
+    );
   });
 });

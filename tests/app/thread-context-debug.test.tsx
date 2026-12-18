@@ -985,7 +985,8 @@ it("shows Similar threads embedding diagnostics, match reasons, and collapsible 
     expect(block?.textContent).toContain("Fixing reply alignment");
     expect(block?.textContent).toContain("Semantic, Shared PR");
     expect(block?.textContent).toContain("Header redesign");
-    expect(block?.textContent).toContain("Mentioned (Archived)");
+    expect(block?.textContent).toContain("Mentioned (Archived, promoted)");
+    expect(block?.textContent).toContain("archived promoted at 0.55");
   });
 
   const block = slot.container.querySelector(

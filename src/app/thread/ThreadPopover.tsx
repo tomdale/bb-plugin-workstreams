@@ -93,6 +93,12 @@ export type ThreadChipTone = ThreadStatus | "muted";
 
 export type ThreadPopoverTrigger = HoverPopoverTrigger;
 
+export type ThreadPopoverFallbackAnalysis = {
+  readonly goal?: string | null;
+  readonly digest?: string | null;
+  readonly recap?: string | null;
+};
+
 export type ThreadPopoverPreview = {
   readonly analysis?: StoredAnalysis;
   readonly recap?: Recap;
@@ -104,6 +110,7 @@ export type ThreadPopoverPreview = {
   readonly projectName?: string | null;
   readonly categoryName?: string | null;
   readonly age?: string | null;
+  readonly relationNote?: string | null;
 };
 
 export function ThreadPopover({
@@ -114,6 +121,10 @@ export function ThreadPopover({
   tone,
   statusLabel,
   workstreamName,
+  fallbackAnalysis,
+  fallbackWorkstreamId,
+  fallbackWorkstreamName,
+  relationNote,
   hasDraft,
   preview,
   side = "top",
@@ -126,6 +137,14 @@ export function ThreadPopover({
   tone: ThreadChipTone;
   statusLabel: string | null;
   workstreamName?: string | null;
+  /** Stored summary fields for archived/unlisted threads outside `server.analysis`. */
+  fallbackAnalysis?: ThreadPopoverFallbackAnalysis | null;
+  /** Workstream ID used to resolve path and color when live state is absent. */
+  fallbackWorkstreamId?: string | null;
+  /** Last-resort workstream label when the workstream is no longer in the tree. */
+  fallbackWorkstreamName?: string | null;
+  /** Plain-English explanation of an explicit link (e.g. shared PR or mention). */
+  relationNote?: string | null;
   hasDraft?: boolean;
   preview?: ThreadPopoverPreview;
   side?: "top" | "bottom" | "left" | "right";
@@ -147,6 +166,10 @@ export function ThreadPopover({
           tone={tone}
           statusLabel={statusLabel}
           workstreamName={workstreamName}
+          fallbackAnalysis={fallbackAnalysis}
+          fallbackWorkstreamId={fallbackWorkstreamId}
+          fallbackWorkstreamName={fallbackWorkstreamName}
+          relationNote={relationNote}
           hasDraft={hasDraft}
           preview={preview}
         />
@@ -172,7 +195,7 @@ function cleanDistinct(
 
 function summarizeThread(
   thread: PluginSidebarThread | undefined,
-  analysis: StoredAnalysis | undefined,
+  analysis: StoredAnalysis | ThreadPopoverFallbackAnalysis | undefined,
   recap: Recap | null | undefined,
   pendingPrompt: string | undefined,
   title: string,
@@ -180,7 +203,11 @@ function summarizeThread(
 ): string | null {
   const candidates: (string | null | undefined)[] = [];
   if (thread && !thread.isArchived) {
-    const work = workView(thread, analysis, recap ?? undefined);
+    const work = workView(
+      thread,
+      analysis && "state" in analysis ? analysis : undefined,
+      recap ?? undefined,
+    );
     candidates.push(knownRowDetail(thread, work, pendingPrompt));
   }
   if (recap) {
@@ -192,7 +219,7 @@ function summarizeThread(
     if (recap.review.length > 0)
       candidates.push(itemParts(recap.review[0]!).text);
   }
-  candidates.push(analysis?.recap, analysis?.goal, analysis?.digest);
+  candidates.push(analysis?.recap, analysis?.digest, analysis?.goal);
 
   for (const candidate of candidates) {
     const cleaned = cleanDistinct(candidate, title);
@@ -268,6 +295,10 @@ export function ThreadPopoverBody({
   tone,
   statusLabel,
   workstreamName: providedWorkstreamName,
+  fallbackAnalysis,
+  fallbackWorkstreamId,
+  fallbackWorkstreamName,
+  relationNote,
   hasDraft = false,
   showUpNextReason = false,
   preview,
@@ -280,6 +311,14 @@ export function ThreadPopoverBody({
   statusLabel: string | null;
   /** Optional pre-resolved workstream path (e.g., from a sidebar overlay row). */
   workstreamName?: string | null;
+  /** Stored summary fields for archived/unlisted threads outside `server.analysis`. */
+  fallbackAnalysis?: ThreadPopoverFallbackAnalysis | null;
+  /** Workstream ID used to resolve path and color when live state is absent. */
+  fallbackWorkstreamId?: string | null;
+  /** Last-resort workstream label when the workstream is no longer in the tree. */
+  fallbackWorkstreamName?: string | null;
+  /** Plain-English explanation of an explicit link (e.g. shared PR or mention). */
+  relationNote?: string | null;
   /** Whether the thread currently has an unsent composer draft. */
   hasDraft?: boolean;
   /** Include the Up Next ranking explanation section (for Up Next rows). */
@@ -308,7 +347,9 @@ export function ThreadPopoverBody({
     (server) => server.snoozes[threadId],
   );
   const tree = useSharedServerStateSelector((server) => server.tree);
-  const analysis = preview ? preview.analysis : storedAnalysis;
+  const analysis = preview
+    ? preview.analysis
+    : (storedAnalysis ?? fallbackAnalysis ?? undefined);
   const pendingPrompt = preview ? preview.pendingPrompt : storedPendingPrompt;
   const snooze = preview ? preview.snooze : storedSnooze;
   const recap = preview
@@ -347,6 +388,7 @@ export function ThreadPopoverBody({
   const workstreamId =
     (sectionId ? (tree?.groups?.[sectionId] ?? sectionId) : null) ??
     outsideRecord?.assignment.workstreamId ??
+    fallbackWorkstreamId ??
     null;
   const workstreamNode =
     workstreamId && tree?.workstreams
@@ -362,6 +404,7 @@ export function ThreadPopoverBody({
     goalContext?.workstream?.name ??
     sectionName ??
     outsideRecord?.assignment.label ??
+    fallbackWorkstreamName ??
     null;
   const colorKey = sectionId ?? workstreamId;
   const workstreamColor: WorkstreamColor | null =
@@ -393,8 +436,12 @@ export function ThreadPopoverBody({
         : null;
 
   const ageTimestamp = isArchived
-    ? (thread?.archivedAt ?? thread?.latestAttentionAt ?? null)
-    : (thread?.latestAttentionAt ?? null);
+    ? (thread?.archivedAt ??
+      unlisted?.archivedAt ??
+      thread?.latestAttentionAt ??
+      unlisted?.updatedAt ??
+      null)
+    : (thread?.latestAttentionAt ?? unlisted?.updatedAt ?? null);
   const liveAge = useClock((now) =>
     ageTimestamp ? relativeAgeLabel(ageTimestamp, now) : null,
   );
@@ -412,6 +459,10 @@ export function ThreadPopoverBody({
 
   const effectiveTone: ThreadChipTone = snoozeWake ? "muted" : tone;
   const effectiveStatusLabel = snoozeWake ? "Snoozed" : statusLabel;
+  const effectiveRelationNote =
+    preview && "relationNote" in preview
+      ? (preview.relationNote ?? null)
+      : (relationNote ?? null);
   const snoozeReason = snoozeWake ? snooze?.reason?.trim() || null : null;
 
   const rawUnblockSteps =
@@ -584,6 +635,17 @@ export function ThreadPopoverBody({
                 </span>
               ) : null}
             </div>
+          </HoverPopoverSection>
+        ) : null}
+
+        {effectiveRelationNote ? (
+          <HoverPopoverSection className="ws-thread-pop-flow px-3.5 py-2">
+            <p
+              data-ws-thread-popover-relation=""
+              className="m-0 text-muted-foreground"
+            >
+              {effectiveRelationNote}
+            </p>
           </HoverPopoverSection>
         ) : null}
 

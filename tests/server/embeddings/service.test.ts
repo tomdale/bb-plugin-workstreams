@@ -621,6 +621,7 @@ describe("ThreadEmbeddingService", () => {
     seedAnalysis(db, "thr_top_ref_by", {
       at: NOW - 2 * DAY,
       title: "Incoming referrer",
+      goal: "Audit links back to thr_top_a.",
       digest: "Unrelated audit that mentions thr_top_a.",
     });
     seedAnalysis(db, "thr_child_x", {
@@ -815,6 +816,20 @@ describe("ThreadEmbeddingService", () => {
     expect(byId.get("thr_top_pr")?.reasons).toContain("shared-pr");
     expect(byId.get("thr_top_ref_by")?.reasons).toContain("mention");
     expect(byId.get("thr_top_ref_by")?.isArchived).toBe(true);
+    // Preview metadata is populated from stored analysis so archived hover cards render immediately.
+    expect(byId.get("thr_top_ref_by")?.goal).toBe(
+      "Audit links back to thr_top_a.",
+    );
+    expect(byId.get("thr_top_ref_by")?.digest).toBe(
+      "Unrelated audit that mentions thr_top_a.",
+    );
+    // Active peers precede archived matches in the returned list.
+    const firstArchivedIdx = items.findIndex((item) => item.isArchived);
+    const lastActiveIdx = items.reduce(
+      (acc, item, index) => (item.isArchived ? acc : index),
+      -1,
+    );
+    expect(lastActiveIdx).toBeLessThan(firstArchivedIdx);
     // Child threads are excluded as candidates.
     expect(byId.has("thr_child_x")).toBe(false);
     // Child source thread returns empty.
@@ -836,6 +851,174 @@ describe("ThreadEmbeddingService", () => {
     expect(debugChild.eligible).toBe(false);
     expect(debugChild.ineligibleReason).toContain("Child threads");
     expect(debugChild.matches).toEqual([]);
+    db.close();
+  });
+
+  it("preserves active peer matches even when archived matches exceed SIMILAR_THREADS_MAX", async () => {
+    const db = memoryDb();
+    const NOW = 1_770_000_000_000;
+    const DAY = 86_400_000;
+    seedAnalysis(db, "thr_src", {
+      at: NOW,
+      title: "Source thread",
+      digest: "Primary topic.",
+    });
+    seedAnalysis(db, "thr_active_peer", {
+      at: NOW - DAY,
+      title: "Active peer",
+      digest: "Active peer on the same topic.",
+    });
+    const threads: Record<string, Record<string, unknown>> = {
+      thr_src: {
+        id: "thr_src",
+        title: "Source thread",
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: null,
+        updatedAt: NOW,
+        archivedAt: null,
+        visibility: "visible",
+      },
+      thr_active_peer: {
+        id: "thr_active_peer",
+        title: "Active peer",
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: null,
+        updatedAt: NOW - DAY,
+        archivedAt: null,
+        visibility: "visible",
+      },
+    };
+    const vectorsByTitle: Record<string, number[]> = {
+      "Source thread": [1, 0, 0, 0],
+      // Moderate semantic score (above 0.28, lower than all 15 archived matches).
+      "Active peer": [0.85, 0.52, 0, 0],
+      "Unrelated A": [-1, 0, 0, 0],
+      "Unrelated B": [0, -1, 0, 0],
+    };
+    for (let i = 1; i <= 15; i++) {
+      const bgId = `thr_bg_neg_${i}`;
+      const bgTitle = `Background ${i}`;
+      seedAnalysis(db, bgId, {
+        at: NOW - 3 * DAY,
+        title: bgTitle,
+        digest: "Opposite topic to keep corpus mean centered.",
+      });
+      threads[bgId] = {
+        id: bgId,
+        title: bgTitle,
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: null,
+        updatedAt: NOW - 3 * DAY,
+        archivedAt: NOW - 3 * DAY,
+        visibility: "visible",
+      };
+      vectorsByTitle[bgTitle] = [-1, 0, 0, 0];
+    }
+    seedAnalysis(db, "thr_bg_a", {
+      at: NOW - 3 * DAY,
+      title: "Unrelated A",
+      digest: "Other.",
+    });
+    seedAnalysis(db, "thr_bg_b", {
+      at: NOW - 3 * DAY,
+      title: "Unrelated B",
+      digest: "Other.",
+    });
+    threads.thr_bg_a = {
+      id: "thr_bg_a",
+      title: "Unrelated A",
+      status: "idle",
+      projectId: "proj_1",
+      parentThreadId: null,
+      updatedAt: NOW - 3 * DAY,
+      archivedAt: NOW - 3 * DAY,
+      visibility: "visible",
+    };
+    threads.thr_bg_b = {
+      id: "thr_bg_b",
+      title: "Unrelated B",
+      status: "idle",
+      projectId: "proj_1",
+      parentThreadId: null,
+      updatedAt: NOW - 3 * DAY,
+      archivedAt: NOW - 3 * DAY,
+      visibility: "visible",
+    };
+    for (let i = 1; i <= 15; i++) {
+      const id = `thr_arch_${i}`;
+      const title = `Archived neighbor ${i}`;
+      seedAnalysis(db, id, {
+        at: NOW - i * 3_600_000,
+        title,
+        digest: "Very close archived work.",
+      });
+      threads[id] = {
+        id,
+        title,
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: null,
+        updatedAt: NOW - i * 3_600_000,
+        archivedAt: NOW - i * 3_600_000,
+        visibility: "visible",
+      };
+      vectorsByTitle[title] = [0.99, 0.14, 0, 0];
+    }
+
+    const sdk = makeFakeSdk({ threads });
+    const activeThreads: InventoryThread[] = [
+      threads.thr_src!,
+      threads.thr_active_peer!,
+    ].map((t) => ({
+      id: String(t.id),
+      title: String(t.title),
+      ownTitle: String(t.title),
+      projectId: String(t.projectId),
+      status: "idle",
+      sourceThreadId: null,
+      parentThreadId: null,
+      sectionId: null,
+      isHidden: false,
+      isArchived: false,
+      isPinned: false,
+      isUnread: false,
+      pinSortKey: null,
+      hasPendingInteraction: false,
+      latestAttentionAt: Number(t.updatedAt),
+      createdAt: Number(t.updatedAt),
+      environmentId: null,
+      runtimeStatus: "idle",
+      queuedWork: "none",
+      busy: false,
+    }));
+
+    const usage = makeUsageGate();
+    const service = new ThreadEmbeddingService({
+      sdk: () => sdk,
+      db,
+      model: "openai/text-embedding-3-large",
+      dimensions: 4,
+      embed: async ({ inputs }) => ({
+        vectors: inputs.map(
+          (text) => vectorsByTitle[text.split("\n")[0]!] ?? [0, 0, 0, 1],
+        ),
+        usage: { input: inputs.length * 10, output: 0, cost: 0.0001 },
+      }),
+      usage: usage.gate,
+      activeThreads: () => activeThreads,
+      log: vi.fn(),
+      now: () => NOW,
+    });
+    activeService = service;
+    await service.backfillNow();
+
+    const items = await service.similarThreads("thr_src");
+    expect(items.length).toBe(12);
+    expect(items[0]?.threadId).toBe("thr_active_peer");
+    expect(items[0]?.isArchived).toBe(false);
     db.close();
   });
 

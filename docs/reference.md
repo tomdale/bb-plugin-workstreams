@@ -908,11 +908,17 @@ plugin reads from the `bb` CLI.
   picker on non-fork threads. **Similar threads** lists top-level threads
   (active unsnoozed threads and recently archived threads) linked to the current
   top-level thread by summary-embedding similarity, shared linked pull requests,
-  or explicit `@thread:<id>` references in either direction. Child threads omit
-  the **Similar threads** section. The list shows five rows initially behind an
-  expand toggle, and hovering or focusing a row opens its thread popover. Turn
-  off **Workstream and similar threads** under **Settings → Workstreams →
-  Threads → Context card** to hide both items.
+  or explicit `@thread:<id>` references in either direction. Active threads lead
+  the primary list alongside archived matches at or above score `0.55` (high
+  semantic similarity, shared pull requests, and direct `@thread:` mentions).
+  The card draws archived rows in muted text to separate them from live threads
+  and collapses remaining archived matches behind an expandable toggle. Shared
+  pull-request and `@thread:` links show an icon beside the row age, hovering or
+  focusing a row opens its thread popover with workstream, summary, goal, age,
+  and link reason, and the row hover action copies `@thread:<id>`. Child threads
+  omit the **Similar threads** section. Turn off **Workstream and similar
+  threads** under **Settings → Workstreams → Threads → Context card** to hide
+  both items.
 - **Thread header actions** (each on by default under **Settings → Workstreams →
   Threads → Action buttons**):
   - **Pin:** Icon button that pins or unpins the current thread in BB, using a

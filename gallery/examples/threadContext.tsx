@@ -2,8 +2,10 @@ import { useState } from "react";
 import { FixedClock } from "../../src/app/clock";
 import { PullRequestCardRow } from "../../src/app/pullRequests/ThreadPullRequests";
 import { ThreadChip } from "../../src/app/thread/ThreadChip";
+import { SimilarThreadsSectionBody } from "../../src/app/thread/ThreadContextCard";
 import { WorkstreamButton } from "../../src/app/thread/ThreadWorkstream";
 import type { ThreadStatus } from "../../src/domain/presentation";
+import type { SimilarThreadItem } from "../../src/domain/similarThreads";
 import {
   GalleryActivity,
   Section,
@@ -15,6 +17,8 @@ import {
 import type { GalleryExample } from "../examples";
 import {
   GALLERY_FIXED_NOW,
+  HOUR_MS,
+  MINUTE_MS,
   samplePrApproved,
   samplePrChangesRequested,
   samplePrDraft,
@@ -79,6 +83,93 @@ const threadChipStates: readonly {
     hue: 175,
   },
 ];
+
+const sampleSimilarThreads: readonly SimilarThreadItem[] = [
+  {
+    threadId: "thr_sim_active_pr",
+    projectId: "proj_flag_router",
+    title: "Session cache invalidation on commit",
+    status: "idle",
+    isArchived: false,
+    updatedAt: GALLERY_FIXED_NOW - 18 * MINUTE_MS,
+    archivedAt: null,
+    score: 0.68,
+    reasons: ["semantic", "shared-pr"],
+    goal: "Invalidate session cache entries atomically on post-commit hooks.",
+    digest:
+      "Moved cache invalidation into the post-commit hook so readers never see stale snapshots.",
+    recap: "Moved invalidation into post-commit hook and added regression test",
+    workstreamId: "ws_caching",
+    workstreamName: "Core Storage › Caching",
+  },
+  {
+    threadId: "thr_sim_active_sem",
+    projectId: "proj_flag_router",
+    title: "Rollout strategy for flag buckets",
+    status: "idle",
+    isArchived: false,
+    updatedAt: GALLERY_FIXED_NOW - 2 * HOUR_MS,
+    archivedAt: null,
+    score: 0.37,
+    reasons: ["semantic"],
+    goal: "Choose a deterministic hashing scheme for incremental flag rollouts.",
+    digest: "Comparing jump consistent hashing against Murmur3 bucket ranges.",
+    recap: null,
+    workstreamId: "ws_flags",
+    workstreamName: "Flag Router",
+  },
+  {
+    threadId: "thr_sim_arch_promoted",
+    projectId: "proj_flag_router",
+    title: "Benchmarking read-through cache latency",
+    status: "idle",
+    isArchived: true,
+    updatedAt: GALLERY_FIXED_NOW - 48 * HOUR_MS,
+    archivedAt: GALLERY_FIXED_NOW - 48 * HOUR_MS,
+    score: 0.61,
+    reasons: ["semantic", "mention"],
+    goal: "Measure p99 latency under burst invalidation traffic.",
+    digest:
+      "Benchmarked read-through cache invalidation under burst traffic and identified write-lock contention.",
+    recap: "Recorded baseline p99 latency and flagged write-lock contention",
+    workstreamId: "ws_caching",
+    workstreamName: "Core Storage › Caching",
+  },
+  {
+    threadId: "thr_sim_arch_1",
+    projectId: "proj_flag_router",
+    title: "Auditing stale cache metrics",
+    status: "idle",
+    isArchived: true,
+    updatedAt: GALLERY_FIXED_NOW - 120 * HOUR_MS,
+    archivedAt: GALLERY_FIXED_NOW - 120 * HOUR_MS,
+    score: 0.44,
+    reasons: ["semantic"],
+    goal: "Verify cache hit-rate counters match production telemetry.",
+    digest: "Reconciled Prometheus counters against Redis keyspace stats.",
+    recap: null,
+    workstreamId: "ws_caching",
+    workstreamName: "Core Storage › Caching",
+  },
+  {
+    threadId: "thr_sim_arch_2",
+    projectId: "proj_flag_router",
+    title: "Tuning Redis connection pool limits",
+    status: "idle",
+    isArchived: true,
+    updatedAt: GALLERY_FIXED_NOW - 216 * HOUR_MS,
+    archivedAt: GALLERY_FIXED_NOW - 216 * HOUR_MS,
+    score: 0.36,
+    reasons: ["semantic"],
+    goal: "Prevent pool exhaustion during deploys.",
+    digest: "Raised idle connection timeout and capped per-worker pool size.",
+    recap: null,
+    workstreamId: "ws_caching",
+    workstreamName: "Core Storage › Caching",
+  },
+];
+
+const emptyActiveById = new Map();
 
 const threadContextSource = `import { WorkstreamButton } from "../src/app/thread/ThreadWorkstream";
 import { ThreadChip } from "../src/app/thread/ThreadChip";
@@ -222,6 +313,44 @@ function ThreadContextExample() {
           </ul>
         </Stage>
       </Section>
+
+      <Section
+        title="Context card similar threads"
+        description="Active peers and high-relevance or directly linked archived matches appear in the primary list, while remaining archived matches collapse behind a toggle."
+      >
+        <Stage sources={["src/app/thread/ThreadContextCard.tsx"]}>
+          <Variants minWidth="18rem">
+            <Variant
+              label="Active + promoted archived + toggle"
+              note="Archived matches scoring 0.55+ stay visible; remaining archived rows collapse"
+            >
+              <div className="w-full max-w-[300px] rounded-lg border border-border bg-background p-2">
+                <SimilarThreadsSectionBody
+                  threadId="thr_gallery_similar_mixed"
+                  items={sampleSimilarThreads}
+                  activeById={emptyActiveById}
+                  onNavigate={(id) => record(`Opened similar thread: ${id}`)}
+                  onCopyReference={(ref) => record(`Copied reference: ${ref}`)}
+                />
+              </div>
+            </Variant>
+            <Variant
+              label="Archived matches only"
+              note="Stays compact until expanded"
+            >
+              <div className="w-full max-w-[300px] rounded-lg border border-border bg-background p-2">
+                <SimilarThreadsSectionBody
+                  threadId="thr_gallery_similar_archived_only"
+                  items={sampleSimilarThreads.slice(3)}
+                  activeById={emptyActiveById}
+                  onNavigate={(id) => record(`Opened similar thread: ${id}`)}
+                  onCopyReference={(ref) => record(`Copied reference: ${ref}`)}
+                />
+              </div>
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
     </FixedClock.Provider>
   );
 }
@@ -231,6 +360,6 @@ export const threadContextExample: GalleryExample = {
   title: "Thread context",
   group: "Components",
   description:
-    "Thread workstream buttons, inline thread reference chips, and context card pull request rows.",
+    "Thread workstream buttons, inline thread reference chips, pull request rows, and similar threads.",
   render: () => <ThreadContextExample />,
 };

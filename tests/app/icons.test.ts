@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   CROP_ICON,
   GIT_COMMIT_ICON,
+  MENTION_ICON,
   PULL_REQUEST_ICON,
   SPARKLES_ICON,
   TAG_ICON,
@@ -36,6 +37,7 @@ describe("the plugin's declared icons", () => {
     ["crop", CROP_ICON],
     ["trace", TRACE_ICON],
     ["watch", WATCH_ICON],
+    ["mention", MENTION_ICON],
   ])("declares %s under the name the UI uses", (key, name) => {
     expect(name).toBe(`workstreams/${key}`);
     expect(declared[key]).toBeTruthy();

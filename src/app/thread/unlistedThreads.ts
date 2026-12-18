@@ -18,6 +18,8 @@ export type UnlistedThread = {
   readonly runtimeStatus: string;
   readonly hasPendingInteraction: boolean;
   readonly isArchived: boolean;
+  readonly updatedAt?: number | null;
+  readonly archivedAt?: number | null;
 };
 
 /** Matches the `recap_agents` RPC schema's `threadIds` maximum length. */

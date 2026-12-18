@@ -44,3 +44,6 @@ export const TRACE_ICON = "workstreams/trace";
 
 /** Eye mark indicating an active pull request watch on a linked PR. */
 export const WATCH_ICON = "workstreams/watch";
+
+/** At-sign mark indicating a direct `@thread:` reference between threads. */
+export const MENTION_ICON = "workstreams/mention";

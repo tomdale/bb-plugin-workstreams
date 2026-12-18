@@ -15,6 +15,7 @@ import {
   SIMILAR_THREADS_ARCHIVED_DAYS,
   SIMILAR_THREADS_MAX,
   SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
   rankSimilarThreads,
   type SimilarThreadCandidate,
   type SimilarThreadDebugMatch,
@@ -578,7 +579,25 @@ export class ThreadEmbeddingService {
 
     if (ranked.length === 0) return [];
 
-    const shortlist = ranked.slice(0, Math.min(80, Math.max(limit * 3, 24)));
+    // Reserve shortlist slots for both active and archived candidates so high
+    // archived volume never starves active peer matches before hydration.
+    const activeCap = Math.min(24, limit * 2);
+    const archivedCap = Math.min(60, Math.max(limit * 3, 24));
+    const shortlist: typeof ranked = [];
+    let activePicked = 0;
+    let archivedPicked = 0;
+    for (const item of ranked) {
+      if (!item.isArchived) {
+        if (activePicked < activeCap) {
+          shortlist.push(item);
+          activePicked++;
+        }
+      } else if (archivedPicked < archivedCap) {
+        shortlist.push(item);
+        archivedPicked++;
+      }
+      if (activePicked >= activeCap && archivedPicked >= archivedCap) break;
+    }
     const liveById = await this.hydrateShortlist(
       shortlist.map((item) => item.threadId),
       activeById,
@@ -588,7 +607,9 @@ export class ThreadEmbeddingService {
 
     const cutoffMs =
       archivedDays > 0 ? this.now() - archivedDays * 86_400_000 : null;
-    const out: SimilarThreadItem[] = [];
+    const activeOut: SimilarThreadItem[] = [];
+    const promotedArchivedOut: SimilarThreadItem[] = [];
+    const otherArchivedOut: SimilarThreadItem[] = [];
     for (const item of shortlist) {
       const meta = liveById.get(item.threadId);
       if (!meta || isExcludedThread(meta)) continue;
@@ -606,7 +627,7 @@ export class ThreadEmbeddingService {
         continue;
       }
       const row = rowById.get(item.threadId);
-      out.push({
+      const entry: SimilarThreadItem = {
         threadId: item.threadId,
         projectId: meta.projectId,
         title: row?.title || meta.title?.trim() || "Untitled thread",
@@ -616,11 +637,25 @@ export class ThreadEmbeddingService {
         archivedAt: meta.archivedAt,
         score: item.score,
         reasons: [...item.reasons],
-      });
-      if (out.length >= limit) break;
+        goal: row?.analysis.goal?.trim() || null,
+        digest: row?.analysis.digest?.trim() || null,
+        recap: row?.analysis.recap?.trim() || null,
+        workstreamId: row?.workstreamId ?? null,
+        workstreamName: row?.workstreamName ?? null,
+      };
+      if (!isArchived) {
+        activeOut.push(entry);
+      } else if (item.score >= SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE) {
+        promotedArchivedOut.push(entry);
+      } else {
+        otherArchivedOut.push(entry);
+      }
     }
 
-    return out;
+    return [...activeOut, ...promotedArchivedOut, ...otherArchivedOut].slice(
+      0,
+      limit,
+    );
   }
 
   /**

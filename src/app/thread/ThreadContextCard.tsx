@@ -8,8 +8,10 @@
  *   Created and Updated relative timestamps directly below it.
  * - `ThreadSimilarThreadsCardSection`: foldable "Similar threads" section
  *   listing top-level threads linked by summary-embedding similarity, shared
- *   pull requests, or bidirectional `@thread:` references, capped with BB's
- *   `InfoList` expand toggle. Omitted on child threads.
+ *   pull requests, or bidirectional `@thread:` references. Active peers and
+ *   high-relevance or hard-linked archived matches appear in the primary list;
+ *   remaining archived matches stay behind a collapsible toggle. Omitted on
+ *   child threads.
  *
  * Both items follow `prefs.threads.showContextCard` (Settings -> Threads).
  */
@@ -35,7 +37,8 @@ import {
   type ExperimentalThreadContextCardProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { TimeHint } from "../primitives/index.ts";
+import { DisclosureChevron } from "../Disclosure.tsx";
+import { Hint, TimeHint } from "../primitives/index.ts";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
@@ -45,6 +48,8 @@ import {
 } from "../../domain/presentation.ts";
 import {
   SIMILAR_THREADS_LIMIT,
+  partitionSimilarThreads,
+  similarThreadRelationNote,
   type SimilarThreadItem,
 } from "../../domain/similarThreads.ts";
 import { isSnoozed } from "../../domain/snooze.ts";
@@ -75,7 +80,11 @@ import {
   useSidebarThread,
   useSidebarThreadsSelector,
 } from "../useStableSidebarThreads.ts";
-import { WORKSTREAM_ICON } from "../workstream-icon.ts";
+import {
+  MENTION_ICON,
+  PULL_REQUEST_ICON,
+  WORKSTREAM_ICON,
+} from "../workstream-icon.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { deriveThreadChipInfo } from "./ThreadChip.tsx";
 import { ThreadMentionText } from "./ThreadMentionMarkdown.tsx";
@@ -531,12 +540,84 @@ export function ThreadWorkstreamCardRow({
   return <ThreadWorkstreamCardRowContent threadId={threadId} />;
 }
 
-const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
+const COPY_RESET_MS = 1_500;
+
+function CopyThreadReferenceButton({
+  threadId,
+  title,
+  onCopy,
+}: {
+  threadId: string;
+  title: string;
+  onCopy?: (reference: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const handleCopy = useCallback(async () => {
+    const reference = `@thread:${threadId}`;
+    try {
+      await navigator.clipboard?.writeText(reference);
+    } catch {
+      // Clipboard may be unavailable in non-secure contexts; still notify caller.
+    }
+    onCopy?.(reference);
+    setCopied(true);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setCopied(false);
+    }, COPY_RESET_MS);
+  }, [threadId, onCopy]);
+
+  return (
+    <Hint
+      label={copied ? "Copied reference" : "Copy @thread reference"}
+      side="top"
+      delay={200}
+      disableHoverableContent
+    >
+      <button
+        type="button"
+        data-ws-similar-copy=""
+        aria-label={
+          copied
+            ? `Copied reference to ${title}`
+            : `Copy @thread reference for ${title}`
+        }
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          void handleCopy();
+        }}
+        className={cn(
+          "inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          copied && "text-(--ws-complete-text)",
+        )}
+      >
+        <Icon name={copied ? "Check" : "Copy"} aria-hidden className="size-3" />
+      </button>
+    </Hint>
+  );
+}
+
+export const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
   item,
   thread,
+  onNavigate,
+  onCopyReference,
 }: {
   item: SimilarThreadItem;
   thread: PluginSidebarThread | undefined;
+  onNavigate?: (threadId: string) => void;
+  onCopyReference?: (reference: string) => void;
 }) {
   const navigate = useBbNavigate();
   const analysis = useSharedServerStateSelector(
@@ -568,7 +649,27 @@ const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
         runtimeStatus: item.status ?? "idle",
         hasPendingInteraction: false,
         isArchived: item.isArchived,
+        updatedAt: item.updatedAt,
+        archivedAt: item.archivedAt,
       };
+
+  const fallbackAnalysis = useMemo(
+    () =>
+      item.goal || item.digest || item.recap
+        ? {
+            goal: item.goal ?? null,
+            digest: item.digest ?? null,
+            recap: item.recap ?? null,
+          }
+        : null,
+    [item.goal, item.digest, item.recap],
+  );
+  const relationNote = useMemo(
+    () => similarThreadRelationNote(item.reasons),
+    [item.reasons],
+  );
+  const hasSharedPr = item.reasons.includes("shared-pr");
+  const hasMention = item.reasons.includes("mention");
 
   const work = effectiveThread
     ? workView(effectiveThread, analysis, recap)
@@ -598,12 +699,59 @@ const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
     <Icon
       name={item.isArchived ? "Archive" : "UserRound"}
       aria-hidden
-      className="size-3.5 text-muted-foreground"
+      className={cn(
+        "size-3.5",
+        item.isArchived ? "text-muted-foreground/75" : "text-muted-foreground",
+      )}
     />
   );
 
+  const trailing =
+    hasSharedPr || hasMention || age ? (
+      <span className="inline-flex items-center gap-1.5">
+        {hasSharedPr ? (
+          <Hint
+            label="Shares a linked pull request"
+            side="top"
+            delay={160}
+            disableHoverableContent
+          >
+            <span
+              data-ws-similar-reason="shared-pr"
+              className="inline-flex items-center text-muted-foreground"
+            >
+              <Icon
+                name={PULL_REQUEST_ICON.open}
+                aria-hidden
+                className="size-3"
+              />
+            </span>
+          </Hint>
+        ) : null}
+        {hasMention ? (
+          <Hint
+            label="Direct thread reference"
+            side="top"
+            delay={160}
+            disableHoverableContent
+          >
+            <span
+              data-ws-similar-reason="mention"
+              className="inline-flex items-center text-muted-foreground"
+            >
+              <Icon name={MENTION_ICON} aria-hidden className="size-3" />
+            </span>
+          </Hint>
+        ) : null}
+        {age ? <span className="tabular-nums">{age}</span> : null}
+      </span>
+    ) : undefined;
+
   return (
-    <li className="list-none">
+    <li
+      className="list-none"
+      data-ws-similar-archived={item.isArchived ? "true" : undefined}
+    >
       <ThreadPopover
         threadId={item.threadId}
         thread={effectiveThread}
@@ -611,6 +759,10 @@ const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
         title={info.title}
         tone={info.tone}
         statusLabel={info.statusLabel}
+        fallbackAnalysis={fallbackAnalysis}
+        fallbackWorkstreamId={item.workstreamId ?? null}
+        fallbackWorkstreamName={item.workstreamName ?? null}
+        relationNote={relationNote}
         side="left"
       >
         {(trigger) => (
@@ -636,15 +788,28 @@ const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
                 effectiveThread ? (
                   <ThreadTitle threadId={item.threadId} />
                 ) : (
-                  <span className="truncate">{item.title}</span>
+                  <span
+                    className={cn(
+                      "truncate",
+                      item.isArchived && "font-normal text-muted-foreground",
+                    )}
+                  >
+                    {item.title}
+                  </span>
                 )
               }
-              trailing={
-                age ? <span className="tabular-nums">{age}</span> : undefined
+              trailing={trailing}
+              action={
+                <CopyThreadReferenceButton
+                  threadId={item.threadId}
+                  title={info.title}
+                  onCopy={onCopyReference}
+                />
               }
               onClick={() => {
                 trigger.close();
-                navigate.toThread(item.threadId);
+                if (onNavigate) onNavigate(item.threadId);
+                else navigate.toThread(item.threadId);
               }}
             />
           </div>
@@ -653,6 +818,94 @@ const SimilarThreadCardRow = memo(function SimilarThreadCardRow({
     </li>
   );
 });
+
+export function SimilarThreadsSectionBody({
+  threadId,
+  items,
+  activeById,
+  onNavigate,
+  onCopyReference,
+}: {
+  threadId: string;
+  items: readonly SimilarThreadItem[];
+  activeById: ReadonlyMap<string, PluginSidebarThread>;
+  onNavigate?: (threadId: string) => void;
+  onCopyReference?: (reference: string) => void;
+}) {
+  const [expandedThreadId, setExpandedThreadId] = useState<string | null>(null);
+  const showArchived = expandedThreadId === threadId;
+
+  const { primary, archived, promotedArchivedCount } = useMemo(
+    () => partitionSimilarThreads(items),
+    [items],
+  );
+
+  if (items.length === 0) return null;
+
+  const archivedToggleLabel = showArchived
+    ? "Hide archived"
+    : promotedArchivedCount > 0
+      ? `${archived.length} more archived`
+      : `${archived.length} archived`;
+
+  const renderRow = (item: SimilarThreadItem) => (
+    <SimilarThreadCardRow
+      key={item.threadId}
+      item={item}
+      thread={activeById.get(item.threadId)}
+      onNavigate={onNavigate}
+      onCopyReference={onCopyReference}
+    />
+  );
+
+  return (
+    <InfoSection label="Similar threads" count={items.length}>
+      {primary.length > 0 ? (
+        <InfoList
+          key={threadId}
+          items={primary}
+          getKey={(item) => item.threadId}
+          limit={SIMILAR_THREADS_LIMIT}
+          renderItem={renderRow}
+        />
+      ) : null}
+      {archived.length > 0 ? (
+        <div
+          className={cn("flex flex-col", primary.length > 0 && "mt-0.5")}
+          data-ws-similar-archived-group=""
+        >
+          <button
+            type="button"
+            aria-expanded={showArchived}
+            data-ws-similar-archived-toggle=""
+            onClick={() =>
+              setExpandedThreadId((current) =>
+                current === threadId ? null : threadId,
+              )
+            }
+            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden
+              className="inline-flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <DisclosureChevron open={showArchived} className="size-3" />
+            </span>
+            <span>{archivedToggleLabel}</span>
+          </button>
+          {showArchived ? (
+            <ul
+              data-ws-similar-archived-list=""
+              className="m-0 flex list-none flex-col p-0"
+            >
+              {archived.map(renderRow)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </InfoSection>
+  );
+}
 
 function ThreadSimilarThreadsContent({ threadId }: { threadId: string }) {
   const rpc = useRpc<RpcContract>();
@@ -720,23 +973,12 @@ function ThreadSimilarThreadsContent({ threadId }: { threadId: string }) {
     });
   }, [isChild, loaded, threadId, activeById, snoozedIds]);
 
-  if (items.length === 0) return null;
-
   return (
-    <InfoSection label="Similar threads" count={items.length}>
-      <InfoList
-        key={threadId}
-        items={items}
-        getKey={(item) => item.threadId}
-        limit={SIMILAR_THREADS_LIMIT}
-        renderItem={(item) => (
-          <SimilarThreadCardRow
-            item={item}
-            thread={activeById.get(item.threadId)}
-          />
-        )}
-      />
-    </InfoSection>
+    <SimilarThreadsSectionBody
+      threadId={threadId}
+      items={items}
+      activeById={activeById}
+    />
   );
 }
 

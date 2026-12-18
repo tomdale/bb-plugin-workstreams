@@ -19,6 +19,14 @@ export const SIMILAR_THREADS_LIMIT = 5;
 export const SIMILAR_THREADS_MAX = 12;
 /** Minimum centered cosine similarity for pure semantic similarity matches. */
 export const SIMILAR_THREADS_MIN_SEMANTIC_SCORE = 0.28;
+/**
+ * Combined score at or above which an archived match stays in the primary
+ * Similar threads list alongside active peers. Matches `HARD_LINK_SCORE_FLOOR`
+ * so explicit links (shared PRs, direct `@thread:` mentions) and strong
+ * semantic prior work promote automatically, while weaker archived matches
+ * stay behind the archived toggle.
+ */
+export const SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE = 0.55;
 /** Default recency window (days) for semantic-only archived matches. */
 export const SIMILAR_THREADS_ARCHIVED_DAYS = 30;
 
@@ -44,8 +52,69 @@ export const similarThreadItemSchema = z.object({
   archivedAt: z.number().nullable(),
   score: z.number(),
   reasons: z.array(similarThreadReasonSchema),
+  /** Stored summary fields for instant hover previews on archived/unlisted matches. */
+  goal: z.string().nullable().optional(),
+  digest: z.string().nullable().optional(),
+  recap: z.string().nullable().optional(),
+  workstreamId: z.string().nullable().optional(),
+  workstreamName: z.string().nullable().optional(),
 });
 export type SimilarThreadItem = z.infer<typeof similarThreadItemSchema>;
+
+export type PartitionedSimilarThreads = {
+  /** Active peers first, followed by high-relevance or hard-linked archived matches. */
+  readonly primary: readonly SimilarThreadItem[];
+  /** Remaining archived matches shown behind the archived toggle. */
+  readonly archived: readonly SimilarThreadItem[];
+  readonly activeCount: number;
+  readonly promotedArchivedCount: number;
+};
+
+/**
+ * Splits similar threads into the default primary list (all active matches
+ * first, then archived matches meeting `promoteThreshold`) and a collapsible
+ * secondary list of remaining archived matches.
+ */
+export function partitionSimilarThreads(
+  items: readonly SimilarThreadItem[],
+  promoteThreshold = SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+): PartitionedSimilarThreads {
+  const active: SimilarThreadItem[] = [];
+  const promotedArchived: SimilarThreadItem[] = [];
+  const archived: SimilarThreadItem[] = [];
+  for (const item of items) {
+    if (!item.isArchived) {
+      active.push(item);
+    } else if (item.score >= promoteThreshold) {
+      promotedArchived.push(item);
+    } else {
+      archived.push(item);
+    }
+  }
+  return {
+    primary: [...active, ...promotedArchived],
+    archived,
+    activeCount: active.length,
+    promotedArchivedCount: promotedArchived.length,
+  };
+}
+
+/**
+ * Plain-English relationship note for explicit hard links shown in tooltips
+ * and hover previews, or `null` for semantic-only matches.
+ */
+export function similarThreadRelationNote(
+  reasons: readonly SimilarThreadReason[],
+): string | null {
+  const hasPr = reasons.includes("shared-pr");
+  const hasMention = reasons.includes("mention");
+  if (hasPr && hasMention) {
+    return "Shares a linked pull request and references this thread";
+  }
+  if (hasPr) return "Shares a linked pull request";
+  if (hasMention) return "Direct thread reference";
+  return null;
+}
 
 export const SIMILAR_THREAD_REASON_LABEL: Record<SimilarThreadReason, string> =
   {

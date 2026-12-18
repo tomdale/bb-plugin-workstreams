@@ -75,6 +75,7 @@ import {
 } from "../../domain/pullRequests.ts";
 import {
   SIMILAR_THREAD_REASON_LABEL,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
   THREAD_EMBEDDING_STATUS_LABEL,
   type SimilarThreadDebugMatch,
   type SimilarThreadsDebugSnapshot,
@@ -1245,7 +1246,8 @@ function SimilarThreadsDiagnostics({
             </span>
           )}
           <span className="ws-debug-sub">
-            Semantic cutoff {threshold.toFixed(2)}
+            Semantic cutoff {threshold.toFixed(2)}, archived promoted at{" "}
+            {SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE.toFixed(2)}
             {embedding.docChars > 0
               ? `, ${embedding.docChars.toLocaleString("en-US")} summary chars`
               : ""}
@@ -1275,7 +1277,11 @@ function SimilarThreadsDiagnostics({
               <div className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
                 <span className="min-w-0 truncate">
                   {formatSimilarReasons(match.reasons)}
-                  {match.isArchived ? " (Archived)" : ""}
+                  {match.isArchived
+                    ? match.score >= SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE
+                      ? " (Archived, promoted)"
+                      : " (Archived)"
+                    : ""}
                 </span>
                 <span className="shrink-0 tabular-nums">
                   sem {match.semanticScore.toFixed(2)}

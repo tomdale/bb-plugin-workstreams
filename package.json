@@ -24,7 +24,8 @@
         "git-commit": "./assets/git-commit.svg",
         "crop": "./assets/crop.svg",
         "trace": "./assets/trace.svg",
-        "watch": "./assets/watch.svg"
+        "watch": "./assets/watch.svg",
+        "mention": "./assets/mention.svg"
       }
     },
     "skills": [
