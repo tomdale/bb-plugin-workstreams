@@ -304,6 +304,14 @@ describe("Workstreams thread context card", () => {
           score: 0.61,
           reasons: ["semantic", "shared-pr"],
         }),
+        similarItem("t_arch_pr_floor", {
+          title: "Incidental PR collision",
+          isArchived: true,
+          archivedAt: NOW - 36 * 3_600_000,
+          updatedAt: NOW - 36 * 3_600_000,
+          score: 0.55,
+          reasons: ["shared-pr"],
+        }),
         similarItem("t_arch_low_1", {
           title: "Older archived neighbor",
           isArchived: true,
@@ -329,19 +337,21 @@ describe("Workstreams thread context card", () => {
     // Primary shows active peer + promoted archived match; lower archived rows stay collapsed.
     expect(section.textContent).toContain("Active peer");
     expect(section.textContent).toContain("Promoted archived peer");
+    expect(section.textContent).not.toContain("Incidental PR collision");
     expect(section.textContent).not.toContain("Older archived neighbor");
     expect(
       section.querySelector('[data-ws-similar-reason="shared-pr"]'),
     ).not.toBeNull();
 
     const toggle = within(section).getByRole("button", {
-      name: "2 more archived",
+      name: "3 more archived",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(toggle.textContent).toContain("Hide archived");
+    expect(section.textContent).toContain("Incidental PR collision");
     expect(section.textContent).toContain("Older archived neighbor");
     expect(section.textContent).toContain("Distant archived neighbor");
 
@@ -365,7 +375,7 @@ describe("Workstreams thread context card", () => {
           archivedAt: NOW - 48 * 3_600_000,
           updatedAt: NOW - 48 * 3_600_000,
           score: 0.42,
-          reasons: ["semantic", "mention"],
+          reasons: ["semantic"],
           goal: "Keep hover previews informative for archived matches.",
           digest: "Investigated missing analysis fields in archived popovers.",
           workstreamId: "ws1",
@@ -382,9 +392,6 @@ describe("Workstreams thread context card", () => {
 
     fireEvent.click(toggle);
     const row = within(section).getByTestId("bb-thread-context-card-row");
-    expect(
-      section.querySelector('[data-ws-similar-reason="mention"]'),
-    ).not.toBeNull();
 
     fireEvent.focus(row);
     const popover = await screen.findByRole("tooltip");
@@ -397,6 +404,43 @@ describe("Workstreams thread context card", () => {
     expect(popover.textContent).toContain(
       "Keep hover previews informative for archived matches.",
     );
+  });
+
+  it("promotes direct @thread: archived mentions and shows link reason in their hover popover", async () => {
+    const slot = mountCard({
+      threads: [
+        sidebarThread("t1", {
+          title: "Current task",
+          sectionId: "sec_ws1",
+          latestAttentionAt: NOW - 5 * 60_000,
+        }),
+      ],
+      similarItems: [
+        similarItem("t_arch_mention", {
+          title: "Referenced prior thread",
+          isArchived: true,
+          archivedAt: NOW - 48 * 3_600_000,
+          updatedAt: NOW - 48 * 3_600_000,
+          score: 0.55,
+          reasons: ["mention"],
+          goal: "Track the original design notes.",
+          digest: "Captured the original design notes.",
+          workstreamId: "ws1",
+          workstreamName: "Workstreams",
+        }),
+      ],
+    });
+
+    const section = await slot.findByRole("region", {
+      name: /Similar threads/,
+    });
+    expect(
+      section.querySelector('[data-ws-similar-reason="mention"]'),
+    ).not.toBeNull();
+    const row = within(section).getByTestId("bb-thread-context-card-row");
+    fireEvent.focus(row);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Referenced prior thread");
     expect(popover.textContent).toContain("Direct thread reference");
   });
 

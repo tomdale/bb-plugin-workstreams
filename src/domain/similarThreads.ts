@@ -20,13 +20,19 @@ export const SIMILAR_THREADS_MAX = 12;
 /** Minimum centered cosine similarity for pure semantic similarity matches. */
 export const SIMILAR_THREADS_MIN_SEMANTIC_SCORE = 0.28;
 /**
- * Combined score at or above which an archived match stays in the primary
- * Similar threads list alongside active peers. Matches `HARD_LINK_SCORE_FLOOR`
- * so explicit links (shared PRs, direct `@thread:` mentions) and strong
- * semantic prior work promote automatically, while weaker archived matches
- * stay behind the archived toggle.
+ * Semantic score at or above which a semantic-only archived match promotes
+ * into the primary Similar threads list alongside active peers.
  */
 export const SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE = 0.55;
+/**
+ * Combined score at or above which a shared-PR archived match promotes into
+ * the primary list (equivalent to `semanticScore >= 0.35` with
+ * `SHARED_PR_BOOST = 0.25`). Rejects incidental PR-URL mentions clamped to
+ * `HARD_LINK_SCORE_FLOOR` (`0.55`) while keeping genuinely related PR work.
+ */
+export const SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE = 0.6;
+/** Maximum archived matches promoted into the primary list; overflow stays behind the archived toggle. */
+export const SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX = 3;
 /** Default recency window (days) for semantic-only archived matches. */
 export const SIMILAR_THREADS_ARCHIVED_DAYS = 30;
 
@@ -71,21 +77,61 @@ export type PartitionedSimilarThreads = {
 };
 
 /**
+ * True when an archived match qualifies for promotion into the primary
+ * Similar threads list: direct `@thread:` mentions always qualify, shared-PR
+ * matches require `score >= sharedPrThreshold` (`0.60`), and semantic-only
+ * matches require `score >= semanticThreshold` (`0.55`).
+ */
+export function shouldPromoteArchivedSimilarThread(
+  item: Pick<SimilarThreadItem, "isArchived" | "score" | "reasons">,
+  options: {
+    readonly semanticThreshold?: number;
+    readonly sharedPrThreshold?: number;
+  } = {},
+): boolean {
+  if (!item.isArchived) return false;
+  const {
+    semanticThreshold = SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+    sharedPrThreshold = SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE,
+  } = options;
+  if (item.reasons.includes("mention")) return true;
+  if (item.reasons.includes("shared-pr")) {
+    return item.score >= sharedPrThreshold;
+  }
+  return item.score >= semanticThreshold;
+}
+
+/**
  * Splits similar threads into the default primary list (all active matches
- * first, then archived matches meeting `promoteThreshold`) and a collapsible
- * secondary list of remaining archived matches.
+ * first, then up to `maxPromotedArchived` qualifying archived matches) and a
+ * collapsible secondary list of remaining archived matches.
  */
 export function partitionSimilarThreads(
   items: readonly SimilarThreadItem[],
-  promoteThreshold = SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+  options: {
+    readonly semanticThreshold?: number;
+    readonly sharedPrThreshold?: number;
+    readonly maxPromotedArchived?: number;
+  } = {},
 ): PartitionedSimilarThreads {
+  const {
+    semanticThreshold = SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+    sharedPrThreshold = SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE,
+    maxPromotedArchived = SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX,
+  } = options;
   const active: SimilarThreadItem[] = [];
   const promotedArchived: SimilarThreadItem[] = [];
   const archived: SimilarThreadItem[] = [];
   for (const item of items) {
     if (!item.isArchived) {
       active.push(item);
-    } else if (item.score >= promoteThreshold) {
+    } else if (
+      promotedArchived.length < maxPromotedArchived &&
+      shouldPromoteArchivedSimilarThread(item, {
+        semanticThreshold,
+        sharedPrThreshold,
+      })
+    ) {
       promotedArchived.push(item);
     } else {
       archived.push(item);

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE,
   SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
   partitionSimilarThreads,
   rankSimilarThreads,
+  shouldPromoteArchivedSimilarThread,
   similarThreadRelationNote,
   type SimilarThreadCandidate,
   type SimilarThreadItem,
@@ -186,14 +189,109 @@ const item = (
   ...overrides,
 });
 
+describe("shouldPromoteArchivedSimilarThread", () => {
+  it("applies 0.55 semantic, 0.60 shared-PR, and unconditional direct-mention rules", () => {
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("active", { isArchived: false, score: 0.9 }),
+      ),
+    ).toBe(false);
+    // Semantic-only boundary at 0.55.
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("sem_ok", {
+          isArchived: true,
+          score: SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+          reasons: ["semantic"],
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("sem_low", {
+          isArchived: true,
+          score: 0.5499,
+          reasons: ["semantic"],
+        }),
+      ),
+    ).toBe(false);
+    // Shared-PR matches clamped to the 0.55 floor stay out of primary; 0.60+ promotes.
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("pr_floor", {
+          isArchived: true,
+          score: 0.55,
+          reasons: ["shared-pr"],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("pr_below", {
+          isArchived: true,
+          score: 0.59,
+          reasons: ["semantic", "shared-pr"],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("pr_ok", {
+          isArchived: true,
+          score: SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE,
+          reasons: ["semantic", "shared-pr"],
+        }),
+      ),
+    ).toBe(true);
+    // Direct @thread: mentions always promote, even when also sharing a PR at the floor.
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("mention_floor", {
+          isArchived: true,
+          score: 0.55,
+          reasons: ["mention"],
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldPromoteArchivedSimilarThread(
+        item("mention_and_pr", {
+          isArchived: true,
+          score: 0.55,
+          reasons: ["shared-pr", "mention"],
+        }),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("partitionSimilarThreads", () => {
-  it("puts active threads first, promotes high-relevance archived matches, and separates weaker archived matches", () => {
+  it("puts active threads first, promotes qualifying archived matches up to the cap, and puts overflow and floor-clamped PR links in archived", () => {
     const result = partitionSimilarThreads([
-      item("arch_high", { isArchived: true, score: 0.62 }),
-      item("arch_boundary", {
+      item("arch_pr_strong", {
         isArchived: true,
-        score: SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+        score: 0.74,
+        reasons: ["semantic", "shared-pr"],
+      }),
+      item("arch_sem_high", {
+        isArchived: true,
+        score: 0.62,
+        reasons: ["semantic"],
+      }),
+      item("arch_mention", {
+        isArchived: true,
+        score: 0.55,
         reasons: ["mention"],
+      }),
+      item("arch_overflow", {
+        isArchived: true,
+        score: 0.58,
+        reasons: ["semantic"],
+      }),
+      item("arch_pr_floor", {
+        isArchived: true,
+        score: 0.55,
+        reasons: ["shared-pr"],
       }),
       item("arch_below", { isArchived: true, score: 0.5499 }),
       item("active_1", { isArchived: false, score: 0.34 }),
@@ -201,18 +299,22 @@ describe("partitionSimilarThreads", () => {
       item("arch_low", { isArchived: true, score: 0.31 }),
     ]);
 
+    expect(SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX).toBe(3);
     expect(result.primary.map((entry) => entry.threadId)).toEqual([
       "active_1",
       "active_2",
-      "arch_high",
-      "arch_boundary",
+      "arch_pr_strong",
+      "arch_sem_high",
+      "arch_mention",
     ]);
     expect(result.archived.map((entry) => entry.threadId)).toEqual([
+      "arch_overflow",
+      "arch_pr_floor",
       "arch_below",
       "arch_low",
     ]);
     expect(result.activeCount).toBe(2);
-    expect(result.promotedArchivedCount).toBe(2);
+    expect(result.promotedArchivedCount).toBe(3);
   });
 });
 

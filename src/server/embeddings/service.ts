@@ -15,8 +15,9 @@ import {
   SIMILAR_THREADS_ARCHIVED_DAYS,
   SIMILAR_THREADS_MAX,
   SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
-  SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX,
   rankSimilarThreads,
+  shouldPromoteArchivedSimilarThread,
   type SimilarThreadCandidate,
   type SimilarThreadDebugMatch,
   type SimilarThreadItem,
@@ -645,7 +646,10 @@ export class ThreadEmbeddingService {
       };
       if (!isArchived) {
         activeOut.push(entry);
-      } else if (item.score >= SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE) {
+      } else if (
+        promotedArchivedOut.length < SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX &&
+        shouldPromoteArchivedSimilarThread(entry)
+      ) {
         promotedArchivedOut.push(entry);
       } else {
         otherArchivedOut.push(entry);

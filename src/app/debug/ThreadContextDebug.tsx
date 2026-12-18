@@ -75,8 +75,11 @@ import {
 } from "../../domain/pullRequests.ts";
 import {
   SIMILAR_THREAD_REASON_LABEL,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX,
+  SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE,
   SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE,
   THREAD_EMBEDDING_STATUS_LABEL,
+  shouldPromoteArchivedSimilarThread,
   type SimilarThreadDebugMatch,
   type SimilarThreadsDebugSnapshot,
 } from "../../domain/similarThreads.ts";
@@ -1259,7 +1262,9 @@ function SimilarThreadsDiagnostics({
           )}
           <span className="ws-debug-sub">
             Semantic cutoff {threshold.toFixed(2)}, archived promoted at{" "}
-            {SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE.toFixed(2)}
+            {SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE.toFixed(2)} (
+            {SIMILAR_THREADS_PROMOTE_ARCHIVED_PR_SCORE.toFixed(2)} PR, max{" "}
+            {SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX})
             {embedding.docChars > 0
               ? `, ${embedding.docChars.toLocaleString("en-US")} summary chars`
               : ""}
@@ -1269,38 +1274,48 @@ function SimilarThreadsDiagnostics({
 
       {snapshot.eligible && matches.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[11px] leading-4">
-          {matches.map((match) => (
-            <li
-              key={match.threadId}
-              className="flex min-w-0 flex-col gap-0.5 rounded border border-border/50 px-2 py-1"
-            >
-              <div className="flex min-w-0 items-baseline justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate.toThread(match.threadId)}
-                  className="min-w-0 cursor-pointer truncate text-left font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          {(() => {
+            let promotedCount = 0;
+            return matches.map((match) => {
+              const promoted =
+                match.isArchived &&
+                promotedCount < SIMILAR_THREADS_PROMOTE_ARCHIVED_MAX &&
+                shouldPromoteArchivedSimilarThread(match);
+              if (promoted) promotedCount++;
+              return (
+                <li
+                  key={match.threadId}
+                  className="flex min-w-0 flex-col gap-0.5 rounded border border-border/50 px-2 py-1"
                 >
-                  {match.title}
-                </button>
-                <span className="shrink-0 tabular-nums text-foreground">
-                  {match.score.toFixed(2)}
-                </span>
-              </div>
-              <div className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {formatSimilarReasons(match.reasons)}
-                  {match.isArchived
-                    ? match.score >= SIMILAR_THREADS_PROMOTE_ARCHIVED_SCORE
-                      ? " (Archived, promoted)"
-                      : " (Archived)"
-                    : ""}
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  sem {match.semanticScore.toFixed(2)}
-                </span>
-              </div>
-            </li>
-          ))}
+                  <div className="flex min-w-0 items-baseline justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate.toThread(match.threadId)}
+                      className="min-w-0 cursor-pointer truncate text-left font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      {match.title}
+                    </button>
+                    <span className="shrink-0 tabular-nums text-foreground">
+                      {match.score.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
+                    <span className="min-w-0 truncate">
+                      {formatSimilarReasons(match.reasons)}
+                      {match.isArchived
+                        ? promoted
+                          ? " (Archived, promoted)"
+                          : " (Archived)"
+                        : ""}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      sem {match.semanticScore.toFixed(2)}
+                    </span>
+                  </div>
+                </li>
+              );
+            });
+          })()}
         </ul>
       ) : null}
 

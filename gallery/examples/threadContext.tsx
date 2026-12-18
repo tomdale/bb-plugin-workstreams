@@ -322,7 +322,7 @@ function ThreadContextExample() {
           <Variants minWidth="18rem">
             <Variant
               label="Active + promoted archived + toggle"
-              note="Archived matches scoring 0.55+ stay visible; remaining archived rows collapse"
+              note="Up to 3 archived matches (0.55+ semantic, 0.60+ PR, or @thread) stay visible"
             >
               <div className="w-full max-w-[300px] rounded-lg border border-border bg-background p-2">
                 <SimilarThreadsSectionBody
