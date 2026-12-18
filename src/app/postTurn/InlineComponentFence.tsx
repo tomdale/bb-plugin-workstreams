@@ -15,6 +15,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import {
   UrlLink,
   experimental_FileLink as FileLink,
+  experimental_Icon as Icon,
   experimental_useAppPanel,
   useSdk,
   type ExperimentalCodeFenceRendererProps,
@@ -51,6 +52,7 @@ import {
   openThreadUrl,
 } from "../commit/panel.ts";
 import { useCollapsibleScrollAnchor } from "../collapsibleScrollAnchor.ts";
+import { useDebugUi } from "../debug/debug.ts";
 import { Hint } from "../Hint.tsx";
 import { CopyButton, useCopyFeedback } from "../primitives/index.ts";
 import {
@@ -431,6 +433,34 @@ function InlineComponentBody({
   );
 }
 
+/** Compact debug-mode bar shown above a raw code block when a `ws-*` fence fails to parse. */
+export function InlineComponentDebugErrorBar({
+  language,
+  error,
+}: {
+  language: string;
+  error: string;
+}) {
+  return (
+    <div
+      data-ws-inline-component-debug-error=""
+      className="mt-2 mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[12px] leading-[18px]"
+    >
+      <Icon
+        name="Bug"
+        aria-hidden
+        className="size-3 shrink-0 text-destructive-text/80"
+      />
+      <span className="font-medium text-destructive-text">
+        {language} failed to render:
+      </span>
+      <span className="min-w-0 break-words text-destructive-text/90">
+        {error}
+      </span>
+    </div>
+  );
+}
+
 /**
  * Code-fence renderer registered with `app.slots.experimental_codeFenceRenderer`.
  */
@@ -443,6 +473,7 @@ export function InlineComponentFence({
   Original,
 }: ExperimentalCodeFenceRendererProps) {
   const { prefs } = usePresentationPrefs();
+  const debugUi = useDebugUi();
   const threadId = message.threadId;
   const scopedPrs = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId).map(toPullRequestReference),
@@ -492,6 +523,18 @@ export function InlineComponentFence({
         className="ws-t-label my-3 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-muted-foreground"
       >
         <span>Rendering {label.toLowerCase()}…</span>
+      </div>
+    );
+  }
+
+  if (debugUi && parsed && !parsed.ok) {
+    return (
+      <div data-ws-inline-component-fallback="" className="min-w-0">
+        <InlineComponentDebugErrorBar
+          language={language}
+          error={parsed.error}
+        />
+        <Original />
       </div>
     );
   }

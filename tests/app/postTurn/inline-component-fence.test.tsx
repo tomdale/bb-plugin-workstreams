@@ -28,6 +28,7 @@ function mountFence(
   options?: {
     enabled?: boolean;
     mode?: "thread" | "presenter";
+    debugUi?: boolean;
     onSend?: ReturnType<typeof vi.fn>;
   },
 ) {
@@ -43,6 +44,13 @@ function mountFence(
     },
     {
       rpc: {
+        prefs: () => ({
+          prefs: {
+            advanced: {
+              debugUi: options?.debugUi ?? false,
+            },
+          },
+        }),
         presentationPrefs: () => ({
           prefs: {
             enabled: options?.enabled ?? true,
@@ -101,6 +109,9 @@ describe("InlineComponentFence", () => {
     expect(
       invalid.container.querySelector("[data-test-original]"),
     ).not.toBeNull();
+    expect(
+      invalid.container.querySelector("[data-ws-inline-component-debug-error]"),
+    ).toBeNull();
 
     cleanup();
 
@@ -110,13 +121,42 @@ describe("InlineComponentFence", () => {
         status: "closed",
         code: JSON.stringify({ tone: "warning", text: "Heads up" }),
       },
-      { enabled: false },
+      { enabled: false, debugUi: true },
     );
     await waitFor(() =>
       expect(
         disabled.container.querySelector("[data-test-original]"),
       ).not.toBeNull(),
     );
+    expect(
+      disabled.container.querySelector(
+        "[data-ws-inline-component-debug-error]",
+      ),
+    ).toBeNull();
+  });
+
+  it("shows the inlineComponent parse error above Original when Debug UI is on", async () => {
+    const slot = mountFence(
+      {
+        language: "ws-links",
+        status: "closed",
+        code: JSON.stringify({
+          items: [{ label: "Bad", url: "javascript:alert(1)" }],
+        }),
+      },
+      { debugUi: true },
+    );
+
+    const bar = await waitFor(() => {
+      const el = slot.container.querySelector(
+        "[data-ws-inline-component-debug-error]",
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(bar.textContent).toContain("ws-links failed to render:");
+    expect(bar.textContent).toContain("Use an https:// or http:// URL.");
+    expect(slot.container.querySelector("[data-test-original]")).not.toBeNull();
   });
 
   it("drafts selected ws-decisions replyText into the registered thread composer", async () => {

@@ -23,6 +23,7 @@ import {
   type DocumentShaProps,
   type DocumentUrlLinkProps,
 } from "../../src/app/postTurn/DocumentView";
+import { InlineComponentDebugErrorBar } from "../../src/app/postTurn/InlineComponentFence";
 import { parseInlineComponent } from "../../src/domain/postTurn/inlineComponent";
 import type {
   EnhancedResponseDocument,
@@ -1897,6 +1898,26 @@ function EnhancedResponseExample() {
                   <InlineInterleavedMarkdownDemo
                     workstream={{ name: "Core Storage", color: null }}
                   />
+                </EnhancedResponseFrame>
+              </Variant>,
+              <Variant key="Debug fallback error" label="Debug fallback error">
+                <EnhancedResponseFrame>
+                  <div className="min-w-0">
+                    <InlineComponentDebugErrorBar
+                      language="ws-links"
+                      error="modules[0].items[0].url: Use an https:// or http:// URL."
+                    />
+                    <pre className="m-0 overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs text-foreground">
+                      {JSON.stringify(
+                        {
+                          title: "Artifacts",
+                          items: [{ label: "Docs", url: "javascript:void(0)" }],
+                        },
+                        null,
+                        2,
+                      )}
+                    </pre>
+                  </div>
                 </EnhancedResponseFrame>
               </Variant>,
             ]}
