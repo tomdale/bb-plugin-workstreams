@@ -139,6 +139,7 @@ import {
 import {
   DocumentInteractionsContext,
   DocumentView,
+  enhancedResponseHasGutterLabels,
   FileChipLabel,
   INLINE_LINK_CLASS,
   ReadAloudIcon,
@@ -817,8 +818,12 @@ function DocumentPanel({
         }
       : undefined;
   const { copied, copy } = useCopyFeedback();
+  const hasGutter =
+    enhanced &&
+    isEnhancedResponseDocument(item.document) &&
+    enhancedResponseHasGutterLabels(item.document);
   const enhancedResponseHostRef = useRef<HTMLDivElement>(null);
-  useEnhancedResponseOverhang(enhancedResponseHostRef, enhanced);
+  useEnhancedResponseOverhang(enhancedResponseHostRef, hasGutter);
   useCollapsibleScrollAnchor(enhancedResponseHostRef);
   if (!enhanced && showOriginal) {
     return (
@@ -849,6 +854,7 @@ function DocumentPanel({
         data-ws-post-turn=""
         data-ws-historical-response={enhanced && !isLatestRow ? "" : undefined}
         data-ws-has-enhanced-response={enhanced ? "" : undefined}
+        data-ws-has-gutter={hasGutter ? "" : undefined}
         // Enhanced responses and plans align with BB's prose column (`px-2`).
         className={
           enhanced || isPlanDocument(item.document)

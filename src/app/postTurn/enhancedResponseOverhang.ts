@@ -4,13 +4,13 @@ import { findThreadScroller } from "./enhancedResponseScroll.ts";
 /**
  * Interior enhanced response gutter width (`--ws-enhanced-margin` = 8rem) and maximum
  * overhanging gutter width on wide screens (14rem = 224px at 16px root font,
- * wide enough for typical 3–4 word section headings to sit on one line).
+ * wide enough for multi-word per-row finding and key/value labels to sit on one line).
  */
 const MIN_OVERHANG_MARGIN_REM = 8;
 const MAX_OVERHANG_MARGIN_REM = 14;
 /** Gutter gap (`--ws-enhanced-gap` = 1rem) plus minimum 1rem scroller clearance. */
 const OVERHANG_OVERHEAD_REM = 2;
-/** Matches `@container doc (max-width: 24rem)` where margin headings stack. */
+/** Matches `@container doc (max-width: 24rem)` where margin labels stack. */
 const NARROW_MAX_REM = 24;
 
 /**

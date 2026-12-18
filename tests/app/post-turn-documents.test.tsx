@@ -2514,10 +2514,10 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       )?.className,
     ).toContain("first:rounded-bl-md");
     const reviewEl = enhancedResponseEl.querySelector("[data-doc-review]");
-    expect(reviewEl?.className).toContain("ws-enhanced-gutter-section");
+    expect(reviewEl?.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(reviewEl?.querySelector(".ws-enhanced-head")).toBeNull();
     expect(
-      reviewEl?.querySelector(".ws-enhanced-gutter-title")?.className,
+      reviewEl?.querySelector(".ws-enhanced-section-title")?.className,
     ).toContain("--ws-accent-muted");
     expect(reviewEl?.querySelector("ol")?.className).toContain(
       "ws-enhanced-steps",
@@ -2816,9 +2816,8 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     ).not.toBeNull();
     const sections = findingsMod.querySelectorAll("[data-doc-finding-section]");
     expect(sections).toHaveLength(4);
-    // Section 0 sits directly below the distribution bar, so its head rule is omitted.
-    expect(sections[0]!.querySelector(".ws-enhanced-head-rule")).toBeNull();
-    expect(sections[1]!.querySelector(".ws-enhanced-head-rule")).not.toBeNull();
+    expect(sections[0]!.querySelector(".ws-enhanced-head")).not.toBeNull();
+    expect(sections[1]!.querySelector(".ws-enhanced-head")).not.toBeNull();
     const mixedLabels = Array.from(
       sections[0]!.querySelectorAll("[data-doc-finding-label]"),
     ).map((el) => el.textContent);
@@ -2957,25 +2956,20 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
 
     // Single-bucket distribution ({0, 0, 1}) is omitted so it never draws a thick gray rule.
     expect(row1.querySelector("[data-doc-finding-distribution]")).toBeNull();
-    // Section 0's heading rule serves as the single divider below the header.
+    // Inline section headings keep the masthead bottom divider.
     expect(
       row1
         .querySelector("[data-doc-enhanced-header]")
-        ?.getAttribute("data-body-opens-with-rule"),
-    ).toBe("head");
+        ?.hasAttribute("data-body-opens-with-rule"),
+    ).toBe(false);
     expect(
-      row1.querySelector(
-        "[data-doc-finding-section] .ws-enhanced-head-rule[data-leading-rule]",
-      ),
+      row1.querySelector("[data-doc-finding-section] .ws-enhanced-head"),
     ).not.toBeNull();
-    // Subsequent rows module keeps a normal (non-leading) section rule.
-    const rowsRule = row1.querySelector(
-      "[data-doc-rows] .ws-enhanced-head-rule",
-    );
-    expect(rowsRule).not.toBeNull();
-    expect(rowsRule?.hasAttribute("data-leading-rule")).toBe(false);
+    expect(
+      row1.querySelector("[data-doc-rows] .ws-enhanced-head"),
+    ).not.toBeNull();
 
-    // Multi-severity distribution replaces the header bottom rule and suppresses section 0's head rule.
+    // Multi-severity distribution replaces the header bottom divider so bars never stack.
     expect(
       row2.querySelector("[data-doc-finding-distribution]"),
     ).not.toBeNull();
@@ -2984,13 +2978,6 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         .querySelector("[data-doc-enhanced-header]")
         ?.getAttribute("data-body-opens-with-rule"),
     ).toBe("distribution");
-    const multiSections = row2.querySelectorAll("[data-doc-finding-section]");
-    expect(
-      multiSections[0]?.querySelector(".ws-enhanced-head-rule"),
-    ).toBeNull();
-    expect(
-      multiSections[1]?.querySelector(".ws-enhanced-head-rule"),
-    ).not.toBeNull();
 
     // Leading untitled rows keep the header bottom divider.
     expect(
@@ -4023,7 +4010,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const [titled, untitled] = [
       ...target.querySelectorAll<HTMLElement>("[data-doc-prose]"),
     ];
-    expect(titled!.hasAttribute("data-enhanced-gutter")).toBe(true);
+    expect(titled!.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(titled!.querySelector(".ws-enhanced-prose-title")?.textContent).toBe(
       "Why consolidate",
     );
@@ -4037,14 +4024,19 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(untitled!.textContent).toContain(
       "Nothing has been closed on GitHub yet.",
     );
+    expect(
+      target
+        .querySelector("[data-ws-enhanced-response]")
+        ?.hasAttribute("data-ws-has-gutter"),
+    ).toBe(false);
   });
 
-  it("renders titled list, links, comparison, images, and prose modules as gutter sections", async () => {
+  it("renders titled list, links, comparison, images, review, and prose modules with inline section headings", async () => {
     const target = row(T1);
     const brief = {
       version: 2 as const,
       kind: "brief" as const,
-      verdict: { headline: "Gutter section modules" },
+      verdict: { headline: "Inline section modules" },
       modules: [
         {
           type: "list" as const,
@@ -4087,54 +4079,55 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const [titledList, untitledList] = [
       ...target.querySelectorAll<HTMLElement>("[data-doc-list]"),
     ];
-    expect(titledList!.classList.contains("ws-enhanced-gutter-section")).toBe(
-      true,
-    );
+    expect(titledList!.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(
-      titledList!.querySelector(".ws-enhanced-gutter-title")?.textContent,
+      titledList!.querySelector(".ws-enhanced-section-title")?.textContent,
     ).toBe("Proposed rules");
     expect(
       titledList!.querySelector("ul")?.classList.contains("ws-enhanced-spine"),
     ).toBe(false);
-    expect(untitledList!.classList.contains("ws-enhanced-gutter-section")).toBe(
-      false,
-    );
     expect(untitledList!.hasAttribute("data-enhanced-gutter")).toBe(false);
 
     const links = target.querySelector<HTMLElement>("[data-doc-links]");
-    expect(links?.classList.contains("ws-enhanced-gutter-section")).toBe(true);
-    expect(links?.querySelector(".ws-enhanced-gutter-title")?.textContent).toBe(
-      "References",
-    );
+    expect(links?.hasAttribute("data-enhanced-gutter")).toBe(false);
+    expect(
+      links?.querySelector(".ws-enhanced-section-title")?.textContent,
+    ).toBe("References");
 
     const comparison = target.querySelector<HTMLElement>(
       "[data-doc-comparison]",
     );
-    expect(comparison?.classList.contains("ws-enhanced-gutter-section")).toBe(
-      true,
-    );
-    expect(comparison?.getAttribute("data-gutter-align")).toBe("start");
+    expect(comparison?.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(
-      comparison?.querySelector("figcaption.ws-enhanced-gutter-title .ws-t-h2")
+      comparison?.querySelector("figcaption.ws-enhanced-section-title .ws-t-h2")
         ?.textContent,
     ).toBe("Options");
 
     const images = target.querySelector<HTMLElement>("[data-doc-images]");
-    expect(images?.classList.contains("ws-enhanced-gutter-section")).toBe(true);
-    expect(images?.getAttribute("data-gutter-align")).toBe("start");
+    expect(images?.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(
-      images?.querySelector(".ws-enhanced-gutter-title")?.textContent,
+      images?.querySelector(".ws-enhanced-section-title")?.textContent,
     ).toBe("Captures");
 
     const review = target.querySelector<HTMLElement>("[data-doc-review]");
-    expect(review?.classList.contains("ws-enhanced-gutter-section")).toBe(true);
+    expect(review?.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(review?.querySelector(".ws-enhanced-head")).toBeNull();
     expect(
-      review?.querySelector(".ws-enhanced-gutter-title")?.textContent,
+      review?.querySelector(".ws-enhanced-section-title")?.textContent,
     ).toBe("Review");
     expect(
       review?.querySelector("ol")?.classList.contains("ws-enhanced-steps"),
     ).toBe(true);
+    expect(
+      target
+        .querySelector("[data-ws-enhanced-response]")
+        ?.hasAttribute("data-ws-has-gutter"),
+    ).toBe(false);
+    expect(
+      target
+        .querySelector("[data-ws-post-turn]")
+        ?.hasAttribute("data-ws-has-gutter"),
+    ).toBe(false);
   });
 
   it("applies overhanging margin alignment to the latest docked enhanced response", async () => {
@@ -4200,8 +4193,20 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
                       verdict: { headline: "Latest docked reply" },
                       modules: [
                         {
-                          type: "review",
-                          items: ["Confirm alignment on the latest turn."],
+                          type: "findings",
+                          sections: [
+                            {
+                              title: "Audit checks",
+                              items: [
+                                {
+                                  kind: "risk",
+                                  label: "Risk",
+                                  summary:
+                                    "Confirm alignment on the latest turn.",
+                                },
+                              ],
+                            },
+                          ],
                         },
                       ],
                       artifacts: [
@@ -4638,9 +4643,12 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(discussion?.textContent).toContain("Slot floor");
     expect(discussion?.textContent).toContain("Keeps up to two rows visible.");
 
-    // DecisionsModule sits inside ws-enhanced-gutter-section with RadioGroup radios.
+    // DecisionsModule renders inline section title with RadioGroup radios.
     const decisionsEl = container.querySelector("[data-doc-decisions]");
-    expect(decisionsEl?.className).toContain("ws-enhanced-gutter-section");
+    expect(decisionsEl?.hasAttribute("data-enhanced-gutter")).toBe(false);
+    expect(
+      decisionsEl?.querySelector(".ws-enhanced-section-title"),
+    ).not.toBeNull();
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(4);
 

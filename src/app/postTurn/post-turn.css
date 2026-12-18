@@ -21,10 +21,20 @@
   );
 }
 
-/* Opening masthead for enhanced responses: sits on the interior margin-gutter spine
-   (--ws-enhanced-axis = 9rem / 144px) so the top rule, eyebrow, headline, lead,
-   bottom divider, boxed modules, and body values share one vertical axis while
-   module headings and labels hang right-aligned in the 8rem left margin. */
+/* Enhanced responses without per-row gutter labels (Rows keys or Findings
+   labels) collapse the margin gutter to 0 so headings and content use the full
+   prose column width without an empty left inset. */
+[data-ws-enhanced-response]:not([data-ws-has-gutter]) {
+  --ws-enhanced-margin: 0px;
+  --ws-enhanced-gap: 0px;
+  --ws-enhanced-axis: 0px;
+}
+
+/* Opening masthead for enhanced responses: sits on the margin-gutter spine
+   (--ws-enhanced-axis = 9rem / 144px when gutter rows are present, 0px
+   otherwise) so the top rule, eyebrow, headline, lead, bottom divider, inline
+   section headings, boxed modules, and body values share one vertical axis
+   while per-row labels hang right-aligned in the left margin. */
 .ws-enhanced-header {
   margin-left: var(--ws-enhanced-axis);
   border-top: 2px solid
@@ -51,17 +61,18 @@
     );
 }
 /* Suppress the masthead bottom divider when the first body module already
-   opens with its own spine rule (a severity distribution bar or a section
-   heading rule), so horizontal rules never stack back-to-back. */
+   opens with a severity distribution bar, so horizontal bars never stack
+   back-to-back. */
 .ws-enhanced-header[data-has-body][data-body-opens-with-rule] {
   border-bottom-width: 0;
   padding-bottom: 0.25rem;
 }
 /* Brief body flow: parent Stack owns the 20px (--ws-gap-module) rhythm.
-   Non-gutter children (Checks, Excerpt, Caveat, Discussion, Slack, PR,
-   artifacts, trailing commits) sit on the margin-gutter spine, while gutter
-   modules (Rows, Findings, Review, titled Lists/Tables/Images/Links) hang
-   their right-aligned headings and labels in the 8rem left margin. */
+   Non-gutter children (Prose, List, Review, Decisions, Comparison, Links,
+   Images, Checks, Excerpt, Caveat, Discussion, Slack, PR, artifacts, trailing
+   commits) sit on the margin-gutter spine with inline headings, while gutter
+   modules (Rows, Findings) hang their right-aligned per-row labels in the left
+   margin. */
 [data-ws-enhanced-response] .ws-enhanced-body > :not([data-enhanced-gutter]) {
   margin-left: var(--ws-enhanced-axis);
 }
@@ -76,61 +87,24 @@
   border-top-width: 0;
   padding-top: 0;
 }
-[data-ws-enhanced-response] .ws-enhanced-head {
-  display: grid;
-  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
-  column-gap: var(--ws-enhanced-gap);
-  align-items: end;
+.ws-enhanced-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ws-space-3);
   min-width: 0;
+  margin-bottom: var(--ws-space-1);
 }
-[data-ws-enhanced-response] .ws-enhanced-head > .ws-t-h2 {
-  text-align: end;
-  color: var(--ws-accent-muted, var(--muted-foreground));
-  overflow-wrap: normal;
-  word-break: normal;
-}
-.ws-enhanced-head-rule {
-  display: none;
-}
-[data-ws-enhanced-response] .ws-enhanced-head-rule {
-  display: block;
-  height: 1px;
-  margin-bottom: 0.625rem;
-  background: color-mix(in oklab, var(--border) 60%, transparent);
-}
-[data-ws-enhanced-response] .ws-enhanced-head-rule[data-leading-rule] {
-  background: var(
-    --ws-accent-hairline,
-    color-mix(in oklab, var(--border) 65%, transparent)
-  );
+[data-ws-enhanced-response] .ws-enhanced-head {
+  margin-left: var(--ws-enhanced-axis);
 }
 [data-ws-enhanced-response] .ws-enhanced-spine {
   margin-left: var(--ws-enhanced-axis);
 }
-/* Titled enhanced response modules whose body has no per-row margin labels (Prose,
-   List, Review, Links, Comparison, Images, Decisions, Flow, Bars): hang the
-   right-aligned section title in the left margin aligned with the top of its
-   body, collapsing to a stacked flush-left heading below 24rem. */
-.ws-enhanced-gutter-title {
+/* Inline section headings on single-block enhanced response modules (Prose,
+   List, Review, Links, Comparison, Images, Decisions). */
+.ws-enhanced-section-title {
   margin-bottom: var(--ws-space-2);
-}
-[data-ws-enhanced-response] .ws-enhanced-gutter-section {
-  display: grid;
-  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
-  column-gap: var(--ws-enhanced-gap);
-  align-items: baseline;
-}
-[data-ws-enhanced-response]
-  .ws-enhanced-gutter-section[data-gutter-align="start"] {
-  align-items: start;
-}
-[data-ws-enhanced-response]
-  .ws-enhanced-gutter-section
-  > .ws-enhanced-gutter-title {
-  margin-bottom: 0;
-  text-align: end;
-  overflow-wrap: normal;
-  word-break: normal;
 }
 .ws-enhanced-row-lead {
   font-size: var(--ws-t-lead-row-size);
@@ -286,24 +260,10 @@
   margin-left: 0;
 }
 [data-ws-inline-component] .ws-enhanced-head {
-  display: block;
-}
-[data-ws-inline-component] .ws-enhanced-head > .ws-t-h2 {
   margin-bottom: var(--ws-space-2);
-  text-align: start;
-  color: var(--ws-accent-muted, var(--muted-foreground));
 }
-[data-ws-inline-component] .ws-enhanced-head-rule {
-  display: none;
-}
-[data-ws-inline-component] .ws-enhanced-gutter-section {
-  display: block;
-}
-[data-ws-inline-component]
-  .ws-enhanced-gutter-section
-  > .ws-enhanced-gutter-title {
+[data-ws-inline-component] .ws-enhanced-section-title {
   margin-bottom: var(--ws-space-1-5);
-  text-align: start;
 }
 [data-ws-inline-component] .ws-enhanced-gutter-list > li + li::before {
   left: 0;
@@ -399,13 +359,15 @@
 [data-ws-post-turn][data-ws-has-enhanced-response] {
   container-type: inline-size;
 }
-[data-ws-post-turn][data-ws-has-enhanced-response] .ws-enhanced-toggle-row {
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-has-gutter]
+  .ws-enhanced-toggle-row {
   margin-left: var(--ws-enhanced-axis);
 }
 /* When the thread scroller leaves room to the left of the centered message
    column, hang the enhanced response margin gutter (8rem–14rem depending on left
-   space) outside the column so the masthead, body, rules, inline forms, and
-   toggle row align flush with BB's prose column. */
+   space) outside the column so the masthead, inline section headings, body,
+   rules, inline forms, and toggle row align flush with BB's prose column while
+   per-row labels overhang to the left. */
 [data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang] {
   --ws-enhanced-axis: calc(var(--ws-enhanced-margin) + var(--ws-enhanced-gap));
 }
@@ -413,12 +375,13 @@
   [data-ws-enhanced-response] {
   margin-left: calc(-1 * var(--ws-enhanced-axis));
 }
-[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-has-gutter][data-ws-enhanced-overhang]
   .ws-enhanced-toggle-row {
   margin-left: 0;
 }
 @container (max-width: 24rem) {
-  [data-ws-post-turn][data-ws-has-enhanced-response] .ws-enhanced-toggle-row {
+  [data-ws-post-turn][data-ws-has-enhanced-response][data-ws-has-gutter]
+    .ws-enhanced-toggle-row {
     margin-left: 0;
   }
   [data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
@@ -430,10 +393,6 @@
   .ws-enhanced-header {
     margin-left: 0;
   }
-  .ws-enhanced-header[data-has-body][data-body-opens-with-rule="head"] {
-    border-bottom-width: 1px;
-    padding-bottom: 1rem;
-  }
   [data-ws-enhanced-response] .ws-enhanced-body > :not([data-enhanced-gutter]) {
     margin-left: 0;
   }
@@ -441,23 +400,11 @@
     margin-left: 0;
   }
   [data-ws-enhanced-response] .ws-enhanced-head {
-    display: block;
-  }
-  [data-ws-enhanced-response] .ws-enhanced-head > .ws-t-h2 {
+    margin-left: 0;
     margin-bottom: var(--ws-space-2);
-    text-align: start;
   }
-  [data-ws-enhanced-response] .ws-enhanced-head-rule {
-    display: none;
-  }
-  [data-ws-enhanced-response] .ws-enhanced-gutter-section {
-    display: block;
-  }
-  [data-ws-enhanced-response]
-    .ws-enhanced-gutter-section
-    > .ws-enhanced-gutter-title {
+  [data-ws-enhanced-response] .ws-enhanced-section-title {
     margin-bottom: var(--ws-space-1-5);
-    text-align: start;
   }
   [data-ws-enhanced-response] [data-doc-rows] .ws-kv {
     grid-template-columns: minmax(0, 1fr);

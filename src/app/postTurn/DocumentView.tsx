@@ -755,11 +755,9 @@ function wrapWithRowDiff(
 function Rows({
   block,
   path,
-  leadingHeadRule = false,
 }: {
   block: Extract<EnhancedResponseModule, { type: "rows" }>;
   path: string;
-  leadingHeadRule?: boolean;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   return (
@@ -771,14 +769,9 @@ function Rows({
     >
       {block.title ? (
         <div className="ws-enhanced-head">
-          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <h4 className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
             <Rich text={block.title} />
-          </p>
-          <span
-            data-leading-rule={leadingHeadRule ? "" : undefined}
-            className="ws-enhanced-head-rule"
-            aria-hidden="true"
-          />
+          </h4>
         </div>
       ) : null}
       <KeyValueList labelAlign="end" className="ws-t-detail">
@@ -891,16 +884,11 @@ function LinksBlock({
     );
   };
   return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-links=""
-      data-enhanced-gutter={block.title ? "" : undefined}
-      className={`min-w-0${block.title ? " ws-enhanced-gutter-section" : ""}`}
-    >
+    <div {...{ [PATH]: path }} data-doc-links="" className="min-w-0">
       {block.title ? (
-        <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <h4 className="ws-enhanced-section-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
           <Rich text={block.title} />
-        </p>
+        </h4>
       ) : null}
       <ul
         aria-label={block.title ? plainText(block.title) : "Links"}
@@ -1112,16 +1100,11 @@ function ListModule({
   const interactions = useContext(DocumentInteractionsContext);
   const List = mod.ordered ? "ol" : "ul";
   return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-list=""
-      data-enhanced-gutter={mod.title ? "" : undefined}
-      className={`min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
-    >
+    <div {...{ [PATH]: path }} data-doc-list="" className="min-w-0">
       {mod.title ? (
-        <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <h4 className="ws-enhanced-section-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
-        </p>
+        </h4>
       ) : null}
       <List
         className={`m-0 min-w-0 max-w-[58ch] space-y-2 pl-4 text-foreground marker:text-muted-foreground ${
@@ -1182,14 +1165,9 @@ function ProseModule({
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-prose=""
-      data-enhanced-gutter={mod.title ? "" : undefined}
-      className={`ws-enhanced-prose min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
-    >
+    <div {...{ [PATH]: path }} data-doc-prose="" className="min-w-0">
       {mod.title ? (
-        <h4 className="ws-enhanced-gutter-title ws-enhanced-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <h4 className="ws-enhanced-section-title ws-enhanced-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </h4>
       ) : null}
@@ -1798,14 +1776,10 @@ function FindingSectionView({
   section,
   path,
   first,
-  hideHeadRule = false,
-  leadingHeadRule = false,
 }: {
   section: FindingSection;
   path: string;
   first: boolean;
-  hideHeadRule?: boolean;
-  leadingHeadRule?: boolean;
 }) {
   const [expandAll, setExpandAll] = useState<boolean | null>(null);
   const titleText = section.title ? plainText(section.title) : "";
@@ -1838,7 +1812,7 @@ function FindingSectionView({
       {section.title || groups.length > 1 ? (
         <div className="ws-enhanced-head">
           {section.title ? (
-            <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <h4 className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
               {severityTone ? (
                 <span
                   aria-hidden="true"
@@ -1846,30 +1820,21 @@ function FindingSectionView({
                 />
               ) : null}
               <Rich text={section.title} />
-            </p>
+            </h4>
           ) : (
             <span />
           )}
-          <div className="flex min-w-0 items-center gap-3">
-            {hideHeadRule ? null : (
-              <span
-                data-leading-rule={leadingHeadRule ? "" : undefined}
-                className="ws-enhanced-head-rule flex-1"
-                aria-hidden="true"
-              />
-            )}
-            {groups.length > 1 ? (
-              <button
-                type="button"
-                aria-expanded={expandAll === true}
-                data-doc-findings-toggle-all=""
-                onClick={() => setExpandAll((prev) => !(prev === true))}
-                className="ws-t-control mb-1 ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors duration-150 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {expandAll === true ? "Collapse all" : "Expand all"}
-              </button>
-            ) : null}
-          </div>
+          {groups.length > 1 ? (
+            <button
+              type="button"
+              aria-expanded={expandAll === true}
+              data-doc-findings-toggle-all=""
+              onClick={() => setExpandAll((prev) => !(prev === true))}
+              className="ws-t-control ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors duration-150 hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              {expandAll === true ? "Collapse all" : "Expand all"}
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className="ws-layout-container w-full">
@@ -2043,37 +2008,61 @@ function hasSeverityDistribution(
   return nonZeroBuckets >= 2;
 }
 
-type LeadingBodyRule = "distribution" | "head" | null;
-
-function leadingBodyRule(
-  modules: readonly EnhancedResponseModule[],
-): LeadingBodyRule {
-  const first = modules[0];
-  if (!first) return null;
-  if (first.type === "rows") {
-    return first.title ? "head" : null;
-  }
-  if (first.type === "findings") {
-    if (hasSeverityDistribution(first.distribution)) return "distribution";
-    const firstSection = first.sections[0];
-    if (
-      firstSection &&
-      (firstSection.title || (firstSection.groups?.length ?? 0) > 1)
-    ) {
-      return "head";
+/**
+ * True when an enhanced response has any per-row labels rendered in the left
+ * overhang gutter (`rows` keys or `findings` item labels/numbers). Section and
+ * module headings sit inline on the main column spine, so documents without
+ * gutter rows occupy the full prose column width with no empty left margin.
+ */
+export function enhancedResponseHasGutterLabels(
+  document: EnhancedResponseDocument,
+): boolean {
+  for (const mod of document.modules) {
+    if (mod.type === "rows" && mod.items.length > 0) return true;
+    if (mod.type === "findings") {
+      for (const section of mod.sections) {
+        const rawItems = section.items ?? [];
+        if (rawItems.length === 0) continue;
+        const hasNonFixed = rawItems.some((item) => item.kind !== "fixed");
+        const primaryItems = hasNonFixed
+          ? rawItems.filter((item) => item.kind !== "fixed")
+          : rawItems;
+        const settledFixed = hasNonFixed
+          ? rawItems.filter((item) => item.kind === "fixed")
+          : [];
+        if (settledFixed.length > 0) return true;
+        const titleText = section.title ? plainText(section.title) : "";
+        if (
+          primaryItems.length > 0 &&
+          resolveFindingRail(
+            primaryItems,
+            Boolean(section.ordered),
+            titleText,
+          ) !== "none"
+        ) {
+          return true;
+        }
+      }
     }
   }
-  return null;
+  return false;
+}
+
+function bodyOpensWithDistribution(
+  modules: readonly EnhancedResponseModule[],
+): boolean {
+  const first = modules[0];
+  return Boolean(
+    first?.type === "findings" && hasSeverityDistribution(first.distribution),
+  );
 }
 
 function FindingsModule({
   mod,
   path,
-  leadingHeadRule = false,
 }: {
   mod: FindingsEnhancedResponseModule;
   path: string;
-  leadingHeadRule?: boolean;
 }) {
   const dist = mod.distribution;
   const showDistribution = hasSeverityDistribution(dist);
@@ -2119,8 +2108,6 @@ function FindingsModule({
           section={section}
           path={`${path}.sections[${i}]`}
           first={i === 0}
-          hideHeadRule={i === 0 && showDistribution}
-          leadingHeadRule={i === 0 && !showDistribution && leadingHeadRule}
         />
       ))}
       {mod.appendices?.length ? (
@@ -2243,13 +2230,11 @@ function ComparisonModule({
     <figure
       {...{ [PATH]: path }}
       data-doc-comparison=""
-      data-enhanced-gutter={mod.title ? "" : undefined}
-      data-gutter-align={mod.title ? "start" : undefined}
-      className={`m-0 min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
+      className="m-0 min-w-0"
     >
       {mod.title ? (
-        <figcaption className="ws-enhanced-gutter-title m-0">
-          <span className="ws-t-h2 block text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <figcaption className="ws-enhanced-section-title m-0">
+          <span className="ws-t-h2 block text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
             <Rich text={mod.title} />
           </span>
         </figcaption>
@@ -2345,15 +2330,10 @@ function ReviewModule({
   path: string;
 }) {
   return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-review=""
-      data-enhanced-gutter=""
-      className="ws-t-body ws-enhanced-gutter-section min-w-0"
-    >
-      <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+    <div {...{ [PATH]: path }} data-doc-review="" className="ws-t-body min-w-0">
+      <h4 className="ws-enhanced-section-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
         {mod.title ? <Rich text={mod.title} /> : "Review"}
-      </p>
+      </h4>
       <ol className="ws-enhanced-steps m-0 min-w-0 max-w-(--ws-measure-prose) list-decimal space-y-1.5 pl-4 text-foreground marker:tabular-nums marker:text-muted-foreground">
         {mod.items.map((step, i) => (
           <li
@@ -2471,10 +2451,9 @@ function DecisionsModule({
     <div
       {...{ [PATH]: path }}
       data-doc-decisions=""
-      data-enhanced-gutter=""
-      className="ws-enhanced-decisions ws-enhanced-gutter-section min-w-0"
+      className="ws-enhanced-decisions min-w-0"
     >
-      <h4 className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+      <h4 className="ws-enhanced-section-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
         {mod.title ? <Rich text={mod.title} /> : "Decisions"}
       </h4>
       <div className="flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-4">
@@ -3215,14 +3194,12 @@ function ImagesModule({
       ref={rootRef}
       {...{ [PATH]: path }}
       data-doc-images=""
-      data-enhanced-gutter={mod.title ? "" : undefined}
-      data-gutter-align={mod.title ? "start" : undefined}
-      className={`min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
+      className="min-w-0"
     >
       {mod.title ? (
-        <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <h4 className="ws-enhanced-section-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
-        </p>
+        </h4>
       ) : null}
       <div className={`grid min-w-0 gap-2.5 ${gridClass}`}>
         {resolved.map((item, i) => {
@@ -4304,39 +4281,22 @@ function PullRequestModule({
 
 function EnhancedResponseModules({
   modules,
-  leadingRule = null,
 }: {
   modules: readonly EnhancedResponseModule[];
-  leadingRule?: LeadingBodyRule;
 }) {
   return (
     <>
       {modules.map((mod, i) => {
         const at = `modules[${i}]`;
-        const leadingHeadRule = i === 0 && leadingRule === "head";
         switch (mod.type) {
           case "prose":
             return <ProseModule key={i} mod={mod} path={at} />;
           case "rows":
-            return (
-              <Rows
-                key={i}
-                block={mod}
-                path={at}
-                leadingHeadRule={leadingHeadRule}
-              />
-            );
+            return <Rows key={i} block={mod} path={at} />;
           case "list":
             return <ListModule key={i} mod={mod} path={at} />;
           case "findings":
-            return (
-              <FindingsModule
-                key={i}
-                mod={mod}
-                path={at}
-                leadingHeadRule={leadingHeadRule}
-              />
-            );
+            return <FindingsModule key={i} mod={mod} path={at} />;
           case "checks":
             return <EnhancedResponseChecksModule key={i} mod={mod} path={at} />;
           case "comparison":
@@ -4506,13 +4466,18 @@ function EnhancedResponseView({
   const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
   const trailingCommits = interactions?.commitDisclosure?.("trailing") ?? null;
   const hasBody = document.modules.length > 0 || showArtifacts;
-  const bodyLeadingRule = hasBody ? leadingBodyRule(document.modules) : null;
+  const hasGutter = enhancedResponseHasGutterLabels(document);
+  const bodyLeadingRule =
+    hasBody && bodyOpensWithDistribution(document.modules)
+      ? "distribution"
+      : null;
   const hasTimestamp = isValidTimestamp(createdAt);
   const hasTopRule = Boolean(label || hasTimestamp);
   return (
     <section
       data-ws-document=""
       data-ws-enhanced-response=""
+      data-ws-has-gutter={hasGutter ? "" : undefined}
       data-ws-accented={accented ? "" : undefined}
       style={style}
       className="ws-t-body @container/doc min-w-0 text-foreground [overflow-wrap:anywhere]"
@@ -4582,10 +4547,7 @@ function EnhancedResponseView({
           data-doc-enhanced-body=""
           className="ws-enhanced-body pt-4"
         >
-          <EnhancedResponseModules
-            modules={document.modules}
-            leadingRule={bodyLeadingRule}
-          />
+          <EnhancedResponseModules modules={document.modules} />
           {trailingCommits}
           {showArtifacts && document.artifacts ? (
             <EnhancedResponseArtifactLinks artifacts={document.artifacts} />

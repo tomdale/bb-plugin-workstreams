@@ -1189,11 +1189,10 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const uBodyHeading = unlabeled.querySelector<HTMLElement>(
           "[data-doc-rows] .ws-t-h2",
         );
+        const uRowLabel =
+          unlabeled.querySelector<HTMLElement>("[data-doc-rows] dt");
         const uRowValue =
           unlabeled.querySelector<HTMLElement>("[data-doc-rows] dd");
-        const uLeadingRule = unlabeled.querySelector<HTMLElement>(
-          "[data-doc-rows] .ws-enhanced-head-rule[data-leading-rule]",
-        );
         const lHeader = labeled.querySelector<HTMLElement>(
           "[data-doc-enhanced-header]",
         );
@@ -1204,7 +1203,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "[data-doc-headline]",
         );
         const lBodyHeading = labeled.querySelector<HTMLElement>(
-          ".ws-enhanced-gutter-title, .ws-enhanced-head .ws-t-h2",
+          ".ws-enhanced-section-title, .ws-enhanced-head .ws-t-h2",
         );
         const lRule = labeled.querySelector<HTMLElement>(
           ".ws-enhanced-top-rule",
@@ -1213,8 +1212,8 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           !uHeader ||
           !uHeadline ||
           !uBodyHeading ||
+          !uRowLabel ||
           !uRowValue ||
-          !uLeadingRule ||
           !lHeader ||
           !lEyebrow ||
           !lHeadline ||
@@ -1233,13 +1232,11 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           unlabeledRightBorder: parseFloat(ucs.borderRightWidth),
           unlabeledBottomBorder: parseFloat(ucs.borderBottomWidth),
           unlabeledLeftBorder: parseFloat(ucs.borderLeftWidth),
-          unlabeledLeadingRuleHeight:
-            uLeadingRule.getBoundingClientRect().height,
-          unlabeledLeadingRuleWidth: uLeadingRule.getBoundingClientRect().width,
           borderRadius: ucs.borderRadius,
           enhancedResponseLeft: unlabeled.getBoundingClientRect().left,
           headlineLeft: uHeadline.getBoundingClientRect().left,
-          bodyHeadingRight: uBodyHeading.getBoundingClientRect().right,
+          bodyHeadingLeft: uBodyHeading.getBoundingClientRect().left,
+          rowLabelRight: uRowLabel.getBoundingClientRect().right,
           rowValueLeft: uRowValue.getBoundingClientRect().left,
           labeledTopBorder: parseFloat(lcs.borderTopWidth),
           labeledBottomBorder: parseFloat(lcs.borderBottomWidth),
@@ -1255,22 +1252,24 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(metrics!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       expect(metrics!.unlabeledTopBorder).toBe(2);
       expect(metrics!.unlabeledRightBorder).toBe(0);
-      // Titled leading rows supply the single divider via .ws-enhanced-head-rule.
-      expect(metrics!.unlabeledBottomBorder).toBe(0);
-      expect(metrics!.unlabeledLeadingRuleHeight).toBe(1);
-      expect(metrics!.unlabeledLeadingRuleWidth).toBeGreaterThan(20);
+      // Inline section headings preserve the masthead bottom divider.
+      expect(metrics!.unlabeledBottomBorder).toBe(1);
       expect(metrics!.unlabeledLeftBorder).toBe(0);
       expect(metrics!.borderRadius).toBe("0px");
-      // Margin gutter: masthead and row values share the 144px spine while the
-      // module heading hangs right-aligned in the 128px margin (16px gap).
+      // Margin gutter: masthead, inline section headings, and row values share
+      // the 144px spine while per-row labels hang right-aligned in the 128px
+      // margin (16px gap).
       expect(
         Math.abs(metrics!.headlineLeft - (metrics!.enhancedResponseLeft + 144)),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(metrics!.headlineLeft - metrics!.bodyHeadingLeft),
       ).toBeLessThanOrEqual(1);
       expect(
         Math.abs(metrics!.headlineLeft - metrics!.rowValueLeft),
       ).toBeLessThanOrEqual(1);
       expect(
-        Math.abs(metrics!.headlineLeft - (metrics!.bodyHeadingRight + 16)),
+        Math.abs(metrics!.headlineLeft - (metrics!.rowLabelRight + 16)),
       ).toBeLessThanOrEqual(1);
       expect(metrics!.labeledTopBorder).toBe(0);
       expect(metrics!.labeledBottomBorder).toBe(1);
@@ -1367,10 +1366,10 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       });
       expect(result).not.toBeNull();
       expect(result!.unlabeled.withDivider.borderTopWidth).toBe(0);
-      expect(result!.unlabeled.withDivider.borderBottomWidth).toBe(0);
+      expect(result!.unlabeled.withDivider.borderBottomWidth).toBe(1);
       expect(result!.unlabeled.withDivider.marginTop).toBe(0);
       expect(result!.unlabeled.withoutDivider.borderTopWidth).toBe(2);
-      expect(result!.unlabeled.withoutDivider.borderBottomWidth).toBe(0);
+      expect(result!.unlabeled.withoutDivider.borderBottomWidth).toBe(1);
       expect(result!.unlabeled.withoutDivider.marginTop).toBe(16);
       expect(result!.labeled.withDivider.topRuleDisplay).toBe("none");
       expect(result!.labeled.withDivider.borderBottomWidth).toBe(1);
@@ -1659,9 +1658,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           const header = group.querySelector<HTMLElement>(
             "[data-doc-enhanced-header]",
           );
-          const prose = group.querySelector<HTMLElement>(
-            "[data-doc-prose][data-enhanced-gutter]",
-          );
+          const prose = group.querySelector<HTMLElement>("[data-doc-prose]");
           const title = prose?.querySelector<HTMLElement>(
             ".ws-enhanced-prose-title",
           );
@@ -1676,8 +1673,6 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           return {
             headerLeft: Math.round(h.left),
             titleLeft: Math.round(t.left),
-            titleRight: Math.round(t.right),
-            titleTop: Math.round(t.top),
             titleBottom: Math.round(t.bottom),
             bodyLeft: Math.round(b.left),
             bodyTop: Math.round(b.top),
@@ -1691,13 +1686,15 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       });
 
       expect(layout.wide).not.toBeNull();
-      expect(layout.wide!.titleRight).toBeLessThan(layout.wide!.bodyLeft);
+      expect(layout.wide!.titleBottom).toBeLessThanOrEqual(
+        layout.wide!.bodyTop,
+      );
+      expect(
+        Math.abs(layout.wide!.titleLeft - layout.wide!.headerLeft),
+      ).toBeLessThanOrEqual(1);
       expect(
         Math.abs(layout.wide!.bodyLeft - layout.wide!.headerLeft),
       ).toBeLessThanOrEqual(1);
-      expect(
-        Math.abs(layout.wide!.titleTop - layout.wide!.bodyTop),
-      ).toBeLessThanOrEqual(4);
       expect(layout.wide!.overflow).toBe(0);
 
       expect(layout.narrow).not.toBeNull();
@@ -1713,14 +1710,11 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "top-aligns titled list, comparison, and image enhanced response sections with their bodies and stacks them when narrow",
+    "renders titled list, comparison, image, and review enhanced response sections with inline headings aligned to their bodies",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${server.url}#enhanced-response`);
-      await page
-        .locator("[data-doc-list][data-enhanced-gutter]")
-        .first()
-        .waitFor();
+      await page.locator("[data-doc-list]").first().waitFor();
 
       const measureAll = () =>
         page.evaluate(() => {
@@ -1731,26 +1725,22 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           }> = [
             {
               name: "list",
-              rootSel:
-                "[data-ws-enhanced-response] [data-doc-list][data-enhanced-gutter]",
+              rootSel: "[data-ws-enhanced-response] [data-doc-list]",
               bodySel: "ul, ol",
             },
             {
               name: "comparison",
-              rootSel:
-                "[data-ws-enhanced-response] [data-doc-comparison][data-enhanced-gutter]",
+              rootSel: "[data-ws-enhanced-response] [data-doc-comparison]",
               bodySel: "[data-doc-scroll]",
             },
             {
               name: "images",
-              rootSel:
-                "[data-ws-enhanced-response] [data-doc-images][data-enhanced-gutter]",
+              rootSel: "[data-ws-enhanced-response] [data-doc-images]",
               bodySel: ".grid",
             },
             {
               name: "review",
-              rootSel:
-                "[data-ws-enhanced-response] [data-doc-review][data-enhanced-gutter]",
+              rootSel: "[data-ws-enhanced-response] [data-doc-review]",
               bodySel: "ol.ws-enhanced-steps",
             },
           ];
@@ -1763,7 +1753,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
               "[data-doc-enhanced-header]",
             );
             const title = root?.querySelector<HTMLElement>(
-              ".ws-enhanced-gutter-title",
+              ".ws-enhanced-section-title",
             );
             const body = root?.querySelector<HTMLElement>(bodySel);
             if (!root || !header || !title || !body) {
@@ -1778,8 +1768,6 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
               found: true as const,
               headerLeft: Math.round(h.left),
               titleLeft: Math.round(t.left),
-              titleRight: Math.round(t.right),
-              titleTop: Math.round(t.top),
               titleBottom: Math.round(t.bottom),
               bodyLeft: Math.round(b.left),
               bodyTop: Math.round(b.top),
@@ -1792,21 +1780,22 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       for (const m of wide) {
         expect(m.found, `${m.name} section missing`).toBe(true);
         if (!m.found) continue;
-        expect(m.titleRight, `${m.name} title right of body`).toBeLessThan(
-          m.bodyLeft,
-        );
+        expect(
+          m.titleBottom,
+          `${m.name} inline title above body`,
+        ).toBeLessThanOrEqual(m.bodyTop);
+        expect(
+          Math.abs(m.titleLeft - m.headerLeft),
+          `${m.name} title spine`,
+        ).toBeLessThanOrEqual(1);
         expect(
           Math.abs(m.bodyLeft - m.headerLeft),
           `${m.name} body spine`,
         ).toBeLessThanOrEqual(1);
-        expect(
-          Math.abs(m.titleTop - m.bodyTop),
-          `${m.name} title/body top alignment`,
-        ).toBeLessThanOrEqual(4);
         expect(m.overflow, `${m.name} overflow`).toBe(0);
       }
 
-      // Narrow container width (<= 24rem) stacks titles above their bodies.
+      // Narrow container width (<= 24rem) keeps titles flush-left above their bodies.
       await page.setViewportSize({ width: 360, height: 1000 });
       const narrow = await measureAll();
       for (const m of narrow) {
@@ -1827,26 +1816,29 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "overhangs enhanced response margin headings left of the column edge when data-ws-enhanced-overhang is set",
+    "overhangs per-row finding labels left of the column edge while keeping primary section headers inline",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${server.url}#enhanced-response`);
-      await page
-        .locator("[data-doc-list][data-enhanced-gutter]")
-        .first()
-        .waitFor();
+      await page.locator("[data-doc-finding-label]").first().waitFor();
 
       const overhang = await page.evaluate(() => {
-        const list = document.querySelector<HTMLElement>(
-          "[data-ws-enhanced-response] [data-doc-list][data-enhanced-gutter]",
+        const label = document.querySelector<HTMLElement>(
+          "[data-ws-enhanced-response] [data-doc-finding-label]",
         );
-        const brief = list?.closest<HTMLElement>("[data-ws-enhanced-response]");
-        if (!list || !brief || !brief.parentElement) return null;
+        const brief = label?.closest<HTMLElement>(
+          "[data-ws-enhanced-response]",
+        );
+        const section = label?.closest<HTMLElement>(
+          "[data-doc-finding-section]",
+        );
+        if (!label || !brief || !section || !brief.parentElement) return null;
 
         // Wrap the brief inside a simulated centered post-turn column with wide overhang enabled.
         const host = document.createElement("div");
         host.setAttribute("data-ws-post-turn", "");
         host.setAttribute("data-ws-has-enhanced-response", "");
+        host.setAttribute("data-ws-has-gutter", "");
         host.setAttribute("data-ws-enhanced-overhang", "");
         host.style.setProperty("--ws-enhanced-margin", "224px");
         host.style.width = "712px";
@@ -1857,47 +1849,57 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const header = brief.querySelector<HTMLElement>(
           "[data-doc-enhanced-header]",
         );
-        const title = list.querySelector<HTMLElement>(
-          ".ws-enhanced-gutter-title",
+        const sectionHeading = section.querySelector<HTMLElement>(
+          ".ws-enhanced-head .ws-t-h2",
         );
-        const body = list.querySelector<HTMLElement>("ul, ol");
-        if (!header || !title || !body) return null;
+        const summary = label
+          .closest(".ws-finding-row")
+          ?.querySelector<HTMLElement>(".ws-enhanced-finding-summary");
+        if (!header || !sectionHeading || !summary) return null;
 
         const hostRect = host.getBoundingClientRect();
         const headerRect = header.getBoundingClientRect();
-        const titleRect = title.getBoundingClientRect();
-        const bodyRect = body.getBoundingClientRect();
+        const headingRect = sectionHeading.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        const summaryRect = summary.getBoundingClientRect();
         return {
           hostLeft: Math.round(hostRect.left),
           hostRight: Math.round(hostRect.right),
           headerLeft: Math.round(headerRect.left),
           headerRight: Math.round(headerRect.right),
-          titleLeft: Math.round(titleRect.left),
-          titleRight: Math.round(titleRect.right),
-          titleWidth: Math.round(titleRect.width),
-          titleTop: Math.round(titleRect.top),
-          bodyLeft: Math.round(bodyRect.left),
-          bodyTop: Math.round(bodyRect.top),
+          headingLeft: Math.round(headingRect.left),
+          headingBottom: Math.round(headingRect.bottom),
+          labelLeft: Math.round(labelRect.left),
+          labelRight: Math.round(labelRect.right),
+          labelWidth: Math.round(labelRect.width),
+          labelTop: Math.round(labelRect.top),
+          summaryLeft: Math.round(summaryRect.left),
+          summaryTop: Math.round(summaryRect.top),
         };
       });
 
       expect(overhang).not.toBeNull();
-      // Header and body align flush with the centered column's left edge.
+      // Header, inline section heading, and finding summary align flush with the centered column's left edge.
       expect(
         Math.abs(overhang!.headerLeft - overhang!.hostLeft),
       ).toBeLessThanOrEqual(1);
       expect(
-        Math.abs(overhang!.bodyLeft - overhang!.hostLeft),
+        Math.abs(overhang!.headingLeft - overhang!.hostLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(overhang!.summaryLeft - overhang!.hostLeft),
       ).toBeLessThanOrEqual(1);
       expect(
         Math.abs(overhang!.headerRight - overhang!.hostRight),
       ).toBeLessThanOrEqual(1);
-      // Widened gutter heading overhangs 224px into the left margin outside the column.
-      expect(overhang!.titleWidth).toBe(224);
-      expect(overhang!.titleRight).toBeLessThan(overhang!.hostLeft);
-      expect(overhang!.titleLeft).toBeLessThan(overhang!.hostLeft);
+      // Inline section header sits above the finding row.
+      expect(overhang!.headingBottom).toBeLessThanOrEqual(overhang!.summaryTop);
+      // Per-row finding label overhangs 224px into the left margin outside the column, aligned with its summary.
+      expect(overhang!.labelWidth).toBe(224);
+      expect(overhang!.labelRight).toBeLessThan(overhang!.hostLeft);
+      expect(overhang!.labelLeft).toBeLessThan(overhang!.hostLeft);
       expect(
-        Math.abs(overhang!.titleTop - overhang!.bodyTop),
+        Math.abs(overhang!.labelTop - overhang!.summaryTop),
       ).toBeLessThanOrEqual(4);
     },
     60_000,
@@ -1980,22 +1982,11 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const distBar = audit.querySelector<HTMLElement>(
           "[data-doc-finding-distribution]",
         )!;
-        const sections = audit.querySelectorAll<HTMLElement>(
-          "[data-doc-finding-section]",
-        );
-        const sec0Rule = sections[0]?.querySelector(".ws-enhanced-head-rule");
-        const sec1Rule = sections[1]?.querySelector<HTMLElement>(
-          ".ws-enhanced-head-rule",
-        );
-
         const rowsHeader = rowsDoc.querySelector<HTMLElement>(
           "[data-doc-enhanced-header]",
         )!;
-        const rowsRule = rowsDoc.querySelector<HTMLElement>(
-          "[data-doc-rows] .ws-enhanced-head-rule[data-leading-rule]",
-        );
 
-        // Measure narrow container fallback (<= 24rem) where .ws-enhanced-head-rule hides.
+        // Measure narrow container fallback (<= 24rem).
         const narrowHost = document.createElement("div");
         narrowHost.style.width = "320px";
         const narrowRows = rowsDoc.cloneNode(true) as HTMLElement;
@@ -2005,9 +1996,6 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const narrowRowsHeader = narrowRows.querySelector<HTMLElement>(
           "[data-doc-enhanced-header]",
         )!;
-        const narrowRowsRule = narrowRows.querySelector<HTMLElement>(
-          "[data-doc-rows] .ws-enhanced-head-rule",
-        )!;
         const narrowAuditHeader = narrowAudit.querySelector<HTMLElement>(
           "[data-doc-enhanced-header]",
         )!;
@@ -2015,7 +2003,6 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           rowsHeaderBottom: parseFloat(
             getComputedStyle(narrowRowsHeader).borderBottomWidth,
           ),
-          rowsRuleDisplay: getComputedStyle(narrowRowsRule).display,
           auditHeaderBottom: parseFloat(
             getComputedStyle(narrowAuditHeader).borderBottomWidth,
           ),
@@ -2027,16 +2014,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
             getComputedStyle(auditHeader).borderBottomWidth,
           ),
           distHeight: distBar.getBoundingClientRect().height,
-          sec0HasRule: Boolean(sec0Rule),
-          sec1RuleHeight: sec1Rule
-            ? sec1Rule.getBoundingClientRect().height
-            : 0,
           rowsHeaderBottom: parseFloat(
             getComputedStyle(rowsHeader).borderBottomWidth,
           ),
-          rowsRuleHeight: rowsRule
-            ? rowsRule.getBoundingClientRect().height
-            : 0,
           narrow,
         };
       });
@@ -2044,11 +2024,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(desktop).not.toBeNull();
       expect(desktop!.auditHeaderBottom).toBe(0);
       expect(desktop!.distHeight).toBe(3);
-      expect(desktop!.sec0HasRule).toBe(false);
-      expect(desktop!.sec1RuleHeight).toBe(1);
-      expect(desktop!.rowsHeaderBottom).toBe(0);
-      expect(desktop!.rowsRuleHeight).toBe(1);
-      expect(desktop!.narrow.rowsRuleDisplay).toBe("none");
+      expect(desktop!.rowsHeaderBottom).toBe(1);
       expect(desktop!.narrow.rowsHeaderBottom).toBe(1);
       expect(desktop!.narrow.auditHeaderBottom).toBe(0);
     },

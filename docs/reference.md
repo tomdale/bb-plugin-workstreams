@@ -1125,7 +1125,7 @@ In Presenter mode:
   headline, with a hairline divider before any body sections. When the thread
   belongs to a workstream, the header and modules use that workstream's
   calculated OKLCH accent tint ladder (`--ws-accent` for the headline,
-  `--ws-accent-muted` for margin section headings, `--ws-accent-eyebrow` for the
+  `--ws-accent-muted` for inline section headings, `--ws-accent-eyebrow` for the
   eyebrow, `--ws-accent-rule` for the top rule, `--ws-accent-hairline` for the
   bottom divider, and `--ws-accent-surface` for recommended table rows). When
   BB's unread **New** divider sits immediately above the enhanced response's
