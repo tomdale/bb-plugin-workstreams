@@ -691,18 +691,23 @@ describe("interactive spans and structured modules", () => {
           },
           {
             type: "links",
-            items: [
-              {
-                label: "x".repeat(ENHANCED_RESPONSE_LIMITS.linkLabel + 1),
+            items: Array.from(
+              { length: ENHANCED_RESPONSE_LIMITS.links + 1 },
+              (_, i) => ({
+                label:
+                  i === 0
+                    ? "x".repeat(ENHANCED_RESPONSE_LIMITS.linkLabel + 1)
+                    : `Link ${i + 1}`,
                 url: "https://example.com",
-              },
-            ],
+              }),
+            ),
           },
           { type: "excerpt", format: "code", label: "Out", code: "   " },
         ],
       }).map((issue) => issue.path),
     ).toEqual([
       "modules[0].items[0].label",
+      "modules[1].items",
       "modules[1].items[0].label",
       "modules[2].code",
     ]);

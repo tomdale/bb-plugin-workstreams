@@ -134,7 +134,7 @@ export const ENHANCED_RESPONSE_LIMITS = {
   decisionOptionLabel: 140,
   decisionOptionDescription: 500,
   decisionReplyText: 500,
-  links: 12,
+  links: 32,
   images: 6,
   imageCaption: 120,
   imageAlt: 320,

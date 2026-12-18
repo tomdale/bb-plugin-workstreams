@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ENHANCED_RESPONSE_LIMITS } from "../../src/domain/postTurn/document.ts";
 import {
   INLINE_COMPONENT_LANGUAGES,
   inlineComponentLabel,
@@ -144,6 +145,51 @@ describe("parseInlineComponent", () => {
       }),
     );
     expect(links.ok).toBe(true);
+  });
+
+  it("accepts ws-links strips with more than 12 items up to ENHANCED_RESPONSE_LIMITS.links", () => {
+    const makeItems = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        label: `Artifact ${i + 1}`,
+        file: `/work/artifacts/item-${i + 1}.html`,
+      }));
+
+    const thirteen = parseInlineComponent(
+      "ws-links",
+      JSON.stringify({
+        title: "Artifacts & screenshots",
+        items: makeItems(13),
+      }),
+    );
+    expect(thirteen.ok).toBe(true);
+    if (thirteen.ok && thirteen.component.kind === "modules") {
+      const mod = thirteen.component.modules[0];
+      expect(mod?.type).toBe("links");
+      if (mod?.type === "links") {
+        expect(mod.items).toHaveLength(13);
+      }
+    }
+
+    const atCap = parseInlineComponent(
+      "ws-links",
+      JSON.stringify({
+        items: makeItems(ENHANCED_RESPONSE_LIMITS.links),
+      }),
+    );
+    expect(atCap.ok).toBe(true);
+
+    const overCap = parseInlineComponent(
+      "ws-links",
+      JSON.stringify({
+        items: makeItems(ENHANCED_RESPONSE_LIMITS.links + 1),
+      }),
+    );
+    expect(overCap.ok).toBe(false);
+    if (!overCap.ok) {
+      expect(overCap.error).toContain(
+        `Use at most ${ENHANCED_RESPONSE_LIMITS.links} links.`,
+      );
+    }
   });
 
   it("parses ws-decisions single-item shorthand and defaults replyText", () => {
