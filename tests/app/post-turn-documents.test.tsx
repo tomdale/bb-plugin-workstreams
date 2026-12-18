@@ -1333,6 +1333,43 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(rows[1]?.textContent).toContain("111/113 checks passed");
   });
 
+  it("folds passed CI checks with skipped monorepo jobs to CI passed while keeping counts on the row", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Draft ready",
+        headline: "All active checks passed",
+      },
+      lead: "Path-filtered jobs skipped as expected.",
+      modules: [
+        {
+          type: "checks",
+          scope: "CI",
+          items: [
+            {
+              name: "Active CI checks",
+              result: "passed",
+              totals: { passed: 49, failed: 0, skipped: 60 },
+              detail: "0 failed, 0 pending, and 60 skipped.",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-checks]")).not.toBeNull(),
+    );
+    const checks =
+      target.querySelector<HTMLDetailsElement>("[data-doc-checks]")!;
+    expect(checks.open).toBe(false);
+    expect(checks.querySelector("summary")?.textContent).toBe("CI passed");
+    expect(checks.querySelector("li")?.textContent).toContain("49 passed");
+    expect(checks.querySelector("li")?.textContent).toContain("60 skipped");
+  });
+
   it("renders a borderless Canvas brief with V1 stacked findings, before/after, single-encoding checks, and Discussion collapsed by default", async () => {
     const target = row(T1);
     const canvasEnhancedResponse = {

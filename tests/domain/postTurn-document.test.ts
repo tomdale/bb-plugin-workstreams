@@ -507,11 +507,26 @@ describe("checks summaries", () => {
 
   it("reports CI status without guessing the unit of a row or its totals", () => {
     const items = [
-      { name: "Build", result: "passed", totals: { passed: 42, skipped: 1 } },
+      {
+        name: "Active CI checks",
+        result: "passed",
+        totals: { passed: 49, failed: 0, skipped: 60 },
+      },
     ] as const;
-    expect(checksSummary(items, "CI")).toBe("CI reported skips");
+    // Skipped counts on a passed CI row (e.g. path-filtered monorepo jobs)
+    // fold to a clean pass; only row-level skipped checks report skips.
+    expect(checksSummary(items, "CI")).toBe("CI passed");
     expect(foldedTotals(items, "CI")).toBeNull();
-    expect(foldedTotals(items, "local")).toBe("1 test skipped");
+    expect(foldedTotals(items, "local")).toBe("60 tests skipped");
+    expect(
+      checksSummary(
+        [
+          { name: "Build", result: "passed" },
+          { name: "Integration", result: "skipped" },
+        ],
+        "CI",
+      ),
+    ).toBe("CI reported skips");
     expect(checksSummary([{ name: "Build", result: "passed" }], "CI")).toBe(
       "CI passed",
     );

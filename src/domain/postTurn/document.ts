@@ -2068,13 +2068,14 @@ export function checksSummary(
   qualifier?: string | null,
 ): string {
   const counts = checkCounts(items);
-  // A CI row can represent a whole PR, a job, or a test run.
+  // A CI row can represent a whole PR, a job, or a test run. Skipped counts
+  // inside a passed CI row routinely reflect path-filtered monorepo jobs, so
+  // only row-level `result: "skipped"` overrides a clean pass.
   if (qualifier?.toUpperCase() === "CI") {
     if (counts.failed) return "CI reported failures";
     if (counts.blocked) return "CI is blocked";
     if (counts.untested) return "CI verification incomplete";
-    if (counts.skipped || items.some((item) => item.totals?.skipped))
-      return "CI reported skips";
+    if (counts.skipped) return "CI reported skips";
     return "CI passed";
   }
   const total = items.length;
