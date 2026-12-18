@@ -3339,7 +3339,7 @@ function DisclosureExample() {
   return (
     <PrimitivePage
       file="Disclosure.tsx"
-      dir="src/app"
+      dir="src/app/"
       source={`import {
   Disclosure,
   DisclosureTrigger,
