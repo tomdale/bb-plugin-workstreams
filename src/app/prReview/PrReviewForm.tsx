@@ -386,7 +386,6 @@ export function PrReviewForm({
     onSubmitRef.current = onSubmit;
     holdRemainingRef.current = holdRemaining;
     eventEditRef.current = eventEdit;
-    summaryEditRef.current = summaryEdit;
     onStepChangeRef.current = onStepChange;
     inlineRef.current = isInline;
   });
@@ -676,7 +675,7 @@ export function PrReviewForm({
       const prevSummary = envelopeOf(
         sessionRef.current,
         eventEditRef.current,
-        summaryEdit,
+        summaryEditRef.current,
       ).summary;
       summaryEditRef.current = patch.summary;
       const emptyChanged =

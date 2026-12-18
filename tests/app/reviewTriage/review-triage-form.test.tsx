@@ -495,4 +495,98 @@ describe("ReviewTriageForm", () => {
     slot.lifecycle.unmount();
     expect(hasWorkstreamsInteraction(threadId)).toBe(false);
   });
+
+  it("preserves full Discuss note and Reply edits typed across parent session re-renders", () => {
+    const onSubmit = vi.fn();
+    const initialSession = makeSession();
+    const baseProps = {
+      session: initialSession,
+      submittable: true,
+      loadCode: vi.fn(async () => SAMPLE_CODE),
+      saveDraft: vi.fn(async () => undefined),
+      onSubmit,
+      onDismiss: vi.fn(),
+      busy: false,
+      defaultExpanded: true,
+    };
+
+    const view = renderSlot({ component: ReviewTriageForm }, baseProps);
+    const dialog = within(view.getByRole("dialog"));
+
+    // Open Discuss note and type character by character: the first char flips
+    // emptiness (updating React state), and later chars live only in draftsRef.
+    fireEvent.click(dialog.getByRole("button", { name: /^Discuss/i }));
+    const note = dialog.getByRole("textbox", {
+      name: "Note to the agent",
+    }) as HTMLTextAreaElement;
+    const fullNote = "I think we should pin the spec assertion here.";
+    for (let i = 1; i <= fullNote.length; i += 1) {
+      fireEvent.change(note, { target: { value: fullNote.slice(0, i) } });
+    }
+
+    // Simulate a debounced saveDraft RPC or store tick publishing a fresh
+    // session reference while typing is still in progress.
+    view.rerender(
+      <ReviewTriageForm
+        {...baseProps}
+        session={{ ...initialSession, updatedAt: initialSession.updatedAt + 1 }}
+      />,
+    );
+
+    fireEvent.click(dialog.getByRole("button", { name: "Send now" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: "discuss",
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            id: "flag-collision",
+            decision: "discuss",
+            feedback: fullNote,
+          }),
+        ]),
+      }),
+    );
+  });
+
+  it("preserves edited reply text across parent session re-renders before confirming", () => {
+    const onSubmit = vi.fn();
+    const initialSession = makeSession({
+      items: [makeSession().items[0]!],
+    });
+    const baseProps = {
+      session: initialSession,
+      submittable: true,
+      loadCode: vi.fn(async () => SAMPLE_CODE),
+      saveDraft: vi.fn(async () => undefined),
+      onSubmit,
+      onDismiss: vi.fn(),
+      busy: false,
+      defaultExpanded: true,
+    };
+
+    const view = renderSlot({ component: ReviewTriageForm }, baseProps);
+    const dialog = within(view.getByRole("dialog"));
+
+    fireEvent.click(dialog.getByText(/Renamed to/i));
+    const replyBox = dialog.getByRole("textbox", {
+      name: "Draft reply",
+    }) as HTMLTextAreaElement;
+    const fullReply = "Updated the flag name and added a regression test.";
+    fireEvent.change(replyBox, { target: { value: "U" } });
+    fireEvent.change(replyBox, { target: { value: fullReply } });
+
+    // Re-render with an updated session object before approving the reply.
+    view.rerender(
+      <ReviewTriageForm
+        {...baseProps}
+        session={{ ...initialSession, updatedAt: initialSession.updatedAt + 1 }}
+      />,
+    );
+
+    fireEvent.click(dialog.getByRole("button", { name: /Reply & resolve/i }));
+    fireEvent.click(
+      dialog.getAllByRole("button", { name: /Confirm decisions/i })[0]!,
+    );
+    expect(dialog.getByText(fullReply)).toBeTruthy();
+  });
 });

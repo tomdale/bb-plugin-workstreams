@@ -1283,4 +1283,44 @@ describe("PrReviewForm typing performance", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("preserves review summary edits across parent session re-renders", () => {
+    const base = props({
+      session: session([], {
+        summary: "",
+        envelope: { event: "COMMENT", summary: "" },
+        proposedEvent: "COMMENT",
+      }),
+    });
+    const view = renderSlot({ component: PrReviewForm }, base);
+    fireEvent.click(view.getByRole("radio", { name: "Write" }));
+    const summaryBox = view.getByLabelText(
+      "Review summary markdown",
+    ) as HTMLTextAreaElement;
+
+    const fullSummary = "Thanks for splitting the cache key refactor.";
+    for (let i = 1; i <= fullSummary.length; i += 1) {
+      fireEvent.change(summaryBox, {
+        target: { value: fullSummary.slice(0, i) },
+      });
+    }
+
+    // Re-render with an updated session object (as after debounced saveDraft).
+    view.rerender(
+      <PrReviewForm
+        {...base}
+        session={{ ...base.session, updatedAt: base.session.updatedAt + 1 }}
+      />,
+    );
+
+    vi.useFakeTimers();
+    fireEvent.click(view.getByRole("button", { name: "Post review" }));
+    act(() => vi.advanceTimersByTime(5_500));
+    expect(base.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: "submit",
+        review: expect.objectContaining({ body: fullSummary }),
+      }),
+    );
+  });
 });

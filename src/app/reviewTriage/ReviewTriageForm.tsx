@@ -348,10 +348,10 @@ export function ReviewTriageForm({
   const [drafts, setDrafts] = useState<Record<string, TriageItemDraft>>(() =>
     draftsFor(session),
   );
+  // Authoritative draft map across keystrokes: `patchDraftText` mutates this
+  // ref without re-rendering on every character, so never overwrite it from
+  // stale React `drafts` state inside a render/layout effect.
   const draftsRef = useRef(drafts);
-  useLayoutEffect(() => {
-    draftsRef.current = drafts;
-  });
 
   const [step, setStep] = useState<TriageStep>(() => {
     const first = firstUndecidedId(session, draftsFor(session));
@@ -399,6 +399,7 @@ export function ReviewTriageForm({
         session.items.map((item) => [item.id, item.revision]),
       );
       const nextDrafts = draftsFor(session);
+      draftsRef.current = nextDrafts;
       setDrafts(nextDrafts);
       const first = firstUndecidedId(session, nextDrafts);
       setStep(
@@ -424,7 +425,10 @@ export function ReviewTriageForm({
         changed = true;
       }
     }
-    if (changed) setDrafts(next);
+    if (changed) {
+      draftsRef.current = next;
+      setDrafts(next);
+    }
   }, [session]);
 
   useEffect(() => {
@@ -656,8 +660,9 @@ export function ReviewTriageForm({
   const decide = useCallback(
     (action: ReviewTriageAction, options?: { advance?: boolean }) => {
       if (!current || !currentDraft) return;
+      const latestDraft = draftsRef.current[current.id] ?? currentDraft;
       if (action === "reply") {
-        const problem = replyBlockedReason(session, current, currentDraft);
+        const problem = replyBlockedReason(session, current, latestDraft);
         if (problem) {
           setLocalError(problem);
           setReplyView("markdown");
@@ -680,6 +685,7 @@ export function ReviewTriageForm({
 
   const closeNote = useCallback(() => {
     if (!current) return;
+    setDrafts(draftsRef.current);
     setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
   }, [current]);
 
