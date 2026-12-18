@@ -44,6 +44,11 @@
  * 17. Bypass ratchets (shrinking allowlists): no new raw `role="alert"`
  *     outside `InlineError`/`Callout`, no new raw checkboxes, and no new direct
  *     `writeClipboard` imports outside `CopyButton`.
+ * 18. Animated disclosure ratchet: no direct `@/components/ui/collapsible`
+ *     imports outside `src/app/Disclosure.tsx`, no non-popup `aria-expanded`
+ *     disclosures in files lacking a shared animated primitive, and no
+ *     hand-rolled `{open ? <panel /> : null}` / `{open && <panel />}` bodies
+ *     paired with a same-scope `aria-expanded={open}` trigger.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, posix, relative, resolve } from "node:path";
@@ -860,6 +865,234 @@ const ALLOWED_RAW_CHECKBOX_FILES = new Set([
   "src/app/reviewTriage/ReplyEditor.tsx",
 ]);
 
+const RAW_COLLAPSIBLE_HOME = "src/app/Disclosure.tsx";
+
+const SHARED_DISCLOSURE_ANIMATION_RE =
+  /\b(?:AnimatedCollapse|AnimatedHeight|AnimatedClamp|AnimatedDetails|SpringCollapse|useSpringCollapse|useSpringList|FoldBody|DisclosureContent|disclosureOpenMs)\b/;
+
+const ANIMATED_BODY_TAGS = new Set([
+  "AnimatedCollapse",
+  "AnimatedHeight",
+  "AnimatedClamp",
+  "AnimatedDetails",
+  "SpringCollapse",
+  "FoldBody",
+  "DisclosureContent",
+]);
+
+/**
+ * Trigger-only or host-motion files whose `aria-expanded` button controls an
+ * animated container rendered by a parent component or host timeline motion.
+ */
+const TRIGGER_ONLY_DISCLOSURE_FILES = new Set([
+  "src/app/kits/cards/StepRail.tsx",
+  "src/app/sidebar/Row.tsx",
+  "src/app/home/HomeRow.tsx",
+  "src/app/primitives/PaginationControls.tsx",
+  "src/app/postTurn/PostTurnDocuments.tsx",
+]);
+
+function getJsxAttr(
+  attrs: ts.JsxAttributes,
+  name: string,
+): ts.JsxAttribute | undefined {
+  for (const prop of attrs.properties) {
+    if (ts.isJsxAttribute(prop) && prop.name.getText() === name) return prop;
+  }
+  return undefined;
+}
+
+function isPopupOrComboboxTrigger(attrs: ts.JsxAttributes): boolean {
+  if (getJsxAttr(attrs, "aria-haspopup")) return true;
+  const role = getJsxAttr(attrs, "role");
+  if (
+    role?.initializer &&
+    ts.isStringLiteral(role.initializer) &&
+    role.initializer.text === "combobox"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function unwrapParens(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+}
+
+function isNullishFalseExpr(expr: ts.Expression): boolean {
+  const inner = unwrapParens(expr);
+  return (
+    inner.kind === ts.SyntaxKind.NullKeyword ||
+    inner.kind === ts.SyntaxKind.FalseKeyword ||
+    (ts.isIdentifier(inner) && inner.text === "undefined")
+  );
+}
+
+function jsxRootTagName(expr: ts.Expression, sf: ts.SourceFile): string | null {
+  const inner = unwrapParens(expr);
+  if (ts.isJsxElement(inner)) return inner.openingElement.tagName.getText(sf);
+  if (ts.isJsxSelfClosingElement(inner)) return inner.tagName.getText(sf);
+  if (ts.isJsxFragment(inner)) return "<>";
+  return null;
+}
+
+function collectTriggerExpandedExprs(
+  node: ts.Node,
+  sf: ts.SourceFile,
+  maxDepth: number,
+  out: Set<string>,
+): void {
+  if (maxDepth < 0) return;
+  if (ts.isJsxElement(node)) {
+    const attrs = node.openingElement.attributes;
+    const attr = getJsxAttr(attrs, "aria-expanded");
+    if (
+      attr?.initializer &&
+      ts.isJsxExpression(attr.initializer) &&
+      attr.initializer.expression &&
+      !isPopupOrComboboxTrigger(attrs)
+    ) {
+      out.add(attr.initializer.expression.getText(sf).trim());
+    }
+    for (const child of node.children) {
+      collectTriggerExpandedExprs(child, sf, maxDepth - 1, out);
+    }
+    return;
+  }
+  if (ts.isJsxSelfClosingElement(node)) {
+    const attrs = node.attributes;
+    const attr = getJsxAttr(attrs, "aria-expanded");
+    if (
+      attr?.initializer &&
+      ts.isJsxExpression(attr.initializer) &&
+      attr.initializer.expression &&
+      !isPopupOrComboboxTrigger(attrs)
+    ) {
+      out.add(attr.initializer.expression.getText(sf).trim());
+    }
+  }
+}
+
+/**
+ * Rule 18: prevents new hand-rolled un-animated disclosures across `src/app/`.
+ */
+function lintAnimatedDisclosures(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+
+  if (file !== RAW_COLLAPSIBLE_HOME) {
+    for (const match of source.matchAll(
+      /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(["'])([^"'\n]*components\/ui\/collapsible(?:\.tsx?)?)\1/g,
+    )) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: "direct components/ui/collapsible import (use Disclosure / DisclosureTrigger / DisclosureContent from src/app/primitives)",
+        snippet: match[2]!,
+      });
+    }
+  }
+
+  if (!file.endsWith(".tsx")) return findings;
+
+  const sf = ts.createSourceFile(
+    file,
+    rawSource,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const lineOf = (node: ts.Node) =>
+    sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+  let firstNonPopupExpanded: { line: number; snippet: string } | null = null;
+
+  const checkContainerChildren = (children: ts.NodeArray<ts.JsxChild>) => {
+    const triggerExprs = new Set<string>();
+    for (const child of children) {
+      collectTriggerExpandedExprs(child, sf, 3, triggerExprs);
+    }
+    if (triggerExprs.size === 0) return;
+
+    for (const child of children) {
+      if (!ts.isJsxExpression(child) || !child.expression) continue;
+      const expr = unwrapParens(child.expression);
+      let condText: string | null = null;
+      let branch: ts.Expression | null = null;
+
+      if (
+        ts.isConditionalExpression(expr) &&
+        isNullishFalseExpr(expr.whenFalse)
+      ) {
+        condText = expr.condition.getText(sf).trim();
+        branch = expr.whenTrue;
+      } else if (
+        ts.isBinaryExpression(expr) &&
+        expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+      ) {
+        condText = expr.left.getText(sf).trim();
+        branch = expr.right;
+      }
+
+      if (!condText || !branch || !triggerExprs.has(condText)) continue;
+      const rootTag = jsxRootTagName(branch, sf);
+      if (!rootTag || ANIMATED_BODY_TAGS.has(rootTag)) continue;
+
+      findings.push({
+        file,
+        line: lineOf(expr),
+        rule: "hand-rolled un-animated disclosure body paired with aria-expanded (use Disclosure or wrap in AnimatedCollapse / SpringCollapse)",
+        snippet: `{${condText} ? <${rootTag}> : null}`,
+      });
+    }
+  };
+
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const expandedAttr = getJsxAttr(node.attributes, "aria-expanded");
+      if (expandedAttr && !isPopupOrComboboxTrigger(node.attributes)) {
+        if (!firstNonPopupExpanded) {
+          firstNonPopupExpanded = {
+            line: lineOf(expandedAttr),
+            snippet: expandedAttr.getText(sf),
+          };
+        }
+      }
+    }
+
+    if (ts.isJsxElement(node)) {
+      checkContainerChildren(node.children);
+    } else if (ts.isJsxFragment(node)) {
+      checkContainerChildren(node.children);
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+
+  if (
+    firstNonPopupExpanded &&
+    !SHARED_DISCLOSURE_ANIMATION_RE.test(source) &&
+    !TRIGGER_ONLY_DISCLOSURE_FILES.has(file)
+  ) {
+    const first = firstNonPopupExpanded as { line: number; snippet: string };
+    findings.push({
+      file,
+      line: first.line,
+      rule: "non-popup aria-expanded disclosure without shared animated primitive (use Disclosure, AnimatedCollapse, AnimatedHeight, AnimatedClamp, AnimatedDetails, or SpringCollapse)",
+      snippet: first.snippet,
+    });
+  }
+
+  return findings;
+}
+
 function assertWithShrinkingFileAllowlist(
   findings: readonly LintFinding[],
   allowlist: ReadonlySet<string>,
@@ -1008,6 +1241,17 @@ describe("BB UI and DOM safety lint", () => {
       ALLOWED_RAW_CHECKBOX_FILES,
     );
     expect(clipboardFindings.map(formatFinding)).toEqual([]);
+  });
+
+  it("forbids direct raw collapsible imports and hand-rolled un-animated disclosures across src/app", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, /\.tsx?$/)) {
+      const file = relative(ROOT, full);
+      findings.push(
+        ...lintAnimatedDisclosures(file, readFileSync(full, "utf8")),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
   });
 
   it("catches each kind of UI and safety violation", () => {
@@ -1182,6 +1426,48 @@ describe("BB UI and DOM safety lint", () => {
       '4:role="checkbox"',
       "1:writeClipboard",
     ]);
+
+    expect(
+      lintAnimatedDisclosures(
+        "src/app/Example.tsx",
+        [
+          'import { Collapsible } from "@/components/ui/collapsible";',
+          "function Bad({ open }: { open: boolean }) {",
+          "  return (",
+          "    <div>",
+          '      <button type="button" aria-expanded={open}>Toggle</button>',
+          "      {open ? <div>Unanimated body</div> : null}",
+          "    </div>",
+          "  );",
+          "}",
+        ].join("\n"),
+      ).map((f) => `${f.line}:${f.rule}`),
+    ).toEqual([
+      "1:direct components/ui/collapsible import (use Disclosure / DisclosureTrigger / DisclosureContent from src/app/primitives)",
+      "6:hand-rolled un-animated disclosure body paired with aria-expanded (use Disclosure or wrap in AnimatedCollapse / SpringCollapse)",
+      "5:non-popup aria-expanded disclosure without shared animated primitive (use Disclosure, AnimatedCollapse, AnimatedHeight, AnimatedClamp, AnimatedDetails, or SpringCollapse)",
+    ]);
+
+    expect(
+      lintAnimatedDisclosures(
+        "src/app/Example.tsx",
+        [
+          'import { AnimatedCollapse } from "./primitives/index.ts";',
+          "function Mixed({ a, b }: { a: boolean; b: boolean }) {",
+          "  return (",
+          "    <div>",
+          '      <button type="button" aria-expanded={a}>First</button>',
+          "      <AnimatedCollapse open={a}><div>Animated</div></AnimatedCollapse>",
+          "      <div>",
+          '        <button type="button" aria-expanded={b}>Second</button>',
+          "        {b && <section>Sneaky hand-rolled panel</section>}",
+          "      </div>",
+          "    </div>",
+          "  );",
+          "}",
+        ].join("\n"),
+      ).map((f) => `${f.line}:${f.snippet}`),
+    ).toEqual(["9:{b ? <section> : null}"]);
   });
 
   it("allows compliant controls, arrow-function props, iframes, and PopoverAnchor", () => {
@@ -1233,6 +1519,30 @@ describe("BB UI and DOM safety lint", () => {
       lintComponentLibraryRatchets(
         "src/app/primitives/SearchInput.tsx",
         '<input type="search" value={q} />;',
+      ),
+    ).toEqual([]);
+    expect(
+      lintAnimatedDisclosures(
+        "src/app/Disclosure.tsx",
+        'import { Collapsible } from "@/components/ui/collapsible";',
+      ),
+    ).toEqual([]);
+    expect(
+      lintAnimatedDisclosures(
+        "src/app/Example.tsx",
+        [
+          'import { AnimatedCollapse } from "./primitives/index.ts";',
+          "function Good({ open, menuOpen }: { open: boolean; menuOpen: boolean }) {",
+          "  return (",
+          "    <div>",
+          '      <button type="button" aria-haspopup="menu" aria-expanded={menuOpen}>Menu</button>',
+          "      {menuOpen ? <div>Popup</div> : null}",
+          '      <button type="button" aria-expanded={open}>Details</button>',
+          "      <AnimatedCollapse open={open}><div>Animated body</div></AnimatedCollapse>",
+          "    </div>",
+          "  );",
+          "}",
+        ].join("\n"),
       ),
     ).toEqual([]);
     expect(
