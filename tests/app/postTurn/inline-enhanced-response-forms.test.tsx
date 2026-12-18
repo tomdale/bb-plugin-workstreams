@@ -1436,4 +1436,205 @@ describe("inline forms inside enhanced responses", () => {
       document.querySelector('[data-ws-inline-form="pull_request_review"]'),
     ).toBeNull();
   });
+
+  it("caps inline card height to the visible thread content viewport and updates on resize", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const multiPayload: InteractionPayload = {
+      questions: [
+        {
+          id: "q0",
+          prompt: "Which batches should I archive?",
+          shortLabel: "Archive",
+          multiSelect: true,
+          allowFreeText: true,
+          artifacts: [
+            {
+              title: "Archive candidates",
+              format: "text",
+              content: "Line\n".repeat(40),
+            },
+          ],
+          options: [
+            { value: "q0o0", label: "Batch A" },
+            { value: "q0o1", label: "Batch B" },
+          ],
+        },
+        {
+          id: "q1",
+          prompt: "Close PR?",
+          shortLabel: "PR",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "q1o0", label: "Keep open" }],
+        },
+      ],
+    };
+
+    const observers: Array<{
+      callback: ResizeObserverCallback;
+      targets: Set<Element>;
+    }> = [];
+    class FakeResizeObserver {
+      private readonly entry: {
+        callback: ResizeObserverCallback;
+        targets: Set<Element>;
+      };
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: new Set() };
+        observers.push(this.entry);
+      }
+      observe(target: Element) {
+        this.entry.targets.add(target);
+      }
+      unobserve(target: Element) {
+        this.entry.targets.delete(target);
+      }
+      disconnect() {
+        this.entry.targets.clear();
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      writable: true,
+      value: 938,
+    });
+
+    let scrollerHeight = 894;
+    let footerHeight = 210;
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.classList.contains("thread-scrollbar")) {
+          return new DOMRect(0, 44, 780, scrollerHeight);
+        }
+        if (this.hasAttribute("data-scroll-footer")) {
+          return new DOMRect(
+            0,
+            44 + scrollerHeight - footerHeight,
+            780,
+            footerHeight,
+          );
+        }
+        if (
+          this.matches(
+            '[data-ws-inline-form="question"] .-mx-2.flex.min-h-0.flex-col',
+          )
+        ) {
+          return new DOMRect(0, 0, 680, 900);
+        }
+        if (this.matches('[data-ws-inline-form="question"] [role="tablist"]')) {
+          return new DOMRect(0, 0, 680, 38);
+        }
+        if (
+          this.matches('[data-ws-inline-form="question"] .-mx-4.-mb-3.mt-2')
+        ) {
+          return new DOMRect(0, 0, 680, 42);
+        }
+        if (this.style.left === "-9999px") {
+          return new DOMRect(0, 0, 680, 900);
+        }
+        return origGetRect.call(this);
+      },
+    );
+
+    try {
+      renderSlot(
+        { component: () => <ThreadHarness rowIds={[finalId]} /> },
+        {},
+        {
+          composer: {
+            scope: {
+              kind: "thread",
+              projectId: "proj_1",
+              environmentId: null,
+              threadId: THREAD,
+            },
+          },
+          sidebarThreads: {
+            threads: [sidebarThread(THREAD, { status: "idle" })],
+          },
+          rpc: {
+            presentations: () => ({
+              enabled: false,
+              items: [],
+            }),
+            question_pending: () => ({
+              id: "q_cap",
+              turnId: "t1",
+              recoverable: true,
+              hidden: false,
+              payload: multiPayload,
+            }),
+          },
+        },
+      );
+
+      const card = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>(
+          '[data-ws-inline-form="question"]',
+        );
+        expect(el).not.toBeNull();
+        return el!;
+      });
+
+      // Visible band = 894 - 210 = 684; minus 32px breathing room = 652px (jsdom chrome = 0).
+      expect(card.style.getPropertyValue("--ws-inline-card-max-h")).toBe(
+        "652px",
+      );
+
+      const body = card.querySelector<HTMLElement>(
+        ".-mx-2.flex.min-h-0.flex-col",
+      )!;
+      expect(body.className).toContain("overflow-y-auto");
+      // lockedBodyHeight is clamped to availableBodyHeight = 652 - 38 (tabs) - 42 (footer) = 572px.
+      expect(body.style.minHeight).toBe("572px");
+
+      // Growing the composer footer shrinks the card cap and re-clamps lockedBodyHeight.
+      footerHeight = 310;
+      const footer = document.querySelector<HTMLElement>(
+        "[data-scroll-footer]",
+      )!;
+      act(() => {
+        for (const observer of observers) {
+          if (observer.targets.has(footer)) {
+            observer.callback([], {} as ResizeObserver);
+          }
+        }
+      });
+      expect(card.style.getPropertyValue("--ws-inline-card-max-h")).toBe(
+        "552px",
+      );
+      expect(body.style.minHeight).toBe("472px");
+
+      // Shrinking the scroller also shrinks the cap, down to the minimum floor (160px).
+      scrollerHeight = 400;
+      const scroller =
+        document.querySelector<HTMLElement>(".thread-scrollbar")!;
+      act(() => {
+        for (const observer of observers) {
+          if (observer.targets.has(scroller)) {
+            observer.callback([], {} as ResizeObserver);
+          }
+        }
+      });
+      expect(card.style.getPropertyValue("--ws-inline-card-max-h")).toBe(
+        "160px",
+      );
+      expect(body.style.minHeight).toBe("80px");
+    } finally {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        writable: true,
+        value: origInnerHeight,
+      });
+      vi.unstubAllGlobals();
+    }
+  });
 });

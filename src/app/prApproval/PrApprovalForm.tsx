@@ -1052,7 +1052,7 @@ export function PrApprovalForm({
         "flex min-h-0 flex-col text-foreground",
         inDialog
           ? "h-full flex-1"
-          : "max-h-[min(34rem,max(16rem,calc(100dvh-21rem)))]",
+          : "max-h-[min(34rem,var(--ws-inline-card-max-h,max(16rem,calc(100dvh-21rem))))]",
       )}
     >
       {inDialog ? (

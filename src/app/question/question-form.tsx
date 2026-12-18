@@ -133,14 +133,50 @@ const MIN_MEASURE_WIDTH_PX = 160;
 const MAX_LOCKED_BODY_HEIGHT_PX = 720;
 const MAX_LOCKED_BODY_VIEWPORT_RATIO = 0.7;
 
-function clampLockedBodyHeight(height: number): number {
+function clampLockedBodyHeight(
+  height: number,
+  maxBodyHeight?: number | null,
+): number {
   if (!Number.isFinite(height) || height <= 0) return 0;
   const viewportCap =
     typeof window !== "undefined" && window.innerHeight > 0
       ? Math.round(window.innerHeight * MAX_LOCKED_BODY_VIEWPORT_RATIO)
       : MAX_LOCKED_BODY_HEIGHT_PX;
-  const cap = Math.min(MAX_LOCKED_BODY_HEIGHT_PX, viewportCap);
+  let cap = Math.min(MAX_LOCKED_BODY_HEIGHT_PX, viewportCap);
+  if (maxBodyHeight != null && Number.isFinite(maxBodyHeight)) {
+    cap = Math.min(cap, Math.max(0, maxBodyHeight));
+  }
   return Math.min(Math.ceil(height), Math.max(0, cap));
+}
+
+/**
+ * Computes the vertical room available for `bodyWrap` inside `form` when the
+ * card is capped to `maxHeightPx`, subtracting sibling tabs and footer strips
+ * (including their bleed margins).
+ */
+function measureAvailableBodyHeight(
+  form: HTMLElement | null,
+  bodyWrap: HTMLElement | null,
+  maxHeightPx: number | null | undefined,
+): number | null {
+  if (
+    maxHeightPx == null ||
+    !Number.isFinite(maxHeightPx) ||
+    maxHeightPx <= 0
+  ) {
+    return null;
+  }
+  if (!form || !bodyWrap) return Math.floor(maxHeightPx);
+  let chrome = 0;
+  for (const child of form.children) {
+    if (!(child instanceof HTMLElement) || child === bodyWrap) continue;
+    const rect = child.getBoundingClientRect().height || child.offsetHeight;
+    const style = getComputedStyle(child);
+    const mt = Number.parseFloat(style.marginTop) || 0;
+    const mb = Number.parseFloat(style.marginBottom) || 0;
+    chrome += rect + mt + mb;
+  }
+  return Math.max(0, Math.floor(maxHeightPx - chrome));
 }
 
 /**
@@ -170,6 +206,7 @@ function measureLiveBodyHeight(container: HTMLElement): number {
 function measureMaxQuestionHeight(
   container: HTMLElement,
   questions: readonly Question[],
+  maxBodyHeight?: number | null,
 ): number {
   const width = container.getBoundingClientRect().width;
   if (width < MIN_MEASURE_WIDTH_PX || questions.length <= 1) return 0;
@@ -240,7 +277,7 @@ function measureMaxQuestionHeight(
   } finally {
     probe.remove();
   }
-  return clampLockedBodyHeight(maxH);
+  return clampLockedBodyHeight(maxH, maxBodyHeight);
 }
 
 interface QuestionTabsProps {
@@ -698,7 +735,11 @@ function isEditableTarget(target: EventTarget): boolean {
  * overlays preserve the card tint without masking the whole scroll area: a
  * full-content mask makes every answer edit repaint through an offscreen pass.
  */
-function useScrollFade(ref: RefObject<HTMLElement | null>) {
+function useScrollFade(
+  ref: RefObject<HTMLElement | null>,
+  resetKey: number,
+  maxHeightPx?: number | null,
+) {
   const [edges, setEdges] = useState({ top: false, bottom: false });
   const update = useCallback(() => {
     const node = ref.current;
@@ -711,18 +752,32 @@ function useScrollFade(ref: RefObject<HTMLElement | null>) {
         : { top, bottom },
     );
   }, [ref]);
-  // Content height changes with the question and with the answer field.
-  // Measure once on mount; the observer below handles later size changes.
-  // Repeating these reads after every keystroke can force a full thread layout.
-  useEffect(update, [ref, update]);
+  // Content height changes with the active tab, viewport cap, and controls.
+  // Measure on mount, tab change, and viewport cap change; the observer below
+  // handles later size changes without reading geometry on every keystroke.
+  useEffect(update, [ref, update, resetKey, maxHeightPx]);
   useEffect(() => {
     const node = ref.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
     observer.observe(node);
-    for (const child of Array.from(node.children)) observer.observe(child);
+    const observeBoxChildren = (parent: Element) => {
+      for (const child of Array.from(parent.children)) {
+        // Unwrap `display: contents` wrappers (e.g. `<fieldset className="contents">`)
+        // because they do not generate a box for ResizeObserver.
+        if (
+          child instanceof HTMLElement &&
+          child.classList.contains("contents")
+        ) {
+          observeBoxChildren(child);
+        } else {
+          observer.observe(child);
+        }
+      }
+    };
+    observeBoxChildren(node);
     return () => observer.disconnect();
-  }, [ref, update]);
+  }, [ref, update, resetKey]);
   return { ...edges, onScroll: update };
 }
 
@@ -739,8 +794,10 @@ interface QuestionFormProps {
   onCancel: () => void;
   /** A failed submit or cancel, shown in the footer beside the buttons. */
   error?: string | null;
-  /** Inline flows at full height in the timeline; docked caps height for card shells. */
+  /** Inline caps height to the content viewport; docked caps tighter for card shells. */
   layout?: QuestionFormLayout;
+  /** Measured maximum inner height (in px) from the enclosing content viewport. */
+  maxHeightPx?: number | null;
 }
 
 export function QuestionForm({
@@ -754,6 +811,7 @@ export function QuestionForm({
   onCancel,
   error,
   layout = "docked",
+  maxHeightPx,
 }: QuestionFormProps) {
   const isInline = layout === "inline";
   const storageKey = persistenceKey
@@ -912,8 +970,9 @@ export function QuestionForm({
     [persistDraft, mergeTextDrafts],
   );
   const formRef = useRef<HTMLDivElement>(null);
+  const bodyWrapRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const scrollFade = useScrollFade(scrollRef);
+  const scrollFade = useScrollFade(scrollRef, currentIndex, maxHeightPx);
   const [lockedBodyHeight, setLockedBodyHeight] = useState(0);
   const host = useQuestionFormHost();
   const { registerChoiceHandler } = host;
@@ -1059,18 +1118,28 @@ export function QuestionForm({
     (next: number | ((index: number) => number)) => {
       syncTextDrafts();
       if (isInline && totalQuestions > 1 && scrollRef.current) {
+        const availableBodyHeight = measureAvailableBodyHeight(
+          formRef.current,
+          bodyWrapRef.current,
+          maxHeightPx,
+        );
         const currentHeight = clampLockedBodyHeight(
           measureLiveBodyHeight(scrollRef.current),
+          availableBodyHeight,
         );
         if (currentHeight > 0) {
           setLockedBodyHeight((prev) =>
-            Math.max(clampLockedBodyHeight(prev), currentHeight),
+            Math.max(
+              clampLockedBodyHeight(prev, availableBodyHeight),
+              currentHeight,
+            ),
           );
         }
       }
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
       setCurrentIndex(next);
     },
-    [isInline, syncTextDrafts, totalQuestions],
+    [isInline, maxHeightPx, syncTextDrafts, totalQuestions],
   );
 
   // Lock body min-height to the tallest tab for inline multi-question cards so
@@ -1085,11 +1154,17 @@ export function QuestionForm({
     const initialWidth = Math.round(el.getBoundingClientRect().width);
     let lastWidth = initialWidth >= MIN_MEASURE_WIDTH_PX ? initialWidth : 0;
     const measure = () => {
+      const availableBodyHeight = measureAvailableBodyHeight(
+        formRef.current,
+        bodyWrapRef.current,
+        maxHeightPx,
+      );
       const next = clampLockedBodyHeight(
         Math.max(
-          measureMaxQuestionHeight(el, questions),
+          measureMaxQuestionHeight(el, questions, availableBodyHeight),
           measureLiveBodyHeight(el),
         ),
+        availableBodyHeight,
       );
       setLockedBodyHeight((prev) => (next !== prev ? next : prev));
     };
@@ -1110,7 +1185,7 @@ export function QuestionForm({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isInline, questions, totalQuestions]);
+  }, [isInline, maxHeightPx, questions, totalQuestions]);
 
   const [pendingUploads, setPendingUploads] = useState(0);
   const handleUploadStateChange = useCallback((delta: 1 | -1) => {
@@ -1196,10 +1271,11 @@ export function QuestionForm({
       }}
       className={cn(
         "flex min-h-0 flex-col text-foreground focus-visible:outline-none",
-        !isInline &&
-          (currentQuestion.artifacts?.length
+        isInline
+          ? "max-h-[var(--ws-inline-card-max-h,max(12rem,calc(100dvh-16rem)))]"
+          : currentQuestion.artifacts?.length
             ? "max-h-[min(30rem,56dvh)]"
-            : "max-h-[min(24rem,46dvh)]"),
+            : "max-h-[min(24rem,46dvh)]",
       )}
     >
       {totalQuestions > 1 ? (
@@ -1211,7 +1287,7 @@ export function QuestionForm({
           inline={isInline}
         />
       ) : null}
-      <div className="relative flex min-h-0 flex-col">
+      <div ref={bodyWrapRef} className="relative flex min-h-0 flex-col">
         <div
           role="presentation"
           ref={scrollRef}
@@ -1224,10 +1300,10 @@ export function QuestionForm({
               : undefined
           }
           className={cn(
-            "-mx-2 flex min-h-0 flex-col px-2 pb-1",
-            !isInline && "touch-pan-y overflow-y-auto overscroll-contain",
+            "-mx-2 flex min-h-0 flex-col touch-pan-y overflow-y-auto px-2 pb-1",
+            !isInline && "overscroll-contain",
           )}
-          onScroll={isInline ? undefined : scrollFade.onScroll}
+          onScroll={scrollFade.onScroll}
           onKeyDown={(event) => {
             if (
               event.target !== event.currentTarget &&
@@ -1273,7 +1349,7 @@ export function QuestionForm({
             onUploadStateChange={handleUploadStateChange}
           />
         </div>
-        {!isInline && scrollFade.top ? (
+        {scrollFade.top ? (
           <div
             aria-hidden
             data-ws-question-fade="top"
@@ -1285,7 +1361,7 @@ export function QuestionForm({
             }}
           />
         ) : null}
-        {!isInline && scrollFade.bottom ? (
+        {scrollFade.bottom ? (
           <div
             aria-hidden
             data-ws-question-fade="bottom"

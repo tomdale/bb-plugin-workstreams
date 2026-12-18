@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -33,7 +34,11 @@ import type {
 } from "../../server/prReview/contracts.ts";
 import type { ReviewTriageResponse } from "../../server/reviewTriage/contracts.ts";
 import type { PendingQuestion } from "../question/pending.ts";
-import { CARD_SURFACE_CLASS } from "../kits/cards/index.ts";
+import {
+  CARD_SURFACE_CLASS,
+  INLINE_CARD_MAX_HEIGHT_VAR,
+  useContentViewportCap,
+} from "../kits/cards/index.ts";
 import { QuestionForm } from "../question/question-form.tsx";
 import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
 import { PrReviewForm } from "../prReview/PrReviewForm.tsx";
@@ -339,12 +344,18 @@ export function EnhancedResponseInlineForm({
   const resolvedWorkstream =
     workstream !== undefined ? workstream : (goalContext?.workstream ?? null);
   const accented = Boolean(resolvedWorkstream?.color);
-  const accentStyle = (
-    resolvedWorkstream?.color
-      ? workstreamColorStyle(resolvedWorkstream.color)
-      : undefined
-  ) as CSSProperties | undefined;
   const containerRef = useRef<HTMLDivElement>(null);
+  const maxInnerHeightPx = useContentViewportCap(containerRef, !docked);
+  const cardStyle = useMemo(() => {
+    const base = resolvedWorkstream?.color
+      ? (workstreamColorStyle(resolvedWorkstream.color) as CSSProperties)
+      : undefined;
+    if (maxInnerHeightPx === null) return base;
+    return {
+      ...base,
+      [INLINE_CARD_MAX_HEIGHT_VAR]: `${maxInnerHeightPx}px`,
+    } as CSSProperties;
+  }, [resolvedWorkstream?.color, maxInnerHeightPx]);
   const focusedRef = useRef(false);
   const modalExpandedRef = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -452,7 +463,7 @@ export function EnhancedResponseInlineForm({
         variant === "enhanced" ? "enhanced" : docked ? "docked" : "timeline"
       }
       data-ws-accented={accented ? "" : undefined}
-      style={accentStyle}
+      style={cardStyle}
       {...dataAttrs}
       onFocusCapture={() => {
         focusedRef.current = true;
@@ -532,6 +543,7 @@ export function EnhancedResponseInlineForm({
           onCancel={() => dismiss()}
           error={error}
           layout={docked ? "docked" : "inline"}
+          maxHeightPx={docked ? undefined : maxInnerHeightPx}
         />
       ) : null}
     </div>

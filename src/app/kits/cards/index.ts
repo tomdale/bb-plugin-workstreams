@@ -11,6 +11,10 @@ export {
   isTypingTarget,
   type CardModalSize,
 } from "./CardModalShell.tsx";
+export {
+  INLINE_CARD_MAX_HEIGHT_VAR,
+  useContentViewportCap,
+} from "./contentViewportCap.ts";
 export { HistoryDisclosureCard } from "./HistoryDisclosureCard.tsx";
 export {
   CARD_DESCRIPTION_CLASS,

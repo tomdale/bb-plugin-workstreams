@@ -930,9 +930,9 @@ export function ReviewTriageForm({
     <div
       data-ws-review-triage-form=""
       data-ws-review-triage-layout={layout}
-      className="min-w-0 text-foreground"
+      className="flex max-h-[var(--ws-inline-card-max-h,none)] min-h-0 min-w-0 flex-col text-foreground"
     >
-      <div className="space-y-2">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <h3 className="ws-t-h2 m-0 text-foreground [overflow-wrap:anywhere]">
             <ThreadMentionText text={session.title} />

@@ -1619,7 +1619,7 @@ export function PrReviewForm({
       data-ws-pr-review-form=""
       data-ws-pr-review-collapsed=""
       data-ws-pr-review-layout={layout}
-      className="flex min-w-0 flex-col text-foreground"
+      className="flex max-h-[var(--ws-inline-card-max-h,none)] min-h-0 min-w-0 flex-col text-foreground"
     >
       <PrContextHeader
         variant="card"
@@ -1641,7 +1641,7 @@ export function PrReviewForm({
         }
       />
 
-      <div className="min-w-0 space-y-2">
+      <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto pb-1">
         <div className="min-w-0">
           <h3 className="ws-t-h2 m-0 text-foreground max-md:pointer-coarse:text-[17px] [text-wrap:pretty]">
             {prContext.title ??
