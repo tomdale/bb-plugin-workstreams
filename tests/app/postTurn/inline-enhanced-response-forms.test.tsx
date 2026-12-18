@@ -1584,17 +1584,37 @@ describe("inline forms inside enhanced responses", () => {
         return el!;
       });
 
-      // Visible band = 894 - 210 = 684; minus 32px breathing room = 652px (jsdom chrome = 0).
+      // Visible band = 894 - 210 = 684; minus 40px breathing room = 644px (jsdom chrome = 0).
       expect(card.style.getPropertyValue("--ws-inline-card-max-h")).toBe(
-        "652px",
+        "644px",
       );
 
       const body = card.querySelector<HTMLElement>(
         ".-mx-2.flex.min-h-0.flex-col",
       )!;
       expect(body.className).toContain("overflow-y-auto");
-      // lockedBodyHeight is clamped to availableBodyHeight = 652 - 38 (tabs) - 42 (footer) = 572px.
-      expect(body.style.minHeight).toBe("572px");
+      // lockedBodyHeight is clamped to availableBodyHeight = 644 - 38 (tabs) - 42 (footer) = 564px.
+      expect(body.style.minHeight).toBe("564px");
+
+      // Mounting an expanded sticky goal header subtracts its clearance from the cap.
+      const scroller =
+        document.querySelector<HTMLElement>(".thread-scrollbar")!;
+      const goalRoot = document.createElement("div");
+      goalRoot.dataset.workstreamsStickyGoal = "";
+      goalRoot.dataset.wsExpandedClearance = "97";
+      scroller.prepend(goalRoot);
+      act(() => {
+        for (const observer of observers) {
+          if (observer.targets.has(scroller)) {
+            observer.callback([], {} as ResizeObserver);
+          }
+        }
+      });
+      // Visible band = 894 - 97 - 210 = 587; minus 40px = 547px.
+      expect(card.style.getPropertyValue("--ws-inline-card-max-h")).toBe(
+        "547px",
+      );
+      expect(body.style.minHeight).toBe("467px");
 
       // Growing the composer footer shrinks the card cap and re-clamps lockedBodyHeight.
       footerHeight = 310;
@@ -1609,14 +1629,12 @@ describe("inline forms inside enhanced responses", () => {
         }
       });
       expect(card.style.getPropertyValue("--ws-inline-card-max-h")).toBe(
-        "552px",
+        "447px",
       );
-      expect(body.style.minHeight).toBe("472px");
+      expect(body.style.minHeight).toBe("367px");
 
       // Shrinking the scroller also shrinks the cap, down to the minimum floor (160px).
       scrollerHeight = 400;
-      const scroller =
-        document.querySelector<HTMLElement>(".thread-scrollbar")!;
       act(() => {
         for (const observer of observers) {
           if (observer.targets.has(scroller)) {

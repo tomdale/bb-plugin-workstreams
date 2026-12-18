@@ -6,8 +6,8 @@
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
 
-/** Vertical breathing room (16px above and 16px below) inside the visible band. */
-const CARD_VIEWPORT_BREATHING_PX = 32;
+/** Vertical breathing room above and below the card inside the visible band. */
+const CARD_VIEWPORT_BREATHING_PX = 40;
 /** Floor for the inner card height so a very short pane stays usable. */
 const MIN_INLINE_CARD_INNER_HEIGHT_PX = 160;
 /** CSS custom property set on inline card shells to cap their inner form height. */
@@ -36,18 +36,19 @@ function findScrollFooter(scroller: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Persistent top clearance over the thread scroller once scrolled to the card:
- * uses the sticky goal heading's collapsed clearance when present (0 when
- * minimized into BB's title bar, the compact plate height when anchored, or
- * the full heading height when floating), falling back to `scroll-padding-top`.
+ * Top clearance over the thread scroller at the resting bottom position where
+ * inline cards sit: `StickyGoalHeader` stays expanded at the bottom of a thread,
+ * so use its expanded clearance when mounted (falling back to
+ * `scroll-padding-top`). Keeping the expanded clearance also avoids resizing
+ * the card while the reader scrolls up and collapses the heading.
  */
 function measureTopInset(scroller: HTMLElement): number {
   const goalRoot = scroller.querySelector<HTMLElement>(
     "[data-workstreams-sticky-goal]",
   );
   if (goalRoot) {
-    const collapsed = Number(goalRoot.dataset.wsCollapsedClearance);
-    if (Number.isFinite(collapsed) && collapsed >= 0) return collapsed;
+    const expanded = Number(goalRoot.dataset.wsExpandedClearance);
+    if (Number.isFinite(expanded) && expanded >= 0) return expanded;
   }
   const inlinePadding = Number.parseFloat(
     scroller.style.getPropertyValue("scroll-padding-top"),
@@ -86,7 +87,7 @@ function measureContentViewportCardCap(container: HTMLElement): number | null {
   const footer = findScrollFooter(scroller);
   const footerHeight = footer ? footer.getBoundingClientRect().height : 0;
   const visibleBand = scrollerHeight - topInset - footerHeight;
-  if (!Number.isFinite(visibleBand) || visibleBand <= 0) return null;
+  if (!Number.isFinite(visibleBand)) return null;
   const chrome = measureVerticalChrome(container);
   const outerCap = Math.floor(visibleBand - CARD_VIEWPORT_BREATHING_PX);
   return Math.max(
@@ -151,7 +152,7 @@ export function useContentViewportCap(
           goalObserver = new MutationObserver(update);
           goalObserver.observe(observedGoalRoot, {
             attributes: true,
-            attributeFilter: ["data-ws-collapsed-clearance"],
+            attributeFilter: ["data-ws-expanded-clearance"],
           });
         }
       }
