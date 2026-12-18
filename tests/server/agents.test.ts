@@ -165,6 +165,18 @@ describe("configure", () => {
     expect(REVIEW_TRIAGE_INSTRUCTIONS.length).toBeLessThanOrEqual(
       BB_INSTRUCTIONS_MAX_CHARS,
     );
+    expect(REVIEW_TRIAGE_INSTRUCTIONS).toMatch(
+      /one or more incoming GitHub pull request review comments or threads/i,
+    );
+    expect(REVIEW_TRIAGE_INSTRUCTIONS).toMatch(
+      /single thread awaiting reply-and-resolve approval/i,
+    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS.length).toBeLessThanOrEqual(
+      BB_INSTRUCTIONS_MAX_CHARS,
+    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
+      /use RequestReviewTriage for any incoming PR review comment or thread/i,
+    );
     expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toMatch(
       /open the pull request review card by default/i,
     );
