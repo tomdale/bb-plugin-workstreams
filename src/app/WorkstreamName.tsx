@@ -82,7 +82,7 @@ export function WorkstreamName({
       </span>
     );
   return (
-    <span className={cn("truncate font-[450] leading-[1.2]", className)}>
+    <span className={cn("truncate font-semibold leading-[1.2]", className)}>
       <span className="ws-text-prefix" style={prefixColors(prefixColor)}>
         {parts.owner}
         {showSeparator ? " ›" : ""}
@@ -94,7 +94,6 @@ export function WorkstreamName({
       )}
       <span
         className={cn(
-          "ws-text-inline-workstream",
           accent
             ? "ws-workstream-name"
             : muted

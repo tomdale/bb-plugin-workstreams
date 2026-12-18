@@ -374,8 +374,8 @@ describe.skipIf(browserUnavailable)(
         });
         slot.lifecycle.unmount();
 
-        // Sidebar headers: a plain name in semibold, an area of a product
-        // lighter, both at 13px on a 1.2 line.
+        // Sidebar headers: plain and grouped workstream names both use
+        // semibold at 13px on a 1.2 line.
         expect(type.headerPlain).toMatchObject({
           size: "13px",
           weight: "600",
@@ -384,16 +384,16 @@ describe.skipIf(browserUnavailable)(
         for (const part of [type.headerOwner, type.headerArea])
           expect(part).toMatchObject({
             size: "13px",
-            weight: "450",
+            weight: "600",
             line: "15.6px",
           });
-        // Archived groups keep their smaller 12px names.
+        // Archived groups keep their smaller 12px semibold names.
         expect(type.archivedPlain).toMatchObject({
           size: "12px",
           weight: "600",
         });
         for (const part of [type.archivedOwner, type.archivedArea])
-          expect(part).toMatchObject({ size: "12px", weight: "450" });
+          expect(part).toMatchObject({ size: "12px", weight: "600" });
       },
     );
 

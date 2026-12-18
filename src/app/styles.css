@@ -1346,12 +1346,6 @@ button.ws-sha-chip[data-copied]:hover {
   font-weight: 600;
   line-height: 1.2;
 }
-/* The owner and area of an "Owner › Area" name inherit the caller's type, so
-   Home and the archived groups keep their own; in a sidebar workstream header
-   they read lighter than a plain name. */
-.ws-text-workstream > :is(.ws-text-prefix, .ws-text-inline-workstream) {
-  font-weight: 450;
-}
 .ws-text-category {
   font-size: 11px;
   font-weight: 500;
