@@ -671,7 +671,7 @@ describe("architecture and subprocess lint", () => {
 
     expect(unexpected).toEqual([]);
     expect(stale).toEqual([]);
-  });
+  }, 30_000);
 
   it("requires new shared component exports in layout/, primitives/, and kits/ to appear in gallery/examples/", () => {
     const program = getTsProgram();

@@ -435,7 +435,7 @@ function PriorityThreadRow({
               {expanded ? "Hide" : "Show"} score details for{" "}
               {thread.displayTitle}
             </span>
-            <div className="w-16 shrink-0 pt-0.5 text-xs tabular-nums">
+            <span className="block w-16 shrink-0 pt-0.5 text-xs tabular-nums">
               <span
                 className={cn(
                   placement === "up-next"
@@ -445,9 +445,9 @@ function PriorityThreadRow({
               >
                 {placementLabel(placement, rank)}
               </span>
-            </div>
+            </span>
 
-            <div className="w-16 shrink-0 pt-0.5 text-right tabular-nums">
+            <span className="block w-16 shrink-0 pt-0.5 text-right tabular-nums">
               <span className="text-sm font-semibold leading-4 text-foreground">
                 {priority.score}
               </span>
@@ -456,11 +456,11 @@ function PriorityThreadRow({
                   raw {priority.raw.toFixed(1)}
                 </span>
               ) : null}
-            </div>
+            </span>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex min-w-0 items-baseline justify-between gap-2">
-                <div className="flex min-w-0 items-baseline gap-2">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex min-w-0 items-baseline justify-between gap-2">
+                <span className="flex min-w-0 items-baseline gap-2">
                   <span className="min-w-0 truncate text-left text-[13px] font-medium leading-[18px] text-foreground">
                     {thread.displayTitle}
                   </span>
@@ -472,14 +472,14 @@ function PriorityThreadRow({
                       {workstreamPath}
                     </span>
                   ) : null}
-                </div>
+                </span>
                 <span className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground">
                   {relativeAge(thread.latestAttentionAt, now)}
                 </span>
-              </div>
+              </span>
 
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span className="font-medium text-foreground/80">
                     {category}
                   </span>
@@ -488,8 +488,8 @@ function PriorityThreadRow({
                       {escalation.counterfactual.deltaLabel}
                     </span>
                   ) : null}
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
+                </span>
+                <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
                   {topFactors.map((factor) => (
                     <span key={factor.id}>
                       {factor.label}{" "}
@@ -504,9 +504,9 @@ function PriorityThreadRow({
                       </span>
                     </span>
                   ))}
-                </div>
-              </div>
-            </div>
+                </span>
+              </span>
+            </span>
           </span>
         }
         actions={

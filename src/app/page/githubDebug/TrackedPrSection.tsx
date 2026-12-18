@@ -233,7 +233,7 @@ function TrackedPrRow({
               {expanded ? "Hide" : "Show"} details for {item.repository}#
               {item.number}
             </span>
-            <div
+            <span
               className="ws-pr-toned flex w-20 shrink-0 items-center gap-1.5 pt-0.5 text-xs font-medium tabular-nums"
               data-tone={tone}
             >
@@ -245,18 +245,18 @@ function TrackedPrRow({
               <span className="truncate text-[color:var(--ws-pr-tone)]">
                 #{item.number}
               </span>
-            </div>
+            </span>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-baseline gap-2">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 items-baseline gap-2">
                 <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
                   {item.title || `${item.repository}#${item.number}`}
                 </span>
                 <span className="max-w-52 shrink-0 truncate text-[11px] leading-4 text-muted-foreground">
                   {item.repository}
                 </span>
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
                 <span
                   className="ws-pr-toned font-medium text-[color:var(--ws-pr-tone)]"
                   data-tone={tone}
@@ -277,10 +277,10 @@ function TrackedPrRow({
                 {item.error ? (
                   <span className="text-(--ws-failed-text)">Read error</span>
                 ) : null}
-              </div>
-            </div>
+              </span>
+            </span>
 
-            <div className="hidden w-36 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 sm:flex">
+            <span className="hidden w-36 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 sm:flex">
               <span
                 className={cn(
                   "font-medium",
@@ -296,9 +296,9 @@ function TrackedPrRow({
               <span className="tabular-nums text-muted-foreground">
                 {pollScheduleText(row, now)}
               </span>
-            </div>
+            </span>
 
-            <div className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 md:flex">
+            <span className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 md:flex">
               <span
                 className={cn(
                   "max-w-full truncate",
@@ -314,7 +314,7 @@ function TrackedPrRow({
                 text={relativeAge(item.lastSuccessAt, now)}
                 className="text-muted-foreground"
               />
-            </div>
+            </span>
           </span>
         }
         actions={

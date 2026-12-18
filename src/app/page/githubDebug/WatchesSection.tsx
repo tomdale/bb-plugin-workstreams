@@ -190,17 +190,17 @@ function WatchRow({
             <span className="sr-only">
               {expanded ? "Hide" : "Show"} details for watch on {targetLabel}
             </span>
-            <div className="w-32 shrink-0 pt-0.5">
+            <span className="block w-32 shrink-0 pt-0.5">
               <Badge tone={tone}>{label}</Badge>
-            </div>
+            </span>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">
                   {targetLabel}
                 </span>
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
                 <span className="break-words">
                   Wakes on {formatPrWatchEvents(watch.events)}
                 </span>
@@ -215,19 +215,19 @@ function WatchRow({
                 {watch.readError ? (
                   <span className="text-(--ws-failed-text)">PR read error</span>
                 ) : null}
-              </div>
+              </span>
               {watch.triggerSummary ? (
-                <p className="m-0 text-[11px] leading-4 text-foreground">
+                <span className="block text-[11px] leading-4 text-foreground">
                   {watch.triggerSummary}
-                </p>
+                </span>
               ) : watch.pendingWakeSummary ? (
-                <p className="m-0 text-[11px] leading-4 text-(--ws-needs-input-text)">
+                <span className="block text-[11px] leading-4 text-(--ws-needs-input-text)">
                   Pending wake: {watch.pendingWakeSummary}
-                </p>
+                </span>
               ) : null}
-            </div>
+            </span>
 
-            <div className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
+            <span className="hidden w-28 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
               {watch.status === "active" && watch.expiresAt !== null ? (
                 <TimeHint
                   at={watch.expiresAt}
@@ -248,7 +248,7 @@ function WatchRow({
                 at={watch.baseline.capturedAt}
                 text={`Base ${relativeAge(watch.baseline.capturedAt, now)}`}
               />
-            </div>
+            </span>
           </span>
         }
         actions={

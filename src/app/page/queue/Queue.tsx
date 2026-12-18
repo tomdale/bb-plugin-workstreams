@@ -892,7 +892,7 @@ export function Queue({
           >
             <SkipButton
               label="Previous"
-              icon="ChevronUp"
+              direction="up"
               disabled={position <= 0}
               onClick={() => skip(-1)}
             />
@@ -902,7 +902,7 @@ export function Queue({
             </span>
             <SkipButton
               label="Next"
-              icon="ChevronDown"
+              direction="down"
               disabled={position >= remaining.length - 1}
               onClick={() => skip(1)}
             />
@@ -924,12 +924,12 @@ export function Queue({
 /** Steps through the queue without acting: ← and → (or K and J). */
 function SkipButton({
   label,
-  icon,
+  direction,
   disabled,
   onClick,
 }: {
   label: string;
-  icon: string;
+  direction: "up" | "down";
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -941,7 +941,11 @@ function SkipButton({
       onClick={onClick}
       className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent"
     >
-      <Icon name={icon} className="size-4" />
+      <Icon
+        name="ChevronDown"
+        aria-hidden
+        className={direction === "up" ? "size-4 rotate-180" : "size-4"}
+      />
     </button>
   );
 }

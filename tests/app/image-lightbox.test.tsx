@@ -323,4 +323,51 @@ describe("ImageLightbox interactions", () => {
       "100%",
     );
   });
+
+  it("does not hijack zoom or arrow keys while focus is in an input", () => {
+    const onIndexChange = vi.fn();
+    const onClose = vi.fn();
+    const { container } = render(
+      <>
+        <input aria-label="Outside field" />
+        <ImageLightbox
+          items={SAMPLE_ITEMS}
+          activeIndex={0}
+          onIndexChange={onIndexChange}
+          onClose={onClose}
+          contentPane={null}
+        />
+      </>,
+    );
+    const dialog = container.querySelector<HTMLElement>(
+      "[data-doc-image-lightbox]",
+    )!;
+    mockStageAndImage(
+      dialog,
+      { width: 1000, height: 800 },
+      { width: 1600, height: 900 },
+    );
+    const field = container.querySelector<HTMLInputElement>("input")!;
+    field.focus();
+
+    const digitEvent = new KeyboardEvent("keydown", {
+      key: "1",
+      bubbles: true,
+      cancelable: true,
+    });
+    field.dispatchEvent(digitEvent);
+    expect(digitEvent.defaultPrevented).toBe(false);
+    expect(dialog.querySelector("[data-doc-image-zoom]")?.textContent).toBe(
+      "Fit",
+    );
+
+    const arrowEvent = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+      cancelable: true,
+    });
+    field.dispatchEvent(arrowEvent);
+    expect(arrowEvent.defaultPrevented).toBe(false);
+    expect(onIndexChange).not.toHaveBeenCalled();
+  });
 });

@@ -168,15 +168,6 @@ function lintUnstableCodeViewerProps(
   return findings;
 }
 
-/**
- * Pre-existing unstable inline JSX props on `FindingCode`. Every entry must
- * still match so memoizing them shrinks this list permanently.
- */
-const ALLOWED_UNSTABLE_VIEWER_FILES = new Set([
-  "src/app/prReview/FindingStep.tsx",
-  "src/app/reviewTriage/TriageItemStep.tsx",
-]);
-
 function lintCssSource(file: string, rawCss: string): LintFinding[] {
   const findings: LintFinding[] = [];
   const css = stripComments(rawCss);
@@ -245,7 +236,7 @@ describe("typing performance lint", () => {
     expect(findings.map(formatFinding)).toEqual([]);
   });
 
-  it("forbids new unstable inline props on Diff, SourceCode, and FindingCode", () => {
+  it("forbids unstable inline props on Diff, SourceCode, and FindingCode", () => {
     const findings: LintFinding[] = [];
     for (const full of walk(APP_ROOT, ".tsx")) {
       findings.push(
@@ -255,15 +246,7 @@ describe("typing performance lint", () => {
         ),
       );
     }
-    const seen = new Set(findings.map((f) => f.file));
-    const unexpected = findings.filter(
-      (f) => !ALLOWED_UNSTABLE_VIEWER_FILES.has(f.file),
-    );
-    const stale = [...ALLOWED_UNSTABLE_VIEWER_FILES]
-      .filter((file) => !seen.has(file))
-      .sort();
-    expect(unexpected.map(formatFinding)).toEqual([]);
-    expect(stale).toEqual([]);
+    expect(findings.map(formatFinding)).toEqual([]);
   });
 
   it("avoids CSS :has() selectors that invalidate whole thread subtrees on edits", () => {

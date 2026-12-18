@@ -362,6 +362,7 @@ interface QuestionInputBlockProps {
   shortcuts: ReadonlyMap<string, QuestionShortcut>;
   projectId?: string | null;
   onUploadAttachment?: (file: File) => Promise<QuestionAttachment>;
+  onUploadStateChange?: (delta: 1 | -1) => void;
 }
 
 /** The character count appears only as the answer nears its limit. */
@@ -383,6 +384,7 @@ function QuestionInputBlock({
   shortcuts,
   projectId: targetProjectId,
   onUploadAttachment,
+  onUploadStateChange,
 }: QuestionInputBlockProps) {
   const options = question.options;
   const isCompactViewport = useIsCompactViewport();
@@ -395,10 +397,18 @@ function QuestionInputBlock({
   const [uploading, setUploading] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const freeformLabel = `${question.shortLabel} answer`;
   const attachFiles = async (files: File[]) => {
     if (!canAttach || files.length === 0) return;
     setUploading(true);
+    onUploadStateChange?.(1);
     setAttachmentError(null);
     try {
       const uploaded = await Promise.all(
@@ -413,12 +423,17 @@ function QuestionInputBlock({
       );
       onAttachmentsChange((current) => [...current, ...uploaded]);
     } catch (error) {
-      setAttachmentError(
-        error instanceof Error ? error.message : String(error),
-      );
+      if (mountedRef.current) {
+        setAttachmentError(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
     } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      onUploadStateChange?.(-1);
+      if (mountedRef.current) {
+        setUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
     }
   };
 
@@ -1097,7 +1112,13 @@ export function QuestionForm({
     return () => observer.disconnect();
   }, [isInline, questions, totalQuestions]);
 
+  const [pendingUploads, setPendingUploads] = useState(0);
+  const handleUploadStateChange = useCallback((delta: 1 | -1) => {
+    setPendingUploads((count) => Math.max(0, count + delta));
+  }, []);
+
   const submitAnswer = (): void => {
+    if (pendingUploads > 0) return;
     const latest = syncTextDrafts();
     const ready =
       totalQuestions > 0 &&
@@ -1217,6 +1238,7 @@ export function QuestionForm({
           }}
         >
           <QuestionInputBlock
+            key={currentIndex}
             disabled={disabled}
             question={currentQuestion}
             state={currentState}
@@ -1248,6 +1270,7 @@ export function QuestionForm({
             shortcuts={shortcuts}
             projectId={projectId}
             onUploadAttachment={onUploadAttachment}
+            onUploadStateChange={handleUploadStateChange}
           />
         </div>
         {!isInline && scrollFade.top ? (
@@ -1318,13 +1341,21 @@ export function QuestionForm({
             type="button"
             size="sm"
             className={FOOTER_BUTTON_CLASS}
-            disabled={disabled || (isLast && !allAnswered)}
+            disabled={
+              disabled || (isLast && (!allAnswered || pendingUploads > 0))
+            }
             onClick={handleAdvance}
           >
-            {disabled ? (
+            {disabled || (isLast && pendingUploads > 0) ? (
               <Icon name="Spinner" className="size-3 animate-spin" />
             ) : null}
-            {disabled ? "Submitting…" : isLast ? "Submit" : "Next"}
+            {disabled
+              ? "Submitting…"
+              : isLast && pendingUploads > 0
+                ? "Uploading…"
+                : isLast
+                  ? "Submit"
+                  : "Next"}
           </Button>
         </div>
       </div>

@@ -521,8 +521,12 @@ export function ReviewTriageForm({
       }
       const run = () => {
         saveTimersRef.current.delete(item.id);
-        void saveDraft({ decision: toDecisionInput(item, draft) }).catch(
-          () => {},
+        void saveDraft({ decision: toDecisionInput(item, draft) }).then(
+          () => setLocalError(null),
+          () =>
+            setLocalError(
+              "Couldn't save your decision. It will retry with your next change.",
+            ),
         );
       };
       if (immediate) run();
@@ -552,11 +556,39 @@ export function ReviewTriageForm({
     [cancelHold, persistItem, session],
   );
 
+  /**
+   * Keystroke path for reply body and note text: keeps `draftsRef` current and
+   * schedules persistence without re-rendering the entire modal on every
+   * character unless an empty/non-empty visibility boundary changed.
+   */
+  const patchDraftText = useCallback(
+    (item: ReviewTriageStoredItem, patch: Partial<TriageItemDraft>) => {
+      cancelHold();
+      const base = draftsRef.current[item.id] ?? effectiveDraft(session, item);
+      const updated: TriageItemDraft = { ...base, ...patch };
+      draftsRef.current = { ...draftsRef.current, [item.id]: updated };
+      const feedbackEmptinessFlipped =
+        patch.feedback !== undefined &&
+        base.feedback.trim().length > 0 !== updated.feedback.trim().length > 0;
+      const replyEmptinessFlipped =
+        patch.reply !== undefined &&
+        base.reply.body.trim().length > 0 !==
+          updated.reply.body.trim().length > 0;
+      if (feedbackEmptinessFlipped || replyEmptinessFlipped) {
+        setDrafts(draftsRef.current);
+      }
+      persistItem(item, updated, false);
+      return updated;
+    },
+    [cancelHold, persistItem, session],
+  );
+
   const select = useCallback((nextStep: TriageStep) => {
     if (advanceTimerRef.current) {
       clearTimeout(advanceTimerRef.current);
       advanceTimerRef.current = null;
     }
+    setDrafts(draftsRef.current);
     setLocalError(null);
     setStep(nextStep);
     requestAnimationFrame(() => {
@@ -1052,7 +1084,7 @@ export function ReviewTriageForm({
             noteRef={noteRef}
             disabled={busy}
             onFeedback={(feedback) => {
-              patchDraft(current, { feedback }, false);
+              patchDraftText(current, { feedback });
             }}
             onScope={(feedbackScope: TriageFeedbackScope) => {
               patchDraft(current, { feedbackScope }, true);
@@ -1069,7 +1101,10 @@ export function ReviewTriageForm({
               item={current}
               draft={currentDraft}
               view={replyView}
-              onViewChange={setReplyView}
+              onViewChange={(nextView) => {
+                setDrafts(draftsRef.current);
+                setReplyView(nextView);
+              }}
               onReplyChange={(reply: ReviewTriageReplyDraft) => {
                 patchDraft(current, { reply }, true);
               }}
@@ -1077,7 +1112,7 @@ export function ReviewTriageForm({
                 const base =
                   draftsRef.current[current.id] ??
                   effectiveDraft(session, current);
-                patchDraft(current, { reply: { ...base.reply, body } }, false);
+                patchDraftText(current, { reply: { ...base.reply, body } });
               }}
               textareaRef={replyRef}
               disabled={busy}
@@ -1307,6 +1342,10 @@ export function ReviewTriageForm({
     </div>
   );
 
+  const currentRetryCode = useCallback(() => {
+    if (current) codeCache.retry(current);
+  }, [codeCache, current]);
+
   const stepContent =
     step.kind === "confirm" ? (
       <TriageConfirmStep
@@ -1323,9 +1362,7 @@ export function ReviewTriageForm({
         draft={currentDraft}
         displayCode={displayCode}
         codeLoading={codeLoading}
-        onRetryCode={
-          current.location ? () => codeCache.retry(current) : undefined
-        }
+        onRetryCode={current.location ? currentRetryCode : undefined}
         codeView={codeView}
         onCodeView={setCodeView}
         onRestore={() => {

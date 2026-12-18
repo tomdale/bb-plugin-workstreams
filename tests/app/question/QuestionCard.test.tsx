@@ -4,7 +4,7 @@ import {
   experimental_useSidebarThreads,
   useComposer,
 } from "@get-bb/plugin-sdk/app";
-import { cleanup, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1639,6 +1639,87 @@ describe("question interaction adapter", () => {
           q0: {
             selected: [],
             artifactEdits: [{ index: 0, content: "Polished final note." }],
+          },
+        },
+      });
+    });
+
+    it("disables Submit while an attachment upload is in flight", async () => {
+      let resolveUpload!: (attachment: {
+        type: "localImage";
+        path: string;
+        name: string;
+        mimeType: string;
+        sizeBytes: number;
+      }) => void;
+      const uploadPromise = new Promise<{
+        type: "localImage";
+        path: string;
+        name: string;
+        mimeType: string;
+        sizeBytes: number;
+      }>((resolve) => {
+        resolveUpload = resolve;
+      });
+      mockUpload.mockImplementationOnce(() => uploadPromise);
+      const submit = vi.fn(async (_value: unknown) => undefined);
+      const payload: InteractionPayload = {
+        questions: [
+          {
+            id: "q0",
+            prompt: "Add any context.",
+            shortLabel: "Context",
+            multiSelect: false,
+            allowFreeText: true,
+            options: [],
+          },
+        ],
+      };
+      const slot = render(payload, { submit });
+
+      const answer = slot.getByLabelText("Context answer");
+      fireEvent.change(answer, { target: { value: "See screenshot" } });
+      expect(getButtonByText(slot, "Submit")).toHaveProperty("disabled", false);
+
+      const fileInput =
+        slot.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const file = new File(["png"], "shot.png", { type: "image/png" });
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      const uploadingBtn = getButtonByText(slot, "Uploading…");
+      expect(uploadingBtn).toHaveProperty("disabled", true);
+      expect(submit).not.toHaveBeenCalled();
+
+      resolveUpload({
+        type: "localImage",
+        path: "uploaded/shot.png",
+        name: "shot.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+      });
+
+      await waitFor(() =>
+        expect(getButtonByText(slot, "Submit")).toHaveProperty(
+          "disabled",
+          false,
+        ),
+      );
+      fireEvent.click(getButtonByText(slot, "Submit"));
+      expect(submit).toHaveBeenCalledWith({
+        answers: {
+          q0: {
+            selected: [],
+            freeText: "See screenshot",
+            attachments: [
+              {
+                type: "localImage",
+                path: "uploaded/shot.png",
+                name: "shot.png",
+                projectId: "project-test",
+                mimeType: "image/png",
+                sizeBytes: 3,
+              },
+            ],
           },
         },
       });

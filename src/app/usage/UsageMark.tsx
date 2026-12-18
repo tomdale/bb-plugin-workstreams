@@ -20,12 +20,12 @@ function markOf(
 }
 
 /**
- * The quiet mark on the Page menu's Usage item: a word at the item's far edge
- * while model calls are paused, a warning is reached, or flags are raised.
+ * Quiet status mark shown on the Usage tab while model calls are paused,
+ * approaching a limit, or have raised flags.
  */
 export function UsageMark({ indicator }: { indicator: UsageIndicator | null }) {
   const mark = markOf(indicator);
   return mark ? (
-    <span className={cn("ml-auto pl-4 text-xs", mark.tone)}>{mark.text}</span>
+    <span className={cn("text-xs", mark.tone)}>{mark.text}</span>
   ) : null;
 }

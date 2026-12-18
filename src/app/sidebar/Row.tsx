@@ -643,7 +643,7 @@ export function Row({
             ) : null}
             {statusSlotEl}
             <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
-              <div className="relative flex min-w-0 flex-1 items-center">
+              <span className="relative flex min-w-0 flex-1 items-center">
                 <span
                   className={cn(
                     "flex min-w-0 flex-1 items-center gap-2",
@@ -714,7 +714,7 @@ export function Row({
                     {hoverActionsEl}
                   </span>
                 ) : null}
-              </div>
+              </span>
               {detailsEl}
               {shortcutEl}
             </span>

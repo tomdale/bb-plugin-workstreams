@@ -693,7 +693,7 @@ function PreviewRow({
     >
       {statusSlotEl}
       <span className="relative flex min-w-0 flex-1 items-center gap-1.5">
-        <div className="relative flex min-w-0 flex-1 items-center">
+        <span className="relative flex min-w-0 flex-1 items-center">
           <span
             className={cn(
               "flex min-w-0 flex-1 items-center gap-2",
@@ -725,7 +725,7 @@ function PreviewRow({
               </span>
             </span>
           ) : null}
-        </div>
+        </span>
       </span>
     </div>
   );

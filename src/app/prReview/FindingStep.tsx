@@ -454,29 +454,64 @@ export function FindingStep({
     orientation.side,
   );
   const withdrawn = isWithdrawn(finding, draft);
-  const fileLink =
-    environmentId && hostProvides("experimental_FileLink") ? (
-      <FileLink
-        target={{
-          kind: "workspace",
-          environmentId,
-          path: orientation.path,
-          experimental_ref: session.pullRequest.headSha,
-        }}
-        location={{
-          kind: "range",
-          startLine: highlight.start,
-          endLine: highlight.end,
-        }}
-        className="min-w-0 font-mono text-[12px] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground [overflow-wrap:anywhere]"
-      >
-        {orientation.path}
-      </FileLink>
-    ) : (
-      <code className="min-w-0 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
-        {orientation.path}
-      </code>
+  const headerLeading = useMemo(() => {
+    const fileLink =
+      environmentId && hostProvides("experimental_FileLink") ? (
+        <FileLink
+          target={{
+            kind: "workspace",
+            environmentId,
+            path: orientation.path,
+            experimental_ref: session.pullRequest.headSha,
+          }}
+          location={{
+            kind: "range",
+            startLine: highlight.start,
+            endLine: highlight.end,
+          }}
+          className="min-w-0 font-mono text-[12px] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground [overflow-wrap:anywhere]"
+        >
+          {orientation.path}
+        </FileLink>
+      ) : (
+        <code className="min-w-0 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+          {orientation.path}
+        </code>
+      );
+    return (
+      <>
+        {fileLink}
+        {orientation.symbol ? (
+          <span className="ml-1.5 text-muted-foreground">
+            in{" "}
+            <code className="font-mono text-[0.923em] text-foreground">
+              {orientation.symbol}
+            </code>
+          </span>
+        ) : null}
+      </>
     );
+  }, [
+    environmentId,
+    highlight.end,
+    highlight.start,
+    orientation.path,
+    orientation.symbol,
+    session.pullRequest.headSha,
+  ]);
+
+  const headerActions = useMemo(
+    () =>
+      githubUrl ? (
+        <UrlLink
+          href={githubUrl}
+          className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+        >
+          View on GitHub
+        </UrlLink>
+      ) : null,
+    [githubUrl],
+  );
 
   return (
     <article
@@ -571,29 +606,8 @@ export function FindingStep({
             tall={tall}
             inline={inline}
             onRetry={onRetryCode}
-            headerLeading={
-              <>
-                {fileLink}
-                {orientation.symbol ? (
-                  <span className="ml-1.5 text-muted-foreground">
-                    in{" "}
-                    <code className="font-mono text-[0.923em] text-foreground">
-                      {orientation.symbol}
-                    </code>
-                  </span>
-                ) : null}
-              </>
-            }
-            headerActions={
-              githubUrl ? (
-                <UrlLink
-                  href={githubUrl}
-                  className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                >
-                  View on GitHub
-                </UrlLink>
-              ) : null
-            }
+            headerLeading={headerLeading}
+            headerActions={headerActions}
           />
           {displayCode ? (
             <ExistingThreads threads={displayCode.threads} />

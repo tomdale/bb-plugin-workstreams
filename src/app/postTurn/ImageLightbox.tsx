@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { usePortalScopeProps } from "../../../lib/portal-scope.ts";
+import { isTypingTarget } from "../kits/cards/index.ts";
 
 export interface LightboxImage {
   readonly file: string;
@@ -328,6 +329,7 @@ export function ImageLightbox({
         onClose();
         return;
       }
+      if (isTypingTarget(event.target)) return;
       if (event.key === "ArrowRight" && items.length > 1) {
         event.preventDefault();
         goNext();

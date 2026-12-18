@@ -96,7 +96,8 @@ export function PullRequestChip({
                 {children}
               </UrlLink>
             ) : (
-              <span
+              <button
+                type="button"
                 data-doc-pr={docRef}
                 data-status={tracked.status}
                 data-tone={tone}
@@ -104,9 +105,12 @@ export function PullRequestChip({
                 className={className}
                 onPointerEnter={trigger.onPointerEnter}
                 onPointerLeave={trigger.onPointerLeave}
+                onFocus={trigger.onFocus}
+                onBlur={trigger.onBlur}
+                onKeyDown={trigger.onKeyDown}
               >
                 {children}
-              </span>
+              </button>
             )}
           </span>
         )}
@@ -127,6 +131,7 @@ export function PullRequestChip({
     </UrlLink>
   ) : (
     <span
+      role="img"
       data-doc-pr={docRef}
       data-tone={tone}
       aria-label={ariaLabel}

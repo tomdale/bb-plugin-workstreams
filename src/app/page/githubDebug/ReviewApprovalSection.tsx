@@ -192,14 +192,14 @@ function ReviewSessionRow({
             <span className="sr-only">
               {expanded ? "Hide" : "Show"} review session details for {prLabel}
             </span>
-            <div className="w-28 shrink-0 pt-0.5">
+            <span className="block w-28 shrink-0 pt-0.5">
               <Badge tone={reviewSessionStatusTone(session)}>
                 {reviewSessionStatusLabel(session)}
               </Badge>
-            </div>
+            </span>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="truncate text-[13px] font-medium leading-[18px] text-foreground">
                   {prLabel}
                 </span>
@@ -208,8 +208,8 @@ function ReviewSessionRow({
                     {session.pullRequest.title}
                   </span>
                 ) : null}
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
                 <span>{findingsCountText}</span>
                 <span>
                   Event: {session.envelopeEvent}
@@ -228,10 +228,10 @@ function ReviewSessionRow({
                   </span>
                 ) : null}
                 {session.hidden ? <span>Card hidden</span> : null}
-              </div>
-            </div>
+              </span>
+            </span>
 
-            <div className="hidden w-24 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
+            <span className="hidden w-24 shrink-0 flex-col items-end gap-0.5 pt-0.5 text-right text-[11px] leading-4 text-muted-foreground sm:flex">
               <span className="font-mono">
                 {session.pullRequest.headSha.slice(0, 7)}
               </span>
@@ -239,7 +239,7 @@ function ReviewSessionRow({
                 at={session.updatedAt}
                 text={relativeAge(session.updatedAt, now)}
               />
-            </div>
+            </span>
           </span>
         }
         actions={
@@ -382,14 +382,14 @@ function ApprovalCardRow({
               {expanded ? "Hide" : "Show"} approval card details for{" "}
               {primaryTitle}
             </span>
-            <div className="w-28 shrink-0 pt-0.5">
+            <span className="block w-28 shrink-0 pt-0.5">
               <Badge tone={approvalCardStatusTone(card)}>
                 {approvalCardStatusLabel(card)}
               </Badge>
-            </div>
+            </span>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-baseline gap-2">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 items-baseline gap-2">
                 <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
                   {primaryTitle}
                 </span>
@@ -398,8 +398,8 @@ function ApprovalCardRow({
                     +{extraCount} more
                   </span>
                 ) : null}
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
                 {first ? (
                   <span>
                     {first.head} {"->"} {first.base}
@@ -407,10 +407,10 @@ function ApprovalCardRow({
                 ) : null}
                 {card.recoverable ? <span>Recoverable</span> : null}
                 {card.hidden ? <span>Card hidden</span> : null}
-              </div>
-            </div>
+              </span>
+            </span>
 
-            <div className="hidden w-24 shrink-0 text-right text-[11px] leading-4 text-muted-foreground sm:block">
+            <span className="hidden w-24 shrink-0 text-right text-[11px] leading-4 text-muted-foreground sm:block">
               {card.createdAt !== null ? (
                 <TimeHint
                   at={card.createdAt}
@@ -419,7 +419,7 @@ function ApprovalCardRow({
               ) : (
                 "Unknown"
               )}
-            </div>
+            </span>
           </span>
         }
         actions={

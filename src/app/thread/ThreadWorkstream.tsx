@@ -187,12 +187,12 @@ function WorkstreamPicker({
         aria-pressed={automatic}
         className={`${rowClass} rounded-md ${automatic ? "bg-accent/60" : ""}`}
       >
-        <div className="min-w-0 flex-1">
-          <div className="font-medium">Automatic</div>
-          <div className="truncate text-[11px] text-muted-foreground">
+        <span className="block min-w-0 flex-1">
+          <span className="block font-medium">Automatic</span>
+          <span className="block truncate text-[11px] text-muted-foreground">
             {classifierResult}
-          </div>
-        </div>
+          </span>
+        </span>
         {automatic ? (
           <Icon
             name="Check"
@@ -237,16 +237,16 @@ function WorkstreamPicker({
                 aria-pressed={isChosen}
                 className={`${rowClass} ${isChosen ? "bg-accent/60 font-medium" : ""}`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">
+                <span className="block min-w-0 flex-1">
+                  <span className="block truncate font-medium">
                     {workstreamPath(workstream.id, workstreams)}
-                  </div>
+                  </span>
                   {workstream.aliases.length ? (
-                    <div className="truncate text-[10px] text-muted-foreground">
+                    <span className="block truncate text-[10px] text-muted-foreground">
                       Also known as {workstream.aliases.join(", ")}
-                    </div>
+                    </span>
                   ) : null}
-                </div>
+                </span>
                 {pending === workstream.id ? (
                   <Icon
                     name="Spinner"

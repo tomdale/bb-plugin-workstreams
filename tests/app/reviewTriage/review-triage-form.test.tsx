@@ -17,11 +17,13 @@ vi.mock("sonner", () => ({ toast }));
 import type { PrReviewCode } from "../../../src/server/prReview/contracts.ts";
 import type { ReviewTriageSession } from "../../../src/server/reviewTriage/contracts.ts";
 import { clearAllSubmitHolds } from "../../../src/app/kits/cards/index.ts";
+import { ReviewTriageInteraction } from "../../../src/app/reviewTriage/ReviewTriageCard.tsx";
 import {
   ReviewTriageForm,
   TRIAGE_UNDO_SECONDS,
 } from "../../../src/app/reviewTriage/ReviewTriageForm.tsx";
 import { ReviewTriageHistoryCard } from "../../../src/app/reviewTriage/ReviewTriageHistory.tsx";
+import { hasWorkstreamsInteraction } from "../../../src/app/upNext/advanceOnSend.ts";
 
 afterEach(() => {
   clearAllSubmitHolds();
@@ -436,5 +438,61 @@ describe("ReviewTriageForm", () => {
     const saved = toDecisionInput(item, clearedDraft);
     expect(saved.reply).toEqual({ body: "", resolveThread: false });
     expect(effectiveDraft(initial, item, saved).reply.body).toBe("");
+  });
+
+  it("surfaces draft save errors instead of swallowing them", async () => {
+    const saveDraft = vi.fn(async () => {
+      throw new Error("network down");
+    });
+    const view = renderSlot(
+      { component: ReviewTriageForm },
+      {
+        session: makeSession(),
+        submittable: true,
+        loadCode: vi.fn(async () => SAMPLE_CODE),
+        saveDraft,
+        onSubmit: vi.fn(),
+        onDismiss: vi.fn(),
+        busy: false,
+        defaultExpanded: true,
+      },
+    );
+
+    const dialog = view.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Skip\b/i }));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText(
+          "Couldn't save your decision. It will retry with your next change.",
+        ),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("tracks interaction open state cleanly on mount/unmount and offers Dismiss on malformed payloads", async () => {
+    const cancel = vi.fn(async () => undefined);
+    const threadId = "thr_malformed_triage";
+    expect(hasWorkstreamsInteraction(threadId)).toBe(false);
+
+    const slot = renderSlot({ component: ReviewTriageInteraction }, {
+      interaction: {
+        id: "int_bad",
+        threadId,
+        rendererId: "review-triage",
+        payload: { broken: true },
+      },
+      submit: vi.fn(async () => undefined),
+      cancel,
+    } as never);
+
+    expect(hasWorkstreamsInteraction(threadId)).toBe(true);
+    expect(
+      slot.getByText("This review triage card could not be displayed."),
+    ).toBeTruthy();
+    fireEvent.click(slot.getByRole("button", { name: "Dismiss" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    slot.lifecycle.unmount();
+    expect(hasWorkstreamsInteraction(threadId)).toBe(false);
   });
 });

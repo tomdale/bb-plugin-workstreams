@@ -320,7 +320,8 @@ export function SidebarThreadPopover({
             {...portalScope}
             ref={controller.setContentElement}
             id={popoverId}
-            role="tooltip"
+            role={showUpNextReason ? "dialog" : "tooltip"}
+            aria-label={showUpNextReason ? "Thread preview" : undefined}
             data-ws-sidebar-thread-popover=""
             side="right"
             align="start"

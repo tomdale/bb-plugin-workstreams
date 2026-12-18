@@ -200,4 +200,83 @@ describe("ThreadCommitTab", () => {
       },
     ]);
   });
+
+  it("shows Retry when full-diff loading fails and refetches on click", async () => {
+    let diffCalls = 0;
+    const slot = renderSlot(
+      { component: ThreadCommitTab },
+      {
+        threadId: "thr_1",
+        environment: { id: "env_1" },
+        params: { sha: "a1b2c3d", environmentId: "env_1" },
+      },
+      {
+        rpc: {
+          commitMetadata: () => ({
+            commit: {
+              found: true,
+              sha: "a1b2c3d4e5f6",
+              subject: "Large file change",
+              body: null,
+              authorName: "Alice",
+              authorDate: "2026-12-16T00:00:00Z",
+              parents: [],
+              githubUrl: null,
+            },
+          }),
+          files: () => ({
+            outcome: "available",
+            files: [
+              {
+                path: "src/huge.ts",
+                previousPath: null,
+                changeKind: "modified",
+                additions: 120,
+                deletions: 4,
+                binary: false,
+                loadMode: "too_large",
+              },
+            ],
+            initialPatches: [],
+            truncated: false,
+          }),
+          diff: () => {
+            diffCalls += 1;
+            if (diffCalls === 1) {
+              return {
+                outcome: "unavailable",
+                failure: {
+                  code: "unknown",
+                  workspacePath: "/work/repo",
+                  message: "temporary git failure",
+                },
+              };
+            }
+            return {
+              outcome: "available",
+              diff: {
+                diff: [
+                  "diff --git a/src/huge.ts b/src/huge.ts",
+                  "--- a/src/huge.ts",
+                  "+++ b/src/huge.ts",
+                  "@@ -1 +1 @@",
+                  "-old",
+                  "+new",
+                ].join("\n"),
+                truncated: false,
+              },
+            };
+          },
+        },
+      },
+    );
+
+    fireEvent.click(await slot.findByRole("button", { name: "Load diff" }));
+
+    expect(
+      await slot.findByText("Couldn't load diff for this file."),
+    ).toBeTruthy();
+    fireEvent.click(slot.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(diffCalls).toBe(2));
+  });
 });

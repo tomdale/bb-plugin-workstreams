@@ -99,6 +99,7 @@ function FileRow({
   environmentId,
   commitRef,
   loadingFullDiff,
+  fullDiffFailed,
   onLoadDiff,
 }: {
   file: GitCommitFile;
@@ -110,6 +111,7 @@ function FileRow({
   environmentId: string;
   commitRef: string;
   loadingFullDiff: boolean;
+  fullDiffFailed: boolean;
   onLoadDiff: () => void;
 }) {
   const displayPath = file.previousPath
@@ -163,9 +165,11 @@ function FileRow({
           ) : (
             <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
               <span>
-                {file.loadMode === "too_large"
-                  ? "Large diff not loaded automatically."
-                  : "Diff not loaded yet."}
+                {fullDiffFailed
+                  ? "Couldn't load diff for this file."
+                  : file.loadMode === "too_large"
+                    ? "Large diff not loaded automatically."
+                    : "Diff not loaded yet."}
               </span>
               <Button
                 type="button"
@@ -175,7 +179,11 @@ function FileRow({
                 onClick={onLoadDiff}
                 className="h-6 px-2 text-[11px]"
               >
-                {loadingFullDiff ? "Loading…" : "Load diff"}
+                {loadingFullDiff
+                  ? "Loading…"
+                  : fullDiffFailed
+                    ? "Retry"
+                    : "Load diff"}
               </Button>
             </div>
           )}
@@ -556,7 +564,18 @@ function CommitView({
                     environmentId={environmentId}
                     commitRef={displaySha}
                     loadingFullDiff={diffQuery.isFetching}
-                    onLoadDiff={() => setLoadFullDiff(true)}
+                    fullDiffFailed={
+                      loadFullDiff &&
+                      !diffQuery.isFetching &&
+                      (Boolean(diffQuery.error) ||
+                        (diffQuery.data !== undefined &&
+                          diffQuery.data.outcome !== "available") ||
+                        (extraPatches !== null && extra === null))
+                    }
+                    onLoadDiff={() => {
+                      if (loadFullDiff) void diffQuery.refetch();
+                      else setLoadFullDiff(true);
+                    }}
                   />
                 );
               })}

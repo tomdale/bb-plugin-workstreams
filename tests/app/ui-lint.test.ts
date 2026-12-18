@@ -842,40 +842,13 @@ function lintLibraryBypassRatchets(
  * Shrinking allowlists for pre-existing audit findings guarded by rules 14–17.
  * Every entry must still trigger so fixing a file permanently shrinks its list.
  */
-const ALLOWED_DISCARDED_TRACKING_FILES = new Set([
-  "src/app/reviewTriage/ReviewTriageCard.tsx",
-]);
-
 const ALLOWED_UNGUARDED_KEYDOWN_FILES = new Set([
   "src/app/debug/WindowClipOverlay.tsx",
-  "src/app/postTurn/ImageLightbox.tsx",
-]);
-
-const ALLOWED_ARIA_ROLELESS_FILES = new Set([
-  "src/app/composer/RecapCard.tsx",
-  "src/app/page/overview/Overview.tsx",
-  "src/app/postTurn/DocumentView.tsx",
-  "src/app/pullRequests/PullRequestChip.tsx",
-  "src/app/settings/WorkstreamsSettings.tsx",
-  "src/app/thread/ThreadInfoRows.tsx",
-]);
-
-const ALLOWED_BAD_NESTING_FILES = new Set([
-  "src/app/page/PriorityView.tsx",
-  "src/app/page/githubDebug/ReviewApprovalSection.tsx",
-  "src/app/page/githubDebug/TrackedPrSection.tsx",
-  "src/app/page/githubDebug/WatchesSection.tsx",
-  "src/app/page/overview/Overview.tsx",
-  "src/app/search/ThreadSearchDialog.tsx",
-  "src/app/settings/SidebarPreview.tsx",
-  "src/app/sidebar/Row.tsx",
-  "src/app/thread/ThreadWorkstream.tsx",
 ]);
 
 const ALLOWED_RAW_ALERT_FILES = new Set([
   "src/app/commit/CommitTab.tsx",
   "src/app/composer/NewThreadRouting.tsx",
-  "src/app/debug/Inspector.tsx",
   "src/app/debug/ThreadActivity.tsx",
   "src/app/debug/ThreadContextDebug.tsx",
   "src/app/home/HomeSection.tsx",
@@ -990,7 +963,7 @@ describe("BB UI and DOM safety lint", () => {
     expect(findings.map(formatFinding)).toEqual([]);
   });
 
-  it("forbids new discarded trackWorkstreamsInteraction() cleanup calls across src/app", () => {
+  it("forbids discarded trackWorkstreamsInteraction() cleanup calls across src/app", () => {
     const findings: LintFinding[] = [];
     for (const full of walk(APP_ROOT, /\.tsx?$/)) {
       findings.push(
@@ -1000,10 +973,7 @@ describe("BB UI and DOM safety lint", () => {
         ),
       );
     }
-    assertWithShrinkingFileAllowlist(
-      findings,
-      ALLOWED_DISCARDED_TRACKING_FILES,
-    );
+    expect(findings.map(formatFinding)).toEqual([]);
   });
 
   it("requires typing-target guards on global keydown listeners calling preventDefault()", () => {
@@ -1019,30 +989,17 @@ describe("BB UI and DOM safety lint", () => {
     assertWithShrinkingFileAllowlist(findings, ALLOWED_UNGUARDED_KEYDOWN_FILES);
   });
 
-  it("forbids new roleless aria-label containers, invalid HTML nesting, and interactive <summary> children", () => {
-    const ariaFindings: LintFinding[] = [];
-    const nestingFindings: LintFinding[] = [];
-    const summaryFindings: LintFinding[] = [];
+  it("forbids roleless aria-label containers, invalid HTML nesting, and interactive <summary> children", () => {
+    const findings: LintFinding[] = [];
 
     for (const full of walk(APP_ROOT, /\.tsx$/)) {
       const file = relative(ROOT, full);
-      for (const f of lintAriaAndHtmlStructure(
-        file,
-        readFileSync(full, "utf8"),
-      )) {
-        if (f.rule.startsWith("aria-label on roleless")) ariaFindings.push(f);
-        else if (f.rule.startsWith("invalid HTML nesting"))
-          nestingFindings.push(f);
-        else summaryFindings.push(f);
-      }
+      findings.push(
+        ...lintAriaAndHtmlStructure(file, readFileSync(full, "utf8")),
+      );
     }
 
-    assertWithShrinkingFileAllowlist(ariaFindings, ALLOWED_ARIA_ROLELESS_FILES);
-    assertWithShrinkingFileAllowlist(
-      nestingFindings,
-      ALLOWED_BAD_NESTING_FILES,
-    );
-    expect(summaryFindings.map(formatFinding)).toEqual([]);
+    expect(findings.map(formatFinding)).toEqual([]);
   });
 
   it("forbids new raw role=alert, raw checkbox, and direct writeClipboard bypasses across src/app", () => {

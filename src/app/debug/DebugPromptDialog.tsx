@@ -87,7 +87,7 @@ export function DebugPromptDialog({
   overlayProps?: ComponentPropsWithoutRef<typeof DialogOverlay> &
     Record<`data-${string}`, string | undefined>;
   drawerContentClassName?: string;
-  icon: string;
+  icon: "Beaker" | "Bug";
   title: string;
   /** Muted line under the title, such as what the dialog is about. */
   subtitle?: ReactNode;

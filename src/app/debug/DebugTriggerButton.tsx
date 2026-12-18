@@ -9,12 +9,15 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
 import { ActionButton } from "../primitives/index.ts";
+import type { TRACE_ICON } from "../workstream-icon.ts";
+
+export type DebugTriggerIcon = "Beaker" | "Bug" | typeof TRACE_ICON;
 
 export interface DebugTriggerButtonProps extends Omit<
   ComponentPropsWithoutRef<"button">,
   "title" | "children" | "onClick" | "aria-label"
 > {
-  icon: string;
+  icon: DebugTriggerIcon;
   /** Accessible name (when icon-only) and tooltip. */
   label: string;
   /** Visible button label; renders a bordered labeled button when provided. */

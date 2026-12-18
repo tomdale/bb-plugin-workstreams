@@ -321,6 +321,7 @@ export function WorkstreamsSettings() {
                   {label}
                   {id === "usage" && usageAlert ? (
                     <span
+                      role="img"
                       aria-label="Usage threshold reached"
                       className="size-1.5 rounded-full bg-(--warning)"
                     />

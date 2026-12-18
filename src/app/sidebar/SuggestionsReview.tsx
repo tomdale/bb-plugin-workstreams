@@ -469,18 +469,29 @@ export function SuggestionsReview({
     if (settled) onClose();
   }, [settled, onClose]);
 
+  const selectable = items.filter(
+    (item): item is Extract<Item, { kind: "open" | "outdated" }> =>
+      item.kind !== "decided",
+  );
+
   const step = (dir: 1 | -1) => {
-    if (open.length === 0) return;
-    const at = open.findIndex((item) => item.id === selectedId);
-    const next = open[(at + dir + open.length) % open.length]!;
+    if (selectable.length === 0) return;
+    const at = selectable.findIndex((item) => item.id === selectedId);
+    const base = at >= 0 ? at : 0;
+    const next =
+      selectable[(base + dir + selectable.length) % selectable.length]!;
     setSelected(next.id);
     if (!compact)
-      requestAnimationFrame(() =>
-        [...(root.current?.querySelectorAll<HTMLElement>("[data-pick]") ?? [])]
-          .find((el) => el.dataset.pick === next.id)
-          ?.focus({ preventScroll: true }),
-      );
-    setAnnouncement(`Showing ${next.suggestion.headline}`);
+      requestAnimationFrame(() => {
+        const row = [
+          ...(root.current?.querySelectorAll<HTMLElement>("[data-pick]") ?? []),
+        ].find((el) => el.dataset.pick === next.id);
+        row?.scrollIntoView({ block: "nearest" });
+        row?.focus({ preventScroll: true });
+      });
+    const label =
+      next.kind === "open" ? next.suggestion.headline : next.headline;
+    setAnnouncement(`Showing ${label}`);
   };
   const decideAll = (decision: Decision) =>
     void decide(

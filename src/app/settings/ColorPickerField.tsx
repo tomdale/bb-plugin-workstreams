@@ -122,7 +122,7 @@ export function ColorPickerField({
             ) : (
               <span
                 aria-hidden="true"
-                className="relative block size-2.5 shrink-0 overflow-hidden rounded-full border border-border"
+                className="relative block size-2 shrink-0 overflow-hidden rounded-full border border-border"
               >
                 <span className="absolute left-1/2 top-[-2px] h-3.5 w-px -translate-x-1/2 rotate-45 bg-muted-foreground" />
               </span>

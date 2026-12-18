@@ -103,7 +103,7 @@ const SCOPE_OPTIONS: readonly {
   { value: "archived", label: "Archived" },
 ];
 
-function pullRequestIconForState(state: string | null): string {
+function pullRequestIconForState(state: string | null) {
   const normalized = (state ?? "").toLowerCase();
   if (normalized === "merged") return PULL_REQUEST_ICON.merged;
   if (normalized === "closed") return PULL_REQUEST_ICON.closed;
@@ -261,7 +261,7 @@ const SearchResultRow = memo(function SearchResultRow({
             : "text-foreground hover:bg-accent/60",
         )}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
             className="inline-flex size-4 shrink-0 items-center justify-center"
@@ -293,9 +293,9 @@ const SearchResultRow = memo(function SearchResultRow({
               {age}
             </span>
           ) : null}
-        </div>
+        </span>
         {excerpt || primaryPr ? (
-          <div className="mt-0.5 flex min-w-0 items-center gap-2 pl-6">
+          <span className="mt-0.5 flex min-w-0 items-center gap-2 pl-6">
             {excerpt ? (
               <span className="min-w-0 flex-1 truncate text-xs leading-4 text-muted-foreground">
                 <HighlightedText text={excerpt} ranges={excerptRanges} />
@@ -313,7 +313,7 @@ const SearchResultRow = memo(function SearchResultRow({
                 <span>{shortPullRequestLabel(primaryPr)}</span>
               </span>
             ) : null}
-          </div>
+          </span>
         ) : null}
       </button>
     </li>

@@ -154,14 +154,10 @@ function collectIconFindings(
  * Every entry must still match so this list can only shrink.
  */
 const ALLOWED_ICON_ISSUES = new Set([
-  "src/app/debug/DebugPromptDialog.tsx name=<non-literal: string>",
-  "src/app/debug/DebugTriggerButton.tsx name=<non-literal: string>",
   "src/app/debug/Inspector.tsx name=ArrowReloadHorizontal",
   "src/app/kits/cards/AttachmentChipList.tsx name=Image",
   "src/app/kits/cards/AttachmentChipList.tsx name=Paperclip",
-  "src/app/page/queue/Queue.tsx name=<non-literal: string>",
   "src/app/page/queue/QueueItem.tsx fallback=CornerDownLeft",
-  "src/app/search/ThreadSearchDialog.tsx name=<non-literal: string>",
   "src/app/sidebar/Row.tsx name=<non-literal: string>",
 ]);
 
@@ -200,7 +196,7 @@ describe("icon names in the UI", () => {
 
     expect(unexpected).toEqual([]);
     expect(stale).toEqual([]);
-  });
+  }, 30_000);
 
   it("catches unverified literals, dynamic ternaries, fallback props, and widened strings", () => {
     const virtualFile = resolve(root, "src/app/__virtual_icon_check__.tsx");

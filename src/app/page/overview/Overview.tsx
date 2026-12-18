@@ -553,7 +553,7 @@ function OverviewTableRow({
             ) : null}
           </span>
         </span>
-        <span role="cell" className="ws-overview-next">
+        <div role="cell" className="ws-overview-next">
           {next.prompt || thread.hasPendingInteraction ? (
             <Prompt
               threadId={thread.hasPendingInteraction ? thread.id : null}
@@ -627,7 +627,7 @@ function OverviewTableRow({
               ) : null}
             </span>
           ) : null}
-        </span>
+        </div>
         <span role="cell" className="ws-overview-age">
           {hasRowActions ? (
             <RowActions>
@@ -666,12 +666,13 @@ function OverviewTableRow({
               ) : null}
             </RowActions>
           ) : null}
-          <span
+          <time
+            dateTime={new Date(thread.latestAttentionAt).toISOString()}
             className="ws-overview-updated"
             aria-label={relativeAgeLabel(thread.latestAttentionAt, now)}
           >
             {relativeAge(thread.latestAttentionAt, now)}
-          </span>
+          </time>
         </span>
       </div>
     </ThreadActionsContextMenu>
@@ -737,15 +738,19 @@ function ThreadPullRequestLinks({ threadId }: { threadId: string }) {
                       {content}
                     </UrlLink>
                   ) : (
-                    <span
+                    <button
+                      type="button"
                       data-tone={tone}
                       aria-label={label}
                       onPointerEnter={trigger.onPointerEnter}
                       onPointerLeave={trigger.onPointerLeave}
-                      className="ws-overview-pr ws-pr-toned"
+                      onFocus={trigger.onFocus}
+                      onBlur={trigger.onBlur}
+                      onKeyDown={trigger.onKeyDown}
+                      className="ws-overview-pr ws-pr-toned border-0 bg-transparent p-0"
                     >
                       {content}
-                    </span>
+                    </button>
                   )}
                 </span>
               )}

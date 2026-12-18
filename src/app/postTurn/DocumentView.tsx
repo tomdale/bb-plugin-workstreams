@@ -2088,6 +2088,7 @@ function FindingsModule({
     >
       {showDistribution ? (
         <div
+          role="img"
           data-doc-finding-distribution=""
           aria-label={`${dist.high} High, ${dist.medium} Medium, ${dist.low} Low`}
           className="ws-finding-rule ws-enhanced-spine mb-5"
@@ -3799,6 +3800,7 @@ function GitHubBlockList({ blocks }: { blocks: readonly GitHubBlock[] }) {
                   >
                     {item.checked !== undefined ? (
                       <span
+                        role="img"
                         aria-label={item.checked ? "Completed" : "Incomplete"}
                         className={`ws-t-micro mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm border leading-none ${
                           item.checked

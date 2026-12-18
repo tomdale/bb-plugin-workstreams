@@ -2,13 +2,15 @@
  * Hosts the review triage card inside BB's pending interaction shell, inline
  * enhanced response, standalone timeline fallback, and Workstreams Queue.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import {
   useRpc,
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import type { JsonValue } from "@get-bb/plugin-sdk";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { InlineError } from "../primitives/index.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   reviewTriagePayloadSchema,
@@ -114,22 +116,7 @@ export function ReviewTriageInteraction({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!payload) return null;
-
-  const handleSubmit = (response: ReviewTriageResponse) => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    trackWorkstreamsInteraction(threadId);
-    void submit(response as unknown as JsonValue)
-      .then(() => {
-        notifyThreadSubmitted(threadId);
-      })
-      .catch(() => {
-        setError("Couldn't send your triage decisions.");
-        setBusy(false);
-      });
-  };
+  useLayoutEffect(() => trackWorkstreamsInteraction(threadId), [threadId]);
 
   const handleDismiss = () => {
     if (busy) return;
@@ -142,15 +129,56 @@ export function ReviewTriageInteraction({
     });
   };
 
+  if (!payload) {
+    return (
+      <section
+        className={QUESTION_CARD_CLASS}
+        aria-label="Review triage unavailable"
+      >
+        <p className="text-[14px] text-muted-foreground max-md:pointer-coarse:text-base">
+          This review triage card could not be displayed.
+        </p>
+        {error ? <InlineError className="mt-2">{error}</InlineError> : null}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          disabled={busy}
+          onClick={handleDismiss}
+        >
+          Dismiss
+        </Button>
+      </section>
+    );
+  }
+
+  const handleSubmit = (response: ReviewTriageResponse) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    void submit(response as unknown as JsonValue)
+      .then(() => {
+        notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
+      })
+      .catch(() => {
+        setError("Couldn't send your triage decisions.");
+        setBusy(false);
+      });
+  };
+
   if (!session) {
     return (
       <section
         className={QUESTION_CARD_CLASS}
         aria-label="Review triage loading"
       >
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div
+          role="status"
+          className="flex items-center gap-2 text-xs text-muted-foreground"
+        >
           <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
-          Loading triage items
+          Loading triage items…
         </div>
       </section>
     );
@@ -222,9 +250,12 @@ export function ReviewTriageQueueCard({
   if (!session) {
     return (
       <section data-queue-question aria-label="Review triage loading">
-        <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+        <div
+          role="status"
+          className="flex items-center gap-2 py-2 text-xs text-muted-foreground"
+        >
           <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
-          Loading triage items
+          Loading triage items…
         </div>
       </section>
     );

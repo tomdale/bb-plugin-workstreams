@@ -208,15 +208,19 @@ export function ThreadPullRequestsRow({
                           {content}
                         </UrlLink>
                       ) : (
-                        <span
+                        <button
+                          type="button"
                           data-tone={tone}
                           aria-label={label}
                           onPointerEnter={trigger.onPointerEnter}
                           onPointerLeave={trigger.onPointerLeave}
-                          className="ws-pr-toned flex min-w-0 items-center gap-1.5 rounded-sm text-left"
+                          onFocus={trigger.onFocus}
+                          onBlur={trigger.onBlur}
+                          onKeyDown={trigger.onKeyDown}
+                          className="ws-pr-toned flex min-w-0 items-center gap-1.5 rounded-sm border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           {content}
-                        </span>
+                        </button>
                       )}
                     </span>
                   )}

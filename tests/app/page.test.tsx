@@ -314,14 +314,12 @@ it("steps through the queue without acting", async () => {
   expect(slot.getByRole("navigation", { name: "Queue" }).textContent).toBe(
     "2 of 2",
   );
-  // The footer's arrows point the way the cards move: up and down.
-  const icon = (name: string) =>
-    slot
-      .getByRole("button", { name })
-      .querySelector("[data-icon]")
-      ?.getAttribute("data-icon");
-  expect(icon("Previous")).toBe("ChevronUp");
-  expect(icon("Next")).toBe("ChevronDown");
+  // The footer's arrows point the way the cards move: up (rotated) and down.
+  const iconEl = (name: string) =>
+    slot.getByRole("button", { name }).querySelector("[data-icon]");
+  expect(iconEl("Previous")?.getAttribute("data-icon")).toBe("ChevronDown");
+  expect(iconEl("Previous")?.className).toContain("rotate-180");
+  expect(iconEl("Next")?.getAttribute("data-icon")).toBe("ChevronDown");
   fireEvent.click(slot.getByRole("button", { name: "Previous" }));
   await waitFor(() => expect(heading(slot)).toBe("Beta question"));
   expect(

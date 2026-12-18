@@ -494,6 +494,7 @@ function WaitingAgents({ agents }: { agents: readonly WaitingAgent[] }) {
             </div>
             {view.label ? (
               <span
+                role="status"
                 aria-label="Agent status"
                 className={cn(
                   "shrink-0 text-[11px] font-medium",
@@ -575,6 +576,7 @@ function WaitingCountdown({
           <>
             Next check in{" "}
             <span
+              role="timer"
               aria-label="Status check countdown"
               className="font-medium tabular-nums text-foreground"
             >

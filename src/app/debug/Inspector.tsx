@@ -19,6 +19,7 @@ import {
   DisclosureTrigger,
   Drawer,
   DrawerTitle,
+  InlineError,
   StatusDot,
   TimeHint,
 } from "../primitives/index.ts";
@@ -146,11 +147,7 @@ function InspectorBody({
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
       </header>
-      {error ? (
-        <p role="alert" className="px-4 py-3 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError className="px-4 py-3">{error}</InlineError> : null}
       {list && list.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">
           No model traces were recorded for this. Record model traces in
@@ -285,10 +282,10 @@ function TraceDetail({
   }, [load]);
 
   if (trace === undefined)
-    return (
-      <p className="px-4 py-4 text-xs text-muted-foreground">
-        {error ?? "Loading…"}
-      </p>
+    return error ? (
+      <InlineError className="px-4 py-4">{error}</InlineError>
+    ) : (
+      <p className="px-4 py-4 text-xs text-muted-foreground">Loading…</p>
     );
   if (trace === null)
     return (
@@ -380,11 +377,7 @@ function TraceDetail({
           {threads.length > 8 ? `and ${threads.length - 8} more` : null}
         </p>
       ) : null}
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineError className="mt-2">{error}</InlineError> : null}
       {trace.error ? (
         <p className="mt-3 whitespace-pre-wrap rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive">
           {trace.error}
@@ -484,16 +477,30 @@ function Replay({
   original: Trace;
 }) {
   const [trace, setTrace] = useState<Trace | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void rpc
       .call("trace", { id })
-      .then((result) => live && setTrace(result.trace))
-      .catch(() => undefined);
+      .then((result) => {
+        if (!live) return;
+        setTrace(result.trace);
+        if (!result.trace) setError("This replay trace is no longer stored.");
+      })
+      .catch((cause: unknown) => {
+        if (live) setError(message(cause));
+      });
     return () => {
       live = false;
     };
   }, [rpc, id]);
+  if (error) {
+    return (
+      <li>
+        <InlineError>{error}</InlineError>
+      </li>
+    );
+  }
   if (!trace)
     return <li className="text-xs text-muted-foreground">Loading…</li>;
   const changed = changedFields(original.parsed, trace.parsed);

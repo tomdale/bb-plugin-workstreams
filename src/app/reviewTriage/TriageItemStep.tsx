@@ -309,36 +309,53 @@ export function TriageItemStep({
       )
     : null;
 
-  const fileLink = location ? (
-    environmentId && hostProvides("experimental_FileLink") ? (
-      <FileLink
-        target={{
-          kind: "workspace",
-          environmentId,
-          path: location.path,
-          ...(session.pullRequest?.headSha
-            ? { experimental_ref: session.pullRequest.headSha }
-            : {}),
-        }}
-        location={
-          highlight
-            ? {
-                kind: "range",
-                startLine: highlight.start,
-                endLine: highlight.end,
-              }
-            : undefined
-        }
-        className="min-w-0 font-mono text-[0.923em] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
-      >
-        {location.path}
-      </FileLink>
-    ) : (
-      <code className="min-w-0 font-mono text-[0.923em] text-foreground">
-        {location.path}
-      </code>
-    )
-  ) : null;
+  const fileLink = useMemo(
+    () =>
+      location ? (
+        environmentId && hostProvides("experimental_FileLink") ? (
+          <FileLink
+            target={{
+              kind: "workspace",
+              environmentId,
+              path: location.path,
+              ...(session.pullRequest?.headSha
+                ? { experimental_ref: session.pullRequest.headSha }
+                : {}),
+            }}
+            location={
+              highlight
+                ? {
+                    kind: "range",
+                    startLine: highlight.start,
+                    endLine: highlight.end,
+                  }
+                : undefined
+            }
+            className="min-w-0 font-mono text-[0.923em] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+          >
+            {location.path}
+          </FileLink>
+        ) : (
+          <code className="min-w-0 font-mono text-[0.923em] text-foreground">
+            {location.path}
+          </code>
+        )
+      ) : null,
+    [environmentId, highlight, location, session.pullRequest?.headSha],
+  );
+
+  const headerActions = useMemo(
+    () =>
+      githubUrl ? (
+        <UrlLink
+          href={githubUrl}
+          className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+        >
+          View on GitHub
+        </UrlLink>
+      ) : null,
+    [githubUrl],
+  );
 
   return (
     <article
@@ -440,16 +457,7 @@ export function TriageItemStep({
               inline={inline}
               onRetry={onRetryCode}
               headerLeading={fileLink}
-              headerActions={
-                githubUrl ? (
-                  <UrlLink
-                    href={githubUrl}
-                    className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                  >
-                    View on GitHub
-                  </UrlLink>
-                ) : null
-              }
+              headerActions={headerActions}
             />
           </div>
 
