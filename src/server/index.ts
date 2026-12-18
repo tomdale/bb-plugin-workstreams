@@ -663,29 +663,37 @@ export default async function plugin(bb: BbPluginApi) {
   /**
    * The leaf workstream a debug or feedback thread starts in: the explicit
    * setting, else a leaf workstream associated with the debug project, else a
-   * leaf workstream named for Workstreams.
+   * leaf workstream named "Workstreams Plugin" or "Workstreams". Returns null
+   * when the configured workstream, the project's linked workstream, or a
+   * matching named workstream is a group so normal start classification picks
+   * the right child workstream instead of falling through to unrelated leaves.
    */
   const resolveDebugWorkstream = (projectId: string): Workstream | null => {
     const all = workstreamStore.list();
-    const leaves = all.filter((ws) => takesThreads(ws.id, all));
     const configured = currentPrefs().advanced.debugWorkstreamId.trim();
     if (configured) {
-      const explicit = leaves.find((ws) => ws.id === configured);
-      if (explicit) return explicit;
+      const explicit = all.find((ws) => ws.id === configured);
+      if (explicit) return takesThreads(explicit.id, all) ? explicit : null;
     }
-    const byProject = leaves.filter((ws) => ws.projectId === projectId);
-    if (byProject.length === 1 && byProject[0]) return byProject[0];
-    if (byProject.length > 1) {
-      const matching = byProject.find((ws) => /workstreams/i.test(ws.name));
-      if (matching) return matching;
-      return byProject[0] ?? null;
+    const byProject = all.filter((ws) => ws.projectId === projectId);
+    if (byProject.length > 0) {
+      const projectLeaves = byProject.filter((ws) => takesThreads(ws.id, all));
+      if (projectLeaves.length === 1 && projectLeaves[0]) {
+        return projectLeaves[0];
+      }
+      if (projectLeaves.length > 1) {
+        const matching = projectLeaves.find((ws) =>
+          /workstreams/i.test(ws.name),
+        );
+        if (matching) return matching;
+        return projectLeaves[0] ?? null;
+      }
+      return null;
     }
-    return (
-      leaves.find((ws) => /^workstreams\s+plugin$/i.test(ws.name.trim())) ??
-      leaves.find((ws) => /^workstreams$/i.test(ws.name.trim())) ??
-      leaves.find((ws) => /workstreams/i.test(ws.name)) ??
-      null
-    );
+    const byName =
+      all.find((ws) => /^workstreams\s+plugin$/i.test(ws.name.trim())) ??
+      all.find((ws) => /^workstreams$/i.test(ws.name.trim()));
+    return byName && takesThreads(byName.id, all) ? byName : null;
   };
 
   const sectionIdForWorkstream = (workstreamId: string): string | null => {

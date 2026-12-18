@@ -251,4 +251,148 @@ describe("debug feedback RPCs", () => {
     expect(text).toContain("route `/plugins/workstreams/home`");
     expect(text).not.toContain("@thread:null");
   });
+
+  it("returns null instead of falling back to an unrelated leaf when the configured or project-linked workstream is a group", async () => {
+    const pluginProject = {
+      id: "proj_ws_plugin",
+      name: "bb-plugin-workstreams",
+      kind: "standard" as const,
+      gitRemoteUrl: null,
+      createdAt: 1,
+      updatedAt: 1,
+      sources: [],
+    };
+    const { w, rpc } = await setup({ extraProjects: [pluginProject] });
+
+    const group = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "Workstreams Plugin", description: "BB Workstreams plugin" },
+    );
+    await rpc("workstreamUpdate", {
+      workstreamId: group.workstream.id,
+      projectId: "proj_ws_plugin",
+    });
+    await rpc("workstreamCreate", {
+      name: "Enhanced Responses",
+      description: "",
+      parentId: group.workstream.id,
+    });
+    await rpc("workstreamCreate", {
+      name: "Sidebar & Organization",
+      description: "",
+      parentId: group.workstream.id,
+    });
+    await rpc("workstreamCreate", {
+      name: "Cloud Workstreams",
+      description: "Unrelated workstream whose name contains Workstreams",
+    });
+
+    // Automatic mode: project is linked to the parent group, not a leaf.
+    const autoTarget = await rpc<{
+      projectId: string | null;
+      workstreamId: string | null;
+      workstreamName: string | null;
+      error: string | null;
+    }>("debugFeedbackTarget");
+    expect(autoTarget).toMatchObject({
+      projectId: "proj_ws_plugin",
+      workstreamId: null,
+      workstreamName: null,
+      error: null,
+    });
+
+    // Explicit debugWorkstreamId pointing at the parent group also returns null.
+    await rpc("setPrefs", {
+      patch: { advanced: { debugWorkstreamId: group.workstream.id } },
+    });
+    const configuredTarget = await rpc<{
+      projectId: string | null;
+      workstreamId: string | null;
+      workstreamName: string | null;
+      error: string | null;
+    }>("debugFeedbackTarget");
+    expect(configuredTarget).toMatchObject({
+      projectId: "proj_ws_plugin",
+      workstreamId: null,
+      workstreamName: null,
+      error: null,
+    });
+
+    w.addThread("thr_src", { title: "Some thread", projectId: "proj_1" });
+    const res = await rpc<{
+      threadId: string;
+      projectId: string;
+      workstreamId: string | null;
+    }>("debugFeedback", {
+      threadId: "thr_src",
+      message: "Why did this land in Cloud Workstreams?",
+    });
+    expect(res).toEqual({
+      threadId: "spawn1",
+      projectId: "proj_ws_plugin",
+      workstreamId: null,
+    });
+    expect(w.spawned[0]).not.toHaveProperty("sectionId");
+
+    const tree = await rpc<{
+      assignments: Record<
+        string,
+        { workstreamId: string | null; provenance: string }
+      >;
+    }>("tree");
+    expect(tree.assignments.spawn1?.workstreamId ?? null).toBeNull();
+  });
+
+  it("does not match unrelated workstreams by /workstreams/i substring or fall through past a Workstreams Plugin group", async () => {
+    const { rpc } = await setup({
+      prefs: { advanced: { debugProjectId: "proj_other" } },
+    });
+
+    await rpc("workstreamCreate", {
+      name: "Cloud Workstreams",
+      description: "Unrelated workstream whose name contains Workstreams",
+    });
+
+    const substringOnly = await rpc<{
+      workstreamId: string | null;
+      workstreamName: string | null;
+    }>("debugFeedbackTarget");
+    expect(substringOnly).toMatchObject({
+      workstreamId: null,
+      workstreamName: null,
+    });
+
+    // An exact leaf named "Workstreams" matches when no "Workstreams Plugin" exists.
+    const exactLeaf = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "Workstreams", description: "" },
+    );
+    const exactMatch = await rpc<{
+      workstreamId: string | null;
+      workstreamName: string | null;
+    }>("debugFeedbackTarget");
+    expect(exactMatch).toMatchObject({
+      workstreamId: exactLeaf.workstream.id,
+      workstreamName: "Workstreams",
+    });
+
+    // Once a "Workstreams Plugin" group exists, do not fall through to the separate "Workstreams" leaf.
+    const pluginGroup = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "Workstreams Plugin", description: "" },
+    );
+    await rpc("workstreamCreate", {
+      name: "Enhanced Responses",
+      description: "",
+      parentId: pluginGroup.workstream.id,
+    });
+    const groupWins = await rpc<{
+      workstreamId: string | null;
+      workstreamName: string | null;
+    }>("debugFeedbackTarget");
+    expect(groupWins).toMatchObject({
+      workstreamId: null,
+      workstreamName: null,
+    });
+  });
 });
