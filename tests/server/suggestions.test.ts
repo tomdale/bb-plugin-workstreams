@@ -3,7 +3,7 @@ import { fakeWorld } from "./fake-bb.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { getMeta, openDatabase, setMeta } from "../../src/server/db.ts";
 import type { SuggestionsStateWire } from "../../src/server/contract.ts";
-import { Suggestions } from "../../src/server/suggestions.ts";
+import { AUTO_COOLDOWN_MS, Suggestions } from "../../src/server/suggestions.ts";
 import { Journal } from "../../src/server/journal.ts";
 import { createTestPluginHost } from "./test-host.ts";
 
@@ -795,10 +795,10 @@ describe("automatic tidy after changes", () => {
     workstreamStore.assign("t1", alpha.id);
     await rpc("refresh");
     await run();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const check = async () => {
       await rpc("organizeStatus", { action: "rebuild" });
-      await vi.advanceTimersByTimeAsync(2_500);
+      await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     };
     await check();
     expect(calls).toBe(1);
@@ -837,18 +837,18 @@ describe("automatic tidy after changes", () => {
       },
     });
     await run();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     await rpc("workstreamCreate", {
       name: "Alpha",
       description: "",
       parentId: null,
       aliases: [],
     });
-    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(2);
     const thread = w.addThread("new-thread", { title: "New task" });
     await w.harness.behavior.emitThreadEvent("thread.created", { thread });
-    await vi.advanceTimersByTimeAsync(4_000);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(3);
   });
 
@@ -928,17 +928,17 @@ describe("automatic tidy after changes", () => {
     await run();
     const db = openDatabase(w.bb);
     const before = JSON.parse(getMeta(db, "suggestions_tidy")!);
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     workstreamStore.create("Beta", "");
     fail = true;
     await rpc("organizeStatus", { action: "rebuild" });
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(2);
     expect(JSON.parse(getMeta(db, "suggestions_tidy")!).fingerprint).toBe(
       before.fingerprint,
     );
     await rpc("organizeStatus", { action: "rebuild" });
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(2);
     fail = false;
     await run();
@@ -956,11 +956,11 @@ describe("automatic tidy after changes", () => {
     workstreamStore.create("Alpha", "");
     await rpc("refresh");
     await run();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     workstreamStore.create("Beta", "");
     await rpc("organizeStatus", { action: "rebuild" });
     await rpc("setPrefs", { patch: { organize: { suggestions: false } } });
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(1);
   });
 
@@ -996,7 +996,7 @@ describe("automatic tidy after changes", () => {
       summary: "Rename Alpha to Alpha Two",
       status: "pending",
     });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     workstreamStore.create("Beta", "");
     await rpc("organizeStatus", { action: "rebuild" });
     const revBefore = (
@@ -1005,7 +1005,7 @@ describe("automatic tidy after changes", () => {
         { slices: ["suggestions"] },
       )
     ).changes.revisions.suggestions!;
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(2);
     const after = (await rpc<{ state: SuggestionsStateWire }>("suggestions"))
       .state.suggestions;
@@ -1049,11 +1049,11 @@ describe("automatic tidy after changes", () => {
     workstreamStore.create("Alpha", "");
     await rpc("refresh");
     const [first] = (await run()).suggestions;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     workstreamStore.create("Beta", "");
     fail = true;
     await rpc("organizeStatus", { action: "rebuild" });
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(calls).toBe(2);
     const after = (await rpc<{ state: SuggestionsStateWire }>("suggestions"))
       .state.suggestions;
@@ -1079,9 +1079,128 @@ describe("automatic tidy after changes", () => {
     workstreamStore.create("Alpha", "");
     const [rename] = (await run()).suggestions;
     expect(calls).toBe(1);
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     await decide([rename!.id], "decline");
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
+    expect(calls).toBe(1);
+  });
+});
+
+describe("automatic tidy cooldown", () => {
+  it("coalesces rapid changes inside the 15-minute cooldown into one pass when it expires", async () => {
+    let calls = 0;
+    const { w, workstreamStore, run, rpc } = await setup({
+      tidy: () => {
+        calls++;
+        return { edits: [] };
+      },
+    });
+    const alpha = workstreamStore.create("Alpha", "");
+    w.addThread("t1", { title: "First" });
+    workstreamStore.assign("t1", alpha.id);
+    await rpc("refresh");
+    await run();
+    expect(calls).toBe(1);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // Burst of 3 changes across 10 minutes inside the cooldown window.
+    w.addThread("t2", { title: "Second" });
+    await rpc("refresh");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(calls).toBe(1);
+
+    workstreamStore.create("Beta", "");
+    await rpc("organizeStatus", { action: "rebuild" });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(calls).toBe(1);
+
+    w.addThread("t3", { title: "Third" });
+    await rpc("refresh");
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(calls).toBe(1);
+
+    // Passing the 15-minute mark fires exactly one coalesced pass.
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(calls).toBe(2);
+
+    // After a quiet period past the cooldown, the next change runs in 2 seconds.
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 60_000);
+    w.addThread("t4", { title: "Fourth" });
+    await rpc("refresh");
+    await rpc("organizeStatus", { action: "rebuild" });
     await vi.advanceTimersByTimeAsync(2_500);
+    expect(calls).toBe(3);
+  });
+
+  it("lets manual Suggest now bypass the cooldown and cancels any queued automatic pass", async () => {
+    let calls = 0;
+    const { w, workstreamStore, run, rpc } = await setup({
+      tidy: () => {
+        calls++;
+        return { edits: [] };
+      },
+    });
+    workstreamStore.create("Alpha", "");
+    await rpc("refresh");
+    await run();
+    expect(calls).toBe(1);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    w.addThread("t2", { title: "Second" });
+    await rpc("refresh");
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(calls).toBe(1);
+
+    // Manual Suggest now runs immediately even inside the cooldown window.
+    await run();
+    expect(calls).toBe(2);
+
+    // Advancing past the original cooldown deadline does not trigger a duplicate run.
+    await vi.advanceTimersByTimeAsync(13 * 60_000);
+    expect(calls).toBe(2);
+  });
+
+  it("still retires stale suggestions immediately during cooldown and skips the LLM call if changes revert", async () => {
+    let calls = 0;
+    const { w, workstreamStore, run, rpc } = await setup({
+      tidy: () => {
+        calls++;
+        return {
+          edits:
+            calls === 1
+              ? [
+                  tidyEdit({
+                    op: "move-thread",
+                    thread: "r1",
+                    workstream: "beta",
+                  }),
+                ]
+              : [],
+        };
+      },
+    });
+    const alpha = workstreamStore.create("Alpha", "");
+    const beta = workstreamStore.create("Beta", "");
+    w.addThread("t1", { title: "First" });
+    workstreamStore.assign("t1", alpha.id);
+    await rpc("refresh");
+    const [move] = (await run()).suggestions;
+    expect(move?.status).toBe("pending");
+    expect(calls).toBe(1);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // Move t1 to beta, then immediately move it back to alpha inside cooldown.
+    workstreamStore.assign("t1", beta.id);
+    await rpc("organizeStatus", { action: "rebuild" });
+    const afterMove = (
+      await rpc<{ state: SuggestionsStateWire }>("suggestions")
+    ).state.suggestions;
+    expect(afterMove.find((s) => s.id === move!.id)?.status).toBe("stale");
+
+    // Reverting t1 back to alpha restores the settled fingerprint.
+    workstreamStore.assign("t1", alpha.id);
+    await rpc("organizeStatus", { action: "rebuild" });
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 5_000);
     expect(calls).toBe(1);
   });
 });
@@ -1120,12 +1239,12 @@ describe("a follow-up tidy pass", () => {
     await rpc("refresh");
     const [renameAlpha, renameBeta] = (await run()).suggestions;
     expect(tidyCalls).toBe(1);
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     await decide([renameAlpha!.id], "accept");
-    // The accepted edit schedules a follow-up right away instead of waiting
-    // on Beta's pending edit; rebuilding without another change must not
-    // schedule a third pass.
-    await vi.advanceTimersByTimeAsync(2_500);
+    // The accepted edit schedules a follow-up (after cooldown) instead of
+    // waiting on Beta's pending edit; rebuilding without another change must
+    // not schedule a third pass.
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(tidyCalls).toBe(2);
     const suggestions = (
       await rpc<{ state: SuggestionsStateWire }>("suggestions")
@@ -1135,7 +1254,7 @@ describe("a follow-up tidy pass", () => {
       problem: "A newer pass replaced it.",
     });
     await rpc("organizeStatus", { action: "rebuild" });
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     expect(tidyCalls).toBe(2);
   });
 });
@@ -1357,8 +1476,10 @@ describe("suggestion checks after organizer passes", () => {
     const [first] = (await run()).suggestions;
     expect(first?.summary).toBe("Rename Alpha to Alpha Two");
 
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    // Trigger an automatic pass, then open the review pane while it is in flight.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // Advance past cooldown so the automatic pass starts promptly after the
+    // debounce, then open the review pane while it is in flight.
+    await vi.advanceTimersByTimeAsync(AUTO_COOLDOWN_MS + 500);
     workstreamStore.create("Beta", "");
     await rpc("organizeStatus", { action: "rebuild" });
     await vi.advanceTimersByTimeAsync(2_100);
@@ -1380,7 +1501,8 @@ describe("suggestion checks after organizer passes", () => {
     expect(whileOpen.filter((s) => s.status === "pending")).toHaveLength(1);
     expect(whileOpen[0]?.id).toBe(first!.id);
 
-    // Closing the review pane releases the lease and runs the deferred pass.
+    // Closing the review pane releases the lease and runs the deferred pass
+    // (since the in-flight pass was deferred, cooldown never reset).
     await rpc("suggestionsReviewing", { id: "pane-1", active: false });
     await vi.advanceTimersByTimeAsync(2_500);
     expect(calls).toBe(3);

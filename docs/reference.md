@@ -337,14 +337,16 @@ does not disable automatic categories.
   while earlier suggestions await review. Automatic passes pause while the
   Organizing suggestions pane is open so proposed changes do not shift while you
   review them, and resume when you close it; a suggestion still retires if its
-  thread or workstream changes state. Checks wait two seconds for changes to
-  settle, while titles and statuses alone do not start a pass. Once a pass
-  answers for the current tree, it updates pending changes (keeping matching
-  edits in place); a failed, paused, or superseded pass leaves them pending.
-  **Suggest now** runs a pass right away. A pass shows up to `24` visible
-  threads per top-level workstream, `12` per nested workstream or Other (with
-  stored summaries when available), and up to `3` archived context samples for
-  sparse workstreams, tightening automatically to stay within a
+  thread or workstream changes state. Checks wait two seconds for bursty changes
+  to settle and observe a fifteen-minute automatic cooldown between passes
+  (coalescing rapid thread opens, archives, and moves into one pass), while
+  titles and statuses alone do not start a pass. Once a pass answers for the
+  current tree, it updates pending changes (keeping matching edits in place); a
+  failed, paused, or superseded pass leaves them pending. **Suggest now**
+  bypasses the cooldown and runs a pass right away. A pass shows up to `24`
+  visible threads per top-level workstream, `12` per nested workstream or Other
+  (with stored summaries when available), and up to `3` archived context samples
+  for sparse workstreams, tightening automatically to stay within a
   `240,000`-character prompt budget; it can propose thread moves and splits only
   for the visible threads shown in that call. Passes also see whether you
   created a workstream and can suggest clearer, more concise names in context

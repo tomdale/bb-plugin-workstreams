@@ -51,8 +51,10 @@ import {
   type WorkstreamStore,
 } from "./workstreams.ts";
 
-/** How long an automatic check waits for changes to settle. */
+/** How long an automatic check waits for bursty changes to settle. */
 const CHECK_DEBOUNCE_MS = 2_000;
+/** Minimum interval between automatic tidy passes; manual Suggest now bypasses this. */
+export const AUTO_COOLDOWN_MS = 15 * 60_000;
 /** How long a review pane's pause lease stays active without renewal. */
 const REVIEW_HOLD_MS = 2 * 60_000;
 
@@ -241,6 +243,8 @@ export class Suggestions {
       onChange: (workstreamsChanged: boolean) => void;
       log: (message: string) => void;
       now?: () => number;
+      /** Minimum interval between automatic tidy passes; defaults to `AUTO_COOLDOWN_MS`. */
+      cooldownMs?: number;
     },
   ) {}
 
@@ -381,9 +385,17 @@ export class Suggestions {
     );
   }
 
+  private cooldownRemainingMs(): number {
+    const last = this.memo().at;
+    if (last === null) return 0;
+    const cooldown = this.deps.cooldownMs ?? AUTO_COOLDOWN_MS;
+    return Math.max(0, last + cooldown - this.now());
+  }
+
   /**
    * Something changed: retires waiting suggestions that would no longer
-   * change anything, then sees whether a suggestion is due, shortly.
+   * change anything, then schedules an automatic pass after both the settle
+   * debounce and the automatic cooldown have elapsed.
    */
   check(): void {
     if (this.disposed) return;
@@ -396,6 +408,7 @@ export class Suggestions {
       this.deferredWhileReviewing = true;
       return;
     }
+    const delay = Math.max(CHECK_DEBOUNCE_MS, this.cooldownRemainingMs());
     this.timer = setTimeout(() => {
       this.timer = null;
       if (!this.deps.enabled()) return;
@@ -404,7 +417,7 @@ export class Suggestions {
         return;
       }
       void this.run({ manual: false }).catch(() => {});
-    }, CHECK_DEBOUNCE_MS);
+    }, delay);
   }
 
   /**
@@ -437,6 +450,10 @@ export class Suggestions {
     if (!options.manual && this.isReviewing()) {
       this.deferredWhileReviewing = true;
       return;
+    }
+    if (options.manual && this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
     }
     if (this.running) {
       if (!options.manual) {
@@ -602,6 +619,10 @@ export class Suggestions {
         fingerprint === this.failedFingerprint
       )
         return;
+      if (this.cooldownRemainingMs() > 0) {
+        this.check();
+        return;
+      }
     }
     const held = this.held();
     const tidyThreads = this.tidyThreads(workstreams, held);

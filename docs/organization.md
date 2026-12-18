@@ -185,26 +185,29 @@ child workstreams with the **Thread model** before applying. A workstream inside
 a group cannot be split. Changes to workstreams and groups wait for acceptance;
 categories update independently even when organizing suggestions are off.
 
-Automatic checks debounce changes for two seconds. A change to the workstreams
-and groups or to which visible threads are in them starts a pass, even when
-pending edits await review. While the Organizing suggestions review pane is
-open, it renews a pause lease so automatic passes defer until the pane closes or
-the lease expires; state-driven retirement still runs when a thread or
-workstream changes. Once a new pass answers for the current tree, it replaces
-removed pending edits and updates matching ones in place, while a failed,
-paused, or superseded pass leaves them pending. Titles and statuses alone do not
-trigger a pass. **Suggest now** runs a pass explicitly. Each pass shows up to
-twenty-four visible threads per top-level workstream, twelve per nested
-workstream or No workstream (with stored summaries when available), and up to
-three non-movable archived context samples for sparse workstreams. The prompt
-builder tightens work-summary length and thread caps automatically to stay
-within a 240,000-character budget. Passes also see user-created markers,
-still-matching accepted decisions, recent manual moves, and declined
-suggestions. Tidy favors concise, meaningful names in context without losing
-recognizable identities or distinctions between workstreams, and suggests
-disambiguating renames when distinct sibling workstreams share a base name.
-Workstreams automatically retires a split to stale when fewer than two proposed
-workstreams keep visible threads or newer threads outnumber the remaining ones.
+Automatic checks debounce bursty changes for two seconds and enforce a
+fifteen-minute cooldown after each settled pass, coalescing rapid thread opens,
+archives, and moves into one pass when the cooldown expires. A change to the
+workstreams and groups or to which visible threads are in them schedules a pass,
+even when pending edits await review. While the Organizing suggestions review
+pane is open, it renews a pause lease so automatic passes defer until the pane
+closes or the lease expires; state-driven retirement still runs immediately when
+a thread or workstream changes. Once a new pass answers for the current tree, it
+replaces removed pending edits and updates matching ones in place, while a
+failed, paused, or superseded pass leaves them pending. Titles and statuses
+alone do not trigger a pass. **Suggest now** bypasses the cooldown and runs a
+pass right away. Each pass shows up to twenty-four visible threads per top-level
+workstream, twelve per nested workstream or No workstream (with stored summaries
+when available), and up to three non-movable archived context samples for sparse
+workstreams. The prompt builder tightens work-summary length and thread caps
+automatically to stay within a 240,000-character budget. Passes also see
+user-created markers, still-matching accepted decisions, recent manual moves,
+and declined suggestions. Tidy favors concise, meaningful names in context
+without losing recognizable identities or distinctions between workstreams, and
+suggests disambiguating renames when distinct sibling workstreams share a base
+name. Workstreams automatically retires a split to stale when fewer than two
+proposed workstreams keep visible threads or newer threads outnumber the
+remaining ones.
 
 Each waiting suggestion reaches the app with its `change` (what moves, as the
 sentence and the CLI state it) and a `delta`: the workstreams the change

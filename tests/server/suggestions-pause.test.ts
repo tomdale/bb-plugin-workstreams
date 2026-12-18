@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeWorld } from "./fake-bb.ts";
 import type { SuggestionsStateWire } from "../../src/server/contract.ts";
 import { getMeta, openDatabase } from "../../src/server/db.ts";
+import { AUTO_COOLDOWN_MS } from "../../src/server/suggestions.ts";
 import { UsageLedger } from "../../src/server/usage.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 
@@ -270,7 +271,7 @@ describe("an automatic pass during a pause", () => {
     await s.pause();
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "Date"],
-      now: Date.now() + 60_000,
+      now: Date.now() + AUTO_COOLDOWN_MS + 60_000,
     });
     // The workstreams changed, so a pass is due.
     s.workstreamStore.create("Beta", "");
