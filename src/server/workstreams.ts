@@ -11,7 +11,9 @@ import {
   type DraftWorkstreamProposal,
 } from "../domain/workstreams.ts";
 import { createHash, randomUUID } from "node:crypto";
+import type { Prefs } from "../domain/prefs.ts";
 import { getMeta, setMeta, type Database } from "./db.ts";
+import { reconcileDebugWorkstreamPref } from "./prefs.ts";
 
 /**
  * Bump to choose every thread's workstream again under changed rules. Stored
@@ -293,6 +295,7 @@ export function restoreWorkstreams(
 
 export class WorkstreamStore {
   private readonly visibleThreads?: () => ReadonlySet<string> | null;
+  private readonly onPrefsChanged?: (prefs: Prefs) => void;
 
   constructor(
     private readonly db: Database,
@@ -304,9 +307,37 @@ export class WorkstreamStore {
        * threads can remain on a group.
        */
       visibleThreads?: () => ReadonlySet<string> | null;
+      /**
+       * Invoked after a committed workstream tree change updates stored prefs
+       * (for example clearing or migrating `advanced.debugWorkstreamId`).
+       */
+      onPrefsChanged?: (prefs: Prefs) => void;
     },
   ) {
     this.visibleThreads = options?.visibleThreads;
+    this.onPrefsChanged = options?.onPrefsChanged;
+  }
+
+  /**
+   * Reconciles `prefs.advanced.debugWorkstreamId` against the current tree
+   * inside an already-open transaction; pair with `notifyPrefsChanged` after
+   * the transaction commits.
+   */
+  reconcilePrefsInTransaction(
+    redirects?: ReadonlyMap<string, string>,
+  ): Prefs | null {
+    return reconcileDebugWorkstreamPref(this.db, this.list(), redirects);
+  }
+
+  notifyPrefsChanged(prefs: Prefs | null): void {
+    if (prefs) this.onPrefsChanged?.(prefs);
+  }
+
+  /** Reconciles workstream-referencing prefs against the current tree. */
+  reconcilePrefs(redirects?: ReadonlyMap<string, string>): Prefs | null {
+    const updated = this.reconcilePrefsInTransaction(redirects);
+    this.notifyPrefsChanged(updated);
+    return updated;
   }
 
   revision(): number {
@@ -504,7 +535,7 @@ export class WorkstreamStore {
     parentId: string | null = null,
     aliases: readonly string[] = [],
   ): Workstream {
-    return this.db.transaction(() => {
+    const result = this.db.transaction(() => {
       const cleanName = name.trim();
       if (!cleanName) throw new Error("A workstream needs a name");
       if (parentId !== null && !this.getById(parentId))
@@ -561,8 +592,12 @@ export class WorkstreamStore {
         );
 
       this.bumpRevision();
-      return workstream;
+      const prefsChanged =
+        parentId !== null ? this.reconcilePrefsInTransaction() : null;
+      return { workstream, prefsChanged };
     })();
+    this.notifyPrefsChanged(result.prefsChanged);
+    return result.workstream;
   }
 
   /**
@@ -572,12 +607,15 @@ export class WorkstreamStore {
    * returns it unchanged.
    */
   rememberProposal(draft: DraftWorkstreamProposal): Workstream {
-    return this.db.transaction(() => {
+    const result = this.db.transaction(() => {
       if (draft.parentId && !this.getById(draft.parentId))
         throw new Error(`Unknown group: ${draft.parentId}`);
       const resolved = resolveProposal(draft, this.list());
       if (resolved.workstreamId !== null)
-        return this.getById(resolved.workstreamId)!;
+        return {
+          workstream: this.getById(resolved.workstreamId)!,
+          prefsChanged: null as Prefs | null,
+        };
       const proposal = resolved.proposed;
       assertProposalLevels(proposal, this.list());
       let parent = proposal.parentId ?? null;
@@ -585,7 +623,10 @@ export class WorkstreamStore {
       // reviewed split; route to the parent instead and let tidy assess splits
       // directly from visible threads.
       if (parent !== null && this.visibleHeldThreads(parent) > 0)
-        return this.getById(parent)!;
+        return {
+          workstream: this.getById(parent)!,
+          prefsChanged: null as Prefs | null,
+        };
       for (const ancestor of proposal.ancestors ?? [])
         parent = this.insertDiscovered(
           ancestor.name,
@@ -598,8 +639,12 @@ export class WorkstreamStore {
         parent,
       );
       this.bumpRevision();
-      return workstream;
+      const prefsChanged =
+        parent !== null ? this.reconcilePrefsInTransaction() : null;
+      return { workstream, prefsChanged };
     })();
+    this.notifyPrefsChanged(result.prefsChanged);
+    return result.workstream;
   }
 
   private bindSectionWithoutRevision(
@@ -1000,7 +1045,7 @@ export class WorkstreamStore {
     }[],
     options?: { visibleThreadIds?: ReadonlySet<string> },
   ): Workstream[] {
-    return this.db.transaction(() => {
+    const splitResult = this.db.transaction(() => {
       const workstream = this.getById(workstreamId);
       if (!workstream) throw new Error(`Unknown workstream: ${workstreamId}`);
       if (workstream.parentId !== null)
@@ -1050,8 +1095,11 @@ export class WorkstreamStore {
         result.push(workstream);
       }
       this.bumpRevision();
-      return result;
+      const prefsChanged = this.reconcilePrefsInTransaction();
+      return { children: result, prefsChanged };
     })();
+    this.notifyPrefsChanged(splitResult.prefsChanged);
+    return splitResult.children;
   }
 
   /** The basis the thread's automatic workstream was settled from, if any. */
@@ -1077,7 +1125,7 @@ export class WorkstreamStore {
    * with a project choice or learning opt-out are kept.
    */
   prune(): Workstream[] {
-    return this.db.transaction(() => {
+    const pruneResult = this.db.transaction(() => {
       const removed: Workstream[] = [];
       for (;;) {
         const row = this.db
@@ -1096,9 +1144,15 @@ export class WorkstreamStore {
         removed.push(this.getById(row.id)!);
         this.db.prepare("DELETE FROM ws_workstream WHERE id = ?").run(row.id);
       }
-      if (removed.length) this.bumpRevision();
-      return removed;
+      let prefsChanged: Prefs | null = null;
+      if (removed.length) {
+        this.bumpRevision();
+        prefsChanged = this.reconcilePrefsInTransaction();
+      }
+      return { removed, prefsChanged };
     })();
+    this.notifyPrefsChanged(pruneResult.prefsChanged);
+    return pruneResult.removed;
   }
 
   edit(
@@ -1228,10 +1282,11 @@ export class WorkstreamStore {
   }
 
   move(workstreamId: string, newParentId: string | null): Workstream {
-    return this.db.transaction(() => {
+    const moveResult = this.db.transaction(() => {
       const workstream = this.getById(workstreamId);
       if (!workstream) throw new Error(`Unknown workstream: ${workstreamId}`);
-      if (workstream.parentId === newParentId) return workstream;
+      if (workstream.parentId === newParentId)
+        return { workstream, prefsChanged: null as Prefs | null };
       if (newParentId === workstreamId)
         throw new Error("A workstream can't move into itself");
 
@@ -1269,8 +1324,15 @@ export class WorkstreamStore {
       assertWorkstreamLevels(this.list());
 
       this.bumpRevision();
-      return { ...workstream, parentId: newParentId };
+      const prefsChanged =
+        newParentId !== null ? this.reconcilePrefsInTransaction() : null;
+      return {
+        workstream: { ...workstream, parentId: newParentId },
+        prefsChanged,
+      };
     })();
+    this.notifyPrefsChanged(moveResult.prefsChanged);
+    return moveResult.workstream;
   }
 
   updateMetadata(
@@ -1299,7 +1361,7 @@ export class WorkstreamStore {
       throw new Error("Cannot merge a workstream into itself");
     }
 
-    return this.db.transaction(() => {
+    const mergeResult = this.db.transaction(() => {
       const source = this.getById(sourceWorkstreamId);
       if (!source)
         throw new Error(`Unknown source workstream: ${sourceWorkstreamId}`);
@@ -1383,7 +1445,9 @@ export class WorkstreamStore {
           .run(source.parentId, target.id);
       }
 
+      const redirects = new Map<string, string>();
       const mergeSubtree = (src: Workstream, dst: Workstream) => {
+        redirects.set(src.id, dst.id);
         // 1. Move rows assigned to src -> dst
         this.db
           .prepare(
@@ -1497,9 +1561,12 @@ export class WorkstreamStore {
       assertWorkstreamLevels(this.list());
 
       this.bumpRevision();
+      const prefsChanged = this.reconcilePrefsInTransaction(redirects);
 
-      return this.getById(target.id)!;
+      return { target: this.getById(target.id)!, prefsChanged };
     })();
+    this.notifyPrefsChanged(mergeResult.prefsChanged);
+    return mergeResult.target;
   }
 
   state(): WorkstreamState {

@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { openDatabase } from "../../src/server/db.ts";
+import { savePrefs } from "../../src/server/prefs.ts";
+import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { fakeWorld } from "./fake-bb.ts";
 import type { PrefsPatch } from "../../src/domain/prefs.ts";
 
@@ -394,5 +397,79 @@ describe("debug feedback RPCs", () => {
       workstreamId: null,
       workstreamName: null,
     });
+  });
+
+  it("clears debugWorkstreamId on startup if stale and updates prefs live when a workstream becomes a group or merges", async () => {
+    // Startup reconciliation clears a pre-existing group debugWorkstreamId in the database.
+    const { w, rpc } = await setup({
+      beforeActivate: (host) => {
+        const db = openDatabase(host.bb);
+        const store = new WorkstreamStore(db);
+        const existingGroup = store.create("Existing Group", "");
+        store.create("Existing Child", "", existingGroup.id);
+        savePrefs(db, {
+          advanced: {
+            debugProjectId: "proj_other",
+            debugWorkstreamId: existingGroup.id,
+          },
+        });
+      },
+    });
+    const initial = await rpc<{
+      prefs: { advanced: { debugWorkstreamId: string } };
+    }>("prefs");
+    expect(initial.prefs.advanced.debugWorkstreamId).toBe("");
+
+    // Turning the configured leaf into a group clears debugWorkstreamId and publishes prefs.
+    const parent = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "Workstreams Plugin", description: "" },
+    );
+    await rpc("setPrefs", {
+      patch: { advanced: { debugWorkstreamId: parent.workstream.id } },
+    });
+    const prefsBefore = w.harness.inspection.realtimeSignals.filter(
+      (signal) => signal.channel === "prefs",
+    ).length;
+
+    await rpc("workstreamCreate", {
+      name: "Enhanced Responses",
+      description: "",
+      parentId: parent.workstream.id,
+    });
+    const afterChild = await rpc<{
+      prefs: { advanced: { debugWorkstreamId: string } };
+    }>("prefs");
+    expect(afterChild.prefs.advanced.debugWorkstreamId).toBe("");
+    const published = w.harness.inspection.realtimeSignals.filter(
+      (signal) => signal.channel === "prefs",
+    );
+    expect(published.length).toBeGreaterThan(prefsBefore);
+    expect(published.at(-1)?.payload).toMatchObject({
+      prefs: { advanced: { debugWorkstreamId: "" } },
+    });
+
+    // Merging the configured leaf into another leaf migrates debugWorkstreamId.
+    const first = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "First Queue", description: "" },
+    );
+    const second = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "Second Queue", description: "" },
+    );
+    await rpc("setPrefs", {
+      patch: { advanced: { debugWorkstreamId: first.workstream.id } },
+    });
+    await rpc("workstreamMerge", {
+      sourceWorkstreamId: first.workstream.id,
+      targetWorkstreamId: second.workstream.id,
+    });
+    const afterMerge = await rpc<{
+      prefs: { advanced: { debugWorkstreamId: string } };
+    }>("prefs");
+    expect(afterMerge.prefs.advanced.debugWorkstreamId).toBe(
+      second.workstream.id,
+    );
   });
 });

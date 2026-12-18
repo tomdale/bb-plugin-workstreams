@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -33,6 +34,7 @@ import {
   type SpendState,
   type UsageTotalsByWindow,
 } from "../../src/domain/usage.ts";
+import type { Workstream } from "../../src/domain/workstreams.ts";
 import { emptyState } from "./fixtures.ts";
 import { chooseOption } from "./select.ts";
 
@@ -77,6 +79,7 @@ async function mount(
   sectionId: string,
   options: {
     machines?: { id: string; name: string }[];
+    workstreams?: () => readonly Workstream[];
     stored?: unknown;
     spendState?: SpendState;
     setPrefs?: (
@@ -149,7 +152,7 @@ async function mount(
           );
           return { prefs: snoozePrefs };
         },
-        tree: () => ({ workstreams: [] }),
+        tree: () => ({ workstreams: options.workstreams?.() ?? [] }),
         machines: () => ({ machines: options.machines ?? [] }),
         spinner: () => ({
           spinner: { shape: "spokes", primary: "subtle", secondary: "auto" },
@@ -1013,6 +1016,90 @@ it("keeps Where models run (Analysis machine + Worker project) and compact Debug
     const toggle = await slot.findByRole("switch", { name: label });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   }
+});
+
+it("displays Automatic for a non-leaf debugWorkstreamId and refreshes options live after a split", async () => {
+  const ws = (
+    id: string,
+    name: string,
+    parentId: string | null = null,
+  ): Workstream => ({
+    id,
+    name,
+    description: "",
+    parentId,
+    aliases: [],
+    origin: "user",
+  });
+
+  let currentWorkstreams: Workstream[] = [
+    ws("ws_plugin", "Workstreams Plugin"),
+    ws("ws_other", "Cloud Workstreams"),
+  ];
+
+  const slot = await mount("advanced", {
+    workstreams: () => currentWorkstreams,
+    stored: {
+      advanced: {
+        debugUi: true,
+        debugWorkstreamId: "ws_plugin",
+      },
+    },
+  });
+
+  const picker = await slot.findByRole("button", {
+    name: "Debug threads workstream",
+  });
+  await waitFor(() =>
+    expect(picker.textContent).toContain("Workstreams Plugin"),
+  );
+
+  // Simulate splitting Workstreams Plugin into a group with two child leaves.
+  currentWorkstreams = [
+    ws("ws_plugin", "Workstreams Plugin"),
+    ws("ws_child_1", "Enhanced Responses", "ws_plugin"),
+    ws("ws_child_2", "Sidebar & Organization", "ws_plugin"),
+    ws("ws_other", "Cloud Workstreams"),
+  ];
+  await act(async () => {
+    await slot.emitRealtime("changed", {
+      epoch: "e1",
+      revisions: {
+        analysis: 0,
+        upNextSignals: 0,
+        lastViewedAt: 0,
+        arrivals: 0,
+        recaps: 0,
+        questions: 0,
+        order: 0,
+        snoozes: 0,
+        tree: 2,
+        suggestions: 0,
+        todos: 0,
+      },
+    });
+  });
+
+  // Even before a prefs broadcast arrives, the non-leaf ID renders as Automatic, not the placeholder.
+  await waitFor(() => expect(picker.textContent).toContain("Automatic"));
+  expect(picker.textContent).not.toContain("Choose a workstream");
+
+  // Emitting the server's cleared prefs keeps Automatic and lists only leaf workstreams.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        advanced: { debugUi: true, debugWorkstreamId: "" },
+      }),
+    });
+  });
+  fireEvent.click(picker);
+  const options = await screen.findAllByRole("option");
+  expect(options.map((option) => option.textContent?.trim())).toEqual([
+    "Automatic",
+    "Cloud Workstreams",
+    "Workstreams Plugin › Enhanced Responses",
+    "Workstreams Plugin › Sidebar & Organization",
+  ]);
 });
 
 it("keeps experimental Todos off by default in Advanced and saves toggles", async () => {

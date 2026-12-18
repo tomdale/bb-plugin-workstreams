@@ -215,7 +215,7 @@ export class WorkstreamMigration {
   }
 
   apply(planId: string): { backupId: string; changed: number; reset: number } {
-    return this.deps.db.transaction(() => {
+    const applied = this.deps.db.transaction(() => {
       const raw = getMeta(this.deps.db, KEY);
       const plan = raw ? (JSON.parse(raw) as WorkstreamMigrationPlan) : null;
       if (!plan || plan.id !== planId)
@@ -309,6 +309,8 @@ export class WorkstreamMigration {
       }
       assertWorkstreamLevels(this.deps.workstreamStore.list());
       this.deps.workstreamStore.bumpRevision();
+      const prefsChanged =
+        this.deps.workstreamStore.reconcilePrefsInTransaction();
       this.deps.journal.add({
         action: "thread-moved",
         source: "you",
@@ -320,11 +322,16 @@ export class WorkstreamMigration {
       });
       this.deps.db.prepare("DELETE FROM ws_meta WHERE key = ?").run(KEY);
       return {
-        backupId,
-        changed: plan.changes.length,
-        reset: plan.resets.length,
+        result: {
+          backupId,
+          changed: plan.changes.length,
+          reset: plan.resets.length,
+        },
+        prefsChanged,
       };
     })();
+    this.deps.workstreamStore.notifyPrefsChanged(applied.prefsChanged);
+    return applied.result;
   }
 
   backup(id: string): unknown {

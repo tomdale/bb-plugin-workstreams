@@ -553,7 +553,9 @@ export default async function plugin(bb: BbPluginApi) {
               .map((thread) => thread.id),
           )
         : null,
+    onPrefsChanged: (prefs) => bb.realtime.publish("prefs", { prefs }),
   });
+  workstreamStore.reconcilePrefs();
   /** What the `usage` RPC and `bb workstreams usage` build their report from. */
   const usageReportDeps: UsageReportDeps = {
     ledger: usageLedger,

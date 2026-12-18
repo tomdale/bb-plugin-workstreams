@@ -1,6 +1,7 @@
 import { createTestPluginHost } from "./test-host.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../../src/server/db.ts";
+import { loadPrefs, savePrefs, seedPrefs } from "../../src/server/prefs.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { workstreamAncestors } from "../../src/domain/workstreams.ts";
 
@@ -871,5 +872,82 @@ describe("WorkstreamStore", () => {
       provenance: "automatic",
     });
     expect(workstreamStore.workstreams(guide.id)).toBe(0);
+  });
+
+  it("clears debugWorkstreamId when the configured workstream splits into a group or gains a child", () => {
+    const host = createTestPluginHost({ pluginId: `corpus-${hosts.length}` });
+    hosts.push(host);
+    const db = openDatabase(host.bb);
+    seedPrefs(db);
+    const notified: string[] = [];
+    const workstreamStore = new WorkstreamStore(db, {
+      onPrefsChanged: (prefs) =>
+        notified.push(prefs.advanced.debugWorkstreamId),
+    });
+
+    // Split clears debugWorkstreamId and notifies listeners.
+    const plugin = workstreamStore.create("Workstreams Plugin", "");
+    workstreamStore.assign("t1", plugin.id, { provenance: "automatic" });
+    workstreamStore.assign("t2", plugin.id, { provenance: "automatic" });
+    savePrefs(db, { advanced: { debugWorkstreamId: plugin.id } });
+
+    workstreamStore.split(plugin.id, [
+      { name: "Enhanced Responses", description: "", threadIds: ["t1"] },
+      { name: "Sidebar & Organization", description: "", threadIds: ["t2"] },
+    ]);
+    expect(loadPrefs(db).advanced.debugWorkstreamId).toBe("");
+    expect(notified).toEqual([""]);
+
+    // Creating a child under a configured leaf also clears debugWorkstreamId.
+    const emptyLeaf = workstreamStore.create("Empty Leaf", "");
+    savePrefs(db, { advanced: { debugWorkstreamId: emptyLeaf.id } });
+    workstreamStore.create("Child", "", emptyLeaf.id);
+    expect(loadPrefs(db).advanced.debugWorkstreamId).toBe("");
+    expect(notified).toEqual(["", ""]);
+
+    // Moving a child into a configured leaf also clears debugWorkstreamId.
+    const targetLeaf = workstreamStore.create("Target Leaf", "");
+    const movable = workstreamStore.create("Movable", "");
+    savePrefs(db, { advanced: { debugWorkstreamId: targetLeaf.id } });
+    workstreamStore.move(movable.id, targetLeaf.id);
+    expect(loadPrefs(db).advanced.debugWorkstreamId).toBe("");
+    expect(notified).toEqual(["", "", ""]);
+  });
+
+  it("migrates debugWorkstreamId across leaf merges and clears it on group merges or prune", () => {
+    const host = createTestPluginHost({ pluginId: `corpus-${hosts.length}` });
+    hosts.push(host);
+    const db = openDatabase(host.bb);
+    seedPrefs(db);
+    const notified: string[] = [];
+    const workstreamStore = new WorkstreamStore(db, {
+      onPrefsChanged: (prefs) =>
+        notified.push(prefs.advanced.debugWorkstreamId),
+    });
+
+    // Leaf merged into leaf migrates debugWorkstreamId to target.
+    const src = workstreamStore.create("Old Queue", "");
+    const dst = workstreamStore.create("New Queue", "");
+    savePrefs(db, { advanced: { debugWorkstreamId: src.id } });
+    workstreamStore.merge(src.id, dst.id);
+    expect(loadPrefs(db).advanced.debugWorkstreamId).toBe(dst.id);
+    expect(notified).toEqual([dst.id]);
+
+    // Leaf merged into a group clears debugWorkstreamId.
+    const group = workstreamStore.create("Parent Group", "");
+    workstreamStore.create("Existing Child", "", group.id);
+    workstreamStore.merge(dst.id, group.id);
+    expect(loadPrefs(db).advanced.debugWorkstreamId).toBe("");
+    expect(notified).toEqual([dst.id, ""]);
+
+    // Pruning a discovered workstream clears debugWorkstreamId.
+    const discovered = workstreamStore.rememberProposal({
+      name: "Temporary",
+      description: "",
+    });
+    savePrefs(db, { advanced: { debugWorkstreamId: discovered.id } });
+    workstreamStore.prune();
+    expect(loadPrefs(db).advanced.debugWorkstreamId).toBe("");
+    expect(notified).toEqual([dst.id, "", ""]);
   });
 });

@@ -1,8 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "@/lib/utils";
-import { experimental_useSidebarThreads, useRpc } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_useSidebarThreads,
+  useRealtime,
+  useRpc,
+} from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import type { RpcContract } from "../../server/contract.ts";
+import { readChangedSignal } from "../../domain/changes.ts";
 import {
   ARCHIVED_LIMIT,
   ARRIVAL_STALE_HOURS,
@@ -16,6 +27,7 @@ import type { UpNextFreshWindow } from "../../domain/upNext.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { takesThreads, type Workstream } from "../../domain/workstreams.ts";
 import { usePrefs } from "../prefs.ts";
+import { useReconnected } from "../useChanged.ts";
 import {
   ComboboxPicker,
   FieldDisclosure,
@@ -1100,20 +1112,49 @@ export function AdvancedSettings() {
   const [workstreams, setWorkstreams] = useState<readonly Workstream[] | null>(
     null,
   );
-  useEffect(() => {
-    let active = true;
+  const lastTreeStampRef = useRef<{ epoch: string; revision: number } | null>(
+    null,
+  );
+  const workstreamsRequestRef = useRef(0);
+  const loadWorkstreams = useCallback(() => {
+    const request = ++workstreamsRequestRef.current;
     void rpc
       .call("tree", null)
       .then((result) => {
-        if (active) setWorkstreams(result.workstreams);
+        if (workstreamsRequestRef.current === request)
+          setWorkstreams(result.workstreams);
       })
       .catch(() => {
-        if (active) setWorkstreams([]);
+        if (workstreamsRequestRef.current === request)
+          setWorkstreams((current) => current ?? []);
       });
-    return () => {
-      active = false;
-    };
   }, [rpc]);
+  useEffect(() => {
+    loadWorkstreams();
+    return () => {
+      workstreamsRequestRef.current += 1;
+    };
+  }, [loadWorkstreams]);
+  useRealtime("changed", (payload) => {
+    const signal = readChangedSignal(payload);
+    if (!signal) {
+      loadWorkstreams();
+      return;
+    }
+    const previous = lastTreeStampRef.current;
+    lastTreeStampRef.current = {
+      epoch: signal.epoch,
+      revision: signal.revisions.tree,
+    };
+    if (
+      previous === null ||
+      previous.epoch !== signal.epoch ||
+      previous.revision !== signal.revisions.tree
+    ) {
+      loadWorkstreams();
+    }
+  });
+  useReconnected(loadWorkstreams);
   if (!prefs) return <LoadingState label="Loading settings…" />;
 
   const machineOptions = [
@@ -1138,6 +1179,12 @@ export function AdvancedSettings() {
   const leafWorkstreams = (workstreams ?? []).filter((ws) =>
     takesThreads(ws.id, workstreams ?? []),
   );
+  const debugWorkstreamValue =
+    workstreams === null
+      ? prefs.advanced.debugWorkstreamId
+      : leafWorkstreams.some((ws) => ws.id === prefs.advanced.debugWorkstreamId)
+        ? prefs.advanced.debugWorkstreamId
+        : "";
   const debugWorkstreamOptions = [
     { value: "", label: "Automatic" },
     ...leafWorkstreams
@@ -1296,12 +1343,12 @@ export function AdvancedSettings() {
               />
               <FieldRow
                 label="Debug threads workstream"
-                description="Which workstream a feedback thread is placed in. Automatic picks the workstream linked to the debug project."
+                description="Which workstream a feedback thread starts in. Automatic uses the leaf workstream linked to the debug project, or classifies each thread when the project belongs to a group."
                 stackNarrow
                 control={
                   <ComboboxPicker
                     label="Debug threads workstream"
-                    value={prefs.advanced.debugWorkstreamId}
+                    value={debugWorkstreamValue}
                     options={debugWorkstreamOptions}
                     placeholder={
                       workstreams === null
