@@ -8,24 +8,38 @@ import { FileChangeBadge, type FileChangeKind } from "./FileChangeBadge.tsx";
  * monospace path, optional `Diffstat`, and optional leading/trailing chrome.
  */
 export function FileDiffRow({
+  as: Tag = "div",
   path,
+  pathNode,
   status,
+  badgeClassName,
   additions,
   deletions,
+  showZero = false,
+  diffstatClassName,
+  statsFallback,
   leading,
   trailing,
   className,
 }: {
+  as?: "div" | "li";
   path: string;
+  /** Optional custom path rendering (e.g. a shortened path wrapped in `Hint`). */
+  pathNode?: ReactNode;
   status?: FileChangeKind;
+  badgeClassName?: string;
   additions?: number;
   deletions?: number;
+  showZero?: boolean;
+  diffstatClassName?: string;
+  /** Rendered in place of `Diffstat` when counts are absent (e.g. binary files). */
+  statsFallback?: ReactNode;
   leading?: ReactNode;
   trailing?: ReactNode;
   className?: string;
 }) {
   return (
-    <div
+    <Tag
       className={cn(
         "flex min-w-0 items-center justify-between gap-2 text-xs",
         className,
@@ -33,15 +47,25 @@ export function FileDiffRow({
     >
       <div className="flex min-w-0 items-center gap-2">
         {leading}
-        {status ? <FileChangeBadge kind={status} /> : null}
-        <span className="truncate font-mono text-foreground">{path}</span>
+        {status ? (
+          <FileChangeBadge kind={status} className={badgeClassName} />
+        ) : null}
+        {pathNode ?? (
+          <span className="truncate font-mono text-foreground">{path}</span>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {additions !== undefined || deletions !== undefined ? (
-          <Diffstat additions={additions ?? 0} deletions={deletions ?? 0} />
-        ) : null}
+        {statsFallback ??
+          (additions !== undefined || deletions !== undefined ? (
+            <Diffstat
+              additions={additions ?? 0}
+              deletions={deletions ?? 0}
+              showZero={showZero}
+              className={diffstatClassName}
+            />
+          ) : null)}
         {trailing}
       </div>
-    </div>
+    </Tag>
   );
 }

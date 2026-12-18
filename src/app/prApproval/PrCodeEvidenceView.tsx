@@ -5,11 +5,7 @@
  */
 import { memo } from "react";
 import type { PrApprovalDraft } from "../../server/prApproval/contracts.ts";
-import {
-  Diffstat,
-  FILE_CHANGE_META,
-  FileChangeBadge,
-} from "../kits/code/index.ts";
+import { Diffstat, FILE_CHANGE_META, FileDiffRow } from "../kits/code/index.ts";
 
 export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
   pr,
@@ -78,43 +74,41 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
               const kind =
                 file.status && Object.hasOwn(FILE_CHANGE_META, file.status)
                   ? file.status
-                  : null;
-              return (
-                <li
-                  key={file.path}
-                  className="flex items-baseline gap-2 text-[12.5px] leading-[1.4]"
-                >
-                  {kind ? (
-                    <FileChangeBadge
-                      kind={kind}
-                      className={
-                        kind === "modified"
-                          ? "w-3 text-[11.5px] text-(--ws-needs-input-text)"
-                          : "w-3 text-[11.5px]"
-                      }
-                    />
-                  ) : null}
-                  <code className="min-w-0 flex-1 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
-                    {file.path}
-                  </code>
-                  {file.additions !== undefined &&
+                  : undefined;
+              const statsFallback =
+                file.additions !== undefined && file.deletions === undefined ? (
+                  <span className="shrink-0 text-xs tabular-nums text-(--ws-complete-text)">
+                    +{file.additions}
+                  </span>
+                ) : file.additions === undefined &&
                   file.deletions !== undefined ? (
-                    <Diffstat
-                      additions={file.additions}
-                      deletions={file.deletions}
-                      showZero
-                      className="text-xs"
-                    />
-                  ) : file.additions !== undefined ? (
-                    <span className="shrink-0 text-xs tabular-nums text-(--ws-complete-text)">
-                      +{file.additions}
-                    </span>
-                  ) : file.deletions !== undefined ? (
-                    <span className="shrink-0 text-xs tabular-nums text-(--ws-failed-text)">
-                      −{file.deletions}
-                    </span>
-                  ) : null}
-                </li>
+                  <span className="shrink-0 text-xs tabular-nums text-(--ws-failed-text)">
+                    −{file.deletions}
+                  </span>
+                ) : undefined;
+              return (
+                <FileDiffRow
+                  as="li"
+                  key={file.path}
+                  path={file.path}
+                  status={kind}
+                  badgeClassName={
+                    kind === "modified"
+                      ? "w-3 text-[11.5px] text-(--ws-needs-input-text)"
+                      : "w-3 text-[11.5px]"
+                  }
+                  pathNode={
+                    <code className="min-w-0 flex-1 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+                      {file.path}
+                    </code>
+                  }
+                  additions={file.additions}
+                  deletions={file.deletions}
+                  showZero
+                  diffstatClassName="text-xs"
+                  statsFallback={statsFallback}
+                  className="items-baseline text-[12.5px] leading-[1.4]"
+                />
               );
             })}
           </ul>

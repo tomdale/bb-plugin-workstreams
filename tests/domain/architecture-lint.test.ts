@@ -387,7 +387,6 @@ function lintServerBoundarySource(
  */
 const ALLOWED_DIRECT_RADIX_FILES = new Set([
   "src/app/composer/RecapCard.tsx",
-  "src/app/debug/Inspector.tsx",
   "src/app/page/ActivityTerm.tsx",
   "src/app/page/TodosView.tsx",
   "src/app/page/organize/OrganizeTab.tsx",
@@ -433,36 +432,6 @@ function lintDirectRadixImports(
 }
 
 /**
- * Shared UI runtime exports in layout/, primitives/, and kits/ that currently
- * have zero production consumers outside those layers. Every entry must still
- * be zero-consumer so adopting or deleting one shrinks this list permanently.
- */
-const ALLOWED_ZERO_CONSUMER_SHARED_EXPORTS = new Set([
-  "src/app/kits/cards/HistoryDisclosureCard.tsx::HISTORY_CARD_CLASS",
-  "src/app/kits/cards/StepRail.tsx::CarouselNav",
-  "src/app/kits/cards/submitHold.ts::clearAllSubmitHolds",
-  "src/app/kits/cards/submitHold.ts::undoSubmitHoldFromToast",
-  "src/app/kits/code/CodeFrame.tsx::CodeFrame",
-  "src/app/kits/code/FileDiffRow.tsx::FileDiffRow",
-  "src/app/layout/AutoGrid.tsx::AutoGrid",
-  "src/app/layout/Cluster.tsx::Cluster",
-  "src/app/layout/Section.tsx::Section",
-  "src/app/layout/Surface.tsx::SurfaceBody",
-  "src/app/layout/Surface.tsx::SurfaceFooter",
-  "src/app/layout/Surface.tsx::SurfaceHeader",
-  "src/app/primitives/Chip.tsx::Chip",
-  "src/app/primitives/Drawer.tsx::DrawerDescription",
-  "src/app/primitives/HoverPopover.tsx::HOVER_CLOSE_DELAY_MS",
-  "src/app/primitives/HoverPopover.tsx::HOVER_OPEN_DELAY_MS",
-  "src/app/primitives/HoverPopover.tsx::HoverPopoverBody",
-  "src/app/primitives/HoverPopover.tsx::HoverPopoverSection",
-  "src/app/primitives/HoverPopover.tsx::isHoverPointer",
-  "src/app/primitives/NeutralRadioGroupItem.tsx::NEUTRAL_RADIO_CLASS",
-  "src/app/primitives/RadioCardGroup.tsx::RADIO_CARD_CLASS",
-  "src/app/primitives/TimeHint.tsx::formatExactTime",
-]);
-
-/**
  * Shared UI barrel component exports not yet documented by a standalone
  * gallery/examples/ specimen. Every entry must still be absent from
  * gallery/examples/ so adding a specimen shrinks this list.
@@ -485,7 +454,6 @@ const ALLOWED_GALLERY_GAPS = new Set([
   "src/app/primitives/index.ts::DisclosureContent",
   "src/app/primitives/index.ts::DisclosureTrigger",
   "src/app/primitives/index.ts::DraftTextarea",
-  "src/app/primitives/index.ts::DrawerDescription",
   "src/app/primitives/index.ts::HoverPopoverSection",
   "src/app/primitives/index.ts::RadioMenuGroup",
 ]);
@@ -589,7 +557,7 @@ describe("architecture and subprocess lint", () => {
     expect(stale).toEqual([]);
   });
 
-  it("forbids new zero-consumer runtime exports in layout/, primitives/, and kits/", () => {
+  it("forbids zero-consumer runtime exports in layout/, primitives/, and kits/", () => {
     const program = getTsProgram();
     const checker = program.getTypeChecker();
 
@@ -611,6 +579,10 @@ describe("architecture and subprocess lint", () => {
           sym.flags & ts.SymbolFlags.Alias
             ? checker.getAliasedSymbol(sym)
             : sym;
+        // Skip test-only `@internal` teardown helpers (e.g. `clearAllSubmitHolds`).
+        if (target.getJsDocTags().some((tag) => tag.name === "internal")) {
+          continue;
+        }
         const isValue = Boolean(
           target.flags &
           (ts.SymbolFlags.Value |
@@ -657,20 +629,12 @@ describe("architecture and subprocess lint", () => {
       visit(sf);
     }
 
-    const zeroConsumer = new Set<string>();
+    const zeroConsumer: string[] = [];
     for (const [key, target] of sharedExports) {
-      if (!usedTargets.has(target)) zeroConsumer.add(key);
+      if (!usedTargets.has(target)) zeroConsumer.push(key);
     }
 
-    const unexpected = [...zeroConsumer]
-      .filter((key) => !ALLOWED_ZERO_CONSUMER_SHARED_EXPORTS.has(key))
-      .sort();
-    const stale = [...ALLOWED_ZERO_CONSUMER_SHARED_EXPORTS]
-      .filter((key) => !zeroConsumer.has(key))
-      .sort();
-
-    expect(unexpected).toEqual([]);
-    expect(stale).toEqual([]);
+    expect(zeroConsumer.sort()).toEqual([]);
   }, 30_000);
 
   it("requires new shared component exports in layout/, primitives/, and kits/ to appear in gallery/examples/", () => {

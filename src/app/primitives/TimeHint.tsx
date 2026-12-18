@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
 
 /** Exact local date-time string for tooltip hints on relative timestamps. */
-export function formatExactTime(ms: number): string {
+function formatExactTime(ms: number): string {
   return new Date(ms).toLocaleString();
 }
 

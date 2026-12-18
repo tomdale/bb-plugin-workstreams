@@ -13,17 +13,18 @@ import { createRef, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurfaceHeader } from "../../src/app/layout/index.ts";
 import { Chip } from "../../src/app/primitives/Chip.tsx";
-import { Drawer, DrawerTitle } from "../../src/app/primitives/Drawer.tsx";
+import { Drawer, DrawerHeader } from "../../src/app/primitives/Drawer.tsx";
 import { ExpandableListRow } from "../../src/app/primitives/ExpandableListRow.tsx";
 import {
   HOVER_CLOSE_DELAY_MS,
-  HOVER_OPEN_DELAY_MS,
   HoverPopover,
   HoverPopoverBody,
   HoverPopoverSection,
   isHoverPointer,
   useHoverTimer,
 } from "../../src/app/primitives/HoverPopover.tsx";
+
+const DEFAULT_OPEN_DELAY_MS = 160;
 import { JsonDisclosure } from "../../src/app/primitives/JsonDisclosure.tsx";
 import { MenuTrigger } from "../../src/app/primitives/MenuTrigger.tsx";
 
@@ -161,8 +162,7 @@ describe("HoverPopover", () => {
     vi.useFakeTimers();
   });
 
-  it("exports the default delays", () => {
-    expect(HOVER_OPEN_DELAY_MS).toBe(160);
+  it("exports the default close delay", () => {
     expect(HOVER_CLOSE_DELAY_MS).toBe(140);
   });
 
@@ -210,7 +210,7 @@ describe("HoverPopover", () => {
   it("uses the default open delay", () => {
     render(<Anchored />);
     fireEvent.pointerEnter(anchor(), mouse);
-    advance(HOVER_OPEN_DELAY_MS - 1);
+    advance(DEFAULT_OPEN_DELAY_MS - 1);
     expect(screen.queryByRole("tooltip")).toBeNull();
     advance(1);
     expect(screen.queryByRole("tooltip")).not.toBeNull();
@@ -219,7 +219,7 @@ describe("HoverPopover", () => {
   it("does not open when the pointer leaves before the open delay", () => {
     render(<Anchored />);
     fireEvent.pointerEnter(anchor(), mouse);
-    advance(HOVER_OPEN_DELAY_MS - 10);
+    advance(DEFAULT_OPEN_DELAY_MS - 10);
     fireEvent.pointerLeave(anchor(), mouse);
     advance(1000);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -228,7 +228,7 @@ describe("HoverPopover", () => {
   it("closes on pointerLeave only after closeDelayMs", () => {
     render(<Anchored closeDelayMs={300} />);
     fireEvent.pointerEnter(anchor(), mouse);
-    advance(HOVER_OPEN_DELAY_MS);
+    advance(DEFAULT_OPEN_DELAY_MS);
     expect(screen.queryByRole("tooltip")).not.toBeNull();
     fireEvent.pointerLeave(anchor(), mouse);
     advance(299);
@@ -240,7 +240,7 @@ describe("HoverPopover", () => {
   it("keeps the popover open when the pointer moves onto its content", () => {
     render(<Anchored />);
     fireEvent.pointerEnter(anchor(), mouse);
-    advance(HOVER_OPEN_DELAY_MS);
+    advance(DEFAULT_OPEN_DELAY_MS);
     fireEvent.pointerLeave(anchor(), mouse);
     advance(HOVER_CLOSE_DELAY_MS - 10);
     fireEvent.pointerEnter(screen.getByRole("tooltip"), mouse);
@@ -251,7 +251,7 @@ describe("HoverPopover", () => {
   it("closes after the pointer leaves the popover content", () => {
     render(<Anchored />);
     fireEvent.pointerEnter(anchor(), mouse);
-    advance(HOVER_OPEN_DELAY_MS);
+    advance(DEFAULT_OPEN_DELAY_MS);
     fireEvent.pointerLeave(anchor(), mouse);
     fireEvent.pointerEnter(screen.getByRole("tooltip"), mouse);
     fireEvent.pointerLeave(screen.getByRole("tooltip"), mouse);
@@ -277,7 +277,7 @@ describe("HoverPopover", () => {
   it("opens for a pen by default", () => {
     render(<Anchored />);
     fireEvent.pointerEnter(anchor(), { pointerType: "pen" });
-    advance(HOVER_OPEN_DELAY_MS);
+    advance(DEFAULT_OPEN_DELAY_MS);
     expect(screen.queryByRole("tooltip")).not.toBeNull();
   });
 
@@ -287,7 +287,7 @@ describe("HoverPopover", () => {
     advance(1000);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.pointerEnter(anchor(), mouse);
-    advance(HOVER_OPEN_DELAY_MS);
+    advance(DEFAULT_OPEN_DELAY_MS);
     expect(screen.queryByRole("tooltip")).not.toBeNull();
   });
 
@@ -551,6 +551,21 @@ describe("Chip", () => {
     );
     expect(screen.getByTestId("chip").getAttribute("aria-label")).toBe(
       "A chip",
+    );
+  });
+
+  it("merges chip classes and tone attributes onto a child element when asChild is true", () => {
+    render(
+      <Chip asChild tone="complete" variant="bar">
+        <a href="https://example.com" className="custom-link">
+          PR #42
+        </a>
+      </Chip>,
+    );
+    const link = screen.getByRole("link", { name: "PR #42" });
+    expect(link.getAttribute("data-tone")).toBe("complete");
+    expect(classes(link)).toEqual(
+      expect.arrayContaining(["ws-chip-bar", "custom-link"]),
     );
   });
 });
@@ -851,7 +866,7 @@ describe("Drawer", () => {
           width={width}
           className={className}
         >
-          <DrawerTitle>Details</DrawerTitle>
+          <DrawerHeader title="Details" />
           <button type="button">Inside</button>
         </Drawer>
       </div>
@@ -863,13 +878,16 @@ describe("Drawer", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("renders a dialog named by its DrawerTitle, portaled out of the host", () => {
-    const { container } = render(<Host />);
+  it("renders a dialog named by its DrawerHeader, portaled out of the host, with a Close button", () => {
+    const onOpenChange = vi.fn();
+    const { container } = render(<Host onOpenChange={onOpenChange} />);
     const dialog = screen.getByRole("dialog", { name: "Details" });
     expect(container.contains(dialog)).toBe(false);
     expect(document.body.contains(dialog)).toBe(true);
     expect(screen.getByRole("heading", { name: "Details" })).not.toBeNull();
     expect(dialog.hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("slides in from the right edge", () => {

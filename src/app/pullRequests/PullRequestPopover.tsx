@@ -19,7 +19,12 @@ import {
 import { Diffstat } from "../kits/code/index.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
-import { HoverPopover, type HoverPopoverTrigger } from "../primitives/index.ts";
+import {
+  HoverPopover,
+  HoverPopoverBody,
+  HoverPopoverSection,
+  type HoverPopoverTrigger,
+} from "../primitives/index.ts";
 import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
 import {
   autoMergeLabel,
@@ -171,203 +176,204 @@ export function PullRequestPopoverBody({
 
   return (
     <div className="ws-pr-toned" data-tone={tone}>
-      <div className="px-3.5 pb-2.5 pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div className="flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
-            <span className="ws-row-pr-icon shrink-0" aria-hidden>
-              <Icon name={PULL_REQUEST_ICON[shape]} className="size-3.5" />
-            </span>
-            <span className="min-w-0 truncate">{pr.repository}</span>
-            <span className="shrink-0 tabular-nums">#{pr.number}</span>
-          </div>
-          <span className="ws-pr-pop-status ml-auto shrink-0 font-medium tabular-nums">
-            {statusLine}
-          </span>
-        </div>
-
-        <p className="ws-pr-popover-title m-0 mt-1.5 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]">
-          {title}
-        </p>
-
-        {stale ? (
-          <p className="ws-pr-popover-wrap m-0 mt-1.5 text-warning-text">
-            {stale}
-          </p>
-        ) : null}
-
-        {settledSummary ? (
-          <p className="m-0 mt-1.5 text-muted-foreground">{settledSummary}</p>
-        ) : null}
-
-        {hasMeta ? (
-          <div className="mt-2 flex items-center justify-between gap-3 text-muted-foreground">
-            <span className="min-w-0 truncate">{pr.author ?? ""}</span>
-            {hasDiff ? (
-              <span className="flex shrink-0 items-center gap-2 tabular-nums">
-                {pr.changedFiles > 0 ? (
-                  <span>
-                    {formatCount(pr.changedFiles)}{" "}
-                    {pr.changedFiles === 1 ? "file" : "files"}
-                  </span>
-                ) : null}
-                <Diffstat
-                  additions={pr.additions}
-                  deletions={pr.deletions}
-                  showZero
-                  className="gap-1"
-                />
+      <HoverPopoverBody gap="none">
+        <div className="px-3.5 pb-2.5 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div className="flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
+              <span className="ws-row-pr-icon shrink-0" aria-hidden>
+                <Icon name={PULL_REQUEST_ICON[shape]} className="size-3.5" />
               </span>
-            ) : null}
+              <span className="min-w-0 truncate">{pr.repository}</span>
+              <span className="shrink-0 tabular-nums">#{pr.number}</span>
+            </div>
+            <span className="ws-pr-pop-status ml-auto shrink-0 font-medium tabular-nums">
+              {statusLine}
+            </span>
           </div>
-        ) : null}
-      </div>
 
-      {hasSecondary ? (
-        <div className="ws-pr-popover-section flex flex-col gap-2 px-3.5 py-2.5">
-          {reason ? (
-            <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
-              {reason}
+          <p className="ws-pr-popover-title m-0 mt-1.5 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]">
+            {title}
+          </p>
+
+          {stale ? (
+            <p className="ws-pr-popover-wrap m-0 mt-1.5 text-warning-text">
+              {stale}
             </p>
           ) : null}
 
-          {hasGridRows ? (
-            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
-              {showChecks ? (
-                <>
-                  <dt className="text-muted-foreground">Checks</dt>
-                  <dd className="m-0 text-right tabular-nums text-foreground">
-                    {checkSummary(pr.checks)}
-                  </dd>
-                  {failed.names.length > 0 ? (
-                    <dd
-                      className={`col-span-2 m-0 flex flex-col items-end gap-0.5 text-[color:var(--ws-failed-text)]${hasRowsAfterChecks ? " mb-1" : ""}`}
-                    >
-                      {failed.names.map((name, index) => (
-                        <span key={index} className="max-w-full truncate">
-                          {name}
-                        </span>
-                      ))}
-                      {failed.more > 0 ? (
-                        <span className="tabular-nums text-muted-foreground">
-                          +{failed.more} more failing
-                        </span>
-                      ) : null}
-                    </dd>
-                  ) : null}
-                </>
-              ) : null}
-
-              {reviewValue ? (
-                <>
-                  <dt className="text-muted-foreground">Review</dt>
-                  <dd
-                    className={`m-0 text-right ${REVIEW_VALUE_CLASS[pr.reviewDecision ?? ""] ?? "text-foreground"}`}
-                  >
-                    {reviewValue}
-                  </dd>
-                </>
-              ) : null}
-
-              {showConflicts ? (
-                <>
-                  <dt className="text-muted-foreground">Conflicts</dt>
-                  <dd className="m-0 truncate text-right font-medium text-warning-text">
-                    With {pr.baseRefName || "base"}
-                  </dd>
-                </>
-              ) : null}
-
-              {showThreads ? (
-                <>
-                  <dt className="text-muted-foreground">Review threads</dt>
-                  <dd className="m-0 text-right tabular-nums text-foreground">
-                    {pr.unresolvedReviewThreads} unresolved
-                  </dd>
-                </>
-              ) : null}
-
-              {autoMerge ? (
-                <>
-                  <dt className="text-muted-foreground">Auto-merge</dt>
-                  <dd className="m-0 text-right text-foreground">
-                    {autoMerge}
-                  </dd>
-                </>
-              ) : null}
-            </dl>
+          {settledSummary ? (
+            <p className="m-0 mt-1.5 text-muted-foreground">{settledSummary}</p>
           ) : null}
 
-          {others.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-              <span>Also linked</span>
-              {others.map((item) => (
-                <span
-                  key={item.id}
-                  data-tone={pullRequestTone(item)}
-                  className="ws-pr-toned inline-flex items-center gap-1 tabular-nums"
-                >
-                  <span className="ws-row-pr-icon" aria-hidden>
-                    <Icon
-                      name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
-                      className="size-3"
-                    />
-                  </span>
-                  <span>#{item.number}</span>
+          {hasMeta ? (
+            <div className="mt-2 flex items-center justify-between gap-3 text-muted-foreground">
+              <span className="min-w-0 truncate">{pr.author ?? ""}</span>
+              {hasDiff ? (
+                <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                  {pr.changedFiles > 0 ? (
+                    <span>
+                      {formatCount(pr.changedFiles)}{" "}
+                      {pr.changedFiles === 1 ? "file" : "files"}
+                    </span>
+                  ) : null}
+                  <Diffstat
+                    additions={pr.additions}
+                    deletions={pr.deletions}
+                    showZero
+                    className="gap-1"
+                  />
                 </span>
-              ))}
+              ) : null}
             </div>
           ) : null}
         </div>
-      ) : null}
 
-      {watchStatus ? (
-        <div
-          className="ws-pr-popover-section flex flex-col gap-1 px-3.5 py-2.5"
-          data-ws-pr-watch-section=""
-        >
-          <div className="flex items-baseline justify-between gap-3">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 font-medium",
-                WATCH_HEADING_CLASS[watchStatus.tone],
-              )}
-            >
-              <Icon
-                name={WATCH_ICON}
-                aria-hidden
-                className={cn(
-                  "size-3.5 shrink-0",
-                  watchStatus.tone === "active" && "text-muted-foreground",
-                )}
-              />
-              <span>{watchStatus.heading}</span>
-            </span>
-            {watchExpires ? (
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {watchExpires}
-              </span>
+        {hasSecondary ? (
+          <HoverPopoverSection className="flex flex-col gap-2 px-3.5 py-2.5">
+            {reason ? (
+              <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+                {reason}
+              </p>
             ) : null}
-          </div>
-          {watchStatus.notice ? (
-            <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
-              {watchStatus.notice}
-            </p>
-          ) : null}
-          <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
-            {watchStatus.events}
-          </p>
-          {watchStatus.note ? (
-            <p className="ws-pr-popover-wrap m-0 text-foreground">
-              {watchStatus.note}
-            </p>
-          ) : null}
-          {watchStatus.autoArchive ? (
-            <p className="m-0 text-muted-foreground">
-              {watchStatus.autoArchive}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+
+            {hasGridRows ? (
+              <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
+                {showChecks ? (
+                  <>
+                    <dt className="text-muted-foreground">Checks</dt>
+                    <dd className="m-0 text-right tabular-nums text-foreground">
+                      {checkSummary(pr.checks)}
+                    </dd>
+                    {failed.names.length > 0 ? (
+                      <dd
+                        className={`col-span-2 m-0 flex flex-col items-end gap-0.5 text-[color:var(--ws-failed-text)]${hasRowsAfterChecks ? " mb-1" : ""}`}
+                      >
+                        {failed.names.map((name, index) => (
+                          <span key={index} className="max-w-full truncate">
+                            {name}
+                          </span>
+                        ))}
+                        {failed.more > 0 ? (
+                          <span className="tabular-nums text-muted-foreground">
+                            +{failed.more} more failing
+                          </span>
+                        ) : null}
+                      </dd>
+                    ) : null}
+                  </>
+                ) : null}
+
+                {reviewValue ? (
+                  <>
+                    <dt className="text-muted-foreground">Review</dt>
+                    <dd
+                      className={`m-0 text-right ${REVIEW_VALUE_CLASS[pr.reviewDecision ?? ""] ?? "text-foreground"}`}
+                    >
+                      {reviewValue}
+                    </dd>
+                  </>
+                ) : null}
+
+                {showConflicts ? (
+                  <>
+                    <dt className="text-muted-foreground">Conflicts</dt>
+                    <dd className="m-0 truncate text-right font-medium text-warning-text">
+                      With {pr.baseRefName || "base"}
+                    </dd>
+                  </>
+                ) : null}
+
+                {showThreads ? (
+                  <>
+                    <dt className="text-muted-foreground">Review threads</dt>
+                    <dd className="m-0 text-right tabular-nums text-foreground">
+                      {pr.unresolvedReviewThreads} unresolved
+                    </dd>
+                  </>
+                ) : null}
+
+                {autoMerge ? (
+                  <>
+                    <dt className="text-muted-foreground">Auto-merge</dt>
+                    <dd className="m-0 text-right text-foreground">
+                      {autoMerge}
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+            ) : null}
+
+            {others.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                <span>Also linked</span>
+                {others.map((item) => (
+                  <span
+                    key={item.id}
+                    data-tone={pullRequestTone(item)}
+                    className="ws-pr-toned inline-flex items-center gap-1 tabular-nums"
+                  >
+                    <span className="ws-row-pr-icon" aria-hidden>
+                      <Icon
+                        name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
+                        className="size-3"
+                      />
+                    </span>
+                    <span>#{item.number}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </HoverPopoverSection>
+        ) : null}
+
+        {watchStatus ? (
+          <HoverPopoverSection className="flex flex-col gap-1 px-3.5 py-2.5">
+            <div data-ws-pr-watch-section="" className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 font-medium",
+                    WATCH_HEADING_CLASS[watchStatus.tone],
+                  )}
+                >
+                  <Icon
+                    name={WATCH_ICON}
+                    aria-hidden
+                    className={cn(
+                      "size-3.5 shrink-0",
+                      watchStatus.tone === "active" && "text-muted-foreground",
+                    )}
+                  />
+                  <span>{watchStatus.heading}</span>
+                </span>
+                {watchExpires ? (
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {watchExpires}
+                  </span>
+                ) : null}
+              </div>
+              {watchStatus.notice ? (
+                <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+                  {watchStatus.notice}
+                </p>
+              ) : null}
+              <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+                {watchStatus.events}
+              </p>
+              {watchStatus.note ? (
+                <p className="ws-pr-popover-wrap m-0 text-foreground">
+                  {watchStatus.note}
+                </p>
+              ) : null}
+              {watchStatus.autoArchive ? (
+                <p className="m-0 text-muted-foreground">
+                  {watchStatus.autoArchive}
+                </p>
+              ) : null}
+            </div>
+          </HoverPopoverSection>
+        ) : null}
+      </HoverPopoverBody>
     </div>
   );
 }

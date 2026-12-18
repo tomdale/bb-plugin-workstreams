@@ -131,7 +131,7 @@ export function cancelSubmitHold(key: string): boolean {
 }
 
 /** Handles clicking Undo inside the toast: cancels the hold and reopens the modal if mounted. */
-export function undoSubmitHoldFromToast(key: string): boolean {
+function undoSubmitHoldFromToast(key: string): boolean {
   const entry = holds.get(key);
   if (!entry) return false;
   const { cancelledMessage } = entry;
@@ -174,7 +174,7 @@ export function useSubmitHold(key: string): number | null {
   );
 }
 
-/** Clears every active hold and timer (for test teardown). */
+/** @internal Clears every active hold and timer (for test teardown). */
 export function clearAllSubmitHolds(): void {
   for (const key of [...holds.keys()]) {
     cancelSubmitHold(key);

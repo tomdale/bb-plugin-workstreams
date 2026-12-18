@@ -6,6 +6,7 @@ import {
   type LimitState,
   type UsageReport,
 } from "../../domain/usage.ts";
+import { AutoGrid } from "../layout/index.ts";
 import { MeterBar } from "../primitives/index.ts";
 import {
   LIMIT_LABEL,
@@ -54,7 +55,12 @@ export const Limits = memo(function Limits({
   windows,
 }: Pick<UsageReport, "state" | "windows">) {
   return (
-    <ul className="m-0 grid list-none gap-x-10 gap-y-4 p-0 sm:grid-cols-2">
+    <AutoGrid
+      as="ul"
+      minWidth="wide"
+      gap="group"
+      className="m-0 list-none gap-x-10 gap-y-4 p-0"
+    >
       {LIMIT_KEYS.map((key) => {
         const limit = state.limits.find((entry) => entry.key === key);
         const totals = windows[LIMIT_WINDOW[key]];
@@ -82,6 +88,6 @@ export const Limits = memo(function Limits({
           </li>
         );
       })}
-    </ul>
+    </AutoGrid>
   );
 });

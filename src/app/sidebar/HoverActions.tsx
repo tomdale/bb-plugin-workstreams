@@ -15,7 +15,7 @@ import {
 import * as Popover from "@radix-ui/react-popover";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
-import { useHoverTimer } from "../primitives/index.ts";
+import { isHoverPointer, useHoverTimer } from "../primitives/index.ts";
 import { menuSurfaceClass } from "../primitives/menu.ts";
 import { Hint } from "../Hint.tsx";
 import { useCloseOnFoldLeave } from "./Fold.tsx";
@@ -153,7 +153,7 @@ export function HoverMenuButton({
   };
   useCloseOnFoldLeave(open, close);
   const mouse = (event: { pointerType: string }) =>
-    event.pointerType === "mouse";
+    isHoverPointer(event, false);
 
   return (
     <Popover.Root open={open} onOpenChange={(next) => (next ? null : close())}>

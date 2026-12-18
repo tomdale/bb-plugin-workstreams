@@ -9,8 +9,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { InlineError } from "../primitives/index.ts";
+import { InlineError, LoadingState } from "../primitives/index.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   reviewTriagePayloadSchema,
@@ -173,13 +172,7 @@ export function ReviewTriageInteraction({
         className={QUESTION_CARD_CLASS}
         aria-label="Review triage loading"
       >
-        <div
-          role="status"
-          className="flex items-center gap-2 text-xs text-muted-foreground"
-        >
-          <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
-          Loading triage items…
-        </div>
+        <LoadingState spinner label="Loading triage items…" />
       </section>
     );
   }
@@ -250,13 +243,7 @@ export function ReviewTriageQueueCard({
   if (!session) {
     return (
       <section data-queue-question aria-label="Review triage loading">
-        <div
-          role="status"
-          className="flex items-center gap-2 py-2 text-xs text-muted-foreground"
-        >
-          <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
-          Loading triage items…
-        </div>
+        <LoadingState spinner label="Loading triage items…" className="py-2" />
       </section>
     );
   }

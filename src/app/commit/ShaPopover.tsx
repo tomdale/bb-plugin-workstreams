@@ -11,10 +11,15 @@
  */
 import { useEffect, useMemo, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
-import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
+import { Diffstat, FileDiffRow } from "../kits/code/index.ts";
 import { shortDiffFileLabels } from "../../domain/postTurn/fileDiffs.ts";
 import { Hint } from "../Hint.tsx";
-import { HoverPopover, type HoverPopoverTrigger } from "../primitives/index.ts";
+import {
+  HoverPopover,
+  HoverPopoverBody,
+  HoverPopoverSection,
+  type HoverPopoverTrigger,
+} from "../primitives/index.ts";
 import { useClock } from "../clock.ts";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
 import {
@@ -132,7 +137,7 @@ function ShaPopoverBody({
       ) || shownFiles.length > 0;
 
     return (
-      <div>
+      <HoverPopoverBody gap="none">
         <div className="px-3.5 pb-2.5 pt-3">
           <div className="flex items-center justify-between gap-3 text-[12px] leading-[16px]">
             <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
@@ -166,7 +171,7 @@ function ShaPopoverBody({
           ) : null}
         </div>
 
-        <div className="ws-pr-popover-section flex flex-col gap-2 px-3.5 py-2.5">
+        <HoverPopoverSection className="flex flex-col gap-2 px-3.5 py-2.5">
           {body ? (
             <p className="ws-pr-popover-wrap m-0 line-clamp-3 whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
               {body}
@@ -191,31 +196,31 @@ function ShaPopoverBody({
                   {shownFiles.map((file) => {
                     const shortPath = fileLabels.get(file.path) ?? file.path;
                     return (
-                      <li
+                      <FileDiffRow
+                        as="li"
                         key={file.path}
-                        className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4"
-                      >
-                        <FileChangeBadge
-                          kind={file.changeKind}
-                          className="w-3"
-                        />
-                        <Hint label={file.path}>
-                          <span className="min-w-0 flex-1 truncate font-mono text-foreground/85">
-                            {shortPath}
-                          </span>
-                        </Hint>
-                        {file.binary ? (
-                          <span className="shrink-0 text-muted-foreground">
-                            bin
-                          </span>
-                        ) : (
-                          <Diffstat
-                            additions={file.additions}
-                            deletions={file.deletions}
-                            className="gap-1"
-                          />
-                        )}
-                      </li>
+                        path={file.path}
+                        status={file.changeKind}
+                        badgeClassName="w-3"
+                        pathNode={
+                          <Hint label={file.path}>
+                            <span className="min-w-0 flex-1 truncate font-mono text-foreground/85">
+                              {shortPath}
+                            </span>
+                          </Hint>
+                        }
+                        additions={file.binary ? undefined : file.additions}
+                        deletions={file.binary ? undefined : file.deletions}
+                        diffstatClassName="gap-1"
+                        statsFallback={
+                          file.binary ? (
+                            <span className="shrink-0 text-muted-foreground">
+                              bin
+                            </span>
+                          ) : undefined
+                        }
+                        className="gap-1.5 text-[11px] leading-4"
+                      />
                     );
                   })}
                 </ul>
@@ -243,8 +248,8 @@ function ShaPopoverBody({
               </div>
             ) : null}
           </div>
-        </div>
-      </div>
+        </HoverPopoverSection>
+      </HoverPopoverBody>
     );
   }
 
@@ -260,7 +265,7 @@ function ShaPopoverBody({
           : "Click to copy";
 
   return (
-    <div>
+    <HoverPopoverBody gap="none">
       <div className="px-3.5 pb-2.5 pt-3">
         <div className="flex items-center justify-between gap-3 text-[12px] leading-[16px]">
           <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
@@ -289,9 +294,9 @@ function ShaPopoverBody({
         </p>
       </div>
 
-      <div className="ws-pr-popover-section px-3.5 py-2.5 text-muted-foreground">
+      <HoverPopoverSection className="px-3.5 py-2.5 text-muted-foreground">
         {fallbackHint}
-      </div>
-    </div>
+      </HoverPopoverSection>
+    </HoverPopoverBody>
   );
 }

@@ -60,6 +60,7 @@ import { useClock } from "../clock.ts";
 import {
   EmptyState,
   KeyChip,
+  LoadingState,
   SearchInput,
   SegmentedControl,
 } from "../primitives/index.ts";
@@ -936,14 +937,12 @@ function ThreadSearchDialog({
               )}
             </>
           ) : searching ? (
-            <div className="flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted-foreground">
-              <Icon
-                name="Spinner"
-                aria-hidden
-                className="size-4 animate-spin motion-reduce:animate-none"
-              />
-              <span>Searching threads…</span>
-            </div>
+            <LoadingState
+              spinner
+              variant="centered"
+              label="Searching threads…"
+              className="px-4 py-12 text-sm"
+            />
           ) : (
             emptyResults
           )}

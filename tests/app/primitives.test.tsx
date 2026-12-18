@@ -31,7 +31,6 @@ import {
   LoadingState,
   SectionHeading,
   TimeHint,
-  formatExactTime,
   useCopyFeedback,
   type BadgeTone,
   type CalloutTone,
@@ -426,12 +425,6 @@ describe("Badge", () => {
 describe("TimeHint", () => {
   const at = Date.UTC(2026, 0, 14, 17, 59, 30);
 
-  it("formats the exact local date and time", () => {
-    expect(formatExactTime(at)).toBe(new Date(at).toLocaleString());
-    expect(formatExactTime(0)).toBe(new Date(0).toLocaleString());
-    expect(formatExactTime(at)).not.toBe(formatExactTime(at + 60_000));
-  });
-
   it("renders a time element carrying the ISO timestamp and the relative text", () => {
     const { container } = render(
       <TimeHint at={at} text="3m ago" className="text-muted-foreground" />,
@@ -454,7 +447,7 @@ describe("TimeHint", () => {
       <TimeHint at={at} text="3m ago" side="bottom" />,
     );
     const time = container.querySelector("time")!;
-    expect(await hintText(time)).toBe(formatExactTime(at));
+    expect(await hintText(time)).toBe(new Date(at).toLocaleString());
   });
 
   it("forwards attributes onto time and accepts a custom hint label", async () => {
@@ -1060,6 +1053,14 @@ describe("LoadingState", () => {
     expect(classes(screen.getByRole("status"))).toEqual(
       expect.arrayContaining(["py-8", "text-center", "text-muted-foreground"]),
     );
+  });
+
+  it("renders a spinner icon beside the label when spinner is enabled", () => {
+    render(<LoadingState spinner label="Loading triage items…" />);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("Loading triage items…");
+    expect(status.querySelector('[data-icon="Spinner"]')).not.toBeNull();
+    expect(classes(status)).toContain("flex");
   });
 
   it("shows a custom label and passes a class and attributes through", () => {

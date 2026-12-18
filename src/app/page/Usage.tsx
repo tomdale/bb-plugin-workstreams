@@ -7,7 +7,6 @@
  * Worker-thread and agent-thread calls report no cost, so every amount is
  * labeled "reported" and the requests it leaves out are counted beside it.
  */
-import type { ReactNode } from "react";
 import type { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import {
@@ -17,6 +16,7 @@ import {
   type UsageReport,
 } from "../../domain/usage.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import { Section } from "../layout/index.ts";
 import { ActionButton, EmptyState, InlineError } from "../primitives/index.ts";
 import { SelectField } from "../SelectField.tsx";
 import { WorkstreamName } from "../WorkstreamName.tsx";
@@ -56,21 +56,6 @@ const threadName = (group: UsageGroup) => (
     inline
   />
 );
-
-function UsageSection({
-  heading,
-  children,
-}: {
-  heading: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-8">
-      <h2 className="mb-2 text-[13px] font-semibold">{heading}</h2>
-      {children}
-    </section>
-  );
-}
 
 function Report({
   report,
@@ -136,13 +121,15 @@ function Report({
           ) : null}
         </>
       )}
-      <UsageSection heading="Limits">
+      <Section className="mt-8">
+        <h2 className="mb-2 text-[13px] font-semibold">Limits</h2>
         <Limits state={report.state} windows={report.windows} />
-      </UsageSection>
+      </Section>
       {report.flags.length ? (
-        <UsageSection heading="Flags">
+        <Section className="mt-8">
+          <h2 className="mb-2 text-[13px] font-semibold">Flags</h2>
           <Flags flags={report.flags} now={report.now} />
-        </UsageSection>
+        </Section>
       ) : null}
       {totals.calls > 0 ? (
         <div className="mt-8 flex flex-col gap-8">

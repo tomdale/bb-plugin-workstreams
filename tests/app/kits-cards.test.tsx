@@ -836,6 +836,24 @@ describe("CarouselNav", () => {
       ).toBe(true);
     }
   });
+
+  it("keeps Previous and Next enabled at boundaries when wrap is true", () => {
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    render(
+      <CarouselNav
+        currentIndex={0}
+        total={3}
+        wrap
+        onPrev={onPrev}
+        onNext={onNext}
+      />,
+    );
+    const prev = screen.getByRole("button", { name: "Previous" });
+    expect(prev.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(prev);
+    expect(onPrev).toHaveBeenCalledOnce();
+  });
 });
 
 describe("HistoryDisclosureCard", () => {

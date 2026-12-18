@@ -6,10 +6,10 @@
  * is; a replay changes nothing Workstreams stores.
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ThreadTitle, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { CodeFrame } from "../kits/code/index.ts";
 import {
   ActionButton,
   Badge,
@@ -18,7 +18,7 @@ import {
   DisclosureContent,
   DisclosureTrigger,
   Drawer,
-  DrawerTitle,
+  DrawerHeader,
   InlineError,
   StatusDot,
   TimeHint,
@@ -126,27 +126,21 @@ function InspectorBody({
 
   return (
     <>
-      <header className="flex shrink-0 items-start gap-3 border-b border-border px-4 py-3">
-        <Icon
-          name={TRACE_ICON}
-          aria-hidden
-          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-        />
-        <div className="min-w-0 flex-1">
-          <DrawerTitle className="truncate text-sm font-semibold">
-            {title}
-          </DrawerTitle>
-          <p className="text-xs text-muted-foreground">
-            {list === null
-              ? "Loading model traces…"
-              : `${list.length} model trace${list.length === 1 ? "" : "s"} shown${truncated ? " · history truncated; browse Activity for more" : ""}`}
-          </p>
-        </div>
-        <DialogPrimitive.Close className="-mr-1.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-          <Icon name="X" aria-hidden className="size-4" />
-          <span className="sr-only">Close</span>
-        </DialogPrimitive.Close>
-      </header>
+      <DrawerHeader
+        icon={
+          <Icon
+            name={TRACE_ICON}
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          />
+        }
+        title={title}
+        subtitle={
+          list === null
+            ? "Loading model traces…"
+            : `${list.length} model trace${list.length === 1 ? "" : "s"} shown${truncated ? " · history truncated; browse Activity for more" : ""}`
+        }
+      />
       {error ? <InlineError className="px-4 py-3">{error}</InlineError> : null}
       {list && list.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">
@@ -618,11 +612,13 @@ function InspectorSection({
  */
 export function Code({ content, label }: { content: string; label: string }) {
   return (
-    <pre
-      aria-label={label}
-      className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-state-hover/40 p-3 font-mono text-xs leading-[18px]"
-    >
-      {content}
-    </pre>
+    <CodeFrame className="rounded-md bg-state-hover/40">
+      <pre
+        aria-label={label}
+        className="m-0 max-h-[28rem] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs leading-[18px]"
+      >
+        {content}
+      </pre>
+    </CodeFrame>
   );
 }

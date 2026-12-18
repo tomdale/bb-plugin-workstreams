@@ -24,6 +24,7 @@ import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { STATUS_LABEL, threadStatus } from "../../domain/presentation.ts";
 import type { WorkView } from "../../domain/status.ts";
+import { HOVER_CLOSE_DELAY_MS, isHoverPointer } from "../primitives/index.ts";
 import {
   ThreadPopoverBody,
   type ThreadChipTone,
@@ -36,15 +37,12 @@ export const ROW_POPOVER_SETTLE_MS = 450;
 /** Pointer travel (px) that counts as movement rather than trackpad jitter. */
 export const ROW_POPOVER_MOVE_PX = 4;
 /** Close delay after the pointer leaves the row or card. */
-export const ROW_POPOVER_CLOSE_MS = 140;
+export const ROW_POPOVER_CLOSE_MS = HOVER_CLOSE_DELAY_MS;
 /** Shorter close window when moving onto an interactive child control. */
 export const ROW_POPOVER_CHILD_CLOSE_MS = 100;
 
 const INTERACTIVE_CHILD_SELECTOR =
   "[data-pr-badge], .ws-row-actions, .ws-disclosure, button";
-
-const isHoverPointer = (event: { pointerType: string }) =>
-  event.pointerType === "mouse" || event.pointerType === "pen";
 
 const isInteractiveChild = (target: EventTarget | null) =>
   target instanceof Element &&

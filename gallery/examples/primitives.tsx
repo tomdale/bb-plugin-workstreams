@@ -10,7 +10,7 @@ import { usePortalScopeProps } from "../../lib/portal-scope";
 import { Chip } from "../../src/app/primitives/Chip";
 import {
   Drawer,
-  DrawerTitle,
+  DrawerHeader,
   type DrawerWidth,
 } from "../../src/app/primitives/Drawer";
 import { ExpandableListRow } from "../../src/app/primitives/ExpandableListRow";
@@ -21,6 +21,7 @@ import {
 } from "../../src/app/primitives/HoverPopover";
 import { JsonDisclosure } from "../../src/app/primitives/JsonDisclosure";
 import { MenuTrigger } from "../../src/app/primitives/MenuTrigger";
+import { SelectField } from "../../src/app/SelectField";
 import { Button } from "../../components/ui/button";
 import { Icon } from "../../components/ui/icon";
 import { CodeFrame } from "../../src/app/kits/code/CodeFrame";
@@ -1208,6 +1209,7 @@ function LoadingStateExample() {
       source={`import { LoadingState } from "../src/app/primitives/LoadingState";
 
 <LoadingState />
+<LoadingState spinner label="Loading triage items…" />
 <LoadingState label="Loading settings…" />
 <LoadingState variant="centered" />`}
       lead={{
@@ -1215,6 +1217,11 @@ function LoadingStateExample() {
         content: <LoadingState />,
       }}
       sections={[
+        {
+          label: "With spinner",
+          description: "Shows an inline spinner beside the loading message.",
+          content: <LoadingState spinner label="Loading triage items…" />,
+        },
         {
           label: "Centered",
           description: "Holds the place of a list or table while it loads.",
@@ -3361,17 +3368,11 @@ function DrawerSpecimen({ width }: { width: DrawerWidth }) {
         Open {width} drawer
       </Button>
       <Drawer open={open} onOpenChange={setOpen} width={width}>
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <DrawerTitle className="m-0 text-sm font-medium">
-            Thread notes, {width}
-          </DrawerTitle>
-          <IconButton
-            label={`Close ${width} drawer`}
-            onClick={() => setOpen(false)}
-          >
-            <Icon name="Close" aria-hidden className="size-3.5" />
-          </IconButton>
-        </div>
+        <DrawerHeader
+          title={`Thread notes, ${width}`}
+          subtitle="Slide-over panel with built-in close button"
+          closeLabel={`Close ${width} drawer`}
+        />
         <div className="p-4 text-sm">
           Escape, the close button, or a click outside closes the drawer.
         </div>
@@ -3380,14 +3381,67 @@ function DrawerSpecimen({ width }: { width: DrawerWidth }) {
   );
 }
 
+function SelectFieldSpecimen() {
+  const [value, setValue] = useState("7d");
+  const [compact, setCompact] = useState("medium");
+  return (
+    <PrimitivePage
+      file="SelectField.tsx"
+      dir="src/app"
+      source={`import { SelectField } from "../src/app/primitives";
+
+<SelectField label="Range" value={range} options={OPTIONS} onChange={setRange} />
+<SelectField label="Priority" size="sm" value={priority} options={PRIORITIES} onChange={setPriority} />`}
+      lead={{
+        label: "Default (md)",
+        content: (
+          <div className="w-56">
+            <SelectField
+              label="Range"
+              value={value}
+              options={[
+                { value: "24h", label: "Last 24 hours" },
+                { value: "7d", label: "Last 7 days" },
+                { value: "30d", label: "Last 30 days" },
+              ]}
+              onChange={setValue}
+            />
+          </div>
+        ),
+      }}
+      sections={[
+        {
+          label: "Compact (sm)",
+          description: "Matches dense filter bars and dialog rows.",
+          content: (
+            <div className="w-44">
+              <SelectField
+                label="Priority"
+                size="sm"
+                value={compact}
+                options={[
+                  { value: "high", label: "High priority" },
+                  { value: "medium", label: "Medium priority" },
+                  { value: "low", label: "Low priority" },
+                ]}
+                onChange={setCompact}
+              />
+            </div>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 function DrawerExample() {
   return (
     <PrimitivePage
       file="Drawer.tsx"
-      source={`import { Drawer, DrawerTitle } from "../src/app/primitives/Drawer";
+      source={`import { Drawer, DrawerHeader } from "../src/app/primitives/Drawer";
 
 <Drawer open={open} onOpenChange={setOpen} width="lg">
-  <DrawerTitle>Thread notes</DrawerTitle>
+  <DrawerHeader title="Thread notes" />
   …
 </Drawer>`}
       lead={{
@@ -3964,5 +4018,13 @@ export const primitiveExamples: GalleryExample[] = [
     description:
       "A one-line summary of a changed file: its badge, path, and diffstat.",
     render: () => <FileDiffRowExample />,
+  },
+  {
+    id: "select-field",
+    title: "Select field",
+    group: "Primitives",
+    description:
+      "BB's vendored select wrapped with default and compact trigger sizes.",
+    render: () => <SelectFieldSpecimen />,
   },
 ];

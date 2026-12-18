@@ -15,11 +15,10 @@ import {
   type InteractionArtifact,
 } from "../../server/questions/contracts.ts";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
-import { Hint } from "../Hint.tsx";
 import { hostProvides } from "../hostRuntime.ts";
+import { CarouselNav } from "../kits/cards/index.ts";
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
 import { SegmentedControl, type SegmentedOption } from "../primitives/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
@@ -94,9 +93,6 @@ const ArtifactBody = memo(function ArtifactBody({
       return <PlainText content={artifact.content} />;
   }
 });
-
-const NAV_BUTTON_CLASS =
-  "inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9";
 
 export interface QuestionArtifactsProps {
   artifacts: readonly InteractionArtifact[];
@@ -266,7 +262,7 @@ export const QuestionArtifacts = memo(function QuestionArtifacts({
               role="toolbar"
               aria-label="Artifacts"
               tabIndex={-1}
-              className="flex shrink-0 items-center gap-0.5"
+              className="flex shrink-0 items-center"
               onKeyDown={(event) => {
                 if (event.key === "ArrowLeft") show(index - 1);
                 else if (event.key === "ArrowRight") show(index + 1);
@@ -274,32 +270,15 @@ export const QuestionArtifacts = memo(function QuestionArtifacts({
                 event.preventDefault();
               }}
             >
-              <Hint label="Previous artifact">
-                <button
-                  type="button"
-                  aria-label="Previous artifact"
-                  className={NAV_BUTTON_CLASS}
-                  onClick={() => show(index - 1)}
-                >
-                  <Icon name="ChevronLeft" className="size-3.5" aria-hidden />
-                </button>
-              </Hint>
-              <span
-                aria-live="polite"
-                className="min-w-[3.25rem] text-center font-medium tabular-nums text-muted-foreground"
-              >
-                {index + 1} of {artifacts.length}
-              </span>
-              <Hint label="Next artifact">
-                <button
-                  type="button"
-                  aria-label="Next artifact"
-                  className={NAV_BUTTON_CLASS}
-                  onClick={() => show(index + 1)}
-                >
-                  <Icon name="ChevronRight" className="size-3.5" aria-hidden />
-                </button>
-              </Hint>
+              <CarouselNav
+                currentIndex={index}
+                total={artifacts.length}
+                prevLabel="Previous artifact"
+                nextLabel="Next artifact"
+                wrap
+                onPrev={() => show(index - 1)}
+                onNext={() => show(index + 1)}
+              />
             </div>
           ) : !editable && !(readOnly && edited) ? (
             <span className="min-h-6" aria-hidden />

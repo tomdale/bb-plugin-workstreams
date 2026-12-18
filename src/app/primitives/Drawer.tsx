@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 
@@ -41,8 +42,48 @@ const WIDTH_CLASS: Record<DrawerWidth, string> = {
   xl: "max-w-[760px]",
 };
 
-export const DrawerTitle = DialogPrimitive.Title;
-export const DrawerDescription = DialogPrimitive.Description;
+const DrawerTitle = DialogPrimitive.Title;
+
+/**
+ * Standard drawer header bar with optional leading icon, accessible
+ * `DrawerTitle`, optional subtitle, and a built-in Radix close button.
+ */
+export function DrawerHeader({
+  icon,
+  title,
+  subtitle,
+  closeLabel = "Close",
+  className,
+}: {
+  icon?: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  closeLabel?: string;
+  className?: string;
+}) {
+  return (
+    <header
+      className={cn(
+        "flex shrink-0 items-start gap-3 border-b border-border px-4 py-3",
+        className,
+      )}
+    >
+      {icon}
+      <div className="min-w-0 flex-1">
+        <DrawerTitle className="truncate text-sm font-semibold">
+          {title}
+        </DrawerTitle>
+        {subtitle ? (
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
+        ) : null}
+      </div>
+      <DialogPrimitive.Close className="-mr-1.5 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        <Icon name="X" aria-hidden className="size-4" />
+        <span className="sr-only">{closeLabel}</span>
+      </DialogPrimitive.Close>
+    </header>
+  );
+}
 
 /**
  * Right-edge slide-over drawer built on Radix Dialog with portal event

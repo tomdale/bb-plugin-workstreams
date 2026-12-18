@@ -5,7 +5,7 @@ import { useCollapsibleScrollAnchor } from "../../collapsibleScrollAnchor.ts";
 import { DisclosureChevron } from "../../primitives/index.ts";
 
 /** Standard resolved timeline history receipt card container. */
-export const HISTORY_CARD_CLASS =
+const HISTORY_CARD_CLASS =
   "relative mx-auto my-2 w-full min-w-0 max-w-4xl rounded-lg border border-border bg-card/50 px-4 py-3 text-foreground";
 
 /**

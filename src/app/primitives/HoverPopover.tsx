@@ -11,7 +11,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 
-export const HOVER_OPEN_DELAY_MS = 160;
+const HOVER_OPEN_DELAY_MS = 160;
 export const HOVER_CLOSE_DELAY_MS = 140;
 
 export function isHoverPointer(
@@ -178,15 +178,23 @@ export function HoverPopover({
  */
 export function HoverPopoverBody({
   footer,
+  gap = "default",
   className,
   children,
 }: {
   footer?: ReactNode;
+  gap?: "default" | "none";
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2.5", className)}>
+    <div
+      className={cn(
+        "flex min-w-0 flex-col",
+        gap === "default" && "gap-2.5",
+        className,
+      )}
+    >
       {children}
       {footer ? (
         <div className="ws-pr-popover-section flex min-w-0 items-center justify-between gap-2 text-[11px] text-muted-foreground">

@@ -15,7 +15,7 @@ import { Hint } from "../Hint.tsx";
  * shapes, Recap layout cards) so every card picker shares one active/hover
  * treatment.
  */
-export const RADIO_CARD_CLASS = {
+const RADIO_CARD_CLASS = {
   base: "relative flex cursor-pointer flex-col items-center justify-center rounded-lg border transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
   checked: "border-primary bg-accent text-foreground ring-1 ring-primary/40",
   unchecked:

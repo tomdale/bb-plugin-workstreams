@@ -10,10 +10,11 @@ const MIN_WIDTH_TOKEN: Record<AutoGridMin, string> = {
   wide: "18rem",
 };
 
-export interface AutoGridProps extends HTMLAttributes<HTMLDivElement> {
+export interface AutoGridProps extends HTMLAttributes<HTMLElement> {
   /** Minimum track width before items wrap: "compact" (10rem), "default" (13rem), or "wide" (18rem). */
   minWidth?: AutoGridMin;
   gap?: AutoGridGap;
+  as?: "div" | "ul";
   children: ReactNode;
 }
 
@@ -24,6 +25,7 @@ export interface AutoGridProps extends HTMLAttributes<HTMLDivElement> {
 export function AutoGrid({
   minWidth = "default",
   gap = "block",
+  as: Tag = "div",
   className,
   style,
   children,
@@ -35,7 +37,7 @@ export function AutoGrid({
   } as CSSProperties;
 
   return (
-    <div
+    <Tag
       {...rest}
       data-ws-autogrid=""
       data-gap={gap === "block" ? undefined : gap}
@@ -43,6 +45,6 @@ export function AutoGrid({
       className={cn("ws-autogrid", className)}
     >
       {children}
-    </div>
+    </Tag>
   );
 }

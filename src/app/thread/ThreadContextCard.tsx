@@ -35,6 +35,7 @@ import {
   type ExperimentalThreadContextCardProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
+import { TimeHint } from "../primitives/index.ts";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
@@ -55,7 +56,6 @@ import {
 } from "../../domain/workstreamColor.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
-import { Hint } from "../Hint.tsx";
 import { overviewSubPath } from "../page/overview/route.ts";
 import { EASE_IN_OUT } from "../composer/recapMotion.ts";
 import { hostProvides } from "../hostRuntime.ts";
@@ -166,44 +166,30 @@ function ThreadTimestampsMetadata({
     () => new Date(updatedAt).toLocaleString(),
     [updatedAt],
   );
-  const createdIso = useMemo(
-    () => new Date(createdAt).toISOString(),
-    [createdAt],
-  );
-  const updatedIso = useMemo(
-    () => new Date(updatedAt).toISOString(),
-    [updatedAt],
-  );
 
   return (
     <div
       data-ws-thread-timestamps=""
       className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-2 pb-1 text-[11px] leading-4 text-muted-foreground"
     >
-      <Hint label={`Created ${createdExact}`}>
-        <span>
-          Created{" "}
-          <time
-            dateTime={createdIso}
-            aria-label={createdAria}
-            className="tabular-nums"
-          >
-            {created}
-          </time>
-        </span>
-      </Hint>
-      <Hint label={`Updated ${updatedExact}`}>
-        <span>
-          Updated{" "}
-          <time
-            dateTime={updatedIso}
-            aria-label={updatedAria}
-            className="tabular-nums"
-          >
-            {updated}
-          </time>
-        </span>
-      </Hint>
+      <span>
+        Created{" "}
+        <TimeHint
+          at={createdAt}
+          text={created}
+          label={`Created ${createdExact}`}
+          aria-label={createdAria}
+        />
+      </span>
+      <span>
+        Updated{" "}
+        <TimeHint
+          at={updatedAt}
+          text={updated}
+          label={`Updated ${updatedExact}`}
+          aria-label={updatedAria}
+        />
+      </span>
     </div>
   );
 }

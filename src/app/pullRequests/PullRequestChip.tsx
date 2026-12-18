@@ -12,6 +12,7 @@ import { UrlLink } from "@get-bb/plugin-sdk/app";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
 import { Hint } from "../Hint.tsx";
+import { Chip } from "../primitives/index.ts";
 import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import type { PullRequestShape, PullRequestTone } from "./model.ts";
 
@@ -75,42 +76,42 @@ export function PullRequestChip({
         {(trigger) => (
           <span className={WRAPPER_CLASS[variant]}>
             {href ? (
-              <UrlLink
-                href={href}
-                data-doc-pr={docRef}
-                data-status={tracked.status}
-                data-tone={tone}
-                aria-label={ariaLabel}
-                aria-describedby={trigger["aria-describedby"]}
-                className={className}
-                onClick={(event) => {
-                  trigger.close();
-                  onNavigate?.(event);
-                }}
-                onPointerEnter={trigger.onPointerEnter}
-                onPointerLeave={trigger.onPointerLeave}
-                onFocus={trigger.onFocus}
-                onBlur={trigger.onBlur}
-                onKeyDown={trigger.onKeyDown}
-              >
-                {children}
-              </UrlLink>
+              <Chip asChild variant={variant} tone={tone} className={className}>
+                <UrlLink
+                  href={href}
+                  data-doc-pr={docRef}
+                  data-status={tracked.status}
+                  aria-label={ariaLabel}
+                  aria-describedby={trigger["aria-describedby"]}
+                  onClick={(event) => {
+                    trigger.close();
+                    onNavigate?.(event);
+                  }}
+                  onPointerEnter={trigger.onPointerEnter}
+                  onPointerLeave={trigger.onPointerLeave}
+                  onFocus={trigger.onFocus}
+                  onBlur={trigger.onBlur}
+                  onKeyDown={trigger.onKeyDown}
+                >
+                  {children}
+                </UrlLink>
+              </Chip>
             ) : (
-              <button
-                type="button"
-                data-doc-pr={docRef}
-                data-status={tracked.status}
-                data-tone={tone}
-                aria-label={ariaLabel}
-                className={className}
-                onPointerEnter={trigger.onPointerEnter}
-                onPointerLeave={trigger.onPointerLeave}
-                onFocus={trigger.onFocus}
-                onBlur={trigger.onBlur}
-                onKeyDown={trigger.onKeyDown}
-              >
-                {children}
-              </button>
+              <Chip asChild variant={variant} tone={tone} className={className}>
+                <button
+                  type="button"
+                  data-doc-pr={docRef}
+                  data-status={tracked.status}
+                  aria-label={ariaLabel}
+                  onPointerEnter={trigger.onPointerEnter}
+                  onPointerLeave={trigger.onPointerLeave}
+                  onFocus={trigger.onFocus}
+                  onBlur={trigger.onBlur}
+                  onKeyDown={trigger.onKeyDown}
+                >
+                  {children}
+                </button>
+              </Chip>
             )}
           </span>
         )}
@@ -119,26 +120,27 @@ export function PullRequestChip({
   }
 
   const chip = href ? (
-    <UrlLink
-      href={href}
-      data-doc-pr={docRef}
-      data-tone={tone}
-      aria-label={ariaLabel}
-      className={className}
-      onClick={onNavigate}
-    >
-      {children}
-    </UrlLink>
+    <Chip asChild variant={variant} tone={tone} className={className}>
+      <UrlLink
+        href={href}
+        data-doc-pr={docRef}
+        aria-label={ariaLabel}
+        onClick={onNavigate}
+      >
+        {children}
+      </UrlLink>
+    </Chip>
   ) : (
-    <span
+    <Chip
+      variant={variant}
+      tone={tone}
       role="img"
       data-doc-pr={docRef}
-      data-tone={tone}
       aria-label={ariaLabel}
       className={className}
     >
       {children}
-    </span>
+    </Chip>
   );
   return hint ? (
     <Hint side="top" label={hint}>

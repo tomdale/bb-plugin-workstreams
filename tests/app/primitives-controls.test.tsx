@@ -21,10 +21,8 @@ import {
   FieldRow,
   FormField,
   IconButton,
-  NEUTRAL_RADIO_CLASS,
   NeutralRadioGroupItem,
   PaginationControls,
-  RADIO_CARD_CLASS,
   RadioCardGroup,
   RadioCardOption,
   SearchInput,
@@ -857,7 +855,12 @@ describe("RadioCardGroup", () => {
       const label = roomy.closest("label");
       expect(label).not.toBeNull();
       expect(classes(label)).toEqual(
-        expect.arrayContaining(RADIO_CARD_CLASS.base.split(" ")),
+        expect.arrayContaining([
+          "flex",
+          "cursor-pointer",
+          "rounded-lg",
+          "border",
+        ]),
       );
       expect(classes(label)).toContain("relative");
       expect(label?.textContent).toBe("Roomy preview");
@@ -1288,7 +1291,10 @@ describe("NeutralRadioGroupItem", () => {
       screen.getByRole("radio", { name: "Second" }).getAttribute("data-state"),
     ).toBe("unchecked");
     expect(classes(first)).toEqual(
-      expect.arrayContaining(NEUTRAL_RADIO_CLASS.split(" ")),
+      expect.arrayContaining([
+        "border-muted-foreground/60",
+        "data-[state=checked]:border-foreground",
+      ]),
     );
     // The neutral class replaces the vendored primary border color.
     expect(classes(first)).not.toContain("border-primary");

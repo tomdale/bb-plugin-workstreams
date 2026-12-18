@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * `RadioGroupItem` draws in `primary` (BB's blue accent), whereas settings
  * and dialog radios draw in the foreground neutral tone.
  */
-export const NEUTRAL_RADIO_CLASS =
+const NEUTRAL_RADIO_CLASS =
   "border-muted-foreground/60 data-[state=checked]:border-foreground [&_svg]:fill-foreground [&_svg]:text-foreground";
 
 export const NeutralRadioGroupItem = forwardRef<

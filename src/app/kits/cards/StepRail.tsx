@@ -235,6 +235,7 @@ export function CarouselNav({
   prevLabel = "Previous",
   nextLabel = "Next",
   summary,
+  wrap = false,
   disabled = false,
   className,
 }: {
@@ -246,6 +247,8 @@ export function CarouselNav({
   prevLabel?: string;
   nextLabel?: string;
   summary?: ReactNode;
+  /** Keep Prev and Next enabled at boundaries for cyclic carousels. */
+  wrap?: boolean;
   disabled?: boolean;
   className?: string;
 }) {
@@ -255,7 +258,7 @@ export function CarouselNav({
         label={prevLabel}
         size="xs"
         variant="ghost"
-        disabled={disabled || currentIndex <= 0}
+        disabled={disabled || (!wrap && currentIndex <= 0)}
         onClick={onPrev}
       >
         <Icon name="ChevronLeft" aria-hidden className="size-3.5" />
@@ -270,7 +273,7 @@ export function CarouselNav({
         label={nextLabel}
         size="xs"
         variant="ghost"
-        disabled={disabled || currentIndex >= total - 1}
+        disabled={disabled || (!wrap && currentIndex >= total - 1)}
         onClick={onNext}
       >
         <Icon name="ChevronRight" aria-hidden className="size-3.5" />

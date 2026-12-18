@@ -24,6 +24,8 @@ const EMPTY = "\u0000empty";
  * `<select>` cannot. With a `placeholder` and the value `""`, nothing is
  * chosen yet and the trigger shows the placeholder.
  */
+export type SelectFieldSize = "sm" | "md";
+
 export function SelectField<V extends string>({
   label,
   value,
@@ -31,6 +33,7 @@ export function SelectField<V extends string>({
   onChange,
   placeholder,
   autoFocus,
+  size = "md",
   className,
 }: {
   /** The accessible name; the trigger shows only the chosen option. */
@@ -40,7 +43,9 @@ export function SelectField<V extends string>({
   onChange: (value: V) => void;
   placeholder?: string;
   autoFocus?: boolean;
-  /** Sizes the trigger; it defaults to BB's full-width, 36px control. */
+  /** Compact `sm` (32px, 12px text) or default `md` (36px). */
+  size?: SelectFieldSize;
+  /** Sizes the trigger; overrides default width/height when needed. */
   className?: string;
 }) {
   const encode = (v: string) => (v === "" ? EMPTY : v);
@@ -52,7 +57,7 @@ export function SelectField<V extends string>({
       <SelectTrigger
         aria-label={label}
         autoFocus={autoFocus}
-        className={cn("gap-2", className)}
+        className={cn("gap-2", size === "sm" && "h-8 text-xs", className)}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

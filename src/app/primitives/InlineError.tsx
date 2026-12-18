@@ -27,6 +27,7 @@ export function InlineError({
       role="alert"
       {...rest}
       className={cn(
+        "m-0",
         size === "sm" ? "text-sm" : "text-xs",
         variant === "boxed"
           ? "rounded-md bg-destructive/10 p-2 text-(--ws-failed-text)"

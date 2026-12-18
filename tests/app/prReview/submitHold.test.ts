@@ -8,10 +8,10 @@ vi.mock("sonner", () => ({ toast }));
 
 import {
   cancelSubmitHold,
-  clearAllSubmitHolds,
   setSubmitHoldUndoHandler,
   startSubmitHold,
 } from "../../../src/app/kits/cards/index.ts";
+import { clearAllSubmitHolds } from "../../../src/app/kits/cards/submitHold.ts";
 
 type ToastOptions = {
   id: string;

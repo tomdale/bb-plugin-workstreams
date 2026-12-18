@@ -12,10 +12,7 @@ export {
   isTypingTarget,
   type CardModalSize,
 } from "./CardModalShell.tsx";
-export {
-  HISTORY_CARD_CLASS,
-  HistoryDisclosureCard,
-} from "./HistoryDisclosureCard.tsx";
+export { HistoryDisclosureCard } from "./HistoryDisclosureCard.tsx";
 export {
   CARD_DESCRIPTION_CLASS,
   CARD_DETAILS_CLASS,
@@ -39,10 +36,8 @@ export {
 } from "./StepRail.tsx";
 export {
   cancelSubmitHold,
-  clearAllSubmitHolds,
   setSubmitHoldUndoHandler,
   startSubmitHold,
-  undoSubmitHoldFromToast,
   useSubmitHold,
   type StartSubmitHoldOptions,
 } from "./submitHold.ts";
