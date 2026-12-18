@@ -30,6 +30,7 @@ import {
 import { Diffstat, FileChangeBadge } from "../kits/code/index.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import {
+  AnimatedHeight,
   Disclosure,
   DisclosureContent,
   DisclosureTrigger,
@@ -143,44 +144,56 @@ function FileRow({
           ) : null}
         </div>
         <DisclosureContent className="border-t border-border">
-          {file.binary ? (
-            <p className="px-3 py-2 text-xs text-muted-foreground">
-              Binary file changed.
-            </p>
-          ) : patch ? (
-            <>
-              <Diff patch={patch} path={file.path} view={view} />
-              {truncated ? (
-                <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-                  Diff truncated for display.
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
-              <span>
-                {fullDiffFailed
-                  ? "Couldn't load diff for this file."
-                  : file.loadMode === "too_large"
-                    ? "Large diff not loaded automatically."
-                    : "Diff not loaded yet."}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={loadingFullDiff}
-                onClick={onLoadDiff}
-                className="h-6 px-2 text-[11px]"
-              >
-                {loadingFullDiff
-                  ? "Loading…"
-                  : fullDiffFailed
-                    ? "Retry"
-                    : "Load diff"}
-              </Button>
-            </div>
-          )}
+          <AnimatedHeight
+            watchKey={
+              file.binary
+                ? "binary"
+                : patch
+                  ? "patch"
+                  : loadingFullDiff
+                    ? "loading"
+                    : "unloaded"
+            }
+          >
+            {file.binary ? (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                Binary file changed.
+              </p>
+            ) : patch ? (
+              <>
+                <Diff patch={patch} path={file.path} view={view} />
+                {truncated ? (
+                  <p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
+                    Diff truncated for display.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
+                <span>
+                  {fullDiffFailed
+                    ? "Couldn't load diff for this file."
+                    : file.loadMode === "too_large"
+                      ? "Large diff not loaded automatically."
+                      : "Diff not loaded yet."}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={loadingFullDiff}
+                  onClick={onLoadDiff}
+                  className="h-6 px-2 text-[11px]"
+                >
+                  {loadingFullDiff
+                    ? "Loading…"
+                    : fullDiffFailed
+                      ? "Retry"
+                      : "Load diff"}
+                </Button>
+              </div>
+            )}
+          </AnimatedHeight>
         </DisclosureContent>
       </section>
     </Disclosure>

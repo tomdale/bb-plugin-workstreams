@@ -682,7 +682,7 @@ function ThreadList({
   const renderRow = useCallback<RenderRow>(
     (
       { row, depth, key, disclosureExpanded },
-      { placement, handle, slotWidth, label },
+      { placement, handle, slotWidth, label, slotRef, leaving },
     ) => {
       const groupedBand =
         (placement === "recent" && bandOptions.recent.grouped) ||
@@ -700,6 +700,8 @@ function ThreadList({
           key={key}
           handleRef={handle?.ref}
           handleListeners={handle?.listeners}
+          slotRef={slotRef}
+          leaving={leaving}
           thread={row.thread}
           depth={depth}
           context={label}

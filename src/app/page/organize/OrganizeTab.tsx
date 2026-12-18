@@ -20,6 +20,9 @@ import { cn } from "@/lib/utils";
 import {
   ActionButton,
   Badge,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
   KeyChip,
   MenuTrigger,
   SectionHeading,
@@ -373,16 +376,15 @@ export function OrganizeTab({ ws }: { ws: Workstreams }) {
       )}
       {ledger("Workstreams change", "no threads move", "Workstream", groups)}
       {stale.length ? (
-        <div className="mt-4">
-          <button
-            type="button"
-            aria-expanded={showStale}
-            onClick={() => setShowStale(!showStale)}
-            className="cursor-pointer py-1 text-[13px] text-muted-foreground hover:text-foreground"
-          >
-            {stale.length} out of date
-          </button>
-          {showStale ? (
+        <Disclosure
+          open={showStale}
+          onOpenChange={setShowStale}
+          className="mt-4"
+        >
+          <DisclosureTrigger className="inline-flex items-center gap-1 rounded py-1 text-[13px] text-muted-foreground hover:text-foreground">
+            <span>{stale.length} out of date</span>
+          </DisclosureTrigger>
+          <DisclosureContent>
             <ul className="mt-1">
               {stale.map((s) => (
                 <li
@@ -402,8 +404,8 @@ export function OrganizeTab({ ws }: { ws: Workstreams }) {
                 </li>
               ))}
             </ul>
-          ) : null}
-        </div>
+          </DisclosureContent>
+        </Disclosure>
       ) : null}
       <WorkstreamTree ws={ws} />
       <p className="mt-7 text-[11px] text-muted-foreground/70 max-md:pointer-coarse:hidden">

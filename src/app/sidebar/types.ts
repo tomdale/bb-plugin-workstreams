@@ -17,6 +17,10 @@ export type RowRenderOptions = {
   slotWidth?: number;
   /** Its group's name, for a row listed outside that group's header. */
   label?: string;
+  /** Spring slot ref for animated child rows. */
+  slotRef?: (element: HTMLElement | null) => void;
+  /** True while a spring-animated child row is closing before unmount. */
+  leaving?: boolean;
 };
 export type RenderRow = (
   entry: RowEntry,

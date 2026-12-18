@@ -381,7 +381,30 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       await list.getByText("Kept 12 titles unchanged.").waitFor();
       await toggle.click();
       expect(await toggle.getAttribute("aria-expanded")).toBe("false");
-      expect(await list.getByText("Kept 12 titles unchanged.").count()).toBe(0);
+      await list
+        .getByText("Kept 12 titles unchanged.")
+        .waitFor({ state: "detached" });
+
+      await page.goto(`${server.url}#disclosure`);
+      const disclosureTrigger = page.getByRole("button", {
+        name: "Technical details",
+      });
+      await disclosureTrigger.waitFor();
+      expect(await disclosureTrigger.getAttribute("aria-expanded")).toBe(
+        "false",
+      );
+      await disclosureTrigger.click();
+      expect(await disclosureTrigger.getAttribute("aria-expanded")).toBe(
+        "true",
+      );
+      await page.getByText(/Closed content unmounts lazily/).waitFor();
+      await disclosureTrigger.click();
+      expect(await disclosureTrigger.getAttribute("aria-expanded")).toBe(
+        "false",
+      );
+      await page
+        .getByText(/Closed content unmounts lazily/)
+        .waitFor({ state: "detached" });
 
       await page.goto(`${server.url}#json-disclosure`);
       const json = page.getByRole("group", {

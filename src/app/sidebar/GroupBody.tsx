@@ -25,6 +25,7 @@ import {
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
 import type { GroupSnooze, RenderRow, ThreadNode, ThreadRow } from "./types.ts";
+import { SIDEBAR_SPRING, useSpringList } from "./motion.ts";
 import { WorkstreamGroup } from "./WorkstreamGroup.tsx";
 
 /** The groups drawn inline under `group`, in order, theirs included. */
@@ -48,6 +49,39 @@ export type ThreadTreesProps = {
   isCollapsed: (id: string, byDefault?: boolean) => boolean;
 };
 
+type VisibleEntry = ReturnType<typeof visibleEntries>[number];
+
+const entryKey = (entry: VisibleEntry) => entry.key;
+
+/** Animates expanding and collapsing child rows under a parent thread. */
+function AnimatedTreeDescendants({
+  entries,
+  label,
+  renderRow,
+}: {
+  entries: readonly VisibleEntry[];
+  label?: string;
+  renderRow: RenderRow;
+}) {
+  const slots = useSpringList(entries, entryKey, {
+    burstMs: 0,
+    enterDelayMs: 0,
+    responseMs: SIDEBAR_SPRING.collapseResponseMs,
+  });
+  return (
+    <>
+      {slots.map((slot) =>
+        renderRow(slot.item, {
+          placement: "group",
+          label,
+          slotRef: slot.ref,
+          leaving: slot.leaving,
+        }),
+      )}
+    </>
+  );
+}
+
 /**
  * A sortable top-level thread and its visible descendants, with drag-only
  * surface updates.
@@ -69,19 +103,25 @@ export function SortableThreadTree({
       ),
     [tree, isCollapsed],
   );
+  const hasDescendants = tree.length > 1;
   const content = useCallback(
     ({ handle }: { handle: DragHandle }) => (
       <ul>
-        {visible.map((entry, index) =>
-          renderRow(entry, {
-            placement: "group",
-            handle: index === 0 ? handle : undefined,
-            label,
-          }),
-        )}
+        {renderRow(visible[0]!, {
+          placement: "group",
+          handle,
+          label,
+        })}
+        {hasDescendants ? (
+          <AnimatedTreeDescendants
+            entries={visible.slice(1)}
+            label={label}
+            renderRow={renderRow}
+          />
+        ) : null}
       </ul>
     ),
-    [visible, renderRow, label],
+    [visible, hasDescendants, renderRow, label],
   );
   const topThread = tree[0]!.thread;
   return (

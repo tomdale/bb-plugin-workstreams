@@ -5,7 +5,11 @@
  */
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { ActionButton, SectionHeading } from "../../primitives/index.ts";
+import {
+  ActionButton,
+  AnimatedHeight,
+  SectionHeading,
+} from "../../primitives/index.ts";
 import type { Workstream } from "../../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../../domain/workstreams.ts";
 import { compareGroupNames } from "../../../domain/group-name-order.ts";
@@ -100,6 +104,7 @@ export function WorkstreamTree({ ws }: { ws: Workstreams }) {
           <ActionButton
             variant="ghost"
             size="sm"
+            aria-expanded={showEmpty}
             className="normal-case tracking-normal"
             onClick={() => setShowEmpty(!showEmpty)}
           >
@@ -115,37 +120,39 @@ export function WorkstreamTree({ ws }: { ws: Workstreams }) {
           New workstream…
         </ActionButton>
       </SectionHeading>
-      {rows.length ? (
-        <ul className="-mx-2">
-          {rows.map(({ workstream, depth }) => {
-            const count = counts.get(workstream.id) ?? 0;
-            return (
-              <li key={workstream.id}>
-                <button
-                  type="button"
-                  onClick={() => show({ kind: "edit", workstream })}
-                  className="flex w-full cursor-pointer items-baseline gap-3 rounded-md py-1 pr-2 text-left hover:bg-state-hover"
-                  style={{ paddingLeft: 8 + depth * 16 }}
-                >
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate",
-                      !count && "text-muted-foreground/70",
-                    )}
+      <AnimatedHeight watchKey={showEmpty}>
+        {rows.length ? (
+          <ul className="-mx-2">
+            {rows.map(({ workstream, depth }) => {
+              const count = counts.get(workstream.id) ?? 0;
+              return (
+                <li key={workstream.id}>
+                  <button
+                    type="button"
+                    onClick={() => show({ kind: "edit", workstream })}
+                    className="flex w-full cursor-pointer items-baseline gap-3 rounded-md py-1 pr-2 text-left hover:bg-state-hover"
+                    style={{ paddingLeft: 8 + depth * 16 }}
                   >
-                    {workstream.name}
-                  </span>
-                  <span className="text-xs tabular-nums text-muted-foreground/70">
-                    {count || ""}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-muted-foreground">No workstreams yet.</p>
-      )}
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        !count && "text-muted-foreground/70",
+                      )}
+                    >
+                      {workstream.name}
+                    </span>
+                    <span className="text-xs tabular-nums text-muted-foreground/70">
+                      {count || ""}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">No workstreams yet.</p>
+        )}
+      </AnimatedHeight>
       {dialog?.kind === "edit" ? (
         <EditWorkstreamDialog
           open={open}

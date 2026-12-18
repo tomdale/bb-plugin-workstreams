@@ -38,7 +38,7 @@ import {
   DisclosureContent,
   DisclosureTrigger,
 } from "../Disclosure.tsx";
-import { AnimatedCollapse, AnimatedHeight } from "./disclosureMotion.tsx";
+import { AnimatedHeight } from "../primitives/disclosureMotion.tsx";
 import { Hint } from "../Hint.tsx";
 import type { CommitOpener, CommitUrlOpener } from "../recap/Sha.tsx";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
@@ -155,43 +155,41 @@ function CommitExpandedFileRow({
           </Hint>
         ) : null}
       </div>
-      <DisclosureContent forceMount>
-        <AnimatedCollapse open={expanded} className="border-t border-border/50">
-          <AnimatedHeight
-            watchKey={
-              file.binary
-                ? "binary"
-                : patch
-                  ? "patch"
-                  : loadingPatch
-                    ? "loading"
-                    : "unavailable"
-            }
-          >
-            {file.binary ? (
-              <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-                Binary file changed.
-              </p>
-            ) : patch ? (
-              <div className="ws-doc-fade-in">
-                <UnifiedPatchView patch={patch} filePath={file.path} />
-                {truncated ? (
-                  <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
-                    Diff truncated for display.
-                  </p>
-                ) : null}
-              </div>
-            ) : loadingPatch ? (
-              <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-                Loading diff…
-              </p>
-            ) : (
-              <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-                Diff unavailable inline.
-              </p>
-            )}
-          </AnimatedHeight>
-        </AnimatedCollapse>
+      <DisclosureContent className="border-t border-border/50">
+        <AnimatedHeight
+          watchKey={
+            file.binary
+              ? "binary"
+              : patch
+                ? "patch"
+                : loadingPatch
+                  ? "loading"
+                  : "unavailable"
+          }
+        >
+          {file.binary ? (
+            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+              Binary file changed.
+            </p>
+          ) : patch ? (
+            <div className="ws-doc-fade-in">
+              <UnifiedPatchView patch={patch} filePath={file.path} />
+              {truncated ? (
+                <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                  Diff truncated for display.
+                </p>
+              ) : null}
+            </div>
+          ) : loadingPatch ? (
+            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+              Loading diff…
+            </p>
+          ) : (
+            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+              Diff unavailable inline.
+            </p>
+          )}
+        </AnimatedHeight>
       </DisclosureContent>
     </Disclosure>
   );
@@ -526,17 +524,15 @@ function InlineCommitDisclosure({
           </span>
         ) : null}
       </DisclosureTrigger>
-      <DisclosureContent forceMount>
-        <AnimatedCollapse open={open}>
-          <ExpandedCommitPanel
-            commit={commit}
-            repository={commitRef.repository}
-            environmentId={environmentId}
-            threadId={threadId}
-            openCommit={openCommit}
-            openUrl={openUrl}
-          />
-        </AnimatedCollapse>
+      <DisclosureContent>
+        <ExpandedCommitPanel
+          commit={commit}
+          repository={commitRef.repository}
+          environmentId={environmentId}
+          threadId={threadId}
+          openCommit={openCommit}
+          openUrl={openUrl}
+        />
       </DisclosureContent>
     </Disclosure>
   );

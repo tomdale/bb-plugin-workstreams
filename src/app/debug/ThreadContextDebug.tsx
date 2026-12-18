@@ -82,8 +82,15 @@ import {
 } from "../../domain/similarThreads.ts";
 import type { PrWatchSummary, RpcContract } from "../../server/contract.ts";
 import { useReconnected } from "../useChanged.ts";
-import { DisclosureChevron } from "../Disclosure.tsx";
-import { TimeHint } from "../primitives/index.ts";
+import {
+  AnimatedClamp,
+  AnimatedCollapse,
+  Disclosure,
+  DisclosureChevron,
+  DisclosureContent,
+  DisclosureTrigger,
+  TimeHint,
+} from "../primitives/index.ts";
 import { KeyValueList, KeyValueRow } from "../layout/index.ts";
 import {
   checkSummary,
@@ -167,9 +174,15 @@ function ProseField({
       <span className="text-xs font-medium leading-4 text-muted-foreground">
         {label}
       </span>
-      <span className={cn("ws-debug-prose block", !expanded && "line-clamp-2")}>
+      <AnimatedClamp
+        as="span"
+        expanded={expanded}
+        clampClassName="line-clamp-2"
+        resetKey={text}
+        contentClassName="ws-debug-prose"
+      >
         {text}
-      </span>
+      </AnimatedClamp>
     </button>
   );
 }
@@ -231,14 +244,11 @@ function DebugSubsection({
           </span>
         ) : null}
       </button>
-      {expanded ? (
-        <div
-          id={contentId}
-          className="mt-1.5 flex min-w-0 flex-col gap-2 pl-5 pb-1"
-        >
+      <AnimatedCollapse open={expanded} id={contentId}>
+        <div className="mt-1.5 flex min-w-0 flex-col gap-2 pl-5 pb-1">
           {children}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   );
 }
@@ -402,21 +412,23 @@ function UpNextPriorityDiagnostics({
       ) : null}
 
       {upNextSignals ? (
-        <div className="flex min-w-0 flex-col gap-1 pt-0.5">
-          <button
-            type="button"
-            aria-expanded={showAllSignals}
-            onClick={() => setShowAllSignals((open) => !open)}
-            className="flex w-full cursor-pointer items-baseline justify-between gap-2 text-left text-[11px] leading-4 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        <Disclosure
+          open={showAllSignals}
+          onOpenChange={setShowAllSignals}
+          className="flex min-w-0 flex-col pt-0.5"
+        >
+          <DisclosureTrigger
+            chevronClassName="size-3 text-current"
+            className="flex w-full items-center gap-1 text-[11px] leading-4 text-muted-foreground hover:text-foreground"
           >
-            <span>
+            <span className="min-w-0 flex-1">
               {showAllSignals ? "Hide" : "Show"} all 8 System One signals
             </span>
             <span className="shrink-0 tabular-nums">
               {relativeAge(upNextSignals.at, Date.now())}
             </span>
-          </button>
-          {showAllSignals ? (
+          </DisclosureTrigger>
+          <DisclosureContent className="pt-1">
             <ul className="m-0 flex list-none flex-col gap-0.5 border-t border-border/50 pt-1.5 p-0 text-[11px] leading-4">
               {UP_NEXT_SIGNAL_NAMES.map((name) => {
                 const value = upNextSignals.probs[name];
@@ -442,8 +454,8 @@ function UpNextPriorityDiagnostics({
                 );
               })}
             </ul>
-          ) : null}
-        </div>
+          </DisclosureContent>
+        </Disclosure>
       ) : null}
     </DebugSubsection>
   );
@@ -1293,24 +1305,22 @@ function SimilarThreadsDiagnostics({
       ) : null}
 
       {snapshot.eligible && nearMisses.length > 0 ? (
-        <div className="flex flex-col gap-1">
-          <button
-            type="button"
-            aria-expanded={showNearMisses}
-            onClick={() => setShowNearMisses((open) => !open)}
-            className="-mx-1 flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] leading-4 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        <Disclosure
+          open={showNearMisses}
+          onOpenChange={setShowNearMisses}
+          className="flex flex-col"
+        >
+          <DisclosureTrigger
+            chevronClassName="size-3 shrink-0"
+            className="-mx-1 flex items-center gap-1 rounded px-1 py-0.5 text-[11px] leading-4 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground"
           >
-            <DisclosureChevron
-              open={showNearMisses}
-              className="size-3 shrink-0"
-            />
             <span>
               {showNearMisses
                 ? "Hide near misses"
                 : `Near misses (${nearMisses.length})`}
             </span>
-          </button>
-          {showNearMisses ? (
+          </DisclosureTrigger>
+          <DisclosureContent className="pt-1">
             <ul className="m-0 flex list-none flex-col gap-0.5 rounded border border-border/60 px-2 py-1.5 p-0 text-[11px] leading-4">
               {nearMisses.map((miss) => (
                 <li
@@ -1331,8 +1341,8 @@ function SimilarThreadsDiagnostics({
                 </li>
               ))}
             </ul>
-          ) : null}
-        </div>
+          </DisclosureContent>
+        </Disclosure>
       ) : null}
     </DebugSubsection>
   );
@@ -1913,11 +1923,9 @@ function WorkstreamsDebugSection({
           </h3>
         </div>
       </div>
-      {expanded ? (
-        <div id={contentId}>
-          <WorkstreamsDebugContent threadId={threadId} surface={surface} />
-        </div>
-      ) : null}
+      <AnimatedCollapse open={expanded} id={contentId}>
+        <WorkstreamsDebugContent threadId={threadId} surface={surface} />
+      </AnimatedCollapse>
     </section>
   );
 }

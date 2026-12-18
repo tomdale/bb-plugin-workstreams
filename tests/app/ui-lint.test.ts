@@ -30,7 +30,7 @@
  * 13. Component-library ratchets in `src/app/`: no import of a retired UI
  *     barrel (`settings/ui`, `prReview/ui`, `page/controls`,
  *     `prReview/submitHold`); no raw `<details>` outside
- *     `postTurn/disclosureMotion.tsx`; no raw `<input type="search">` outside
+ *     `primitives/disclosureMotion.tsx`; no raw `<input type="search">` outside
  *     `primitives/`; no raw `<RadioGroupItem` outside
  *     `primitives/NeutralRadioGroupItem.tsx`; no hand-drawn `×` dismiss SVG
  *     paths (use `<Icon name="X">`).
@@ -470,7 +470,7 @@ const RETIRED_UI_BARRELS = [
 
 const DISMISS_SVG_PATHS = ["M4 4l8 8M12 4l-8 8", "M2.5 2.5l7 7M9.5 2.5l-7 7"];
 
-const RAW_DETAILS_HOME = "src/app/postTurn/disclosureMotion.tsx";
+const RAW_DETAILS_HOME = "src/app/primitives/disclosureMotion.tsx";
 const RAW_RADIO_ITEM_HOME = "src/app/primitives/NeutralRadioGroupItem.tsx";
 const RAW_SEARCH_INPUT_HOME = "src/app/primitives/";
 
@@ -1219,7 +1219,7 @@ describe("BB UI and DOM safety lint", () => {
     ).toEqual([]);
     expect(
       lintComponentLibraryRatchets(
-        "src/app/postTurn/disclosureMotion.tsx",
+        "src/app/primitives/disclosureMotion.tsx",
         "<details><summary>More</summary></details>;",
       ),
     ).toEqual([]);

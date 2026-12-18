@@ -19,7 +19,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,8 +36,14 @@ import {
   type ExperimentalThreadContextCardProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { DisclosureChevron } from "../Disclosure.tsx";
-import { Hint, TimeHint } from "../primitives/index.ts";
+import {
+  AnimatedClamp,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+  Hint,
+  TimeHint,
+} from "../primitives/index.ts";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
@@ -62,13 +67,7 @@ import {
 import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
 import { overviewSubPath } from "../page/overview/route.ts";
-import { EASE_IN_OUT } from "../composer/recapMotion.ts";
 import { hostProvides } from "../hostRuntime.ts";
-import {
-  canAnimateDisclosures,
-  disclosureCloseMs,
-  disclosureOpenMs,
-} from "../postTurn/disclosureMotion.tsx";
 import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
 import {
   useSharedServerStateSelector,
@@ -203,16 +202,6 @@ function ThreadTimestampsMetadata({
   );
 }
 
-const GOAL_REDUCED_MS = 120;
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 function isNestedInteractiveTarget(
   target: EventTarget | null,
   root: HTMLElement,
@@ -237,174 +226,30 @@ function hasSelectionInside(root: HTMLElement): boolean {
 
 function ThreadGoal({ goal }: { goal: string }) {
   const [expanded, setExpanded] = useState(false);
-  const [clamped, setClamped] = useState(true);
   const [truncated, setTruncated] = useState(false);
-  const clipRef = useRef<HTMLSpanElement | null>(null);
-  const textRef = useRef<HTMLSpanElement | null>(null);
-  const collapsedHeightRef = useRef<number | null>(null);
-  const prevExpandedRef = useRef(false);
-  const animRef = useRef<{
-    kind: "open" | "close";
-    animation: Animation;
-  } | null>(null);
-  const canToggle = truncated || expanded || !clamped;
+  const canToggle = truncated || expanded;
 
-  const cancelRunning = useCallback(() => {
-    const running = animRef.current;
-    if (!running) return;
-    animRef.current = null;
-    running.animation.onfinish = null;
-    running.animation.cancel();
+  const handleOverflowChange = useCallback((overflows: boolean) => {
+    setTruncated((prev) => (prev === overflows ? prev : overflows));
   }, []);
 
-  useEffect(() => cancelRunning, [cancelRunning]);
-
-  useLayoutEffect(() => {
-    if (!clamped) return;
-    const node = textRef.current;
-    if (!node) return;
-    const measure = () => {
-      const next = node.scrollHeight > node.clientHeight + 1;
-      setTruncated((prev) => (prev === next ? prev : next));
-      if (animRef.current === null) {
-        const height = node.getBoundingClientRect().height;
-        if (height > 0) collapsedHeightRef.current = height;
-      }
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [goal, clamped, canToggle]);
-
-  useLayoutEffect(() => {
-    const clipEl = clipRef.current;
-    const prevExpanded = prevExpandedRef.current;
-    prevExpandedRef.current = expanded;
-
-    // Once React commits `clamped = true` after a close animation finishes,
-    // cancel the `fill: "forwards"` height lock cleanly so height returns to auto.
-    if (!expanded && clamped && animRef.current?.kind === "close") {
-      cancelRunning();
-      return;
-    }
-
-    if (!clipEl || prevExpanded === expanded || !canAnimateDisclosures()) {
-      return;
-    }
-
-    const calm = prefersReducedMotion();
-
-    if (expanded) {
-      const wasClosing = animRef.current?.kind === "close";
-      const fromHeight = wasClosing
-        ? clipEl.getBoundingClientRect().height
-        : (collapsedHeightRef.current ?? clipEl.getBoundingClientRect().height);
-      cancelRunning();
-      const toHeight = clipEl.getBoundingClientRect().height;
-      const delta = Math.abs(toHeight - fromHeight);
-      if (delta < 1) return;
-
-      const animation = calm
-        ? clipEl.animate([{ opacity: 0.72 }, { opacity: 1 }], {
-            duration: GOAL_REDUCED_MS,
-            easing: "linear",
-          })
-        : clipEl.animate(
-            [
-              { height: `${fromHeight}px`, overflow: "clip" },
-              { height: `${toHeight}px`, overflow: "clip" },
-            ],
-            { duration: disclosureOpenMs(delta), easing: EASE_IN_OUT },
-          );
-      const token = { kind: "open" as const, animation };
-      animRef.current = token;
-      animation.onfinish = () => {
-        if (animRef.current === token) animRef.current = null;
-      };
-      return;
-    }
-
-    if (clamped) {
-      cancelRunning();
-      if (calm) {
-        const animation = clipEl.animate([{ opacity: 0.72 }, { opacity: 1 }], {
-          duration: GOAL_REDUCED_MS,
-          easing: "linear",
-        });
-        const token = { kind: "close" as const, animation };
-        animRef.current = token;
-        animation.onfinish = () => {
-          if (animRef.current === token) animRef.current = null;
-        };
-      }
-      return;
-    }
-
-    const fromHeight = clipEl.getBoundingClientRect().height;
-    const toHeight = Math.min(
-      collapsedHeightRef.current ?? fromHeight,
-      fromHeight,
-    );
-    const delta = Math.abs(fromHeight - toHeight);
-    cancelRunning();
-    if (delta < 1 || calm) {
-      queueMicrotask(() => setClamped(true));
-      return;
-    }
-
-    // Keep `line-clamp-3` off while shrinking so lines 4+ clip smoothly under
-    // the closing edge instead of vanishing into blank space on frame 1.
-    const animation = clipEl.animate(
-      [
-        { height: `${fromHeight}px`, overflow: "clip" },
-        { height: `${toHeight}px`, overflow: "clip" },
-      ],
-      {
-        duration: disclosureCloseMs(delta),
-        easing: EASE_IN_OUT,
-        fill: "forwards",
-      },
-    );
-    const token = { kind: "close" as const, animation };
-    animRef.current = token;
-    animation.onfinish = () => {
-      if (animRef.current !== token) return;
-      setClamped(true);
-    };
-  }, [cancelRunning, clamped, expanded]);
-
   const toggle = useCallback(() => {
-    if (!expanded) {
-      setExpanded(true);
-      setClamped(false);
-      return;
-    }
-    const clipEl = clipRef.current;
-    const targetHeight = collapsedHeightRef.current;
-    const canAnimateClose =
-      canAnimateDisclosures() &&
-      !prefersReducedMotion() &&
-      clipEl !== null &&
-      targetHeight !== null &&
-      clipEl.getBoundingClientRect().height - targetHeight >= 1;
-    setExpanded(false);
-    if (!canAnimateClose) {
-      setClamped(true);
-    }
-  }, [expanded]);
+    setExpanded((prev) => !prev);
+  }, []);
 
   const content = (
-    <span ref={clipRef} data-ws-thread-goal-clip="" className="block">
-      <span
-        ref={textRef}
-        data-ws-thread-goal-text=""
-        className={cn("block break-words", clamped && "line-clamp-3")}
-      >
-        <ThreadMentionText text={goal} />
-      </span>
-    </span>
+    <AnimatedClamp
+      as="span"
+      expanded={expanded}
+      clampClassName="line-clamp-3"
+      resetKey={goal}
+      clipDataAttr="data-ws-thread-goal-clip"
+      contentDataAttr="data-ws-thread-goal-text"
+      contentClassName="break-words"
+      onOverflowChange={handleOverflowChange}
+    >
+      <ThreadMentionText text={goal} />
+    </AnimatedClamp>
   );
 
   if (!canToggle) {
@@ -870,38 +715,28 @@ export function SimilarThreadsSectionBody({
         />
       ) : null}
       {archived.length > 0 ? (
-        <div
+        <Disclosure
+          open={showArchived}
+          onOpenChange={(next) => setExpandedThreadId(next ? threadId : null)}
           className={cn("flex flex-col", primary.length > 0 && "mt-0.5")}
           data-ws-similar-archived-group=""
         >
-          <button
-            type="button"
-            aria-expanded={showArchived}
+          <DisclosureTrigger
             data-ws-similar-archived-toggle=""
-            onClick={() =>
-              setExpandedThreadId((current) =>
-                current === threadId ? null : threadId,
-              )
-            }
-            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            chevronClassName="size-3"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground"
           >
-            <span
-              aria-hidden
-              className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            >
-              <DisclosureChevron open={showArchived} className="size-3" />
-            </span>
             <span>{archivedToggleLabel}</span>
-          </button>
-          {showArchived ? (
+          </DisclosureTrigger>
+          <DisclosureContent>
             <ul
               data-ws-similar-archived-list=""
               className="m-0 flex list-none flex-col p-0"
             >
               {archived.map(renderRow)}
             </ul>
-          ) : null}
-        </div>
+          </DisclosureContent>
+        </Disclosure>
       ) : null}
     </InfoSection>
   );

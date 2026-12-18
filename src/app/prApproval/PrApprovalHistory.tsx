@@ -11,6 +11,7 @@ import {
   QUESTION_CARD_CLASS,
   useTimelineHistoryLoader,
 } from "../kits/cards/index.ts";
+import { AnimatedHeight } from "../primitives/index.ts";
 import {
   ThreadMentionMarkdown,
   ThreadMentionText,
@@ -88,7 +89,7 @@ export function PrApprovalHistoryCard({
       : items;
   const hiddenCount = items.length - collapsedItems.length;
 
-  const summaryContent = expanded ? null : (
+  const collapsedSummary = (
     <span className="mt-1.5 block space-y-1.5">
       {collapsedItems.map((pr, index) => (
         <span key={pr.id ?? index} className="block min-w-0 text-sm">
@@ -127,7 +128,7 @@ export function PrApprovalHistoryCard({
       eyebrow={heading}
       status={statusLabel(record)}
       statusClassName={statusTone(record)}
-      summaryContent={summaryContent}
+      collapsedSummary={collapsedSummary}
       questionResultSignature={
         record.result ? JSON.stringify(record.result) : undefined
       }
@@ -230,7 +231,10 @@ export function PrApprovalHistoryCard({
               </div>
             </div>
 
-            <div className="max-h-72 overflow-y-auto pt-1">
+            <AnimatedHeight
+              watchKey={showingDiff}
+              className="max-h-72 overflow-y-auto pt-1"
+            >
               {showingDiff ? (
                 <PrDiffView
                   beforeTitle={pr.original?.title ?? pr.title}
@@ -248,7 +252,7 @@ export function PrApprovalHistoryCard({
                   No description.
                 </p>
               )}
-            </div>
+            </AnimatedHeight>
           </section>
         );
       })}

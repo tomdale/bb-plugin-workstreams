@@ -1,11 +1,12 @@
 /**
- * Shared disclosure and state-transition motion primitives for enhanced replies.
+ * Shared disclosure and state-transition motion primitives for Workstreams.
  *
- * Uses Workstreams' established motion curve (`EASE_IN_OUT` for layout travel,
- * `EASE_OUT` for content resolve) with height-proportional durations, live
- * mid-flight retargeting on rapid clicks, and linear opacity-only fallbacks
- * under `prefers-reduced-motion: reduce`. When WAAPI is unavailable (for
- * example in jsdom tests or background tabs), transitions settle synchronously.
+ * Uses Workstreams' established motion curve (`DISCLOSURE_EASE_IN_OUT` for
+ * layout travel, `DISCLOSURE_EASE_OUT` for content resolve) with
+ * height-proportional durations, live mid-flight retargeting on rapid clicks,
+ * and linear opacity-only fallbacks under `prefers-reduced-motion: reduce`.
+ * When WAAPI is unavailable (for example in jsdom tests or background tabs),
+ * transitions settle synchronously.
  */
 import {
   forwardRef,
@@ -20,7 +21,12 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { EASE_IN_OUT, EASE_OUT } from "../composer/recapMotion.ts";
+import { cn } from "@/lib/utils";
+
+/** Fast start with a long gentle settle, used for content fade-in. */
+const DISCLOSURE_EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+/** Balanced ease-in-out curve for disclosure height travel. */
+export const DISCLOSURE_EASE_IN_OUT = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 const REDUCED_MS = 120;
 
@@ -196,7 +202,7 @@ export const AnimatedDetails = forwardRef<
       )) {
         preview.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: calm ? REDUCED_MS : 140,
-          easing: calm ? "linear" : EASE_OUT,
+          easing: calm ? "linear" : DISCLOSURE_EASE_OUT,
         });
       }
     },
@@ -237,7 +243,7 @@ export const AnimatedDetails = forwardRef<
               { height: px(fromHeight), overflow: "clip" },
               { height: px(toHeight), overflow: "clip" },
             ],
-            { duration, easing: EASE_IN_OUT },
+            { duration, easing: DISCLOSURE_EASE_IN_OUT },
           ),
         );
         for (const child of body) {
@@ -246,7 +252,7 @@ export const AnimatedDetails = forwardRef<
             child.animate([{ opacity: startOpacity }, { opacity: 1 }], {
               duration: Math.min(200, duration),
               delay: startOpacity === 0 ? 35 : 0,
-              easing: EASE_OUT,
+              easing: DISCLOSURE_EASE_OUT,
               fill: startOpacity === 0 ? "backwards" : "none",
             }),
           );
@@ -310,7 +316,7 @@ export const AnimatedDetails = forwardRef<
               { height: px(fromHeight), overflow: "clip" },
               { height: px(toHeight), overflow: "clip" },
             ],
-            { duration, easing: EASE_IN_OUT, fill: "forwards" },
+            { duration, easing: DISCLOSURE_EASE_IN_OUT, fill: "forwards" },
           ),
         );
         for (let i = 0; i < body.length; i += 1) {
@@ -483,24 +489,11 @@ export const AnimatedDetails = forwardRef<
   );
 });
 
-/**
- * Smoothly expands and collapses a conditionally rendered disclosure panel.
- * Closed panels remain unmounted (preserving lazy RPC queries); when closing
- * in an animation-capable browser, children stay mounted until the exit
- * animation finishes.
- */
-export function AnimatedCollapse({
-  open,
-  className,
-  children,
-  getCloseHeight,
-  overlapCloseTarget = false,
-  getOpenFromHeight,
-  onCloseStart,
-  onCloseComplete,
-}: {
+export type AnimatedCollapseProps = Omit<
+  ComponentPropsWithoutRef<"div">,
+  "children"
+> & {
   open: boolean;
-  className?: string;
   children: ReactNode;
   /** Optional target height (px) when closing so sibling UI can settle without a layout jump. */
   getCloseHeight?: () => number;
@@ -516,7 +509,28 @@ export function AnimatedCollapse({
   }) => void;
   /** Called in the same batch as unmounting when a close animation finishes. */
   onCloseComplete?: () => void;
-}) {
+  /** Called whenever presence changes (open or animating closed vs. unmounted). */
+  onPresenceChange?: (present: boolean) => void;
+};
+
+/**
+ * Smoothly expands and collapses a conditionally rendered disclosure panel.
+ * Closed panels remain unmounted (preserving lazy RPC queries); when closing
+ * in an animation-capable browser, children stay mounted and `inert` until the
+ * exit animation finishes.
+ */
+export function AnimatedCollapse({
+  open,
+  className,
+  children,
+  getCloseHeight,
+  overlapCloseTarget = false,
+  getOpenFromHeight,
+  onCloseStart,
+  onCloseComplete,
+  onPresenceChange,
+  ...rest
+}: AnimatedCollapseProps) {
   const [present, setPresent] = useState(open);
   const [prevOpen, setPrevOpen] = useState(open);
   if (prevOpen !== open) {
@@ -539,6 +553,7 @@ export function AnimatedCollapse({
     getOpenFromHeight,
     onCloseStart,
     onCloseComplete,
+    onPresenceChange,
   });
   useLayoutEffect(() => {
     callbacksRef.current = {
@@ -546,8 +561,13 @@ export function AnimatedCollapse({
       getOpenFromHeight,
       onCloseStart,
       onCloseComplete,
+      onPresenceChange,
     };
   });
+
+  useLayoutEffect(() => {
+    callbacksRef.current.onPresenceChange?.(present);
+  }, [present]);
 
   const cancelRunning = useCallback(() => {
     const running = runningRef.current;
@@ -603,14 +623,14 @@ export function AnimatedCollapse({
               { height: px(fromHeight), overflow: "clip" },
               { height: px(toHeight), overflow: "clip" },
             ],
-            { duration, easing: EASE_IN_OUT },
+            { duration, easing: DISCLOSURE_EASE_IN_OUT },
           ),
         );
         animations.push(
           el.animate([{ opacity: fromOpacity }, { opacity: 1 }], {
             duration: Math.min(180, duration),
             delay: fromOpacity === 0 ? 35 : 0,
-            easing: EASE_OUT,
+            easing: DISCLOSURE_EASE_OUT,
             fill: fromOpacity === 0 ? "backwards" : "none",
           }),
         );
@@ -618,7 +638,7 @@ export function AnimatedCollapse({
         animations.push(
           el.animate([{ opacity: fromOpacity }, { opacity: 1 }], {
             duration: 140,
-            easing: EASE_OUT,
+            easing: DISCLOSURE_EASE_OUT,
           }),
         );
       }
@@ -667,7 +687,11 @@ export function AnimatedCollapse({
                 overflow: "clip",
               },
             ],
-            { duration: closeDuration, easing: EASE_IN_OUT, fill: "forwards" },
+            {
+              duration: closeDuration,
+              easing: DISCLOSURE_EASE_IN_OUT,
+              fill: "forwards",
+            },
           ),
         );
         animations.push(
@@ -701,10 +725,15 @@ export function AnimatedCollapse({
 
   if (!present) return null;
 
+  const closing = !open;
+
   return (
     <div
       ref={containerRef}
-      className={className ? `flow-root ${className}` : "flow-root"}
+      inert={closing || undefined}
+      aria-hidden={closing || undefined}
+      className={cn("flow-root", className)}
+      {...rest}
     >
       {children}
     </div>
@@ -801,7 +830,7 @@ export function AnimatedHeight({
         { height: px(fromHeight), overflow: "clip" },
         { height: px(toHeight), overflow: "clip" },
       ],
-      { duration, easing: EASE_IN_OUT },
+      { duration, easing: DISCLOSURE_EASE_IN_OUT },
     );
     animationRef.current = anim;
     anim.onfinish = () => {
@@ -815,6 +844,259 @@ export function AnimatedHeight({
   return (
     <div ref={containerRef} className={className}>
       {children}
+    </div>
+  );
+}
+
+/**
+ * Smoothly expands and collapses a `line-clamp-*` text block. Keeps the clamp
+ * class removed while shrinking so clipped lines slide under the closing edge
+ * instead of disappearing on frame 1, then restores the clamp class once the
+ * close animation finishes. Supports mid-flight reversal, reduced-motion fade,
+ * and synchronous fallback when WAAPI is unavailable.
+ */
+export function AnimatedClamp({
+  expanded,
+  clampClassName,
+  enabled = true,
+  as = "div",
+  className,
+  contentClassName,
+  clipDataAttr,
+  contentDataAttr,
+  resetKey,
+  onOverflowChange,
+  children,
+}: {
+  expanded: boolean;
+  /** Tailwind clamp utility applied while collapsed (e.g. `"line-clamp-3"`). */
+  clampClassName: string;
+  /** When false, never clamps or animates (for example when text fits without clamping). */
+  enabled?: boolean;
+  /** Render `"span"` when nested inside a `<button>` to keep valid phrasing HTML. */
+  as?: "div" | "span";
+  className?: string;
+  contentClassName?: string;
+  /** Optional boolean data attribute stamped on the outer clip element. */
+  clipDataAttr?: string;
+  /** Optional boolean data attribute stamped on the inner clamped element. */
+  contentDataAttr?: string;
+  /** Changes when the underlying text changes so collapsed height re-measures cleanly. */
+  resetKey?: string | number;
+  /** Called with whether the collapsed content overflows (`scrollHeight > clientHeight + 1`). */
+  onOverflowChange?: (overflows: boolean) => void;
+  children: ReactNode;
+}) {
+  const [clamped, setClamped] = useState(!expanded);
+  const [prevExpanded, setPrevExpanded] = useState(expanded);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+
+  const clipRef = useRef<HTMLElement | null>(null);
+  const textRef = useRef<HTMLElement | null>(null);
+  const collapsedHeightRef = useRef<number | null>(null);
+  const prevCommittedExpandedRef = useRef(expanded);
+  const animRef = useRef<{
+    kind: "open" | "close";
+    animation: Animation;
+  } | null>(null);
+  const onOverflowChangeRef = useRef(onOverflowChange);
+
+  useLayoutEffect(() => {
+    onOverflowChangeRef.current = onOverflowChange;
+  });
+
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    setPrevExpanded(expanded);
+    setClamped(!expanded);
+  } else if (prevExpanded !== expanded) {
+    setPrevExpanded(expanded);
+    if (expanded) {
+      setClamped(false);
+    } else if (!enabled || !canAnimateDisclosures() || prefersReducedMotion()) {
+      setClamped(true);
+    }
+  }
+
+  const cancelRunning = useCallback(() => {
+    const running = animRef.current;
+    if (!running) return;
+    animRef.current = null;
+    running.animation.onfinish = null;
+    running.animation.cancel();
+  }, []);
+
+  useEffect(() => cancelRunning, [cancelRunning]);
+
+  useLayoutEffect(() => {
+    collapsedHeightRef.current = null;
+    cancelRunning();
+  }, [cancelRunning, resetKey]);
+
+  useLayoutEffect(() => {
+    const node = textRef.current;
+    if (!node || !clamped || !enabled) return;
+    const measure = () => {
+      if (!node.isConnected) return;
+      const overflows = node.scrollHeight - node.clientHeight > 1;
+      onOverflowChangeRef.current?.(overflows);
+      if (overflows || !onOverflowChangeRef.current) {
+        const height = node.getBoundingClientRect().height;
+        if (height > 0) collapsedHeightRef.current = height;
+      }
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [clamped, enabled, resetKey]);
+
+  useLayoutEffect(() => {
+    const clipEl = clipRef.current;
+    const prev = prevCommittedExpandedRef.current;
+    prevCommittedExpandedRef.current = expanded;
+
+    // Once React commits `clamped = true` after a close animation finishes,
+    // cancel the `fill: "forwards"` height lock cleanly so height returns to auto.
+    if (!expanded && clamped && animRef.current?.kind === "close") {
+      cancelRunning();
+      return;
+    }
+
+    if (!clipEl || !enabled || prev === expanded || !canAnimateDisclosures()) {
+      return;
+    }
+
+    const calm = prefersReducedMotion();
+
+    if (expanded) {
+      const wasClosing = animRef.current?.kind === "close";
+      const fromHeight = wasClosing
+        ? clipEl.getBoundingClientRect().height
+        : (collapsedHeightRef.current ?? clipEl.getBoundingClientRect().height);
+      cancelRunning();
+      const toHeight = clipEl.getBoundingClientRect().height;
+      const delta = Math.abs(toHeight - fromHeight);
+      if (delta < 1) return;
+
+      const animation = calm
+        ? clipEl.animate([{ opacity: 0.72 }, { opacity: 1 }], {
+            duration: REDUCED_MS,
+            easing: "linear",
+          })
+        : clipEl.animate(
+            [
+              { height: px(fromHeight), overflow: "clip" },
+              { height: px(toHeight), overflow: "clip" },
+            ],
+            {
+              duration: disclosureOpenMs(delta),
+              easing: DISCLOSURE_EASE_IN_OUT,
+            },
+          );
+      const token = { kind: "open" as const, animation };
+      animRef.current = token;
+      animation.onfinish = () => {
+        if (animRef.current === token) animRef.current = null;
+      };
+      return;
+    }
+
+    if (clamped) {
+      cancelRunning();
+      if (calm) {
+        const animation = clipEl.animate([{ opacity: 0.72 }, { opacity: 1 }], {
+          duration: REDUCED_MS,
+          easing: "linear",
+        });
+        const token = { kind: "close" as const, animation };
+        animRef.current = token;
+        animation.onfinish = () => {
+          if (animRef.current === token) animRef.current = null;
+        };
+      }
+      return;
+    }
+
+    const fromHeight = clipEl.getBoundingClientRect().height;
+    const toHeight = Math.min(
+      collapsedHeightRef.current ?? fromHeight,
+      fromHeight,
+    );
+    const delta = Math.abs(fromHeight - toHeight);
+    cancelRunning();
+    if (delta < 1 || calm) {
+      queueMicrotask(() => setClamped(true));
+      return;
+    }
+
+    const animation = clipEl.animate(
+      [
+        { height: px(fromHeight), overflow: "clip" },
+        { height: px(toHeight), overflow: "clip" },
+      ],
+      {
+        duration: disclosureCloseMs(delta),
+        easing: DISCLOSURE_EASE_IN_OUT,
+        fill: "forwards",
+      },
+    );
+    const token = { kind: "close" as const, animation };
+    animRef.current = token;
+    animation.onfinish = () => {
+      if (animRef.current !== token) return;
+      setClamped(true);
+    };
+  }, [cancelRunning, clamped, enabled, expanded]);
+
+  const clipAttrs = clipDataAttr ? { [clipDataAttr]: "" } : undefined;
+  const contentAttrs = contentDataAttr ? { [contentDataAttr]: "" } : undefined;
+  const applyClamp = enabled && clamped;
+
+  if (as === "span") {
+    return (
+      <span
+        ref={(el) => {
+          clipRef.current = el;
+        }}
+        {...clipAttrs}
+        className={cn("block", className)}
+      >
+        <span
+          ref={(el) => {
+            textRef.current = el;
+          }}
+          {...contentAttrs}
+          className={cn(
+            "block",
+            contentClassName,
+            applyClamp && clampClassName,
+          )}
+        >
+          {children}
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <div
+      ref={(el) => {
+        clipRef.current = el;
+      }}
+      {...clipAttrs}
+      className={cn("min-w-0", className)}
+    >
+      <div
+        ref={(el) => {
+          textRef.current = el;
+        }}
+        {...contentAttrs}
+        className={cn(contentClassName, applyClamp && clampClassName)}
+      >
+        {children}
+      </div>
     </div>
   );
 }

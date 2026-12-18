@@ -1,8 +1,13 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { useCollapsibleScrollAnchor } from "../../collapsibleScrollAnchor.ts";
-import { DisclosureChevron } from "../../primitives/index.ts";
+import {
+  AnimatedCollapse,
+  DisclosureChevron,
+  canAnimateDisclosures,
+  fadeInDisclosurePreview,
+} from "../../primitives/index.ts";
 
 /** Standard resolved timeline history receipt card container. */
 const HISTORY_CARD_CLASS =
@@ -13,8 +18,9 @@ const HISTORY_CARD_CLASS =
  * `ReviewTriageHistoryCard`, and `PrApprovalHistoryCard`.
  *
  * Preserves scroll reading position via `useCollapsibleScrollAnchor`, wires
- * BB's plugin portal scope attributes, and mounts `children` lazily only while
- * expanded.
+ * BB's plugin portal scope attributes, animates open/close smoothly via
+ * `AnimatedCollapse`, and mounts `children` lazily only while expanded (and
+ * while closing).
  */
 export function HistoryDisclosureCard({
   ariaLabel,
@@ -24,6 +30,7 @@ export function HistoryDisclosureCard({
   title,
   meta,
   summaryContent,
+  collapsedSummary,
   cardDataAttr,
   detailsDataAttr,
   questionResultSignature,
@@ -42,6 +49,11 @@ export function HistoryDisclosureCard({
   meta?: ReactNode;
   /** Optional custom summary block replacing the default `title` + `meta` lines. */
   summaryContent?: ReactNode;
+  /**
+   * Optional collapsed-only summary block that hides while expanded and fades
+   * back in as the card closes without a layout jump.
+   */
+  collapsedSummary?: ReactNode;
   /** Custom data attribute stamped on the card container (e.g. `data-ws-pr-review-history`). */
   cardDataAttr?: string;
   /** Custom data attribute stamped on the expanded details panel. */
@@ -56,10 +68,44 @@ export function HistoryDisclosureCard({
 }) {
   const scope = usePortalScopeProps();
   const cardRef = useRef<HTMLDivElement>(null);
+  const collapsedSummaryRef = useRef<HTMLSpanElement>(null);
+  const collapsedSummaryHeightRef = useRef(0);
   useCollapsibleScrollAnchor(cardRef);
   const [uncontrolledExpanded, setUncontrolledExpanded] =
     useState(defaultExpanded);
   const expanded = controlledExpanded ?? uncontrolledExpanded;
+  const [closing, setClosing] = useState(false);
+  const [prevExpanded, setPrevExpanded] = useState(expanded);
+  const fadeBackRef = useRef(false);
+
+  if (prevExpanded !== expanded) {
+    setPrevExpanded(expanded);
+    if (expanded) {
+      setClosing(false);
+    } else if (collapsedSummary !== undefined && canAnimateDisclosures()) {
+      setClosing(true);
+    } else {
+      setClosing(false);
+    }
+  }
+
+  const showCollapsedSummary =
+    collapsedSummary !== undefined && !expanded && !closing;
+
+  useLayoutEffect(() => {
+    const node = collapsedSummaryRef.current;
+    if (!showCollapsedSummary || !node) return;
+    const style = getComputedStyle(node);
+    const height =
+      node.getBoundingClientRect().height +
+      (Number.parseFloat(style.marginTop) || 0) +
+      (Number.parseFloat(style.marginBottom) || 0);
+    if (height > 0) collapsedSummaryHeightRef.current = height;
+    if (fadeBackRef.current) {
+      fadeBackRef.current = false;
+      fadeInDisclosurePreview(node);
+    }
+  }, [showCollapsedSummary, collapsedSummary]);
 
   const toggle = () => {
     const next = !expanded;
@@ -95,24 +141,52 @@ export function HistoryDisclosureCard({
             </span>
             <span className={cn("shrink-0", statusClassName)}>{status}</span>
           </span>
-          {summaryContent ?? (
-            <>
-              {title ? (
-                <span className="mt-1 line-clamp-1 block text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                  {title}
-                </span>
-              ) : null}
-              {meta ? (
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  {meta}
-                </span>
-              ) : null}
-            </>
+          {collapsedSummary !== undefined ? (
+            showCollapsedSummary ? (
+              <span ref={collapsedSummaryRef} className="block">
+                {collapsedSummary}
+              </span>
+            ) : null
+          ) : (
+            (summaryContent ?? (
+              <>
+                {title ? (
+                  <span className="mt-1 line-clamp-1 block text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                    {title}
+                  </span>
+                ) : null}
+                {meta ? (
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {meta}
+                  </span>
+                ) : null}
+              </>
+            ))
           )}
         </span>
       </button>
 
-      {expanded ? (
+      <AnimatedCollapse
+        open={expanded}
+        getOpenFromHeight={
+          collapsedSummary !== undefined
+            ? () => collapsedSummaryHeightRef.current
+            : undefined
+        }
+        getCloseHeight={
+          collapsedSummary !== undefined
+            ? () => collapsedSummaryHeightRef.current
+            : undefined
+        }
+        onCloseComplete={
+          collapsedSummary !== undefined
+            ? () => {
+                fadeBackRef.current = true;
+                setClosing(false);
+              }
+            : undefined
+        }
+      >
         <div
           {...detailsAttrs}
           className={cn(
@@ -122,7 +196,7 @@ export function HistoryDisclosureCard({
         >
           {children}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </div>
   );
 }

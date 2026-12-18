@@ -32,6 +32,7 @@ import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
 import {
   ActionButton,
+  AnimatedCollapse,
   Disclosure,
   DisclosureContent,
   DisclosureTrigger,
@@ -484,7 +485,7 @@ export function Activity({
           </label>
         ) : null}
       </div>
-      {debug && showCalls ? (
+      <AnimatedCollapse open={Boolean(debug && showCalls)}>
         <div className="mt-3 rounded-md border border-border bg-state-hover/30 p-3 text-xs text-muted-foreground">
           <ActivityTerm
             label="Model traces"
@@ -559,7 +560,7 @@ export function Activity({
             )}
           </div>
         </div>
-      ) : null}
+      </AnimatedCollapse>
       {error ? <InlineError className="mt-3">{error}</InlineError> : null}
       {entries && items.length === 0 ? (
         <EmptyState className="mt-2">

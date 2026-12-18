@@ -13,6 +13,8 @@ import { WorkstreamName } from "../WorkstreamName.tsx";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
 import { hasStatusMark } from "../sidebar/presentation.ts";
 import { FocusIcon } from "../sidebar/FocusIcon.tsx";
+import { SpringCollapse } from "../sidebar/Fold.tsx";
+import { useSpringCollapse, presenceProps } from "../sidebar/motion.ts";
 import { CountPill } from "../primitives/CountPill.tsx";
 import { StatusDot } from "../primitives/StatusDot.tsx";
 import { HIDDEN_NOW, HomeThreadRow } from "./HomeRow.tsx";
@@ -95,10 +97,6 @@ export function WorkstreamGroups({
     env.needsYouCount !== "never" && plan.lowerCounts.needsYou > 0;
   const lowerTotal = env.threadCount !== "never" && plan.lowerCounts.total > 0;
   const hasGroups = visibleGroups.length > 0 || plan.hasLower;
-  const snoozedOpen = plan.snoozed.length > 0 && env.isOpen(SNOOZED_KEY, false);
-  const snoozedMarks =
-    snoozedOpen &&
-    plan.snoozed.some((row) => hasStatusMark(row.thread, env.work(row.thread)));
   return (
     <>
       {hasGroups ? (
@@ -164,32 +162,40 @@ export function WorkstreamGroups({
               ) : null}
             </button>
           ) : null}
-          {lowerShown ? (
-            <>
-              {plan.populated.map((group) => renderGroup(group))}
-              {plan.other ? renderGroup(plan.other, true) : null}
-              {plan.dormant.length > 0 ? (
-                <Fold
-                  id={DORMANT_KEY}
-                  title="Dormant"
-                  count={plan.dormant.length}
-                  unit="workstream"
-                  env={env}
-                >
-                  {plan.dormant.map((group) => (
-                    <GroupSection
-                      key={group.id}
-                      group={group}
-                      open={env.isOpen(groupKey(group.id), false)}
-                      onToggle={() => env.toggle(groupKey(group.id), false)}
-                      muted
-                      env={env}
-                    />
-                  ))}
-                </Fold>
-              ) : null}
-            </>
-          ) : null}
+          <SpringCollapse open={lowerShown}>
+            {() => (
+              <div>
+                {plan.populated.map((group) => renderGroup(group))}
+                {plan.other ? renderGroup(plan.other, true) : null}
+                {plan.dormant.length > 0 ? (
+                  <Fold
+                    id={DORMANT_KEY}
+                    title="Dormant"
+                    count={plan.dormant.length}
+                    unit="workstream"
+                    env={env}
+                  >
+                    {() => (
+                      <div>
+                        {plan.dormant.map((group) => (
+                          <GroupSection
+                            key={group.id}
+                            group={group}
+                            open={env.isOpen(groupKey(group.id), false)}
+                            onToggle={() =>
+                              env.toggle(groupKey(group.id), false)
+                            }
+                            muted
+                            env={env}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </Fold>
+                ) : null}
+              </div>
+            )}
+          </SpringCollapse>
         </section>
       ) : null}
       {plan.snoozed.length > 0 ? (
@@ -201,29 +207,34 @@ export function WorkstreamGroups({
           env={env}
           standalone
         >
-          {snoozedOpen ? (
-            <ul className="ws-home-rows" role="list">
-              {plan.snoozed.map((row) => {
-                const snooze = env.snoozeOf(row.thread);
-                return (
-                  <HomeThreadRow
-                    key={row.thread.id}
-                    thread={row.thread}
-                    analysis={env.analysis[row.thread.id]}
-                    recap={env.recaps[row.thread.id]}
-                    now={snooze || env.showAge ? env.now : HIDDEN_NOW}
-                    variant="snoozed"
-                    depth={row.depth}
-                    showMarkSlot={snoozedMarks}
-                    showAge={env.showAge}
-                    trailing={
-                      snooze ? shortWake(snooze.until, env.now) : undefined
-                    }
-                  />
-                );
-              })}
-            </ul>
-          ) : null}
+          {() => {
+            const snoozedMarks = plan.snoozed.some((row) =>
+              hasStatusMark(row.thread, env.work(row.thread)),
+            );
+            return (
+              <ul className="ws-home-rows" role="list">
+                {plan.snoozed.map((row) => {
+                  const snooze = env.snoozeOf(row.thread);
+                  return (
+                    <HomeThreadRow
+                      key={row.thread.id}
+                      thread={row.thread}
+                      analysis={env.analysis[row.thread.id]}
+                      recap={env.recaps[row.thread.id]}
+                      now={snooze || env.showAge ? env.now : HIDDEN_NOW}
+                      variant="snoozed"
+                      depth={row.depth}
+                      showMarkSlot={snoozedMarks}
+                      showAge={env.showAge}
+                      trailing={
+                        snooze ? shortWake(snooze.until, env.now) : undefined
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            );
+          }}
         </Fold>
       ) : null}
     </>
@@ -289,10 +300,11 @@ function GroupSection({
       ),
     [group],
   );
+  const collapse = useSpringCollapse(open);
   const isOpen = env.isOpen;
   const rows = useMemo(
     () =>
-      open
+      collapse.render
         ? blocks.flatMap((block) =>
             unfoldedRows(
               block.rows,
@@ -304,12 +316,12 @@ function GroupSection({
             })),
           )
         : [],
-    [open, blocks, isOpen],
+    [collapse.render, blocks, isOpen],
   );
   const descendants = useMemo(
     () =>
       new Map(
-        open
+        collapse.render
           ? blocks.flatMap((block) => {
               const counts = descendantCounts(block.rows);
               return block.rows.map(
@@ -318,7 +330,7 @@ function GroupSection({
             })
           : [],
       ),
-    [open, blocks],
+    [collapse.render, blocks],
   );
   return (
     <section
@@ -331,7 +343,7 @@ function GroupSection({
     >
       <h3 className="ws-home-group-head">
         <button type="button" aria-expanded={open} onClick={onToggle}>
-          <DisclosureChevron className="ws-home-chevron" />
+          <DisclosureChevron open={open} className="ws-home-chevron" />
           {nested ? null : hasNoWorkstream ? (
             <StatusDot size="md" hollow />
           ) : (
@@ -387,56 +399,62 @@ function GroupSection({
           </span>
         </button>
       </h3>
-      {open ? (
-        <ul className="ws-home-rows" role="list">
-          {rows.map(({ row, label, heading }) => {
-            const children = descendants.get(row.thread.id) ?? 0;
-            return (
-              <Fragment key={row.thread.id}>
-                {heading ? (
-                  <li className="list-none px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">
-                    <h4 className="m-0 truncate">{heading}</h4>
-                  </li>
-                ) : null}
-                <HomeThreadRow
-                  thread={row.thread}
-                  analysis={env.analysis[row.thread.id]}
-                  recap={env.recaps[row.thread.id]}
-                  now={env.showAge ? env.now : HIDDEN_NOW}
-                  variant="group"
-                  depth={row.depth}
-                  showMarkSlot
-                  showAge={env.showAge}
-                  trailing={label}
-                  disclosureId={
-                    row.hasChildren ? treeKey(row.thread.id) : undefined
-                  }
-                  disclosureOpen={
-                    row.hasChildren
-                      ? env.isOpen(treeKey(row.thread.id), true)
-                      : undefined
-                  }
-                  disclosureCount={row.hasChildren ? children : undefined}
-                  toggleDisclosure={env.toggle}
-                />
-              </Fragment>
-            );
-          })}
-        </ul>
+      {collapse.render ? (
+        <div
+          ref={collapse.ref}
+          className="ws-collapse min-w-0"
+          {...presenceProps(collapse.phase)}
+        >
+          <div>
+            <ul className="ws-home-rows" role="list">
+              {rows.map(({ row, label, heading }) => {
+                const children = descendants.get(row.thread.id) ?? 0;
+                return (
+                  <Fragment key={row.thread.id}>
+                    {heading ? (
+                      <li className="list-none px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">
+                        <h4 className="m-0 truncate">{heading}</h4>
+                      </li>
+                    ) : null}
+                    <HomeThreadRow
+                      thread={row.thread}
+                      analysis={env.analysis[row.thread.id]}
+                      recap={env.recaps[row.thread.id]}
+                      now={env.showAge ? env.now : HIDDEN_NOW}
+                      variant="group"
+                      depth={row.depth}
+                      showMarkSlot
+                      showAge={env.showAge}
+                      trailing={label}
+                      disclosureId={
+                        row.hasChildren ? treeKey(row.thread.id) : undefined
+                      }
+                      disclosureOpen={
+                        row.hasChildren
+                          ? env.isOpen(treeKey(row.thread.id), true)
+                          : undefined
+                      }
+                      disclosureCount={row.hasChildren ? children : undefined}
+                      toggleDisclosure={env.toggle}
+                    />
+                  </Fragment>
+                );
+              })}
+            </ul>
+            {workstreams.map((sub) => (
+              <GroupSection
+                key={sub.id}
+                group={sub}
+                open={env.isOpen(groupKey(sub.id), true)}
+                onToggle={() => env.toggle(groupKey(sub.id), true)}
+                muted={muted}
+                env={env}
+                nested
+              />
+            ))}
+          </div>
+        </div>
       ) : null}
-      {open
-        ? workstreams.map((sub) => (
-            <GroupSection
-              key={sub.id}
-              group={sub}
-              open={env.isOpen(groupKey(sub.id), true)}
-              onToggle={() => env.toggle(groupKey(sub.id), true)}
-              muted={muted}
-              env={env}
-              nested
-            />
-          ))
-        : null}
     </section>
   );
 }
@@ -459,7 +477,7 @@ function Fold({
   env: HomeEnv;
   /** Drawn on its own, outside the Workstreams list. */
   standalone?: boolean;
-  children: ReactNode;
+  children: ReactNode | (() => ReactNode);
 }) {
   const open = env.isOpen(id, false);
   return (
@@ -476,7 +494,7 @@ function Fold({
           aria-expanded={open}
           onClick={() => env.toggle(id, false)}
         >
-          <DisclosureChevron className="ws-home-chevron" />
+          <DisclosureChevron open={open} className="ws-home-chevron" />
           <StatusDot size="md" hollow />
           <span className="ws-home-group-name">{title}</span>
           <span className="ws-home-counts">
@@ -490,7 +508,7 @@ function Fold({
           </span>
         </button>
       </h3>
-      {open ? children : null}
+      <SpringCollapse open={open}>{children}</SpringCollapse>
     </section>
   );
 }

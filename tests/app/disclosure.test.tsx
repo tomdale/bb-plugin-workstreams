@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useEffect, useState } from "react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Disclosure,
@@ -151,5 +151,98 @@ describe("Disclosure", () => {
     expect(chevron()).not.toBeNull();
     expect(chevron()?.classList.contains("rotate-90")).toBe(true);
     expect(toggle.querySelector('[data-icon="ChevronDown"]')).toBeNull();
+  });
+
+  it("animates DisclosureContent via WAAPI, keeps hidden synced, and unmounts after close", () => {
+    const originalAnimate = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "animate",
+    );
+    const effects: Array<{
+      el: HTMLElement;
+      frames: Keyframe[];
+      playState: AnimationPlayState;
+      onfinish: (() => void) | null;
+      cancel: ReturnType<typeof vi.fn>;
+    }> = [];
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      value: function (this: HTMLElement, frames: Keyframe[]) {
+        const effect = {
+          el: this,
+          frames,
+          playState: "running" as AnimationPlayState,
+          onfinish: null as (() => void) | null,
+          cancel: vi.fn(() => {
+            effect.playState = "idle";
+          }),
+        };
+        effects.push(effect);
+        return effect;
+      },
+    });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.querySelector?.('[data-testid="animated-body"]')) {
+          return new DOMRect(0, 0, 320, 140);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      });
+
+    try {
+      const slot = renderSlot(
+        {
+          component: () => (
+            <Disclosure>
+              <DisclosureTrigger data-testid="trigger">
+                <span>Details</span>
+              </DisclosureTrigger>
+              <DisclosureContent data-testid="content" className="pt-2">
+                <div data-testid="animated-body">Animated body</div>
+              </DisclosureContent>
+            </Disclosure>
+          ),
+        },
+        {},
+      );
+
+      const trigger = slot.getByTestId("trigger");
+      const content = slot.getByTestId("content");
+      expect(content.hasAttribute("hidden")).toBe(true);
+      expect(slot.queryByTestId("animated-body")).toBeNull();
+
+      // Open: removes hidden and animates 0px -> 140px.
+      fireEvent.click(trigger);
+      expect(content.hasAttribute("hidden")).toBe(false);
+      expect(slot.getByTestId("animated-body")).not.toBeNull();
+      expect(effects[0]?.frames.map((f) => f.height)).toEqual(["0px", "140px"]);
+      act(() => {
+        effects[0]!.playState = "finished";
+        effects[0]!.onfinish?.();
+      });
+
+      // Close: stays unhidden & mounted while shrinking 140px -> 0px.
+      effects.length = 0;
+      fireEvent.click(trigger);
+      expect(content.hasAttribute("hidden")).toBe(false);
+      expect(slot.getByTestId("animated-body")).not.toBeNull();
+      expect(effects[0]?.frames.map((f) => f.height)).toEqual(["140px", "0px"]);
+
+      // Finish close: unmounts body and restores hidden.
+      act(() => {
+        effects[0]!.playState = "finished";
+        effects[0]!.onfinish?.();
+      });
+      expect(slot.queryByTestId("animated-body")).toBeNull();
+      expect(content.hasAttribute("hidden")).toBe(true);
+    } finally {
+      rectSpy.mockRestore();
+      if (originalAnimate) {
+        Object.defineProperty(Element.prototype, "animate", originalAnimate);
+      } else {
+        Reflect.deleteProperty(Element.prototype, "animate");
+      }
+    }
   });
 });

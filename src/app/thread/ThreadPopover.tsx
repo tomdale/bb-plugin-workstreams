@@ -20,7 +20,6 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -53,12 +52,14 @@ import {
   workstreamColorStyle,
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
-import { DisclosureChevron } from "../Disclosure.tsx";
 import { FixedClock, useClock } from "../clock.ts";
 import { useDebugUi } from "../debug/debug.ts";
 import { useGoalContext } from "../goalContext.ts";
 import { usePrefsSelector } from "../prefs.ts";
 import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
   HoverPopover,
   HoverPopoverBody,
   HoverPopoverSection,
@@ -702,7 +703,6 @@ function ThreadUpNextReasonSection({
   const fixedNow = useContext(FixedClock);
   const minuteTick = useClock((t) => Math.floor(t / 60_000));
   const debugUi = useDebugUi();
-  const [expanded, setExpanded] = useState(false);
   const analysis = useSharedServerStateSelector(
     (server) => server.analysis[thread.id],
   );
@@ -774,28 +774,25 @@ function ThreadUpNextReasonSection({
   ]);
 
   return (
-    <div
+    <Disclosure
       className="ws-pr-popover-section ws-thread-pop-flow flex flex-col gap-1 px-3.5 py-2.5"
       data-ws-up-next-reason=""
     >
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-medium text-foreground">Up Next</span>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        <DisclosureTrigger
+          chevronClassName="text-current"
+          className="inline-flex shrink-0 items-center gap-1 font-medium text-muted-foreground hover:text-foreground"
         >
-          <DisclosureChevron open={expanded} className="text-current" />
           <span>Why</span>
-        </button>
+        </DisclosureTrigger>
       </div>
 
       <p className="ws-pr-popover-wrap m-0 text-foreground">
         {summary.headline}
       </p>
 
-      {expanded ? (
+      <DisclosureContent>
         <div
           className="ws-pr-popover-section mt-1 flex flex-col gap-2.5 pt-2.5"
           data-ws-up-next-details=""
@@ -868,7 +865,7 @@ function ThreadUpNextReasonSection({
             </div>
           ) : null}
         </div>
-      ) : null}
-    </div>
+      </DisclosureContent>
+    </Disclosure>
   );
 }

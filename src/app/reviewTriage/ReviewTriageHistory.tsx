@@ -10,6 +10,7 @@ import {
   HistoryDisclosureCard,
   useTimelineHistoryLoader,
 } from "../kits/cards/index.ts";
+import { AnimatedHeight } from "../primitives/index.ts";
 import {
   ThreadMentionMarkdown,
   ThreadMentionText,
@@ -121,19 +122,21 @@ export function ReviewTriageHistoryCard({
                       {showEdits ? "Hide edits" : "Show edits"}
                     </button>
                   ) : null}
-                  {showEdits && item.originalReplyBody !== undefined ? (
-                    <PrDiffView
-                      beforeTitle=""
-                      afterTitle=""
-                      beforeBody={item.originalReplyBody}
-                      afterBody={item.replyBody}
-                      fileLabel="Reply.md"
-                    />
-                  ) : (
-                    <div className="pt-0.5 text-xs text-muted-foreground">
-                      <ThreadMentionMarkdown content={item.replyBody} />
-                    </div>
-                  )}
+                  <AnimatedHeight watchKey={showEdits}>
+                    {showEdits && item.originalReplyBody !== undefined ? (
+                      <PrDiffView
+                        beforeTitle=""
+                        afterTitle=""
+                        beforeBody={item.originalReplyBody}
+                        afterBody={item.replyBody}
+                        fileLabel="Reply.md"
+                      />
+                    ) : (
+                      <div className="pt-0.5 text-xs text-muted-foreground">
+                        <ThreadMentionMarkdown content={item.replyBody} />
+                      </div>
+                    )}
+                  </AnimatedHeight>
                 </div>
               ) : null}
               {item.feedback ? (

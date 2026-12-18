@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import { AnimatedCollapse } from "./disclosureMotion.tsx";
 
 /**
  * Expandable row for diagnostic and activity lists: a full-width chevron toggle
@@ -51,7 +52,7 @@ export function ExpandableListRow({
           <div className="flex shrink-0 items-center gap-1">{actions}</div>
         ) : null}
       </div>
-      {expanded ? (
+      <AnimatedCollapse open={expanded}>
         <div
           className={cn(
             "border-t border-border/50 bg-muted/20 px-3 py-2.5 text-xs",
@@ -60,7 +61,7 @@ export function ExpandableListRow({
         >
           {children}
         </div>
-      ) : null}
+      </AnimatedCollapse>
     </>
   );
 

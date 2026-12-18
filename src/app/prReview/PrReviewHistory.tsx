@@ -13,6 +13,7 @@ import {
   HistoryDisclosureCard,
   useTimelineHistoryLoader,
 } from "../kits/cards/index.ts";
+import { AnimatedHeight } from "../primitives/index.ts";
 import {
   ThreadMentionMarkdown,
   ThreadMentionText,
@@ -131,7 +132,10 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                       "Review body"
                     )}
                   </p>
-                  <div className="mt-1 max-h-64 overflow-y-auto text-sm">
+                  <AnimatedHeight
+                    watchKey={showing}
+                    className="mt-1 max-h-64 overflow-y-auto text-sm"
+                  >
                     {showing ? (
                       <PrDiffView
                         beforeTitle=""
@@ -143,7 +147,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                     ) : finding.commentBody ? (
                       <ThreadMentionMarkdown content={finding.commentBody} />
                     ) : null}
-                  </div>
+                  </AnimatedHeight>
                 </li>
               );
             })}

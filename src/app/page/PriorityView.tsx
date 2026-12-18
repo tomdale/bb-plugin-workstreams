@@ -11,6 +11,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import {
+  AnimatedCollapse,
   DisclosureChevron,
   EmptyState,
   ExpandableListRow,
@@ -217,7 +218,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
         </div>
       </div>
 
-      {showGuide ? (
+      <AnimatedCollapse open={showGuide}>
         <Surface
           as="section"
           tone="recessed"
@@ -268,7 +269,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
             can outweigh any tier. Opening the thread resets that boost.
           </p>
         </Surface>
-      ) : null}
+      </AnimatedCollapse>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">

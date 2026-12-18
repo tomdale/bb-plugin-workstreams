@@ -31,7 +31,10 @@ import {
 } from "../commit/gitContract.ts";
 import { openThreadFilePreview } from "../commit/panel.ts";
 import { Hint } from "../Hint.tsx";
-import { AnimatedCollapse, AnimatedHeight } from "./disclosureMotion.tsx";
+import {
+  AnimatedCollapse,
+  AnimatedHeight,
+} from "../primitives/disclosureMotion.tsx";
 import type { CommitOpener } from "../recap/Sha.tsx";
 import { resolveHighlightFamily, tokenizeCodeLine } from "./codeHighlight.ts";
 import {

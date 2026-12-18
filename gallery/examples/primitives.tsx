@@ -7,6 +7,18 @@ import {
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { usePortalScopeProps } from "../../lib/portal-scope";
+import {
+  Disclosure,
+  DisclosureChevron,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../../src/app/Disclosure";
+import {
+  AnimatedClamp,
+  AnimatedCollapse,
+  AnimatedDetails,
+  AnimatedHeight,
+} from "../../src/app/primitives/disclosureMotion";
 import { Chip } from "../../src/app/primitives/Chip";
 import {
   Drawer,
@@ -3320,6 +3332,146 @@ const SAMPLE_PAYLOAD = {
   ],
 };
 
+function DisclosureExample() {
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [tall, setTall] = useState(false);
+  const [clampedOpen, setClampedOpen] = useState(false);
+  return (
+    <PrimitivePage
+      file="Disclosure.tsx"
+      dir="src/app"
+      source={`import {
+  Disclosure,
+  DisclosureTrigger,
+  DisclosureContent,
+  AnimatedCollapse,
+  AnimatedHeight,
+  AnimatedClamp,
+  AnimatedDetails,
+} from "../src/app/primitives";
+
+<Disclosure>
+  <DisclosureTrigger>Technical details</DisclosureTrigger>
+  <DisclosureContent>...</DisclosureContent>
+</Disclosure>`}
+      lead={{
+        label: "Disclosure with animated collapse",
+        content: (
+          <Block>
+            <Disclosure className="rounded-lg border border-border">
+              <DisclosureTrigger className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-foreground">
+                <span>Technical details</span>
+              </DisclosureTrigger>
+              <DisclosureContent className="border-t border-border/60 px-3 py-2.5 text-xs text-muted-foreground">
+                Closed content unmounts lazily and animates smoothly on open and
+                close using shared disclosure motion.
+              </DisclosureContent>
+            </Disclosure>
+          </Block>
+        ),
+      }}
+      sections={[
+        {
+          label: "DisclosureChevron & AnimatedCollapse",
+          description:
+            "Controlled panels reuse the same chevron rotation and WAAPI height transition.",
+          content: (
+            <Block>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  aria-expanded={panelOpen}
+                  onClick={() => setPanelOpen((open) => !open)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <DisclosureChevron
+                    open={panelOpen}
+                    className="text-current"
+                  />
+                  <span>{panelOpen ? "Hide notes" : "Show notes"}</span>
+                </button>
+                <AnimatedCollapse open={panelOpen}>
+                  <div className="rounded-md border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+                    AnimatedCollapse keeps closing content mounted and inert
+                    until the shrink completes.
+                  </div>
+                </AnimatedCollapse>
+              </div>
+            </Block>
+          ),
+        },
+        {
+          label: "AnimatedHeight, AnimatedClamp, and AnimatedDetails",
+          description:
+            "Height transitions for state swaps, line-clamped text, and native details.",
+          content: (
+            <Block>
+              <div className="space-y-3 text-xs">
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTall((prev) => !prev)}
+                    className="cursor-pointer font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground"
+                  >
+                    {tall ? "Compact preview" : "Expanded preview"}
+                  </button>
+                  <AnimatedHeight
+                    watchKey={tall}
+                    className="rounded-md border border-border/60 bg-muted/20 p-2.5 text-muted-foreground"
+                  >
+                    {tall ? (
+                      <div className="space-y-1">
+                        <p className="m-0">Line one of expanded state.</p>
+                        <p className="m-0">Line two of expanded state.</p>
+                        <p className="m-0">Line three of expanded state.</p>
+                      </div>
+                    ) : (
+                      <p className="m-0">Single-line compact state.</p>
+                    )}
+                  </AnimatedHeight>
+                </div>
+
+                <div className="space-y-1">
+                  <AnimatedClamp
+                    expanded={clampedOpen}
+                    clampClassName="line-clamp-2"
+                    contentClassName="text-muted-foreground"
+                  >
+                    Long multi-line text stays smoothly clamped while collapsed,
+                    expands to its natural height when opened, and waits to
+                    reapply line-clamp until the close height transition
+                    finishes so lower lines clip smoothly instead of vanishing
+                    abruptly.
+                  </AnimatedClamp>
+                  <button
+                    type="button"
+                    aria-expanded={clampedOpen}
+                    onClick={() => setClampedOpen((prev) => !prev)}
+                    className="cursor-pointer font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    {clampedOpen ? "Show less" : "Show more"}
+                  </button>
+                </div>
+
+                <AnimatedDetails className="group/spec rounded-md border border-border/60 px-3 py-2">
+                  <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 font-medium text-foreground [&::-webkit-details-marker]:hidden">
+                    <DisclosureChevron className="group-open/spec:rotate-90" />
+                    <span>Animated native details</span>
+                  </summary>
+                  <p className="m-0 pt-2 text-muted-foreground">
+                    Native details markup with interruptible WAAPI height and
+                    opacity motion.
+                  </p>
+                </AnimatedDetails>
+              </div>
+            </Block>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 function JsonDisclosureExample() {
   return (
     <PrimitivePage
@@ -3962,6 +4114,14 @@ export const primitiveExamples: GalleryExample[] = [
     description:
       "A tinted label for a thread, pull request, or commit, inline in prose or in a bar.",
     render: () => <ChipExample />,
+  },
+  {
+    id: "disclosure",
+    title: "Disclosure",
+    group: "Primitives",
+    description:
+      "Standard animated chevron disclosures, collapse panels, height transitions, and line-clamp reveals.",
+    render: () => <DisclosureExample />,
   },
   {
     id: "expandable-list-row",

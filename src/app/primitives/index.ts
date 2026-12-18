@@ -36,6 +36,18 @@ export {
   type CountPillSize,
   type CountPillVariant,
 } from "./CountPill.tsx";
+export {
+  AnimatedClamp,
+  AnimatedCollapse,
+  AnimatedDetails,
+  AnimatedHeight,
+  DISCLOSURE_EASE_IN_OUT,
+  canAnimateDisclosures,
+  disclosureCloseMs,
+  disclosureOpenMs,
+  fadeInDisclosurePreview,
+  type AnimatedCollapseProps,
+} from "./disclosureMotion.tsx";
 export { Drawer, DrawerHeader, type DrawerWidth } from "./Drawer.tsx";
 export { EmptyState, type EmptyStateVariant } from "./EmptyState.tsx";
 export { ExpandableListRow } from "./ExpandableListRow.tsx";

@@ -37,7 +37,7 @@ import {
   AnimatedHeight,
   canAnimateDisclosures,
   fadeInDisclosurePreview,
-} from "./disclosureMotion.tsx";
+} from "../primitives/disclosureMotion.tsx";
 import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
 import {
   isCommitHash,

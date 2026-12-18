@@ -8,14 +8,7 @@
  * keeps passing the last loaded code while the next finding's loads, and only
  * the highlighted lines change.
  */
-import {
-  memo,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   UrlLink,
   experimental_Diff as Diff,
@@ -24,7 +17,11 @@ import {
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { DisclosureChevron } from "../Disclosure.tsx";
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../Disclosure.tsx";
 import type {
   PrReviewCode,
   PrReviewSide,
@@ -515,7 +512,6 @@ export const ExistingThreads = memo(function ExistingThreads({
 }: {
   threads: readonly PrReviewThreadComment[];
 }) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   if (threads.length === 0) return null;
   return (
     <ul
@@ -523,33 +519,24 @@ export const ExistingThreads = memo(function ExistingThreads({
       className="m-0 mt-2 list-none space-y-1 p-0"
     >
       {threads.map((thread) => {
-        const expanded = open[thread.id] === true;
         const url = thread.url ? safeExternalUrl(thread.url) : null;
         return (
           <li key={thread.id} className="min-w-0 text-xs leading-4">
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={() =>
-                setOpen((prev) => ({ ...prev, [thread.id]: !expanded }))
-              }
-              className="flex w-full cursor-pointer items-start gap-1 rounded text-left text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <DisclosureChevron
-                open={expanded}
-                className="mt-0.5 text-current"
-              />
-              <span className="min-w-0">
-                <span className="font-medium text-foreground">
-                  {thread.author}
-                </span>{" "}
-                commented
-                {thread.line !== null ? ` on line ${thread.line}` : ""}
-                {thread.resolved ? ". Resolved" : ""}
-              </span>
-            </button>
-            {expanded ? (
-              <div className="ws-t-body ml-4.5 mt-1 min-w-0 text-foreground">
+            <Disclosure>
+              <DisclosureTrigger
+                chevronClassName="mt-0.5 text-current"
+                className="flex w-full items-start gap-1 rounded text-muted-foreground hover:text-foreground"
+              >
+                <span className="min-w-0">
+                  <span className="font-medium text-foreground">
+                    {thread.author}
+                  </span>{" "}
+                  commented
+                  {thread.line !== null ? ` on line ${thread.line}` : ""}
+                  {thread.resolved ? ". Resolved" : ""}
+                </span>
+              </DisclosureTrigger>
+              <DisclosureContent className="ws-t-body ml-4.5 mt-1 min-w-0 text-foreground">
                 <ThreadMentionMarkdown content={thread.body} />
                 {url ? (
                   <UrlLink
@@ -559,8 +546,8 @@ export const ExistingThreads = memo(function ExistingThreads({
                     View on GitHub
                   </UrlLink>
                 ) : null}
-              </div>
-            ) : null}
+              </DisclosureContent>
+            </Disclosure>
           </li>
         );
       })}

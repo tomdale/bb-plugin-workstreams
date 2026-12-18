@@ -45,6 +45,7 @@ import {
   useSubmitHold,
 } from "../kits/cards/index.ts";
 import {
+  AnimatedCollapse,
   FOOTER_BUTTON_CLASS,
   InlineError,
   KeyChip,
@@ -1831,18 +1832,16 @@ export function PrReviewForm({
           indexToggle={modalIndexToggle}
         />
       </div>
-      {showModalIndex ? (
-        <div className="min-[1100px]:hidden">
-          <InlineFindingIndex
-            id={indexId}
-            session={session}
-            drafts={drafts}
-            step={step}
-            streaming={streaming}
-            onSelect={select}
-          />
-        </div>
-      ) : null}
+      <AnimatedCollapse open={showModalIndex} className="min-[1100px]:hidden">
+        <InlineFindingIndex
+          id={indexId}
+          session={session}
+          drafts={drafts}
+          step={step}
+          streaming={streaming}
+          onSelect={select}
+        />
+      </AnimatedCollapse>
 
       <div className="flex min-h-0 flex-1">
         <div className="hidden min-h-0 min-[1100px]:flex">

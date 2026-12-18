@@ -20,6 +20,7 @@ import {
 } from "./rows.ts";
 import { RowMenu, type RowMenuHandlers } from "./RowMenu.tsx";
 import { type DragHandle } from "./dnd.tsx";
+import { presenceProps } from "./motion.ts";
 import {
   isSnoozed,
   shortWake,
@@ -33,6 +34,8 @@ import {
 export type SidebarThreadRowProps = {
   handleRef?: DragHandle["ref"];
   handleListeners?: DragHandle["listeners"];
+  slotRef?: (element: HTMLElement | null) => void;
+  leaving?: boolean;
   thread: PluginSidebarThread;
   depth: number;
   context?: string;
@@ -89,6 +92,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   toggleDisclosure,
   handleRef,
   handleListeners,
+  slotRef,
+  leaving = false,
 }: SidebarThreadRowProps) {
   // `workView` returns one object per thread, analysis, and recap, so the
   // selection is unchanged until one of the three is.
@@ -186,9 +191,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
       };
     }
   }
+  const itemRef = handleRef ?? slotRef;
   return (
     <RowMenu thread={thread}>
-      <li ref={handleRef} {...handleListeners} className="list-none">
+      <li
+        ref={itemRef}
+        {...handleListeners}
+        {...presenceProps(leaving ? "leave" : "idle")}
+        className="list-none"
+      >
         <Row
           thread={thread}
           depth={depth}

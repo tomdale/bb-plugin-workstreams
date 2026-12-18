@@ -1,5 +1,9 @@
 import {
+  createContext,
   forwardRef,
+  useCallback,
+  useContext,
+  useState,
   type ComponentPropsWithoutRef,
   type ComponentRef,
 } from "react";
@@ -9,6 +13,12 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import {
+  AnimatedCollapse,
+  canAnimateDisclosures,
+} from "./primitives/disclosureMotion.tsx";
+
+const DisclosureOpenContext = createContext<boolean>(false);
 
 /**
  * Standard Workstreams disclosure chevron: one crisp 16×16 geometric chevron
@@ -53,21 +63,60 @@ export function DisclosureChevron({
 
 /**
  * Standard Workstreams chevron disclosure built on BB's vendored
- * `@bb/collapsible`. Closed `DisclosureContent` unmounts its children by
- * default, keeping lazy diff/commit queries idle until expanded.
+ * `@bb/collapsible`. Tracks open state for `DisclosureContent` so every
+ * disclosure animates open and closed smoothly via `AnimatedCollapse` while
+ * keeping closed children unmounted (preserving lazy diff/commit queries).
  */
-export const Disclosure = Collapsible;
+export const Disclosure = forwardRef<
+  ComponentRef<typeof Collapsible>,
+  ComponentPropsWithoutRef<typeof Collapsible>
+>(function Disclosure(
+  { open: openProp, defaultOpen = false, onOpenChange, ...props },
+  ref,
+) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const open = openProp !== undefined ? openProp : uncontrolledOpen;
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setUncontrolledOpen(next);
+      onOpenChange?.(next);
+    },
+    [openProp, onOpenChange],
+  );
+
+  return (
+    <DisclosureOpenContext.Provider value={open}>
+      <Collapsible
+        ref={ref}
+        open={open}
+        onOpenChange={handleOpenChange}
+        {...props}
+      />
+    </DisclosureOpenContext.Provider>
+  );
+});
+Disclosure.displayName = "Disclosure";
 
 export const DisclosureTrigger = forwardRef<
   ComponentRef<typeof CollapsibleTrigger>,
   ComponentPropsWithoutRef<typeof CollapsibleTrigger> & {
-    /** Overrides sizing or spacing on the leading rotating chevron. */
+    /** Overrides sizing or spacing on the rotating chevron. */
     chevronClassName?: string;
+    /** Placement of the rotating chevron relative to children (default `"start"`). */
+    chevronPosition?: "start" | "end" | "none";
   }
 >(function DisclosureTrigger(
-  { className, chevronClassName, children, type = "button", ...props },
+  {
+    className,
+    chevronClassName,
+    chevronPosition = "start",
+    children,
+    type = "button",
+    ...props
+  },
   ref,
 ) {
+  const open = useContext(DisclosureOpenContext);
   return (
     <CollapsibleTrigger
       ref={ref}
@@ -78,11 +127,63 @@ export const DisclosureTrigger = forwardRef<
       )}
       {...props}
     >
-      <DisclosureChevron className={chevronClassName} />
+      {chevronPosition === "start" ? (
+        <DisclosureChevron open={open} className={chevronClassName} />
+      ) : null}
       {children}
+      {chevronPosition === "end" ? (
+        <DisclosureChevron open={open} className={chevronClassName} />
+      ) : null}
     </CollapsibleTrigger>
   );
 });
 DisclosureTrigger.displayName = "DisclosureTrigger";
 
-export const DisclosureContent = CollapsibleContent;
+export const DisclosureContent = forwardRef<
+  ComponentRef<typeof CollapsibleContent>,
+  ComponentPropsWithoutRef<typeof CollapsibleContent>
+>(function DisclosureContent(
+  { className, style, children, forceMount, ...props },
+  ref,
+) {
+  const open = useContext(DisclosureOpenContext);
+  const [present, setPresent] = useState(open);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setPresent(true);
+    } else if (!canAnimateDisclosures()) {
+      setPresent(false);
+    }
+  }
+
+  if (forceMount) {
+    return (
+      <CollapsibleContent
+        ref={ref}
+        forceMount
+        className={className}
+        style={style}
+        {...props}
+      >
+        {children}
+      </CollapsibleContent>
+    );
+  }
+
+  return (
+    <CollapsibleContent ref={ref} forceMount hidden={!present} {...props}>
+      <AnimatedCollapse open={open} onPresenceChange={setPresent}>
+        {className || style ? (
+          <div className={className} style={style}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+      </AnimatedCollapse>
+    </CollapsibleContent>
+  );
+});
+DisclosureContent.displayName = "DisclosureContent";

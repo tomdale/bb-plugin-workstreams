@@ -18,7 +18,7 @@ import {
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
 import { CountPill, PaginationControls } from "../primitives/index.ts";
-import { FoldChevron } from "../sidebar/Fold.tsx";
+import { FoldChevron, SpringCollapse } from "../sidebar/Fold.tsx";
 import { headerCounts } from "../sidebar/presentation.ts";
 import { rowGeometry } from "../sidebar/rowGeometry.ts";
 import { LOCATION_TRAITS, type RowLocation } from "../sidebar/rows.ts";
@@ -978,8 +978,8 @@ export function SidebarPreview({
               count={recentWindow.rows.length}
               onToggleFold={() => setRecentOpen((open) => !open)}
             />
-            {recentOpen ? (
-              <>
+            <SpringCollapse open={recentOpen}>
+              <div>
                 <ul>
                   {recentWindow.rows.map((item) => (
                     <li key={item.id} className="list-none">
@@ -1002,8 +1002,8 @@ export function SidebarPreview({
                   onLess={() => setRecentPages(1)}
                   paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset}
                 />
-              </>
-            ) : null}
+              </div>
+            </SpringCollapse>
           </div>
         ) : null}
 
@@ -1013,7 +1013,7 @@ export function SidebarPreview({
             open={workstreamsOpen}
             onToggleFold={() => setWorkstreamsOpen((open) => !open)}
           />
-          {workstreamsOpen ? (
+          <SpringCollapse open={workstreamsOpen}>
             <div className="flex flex-col">
               {WORKSTREAMS.map((group, index) => {
                 const open = Boolean(openWorkstreams[group.id]);
@@ -1086,7 +1086,7 @@ export function SidebarPreview({
                         ) : null}
                       </span>
                     </button>
-                    {open ? (
+                    <SpringCollapse open={open}>
                       <ul>
                         {group.categories
                           ? group.categories.map((category, categoryIndex) => (
@@ -1141,12 +1141,12 @@ export function SidebarPreview({
                               </li>
                             ))}
                       </ul>
-                    ) : null}
+                    </SpringCollapse>
                   </div>
                 );
               })}
             </div>
-          ) : null}
+          </SpringCollapse>
         </div>
 
         {sidebar.showArchived ? (
@@ -1157,8 +1157,8 @@ export function SidebarPreview({
               count={ARCHIVED_THREADS.length}
               onToggleFold={() => setArchivedOpen((open) => !open)}
             />
-            {archivedOpen ? (
-              <>
+            <SpringCollapse open={archivedOpen}>
+              <div>
                 <ul>
                   {archivedWindow.rows.map((item) => (
                     <li key={item.id} className="list-none">
@@ -1181,8 +1181,8 @@ export function SidebarPreview({
                   onLess={() => setArchivedPages(1)}
                   paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset}
                 />
-              </>
-            ) : null}
+              </div>
+            </SpringCollapse>
           </div>
         ) : null}
 
@@ -1194,8 +1194,8 @@ export function SidebarPreview({
               count={SNOOZED_THREADS.length}
               onToggleFold={() => setSnoozedOpen((open) => !open)}
             />
-            {snoozedOpen ? (
-              <>
+            <SpringCollapse open={snoozedOpen}>
+              <div>
                 <ul>
                   {snoozedWindow.rows.map((item) => (
                     <li key={item.id} className="list-none">
@@ -1217,8 +1217,8 @@ export function SidebarPreview({
                   onLess={() => setSnoozedPages(1)}
                   paddingLeft={SIDEBAR_GEOMETRY.sectionHeading.leftInset}
                 />
-              </>
-            ) : null}
+              </div>
+            </SpringCollapse>
           </div>
         ) : null}
       </div>

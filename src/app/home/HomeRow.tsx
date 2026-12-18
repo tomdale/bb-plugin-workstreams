@@ -302,7 +302,10 @@ export function HomeRow({
           onClick={disclosure.toggle}
         >
           <span aria-hidden="true">{disclosure.count}</span>
-          <DisclosureChevron className="ws-home-chevron" />
+          <DisclosureChevron
+            open={disclosure.open}
+            className="ws-home-chevron"
+          />
         </button>
       ) : null}
     </li>

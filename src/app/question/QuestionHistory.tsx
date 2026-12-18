@@ -14,6 +14,11 @@ import {
 } from "../../server/questions/pending-contracts.ts";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import {
+  DISCLOSURE_EASE_IN_OUT,
+  disclosureCloseMs,
+  disclosureOpenMs,
+} from "../primitives/disclosureMotion.tsx";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { MentionText } from "../sidebar/MentionText.tsx";
 import { QuestionAttachment } from "./QuestionAttachment.tsx";
@@ -87,8 +92,11 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
       const animation = card.animate(
         [{ height: `${from}px` }, { height: `${to}px` }],
         {
-          duration: 220,
-          easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+          duration:
+            to >= from
+              ? disclosureOpenMs(to - from)
+              : disclosureCloseMs(from - to),
+          easing: DISCLOSURE_EASE_IN_OUT,
         },
       );
       const cleanup = () => {

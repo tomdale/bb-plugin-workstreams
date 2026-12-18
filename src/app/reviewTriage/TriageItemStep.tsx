@@ -18,14 +18,20 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import {
   FindingCode,
   SplitFilePath,
   type CodeView,
 } from "../prReview/FindingCode.tsx";
-import { SectionHeading, TextButton } from "../primitives/index.ts";
+import {
+  AnimatedClamp,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+  SectionHeading,
+  TextButton,
+} from "../primitives/index.ts";
 import { hostProvides } from "../hostRuntime.ts";
 import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
@@ -85,7 +91,6 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
 }) {
   const { source, location } = item;
   const [expandedBody, setExpandedBody] = useState(false);
-  const [expandedReplies, setExpandedReplies] = useState(false);
   if (!source) return null;
 
   const sourceUrl = source.url ? safeExternalUrl(source.url) : null;
@@ -121,15 +126,16 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
         ) : null}
       </div>
 
-      <div
-        className={cn(
-          "mt-2",
-          PROSE_CLASS,
-          clampable && !expandedBody && "line-clamp-5",
-        )}
+      <AnimatedClamp
+        expanded={expandedBody}
+        enabled={clampable}
+        clampClassName="line-clamp-5"
+        resetKey={item.id}
+        className="mt-2"
+        contentClassName={PROSE_CLASS}
       >
         <InlineMarkdown content={source.body} />
-      </div>
+      </AnimatedClamp>
       {clampable ? (
         <TextButton
           aria-expanded={expandedBody}
@@ -142,21 +148,18 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
       ) : null}
 
       {earlierReplies.length > 0 ? (
-        <div className="mt-2.5">
-          <button
-            type="button"
-            aria-expanded={expandedReplies}
-            onClick={() => setExpandedReplies((open) => !open)}
-            className="flex cursor-pointer items-center gap-1 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        <Disclosure className="mt-2.5">
+          <DisclosureTrigger
+            chevronClassName="size-3.5"
+            className="flex items-center gap-1 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-0"
           >
-            <DisclosureChevron open={expandedReplies} className="size-3.5" />
             <span>
               {earlierReplies.length === 1
                 ? "1 earlier reply"
                 : `${earlierReplies.length} earlier replies`}
             </span>
-          </button>
-          {expandedReplies ? (
+          </DisclosureTrigger>
+          <DisclosureContent>
             <ul className="m-0 mt-2 list-none space-y-2.5 pl-4">
               {earlierReplies.map((reply, index) => (
                 <li key={index} className={PROSE_CLASS}>
@@ -172,8 +175,8 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
                 </li>
               ))}
             </ul>
-          ) : null}
-        </div>
+          </DisclosureContent>
+        </Disclosure>
       ) : null}
 
       {latestReply ? (

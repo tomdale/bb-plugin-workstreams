@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
-import { DisclosureChevron } from "../Disclosure.tsx";
+import {
+  AnimatedCollapse,
+  AnimatedHeight,
+  DisclosureChevron,
+} from "../primitives/index.ts";
 import { relativeAge } from "../../domain/presentation.ts";
 import { TRACE_KIND_TITLE, type TraceSummary } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
@@ -219,8 +223,10 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
         </p>
       ) : null}
 
-      {expanded ? (
-        <>
+      <AnimatedCollapse open={expanded}>
+        <AnimatedHeight
+          watchKey={`${Boolean(result)}:${error ? "err" : "ok"}:${visible.length}`}
+        >
           {!result && !error ? (
             <p className="mt-1 pl-5 text-xs text-muted-foreground">
               Loading activity…
@@ -301,8 +307,8 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
               Show {hiddenCount} more
             </button>
           ) : null}
-        </>
-      ) : null}
+        </AnimatedHeight>
+      </AnimatedCollapse>
 
       {selected ? (
         <TraceInspector

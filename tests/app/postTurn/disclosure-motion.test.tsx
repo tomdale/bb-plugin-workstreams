@@ -5,12 +5,13 @@ import { cleanup, fireEvent, render, act } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AnimatedClamp,
   AnimatedCollapse,
   AnimatedDetails,
   AnimatedHeight,
   disclosureCloseMs,
   disclosureOpenMs,
-} from "../../../src/app/postTurn/disclosureMotion.tsx";
+} from "../../../src/app/primitives/disclosureMotion.tsx";
 
 const originalAnimate = Object.getOwnPropertyDescriptor(
   Element.prototype,
@@ -253,8 +254,11 @@ describe("disclosureMotion", () => {
 
     effects.length = 0;
     fireEvent.click(view.getByRole("button", { name: "Toggle" }));
-    // Still mounted while closing animation runs
+    // Still mounted and inert while closing animation runs
     expect(view.getByTestId("panel")).not.toBeNull();
+    expect(view.getByTestId("panel").parentElement?.hasAttribute("inert")).toBe(
+      true,
+    );
     expect(effects[0]?.frames.map((f) => f.height)).toEqual(["180px", "0px"]);
     // Animations must not be cancelled while the collapsing wrapper is still
     // connected to the DOM, or the full-height panel flashes for one frame
@@ -459,5 +463,76 @@ describe("disclosureMotion", () => {
     expect(view.getByTestId("panel")).not.toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Toggle" }));
     expect(view.queryByTestId("panel")).toBeNull();
+  });
+
+  it("animates AnimatedClamp open, close without early clamp snap, and mid-close reversal", () => {
+    const effects = installWaapiRecorder();
+    let currentAnimatedHeight: number | null = null;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.hasAttribute("data-clamp-clip")) {
+          const inner = this.querySelector("[data-clamp-text]");
+          const height =
+            currentAnimatedHeight ??
+            (inner?.classList.contains("line-clamp-3") ? 48 : 96);
+          return new DOMRect(0, 0, 300, height);
+        }
+        if (this.hasAttribute("data-clamp-text")) {
+          const height = this.classList.contains("line-clamp-3") ? 48 : 96;
+          return new DOMRect(0, 0, 300, height);
+        }
+        return new DOMRect(0, 0, 0, 0);
+      },
+    );
+
+    function Harness() {
+      const [expanded, setExpanded] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setExpanded((v) => !v)}>
+            Toggle
+          </button>
+          <AnimatedClamp
+            expanded={expanded}
+            clampClassName="line-clamp-3"
+            clipDataAttr="data-clamp-clip"
+            contentDataAttr="data-clamp-text"
+          >
+            Long text content
+          </AnimatedClamp>
+        </>
+      );
+    }
+
+    const view = render(<Harness />);
+    const text = view.container.querySelector("[data-clamp-text]")!;
+    expect(text.className).toContain("line-clamp-3");
+
+    // Expand: removes clamp immediately and animates 48px -> 96px.
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(text.className).not.toContain("line-clamp-3");
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["48px", "96px"]);
+    act(() => {
+      effects[0]!.playState = "finished";
+      effects[0]!.onfinish?.();
+    });
+
+    // Collapse: keeps clamp off while shrinking 96px -> 48px.
+    effects.length = 0;
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(text.className).not.toContain("line-clamp-3");
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["96px", "48px"]);
+
+    // Mid-close reversal at 70px retargets 70px -> 96px.
+    const closeAnim = effects[0]!;
+    currentAnimatedHeight = 70;
+    closeAnim.cancel.mockImplementation(() => {
+      closeAnim.playState = "idle";
+      currentAnimatedHeight = null;
+    });
+    effects.length = 0;
+    fireEvent.click(view.getByRole("button", { name: "Toggle" }));
+    expect(closeAnim.cancel).toHaveBeenCalledOnce();
+    expect(effects[0]?.frames.map((f) => f.height)).toEqual(["70px", "96px"]);
   });
 });
