@@ -34,9 +34,9 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
             {commits.map((commit) => (
               <li
                 key={`${commit.sha}:${commit.subject}`}
-                className="flex items-baseline gap-2.5 text-[13px] leading-[1.4]"
+                className="ws-t-body flex items-baseline gap-2.5"
               >
-                <code className="shrink-0 font-mono text-[12px] text-muted-foreground">
+                <code className="ws-t-code shrink-0 text-muted-foreground">
                   {commit.sha.slice(0, 7)}
                 </code>
                 <span className="min-w-0 flex-1 text-foreground [overflow-wrap:anywhere]">
@@ -94,11 +94,11 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
                   status={kind}
                   badgeClassName={
                     kind === "modified"
-                      ? "w-3 text-[11.5px] text-(--ws-needs-input-text)"
-                      : "w-3 text-[11.5px]"
+                      ? "w-3 text-xs text-(--ws-needs-input-text)"
+                      : "w-3 text-xs"
                   }
                   pathNode={
-                    <code className="min-w-0 flex-1 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+                    <code className="ws-t-code min-w-0 flex-1 text-foreground [overflow-wrap:anywhere]">
                       {file.path}
                     </code>
                   }
@@ -107,7 +107,7 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
                   showZero
                   diffstatClassName="text-xs"
                   statsFallback={statsFallback}
-                  className="items-baseline text-[12.5px] leading-[1.4]"
+                  className="items-baseline text-xs leading-4"
                 />
               );
             })}
@@ -116,7 +116,7 @@ export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
       ) : null}
 
       {commits.length === 0 && files.length === 0 && stats ? (
-        <div className="flex items-baseline justify-between gap-3 px-3 py-2.5 text-[13px] text-muted-foreground">
+        <div className="ws-t-body flex items-baseline justify-between gap-3 px-3 py-2.5 text-muted-foreground">
           <span className="tabular-nums">
             {stats.filesChanged} {stats.filesChanged === 1 ? "file" : "files"}{" "}
             changed

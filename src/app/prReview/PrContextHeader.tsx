@@ -163,11 +163,11 @@ export function PrBranchesAndStats({
     >
       {branches ? (
         <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap">
-          <code className="inline min-w-0 truncate font-mono text-[11.5px] text-foreground/85">
+          <code className="ws-t-code inline min-w-0 truncate text-foreground/85">
             {branches.head}
           </code>
           <span className="shrink-0">into</span>
-          <code className="inline shrink-0 font-mono text-[11.5px] text-foreground/85">
+          <code className="ws-t-code inline shrink-0 text-foreground/85">
             {branches.base}
           </code>
         </span>
@@ -233,11 +233,11 @@ export function PrContextMetaItems({
       ) : null}
       {branches ? (
         <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap">
-          <code className="inline min-w-0 truncate font-mono text-[11.5px] text-foreground/85">
+          <code className="ws-t-code inline min-w-0 truncate text-foreground/85">
             {branches.head}
           </code>
           <span className="shrink-0">into</span>
-          <code className="inline shrink-0 font-mono text-[11.5px] text-foreground/85">
+          <code className="ws-t-code inline shrink-0 text-foreground/85">
             {branches.base}
           </code>
         </span>
@@ -252,12 +252,12 @@ export function PrContextMetaItems({
       {movedSha ? (
         <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap font-medium text-(--ws-needs-input-text)">
           <span>Head moved to</span>
-          <code className="inline font-mono text-[11.5px]">{movedSha}</code>
+          <code className="ws-t-code inline">{movedSha}</code>
         </span>
       ) : reviewedSha ? (
         <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap">
           <span>{shaPrefix}</span>
-          <code className="inline font-mono text-[11.5px] text-foreground/85">
+          <code className="ws-t-code inline text-foreground/85">
             {reviewedSha}
           </code>
         </span>
@@ -327,14 +327,12 @@ export function PrContextHeader({
           {ctx.movedSha ? (
             <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap font-medium text-(--ws-needs-input-text)">
               <span>Head moved to</span>
-              <code className="inline font-mono text-[11.5px]">
-                {ctx.movedSha}
-              </code>
+              <code className="ws-t-code inline">{ctx.movedSha}</code>
             </span>
           ) : (
             <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap text-muted-foreground">
               <span>at</span>
-              <code className="inline font-mono text-[11.5px] text-foreground/80">
+              <code className="ws-t-code inline text-foreground/80">
                 {ctx.reviewedSha}
               </code>
             </span>

@@ -122,7 +122,7 @@ const TEXT_SAVE_MS = 400;
 const PEEK_CLEAR_MS = 120;
 
 const COLLAPSED_FOOTER_BUTTON_CLASS =
-  "h-7 text-[12px] max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
+  "h-7 text-xs max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
 
 export interface SaveDraftInput {
   decision?: PrReviewFindingDecision;
@@ -1302,20 +1302,20 @@ export function PrReviewForm({
       <span
         role="status"
         aria-live="polite"
-        className="text-[13px] font-medium tabular-nums text-(--ws-needs-input-text)"
+        className="ws-t-body font-medium tabular-nums text-(--ws-needs-input-text)"
       >
         Submitting in {holdRemaining}s
       </span>
     ) : busy ? (
       <span
         role="status"
-        className="flex items-center gap-1.5 text-[13px] text-muted-foreground"
+        className="ws-t-body flex items-center gap-1.5 text-muted-foreground"
       >
         <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
         Sending
       </span>
     ) : waitingOnAgent ? (
-      <span role="status" className="text-[13px] text-muted-foreground">
+      <span role="status" className="ws-t-body text-muted-foreground">
         Waiting for the agent's reply
       </span>
     ) : null;
@@ -1548,7 +1548,7 @@ export function PrReviewForm({
       inline={false}
     />
   ) : !current || !currentDraft ? (
-    <p className="m-0 flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+    <p className="ws-t-body m-0 flex items-center gap-2 py-4 text-muted-foreground">
       <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
       Waiting for the first finding
     </p>
@@ -1643,7 +1643,7 @@ export function PrReviewForm({
 
       <div className="min-w-0 space-y-2">
         <div className="min-w-0">
-          <h3 className="m-0 text-[15px] font-semibold leading-[1.4] tracking-[-0.008em] text-foreground max-md:pointer-coarse:text-[17px] [text-wrap:pretty]">
+          <h3 className="ws-t-h2 m-0 text-foreground max-md:pointer-coarse:text-[17px] [text-wrap:pretty]">
             {prContext.title ??
               (priorNotice ? "Re-review pull request" : "Pull request review")}
           </h3>
@@ -1708,12 +1708,12 @@ export function PrReviewForm({
         )}
 
         {session.submissionError ? (
-          <InlineError className="whitespace-pre-wrap text-[12.5px] leading-[1.45] [overflow-wrap:anywhere]">
+          <InlineError className="whitespace-pre-wrap text-xs leading-4 [overflow-wrap:anywhere]">
             GitHub rejected the review: {session.submissionError}
           </InlineError>
         ) : null}
         {queuedSend && counts.discuss > 0 ? (
-          <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
+          <p className="m-0 text-xs text-(--ws-needs-input-text)">
             Notes go out when the last finding arrives.{" "}
             <TextButton onClick={() => setQueuedSend(false)}>
               Keep them here
@@ -1721,7 +1721,7 @@ export function PrReviewForm({
           </p>
         ) : null}
         {waitingOnAgent ? (
-          <p role="status" className="m-0 text-[12.5px] text-muted-foreground">
+          <p role="status" className="m-0 text-xs text-muted-foreground">
             Waiting for the agent's reply
           </p>
         ) : null}

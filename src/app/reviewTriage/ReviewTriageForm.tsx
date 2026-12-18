@@ -102,7 +102,7 @@ const ADVANCE_PAUSE_MS = 200;
 const TEXT_SAVE_MS = 400;
 
 const COLLAPSED_FOOTER_BUTTON_CLASS =
-  "h-7 text-[12px] max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
+  "h-7 text-xs max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
 
 export interface SaveTriageDraftInput {
   decision?: ReviewTriageItemDecision;
@@ -287,7 +287,7 @@ function DockedNoteComposer({
           onFeedback(next);
         }}
         onKeyDown={onKeyDown}
-        textareaClassName="max-h-36 py-2 text-[13px] leading-[1.5]"
+        textareaClassName="ws-t-body max-h-36 py-2"
         footer={
           <>
             <Button
@@ -934,7 +934,7 @@ export function ReviewTriageForm({
     >
       <div className="space-y-2">
         <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <h3 className="m-0 text-[15px] font-semibold leading-[1.35] text-foreground [overflow-wrap:anywhere]">
+          <h3 className="ws-t-h2 m-0 text-foreground [overflow-wrap:anywhere]">
             <ThreadMentionText text={session.title} />
           </h3>
           {session.pullRequest ? (
@@ -974,7 +974,7 @@ export function ReviewTriageForm({
         />
 
         {session.submissionError ? (
-          <InlineError className="whitespace-pre-wrap text-[12.5px] leading-[1.45] [overflow-wrap:anywhere]">
+          <InlineError className="whitespace-pre-wrap text-xs leading-4 [overflow-wrap:anywhere]">
             GitHub rejected a previous call: {session.submissionError}
           </InlineError>
         ) : null}

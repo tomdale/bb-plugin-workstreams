@@ -91,7 +91,7 @@ export function NoteComposer({
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         className={cn(
-          "block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
+          "ws-t-body block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
           textareaClassName,
         )}
       />

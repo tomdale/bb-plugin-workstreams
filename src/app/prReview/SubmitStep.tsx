@@ -126,16 +126,13 @@ export function SubmitStep({
       className="min-w-0 space-y-4"
     >
       <div className="space-y-1">
-        <h3
-          id="ws-pr-review-submit"
-          className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground"
-        >
+        <h3 id="ws-pr-review-submit" className="ws-t-h1 m-0 text-foreground">
           Submit review
         </h3>
         {streaming ? (
           <p
             role="status"
-            className="m-0 mt-1 flex items-center gap-2 text-[13px] text-muted-foreground"
+            className="ws-t-body m-0 mt-1 flex items-center gap-2 text-muted-foreground"
           >
             <Icon
               name="Spinner"
@@ -147,7 +144,7 @@ export function SubmitStep({
           </p>
         ) : null}
         {counts.undecided > 0 && firstUndecided ? (
-          <p className="m-0 mt-1 flex flex-wrap items-center gap-x-1 text-[13px] text-(--ws-needs-input-text)">
+          <p className="ws-t-body m-0 mt-1 flex flex-wrap items-center gap-x-1 text-(--ws-needs-input-text)">
             {plural(counts.undecided, "finding")} still undecided.{" "}
             {streaming ? "" : "They will be skipped."}
             <TextButton onClick={() => onJump(firstUndecided)}>
@@ -156,7 +153,7 @@ export function SubmitStep({
           </p>
         ) : null}
         {counts.discuss > 0 ? (
-          <p className="m-0 mt-1 text-[13px] text-(--ws-needs-input-text)">
+          <p className="ws-t-body m-0 mt-1 text-(--ws-needs-input-text)">
             {plural(counts.discuss, "finding")}{" "}
             {counts.discuss === 1 ? "has" : "have"} a note for the agent.
             {queuedSend ? (
@@ -169,7 +166,7 @@ export function SubmitStep({
           </p>
         ) : null}
         {session.submissionError ? (
-          <InlineError className="mt-1 whitespace-pre-wrap text-[13px] [overflow-wrap:anywhere]">
+          <InlineError className="ws-t-body mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
             GitHub rejected the review: {session.submissionError}
           </InlineError>
         ) : null}
@@ -205,7 +202,7 @@ export function SubmitStep({
           {showUnverified ? (
             <div
               role="status"
-              className="mt-2 text-[12.5px] leading-[1.45] text-muted-foreground"
+              className="mt-2 text-xs leading-4 text-muted-foreground"
             >
               <p className="m-0">
                 Request changes needs an independent verifier to check every
@@ -242,7 +239,7 @@ export function SubmitStep({
           {showRefuted ? (
             <div
               role="status"
-              className="mt-2 text-[12.5px] leading-[1.45] text-muted-foreground"
+              className="mt-2 text-xs leading-4 text-muted-foreground"
             >
               <p className="m-0">
                 An independent verifier refuted{" "}
@@ -269,7 +266,7 @@ export function SubmitStep({
           {showPartlyConfirmed ? (
             <div
               role="status"
-              className="mt-2 text-[12.5px] leading-[1.45] text-muted-foreground"
+              className="mt-2 text-xs leading-4 text-muted-foreground"
             >
               <p className="m-0">
                 Partly confirmed by an independent verifier. Check the caveats
@@ -296,7 +293,7 @@ export function SubmitStep({
           {priorNotice ? (
             <p
               className={cn(
-                "m-0 mt-3 text-[12.5px] leading-[1.45]",
+                "m-0 mt-3 text-xs leading-4",
                 priorNotice.sameCommit
                   ? "text-(--ws-needs-input-text)"
                   : "text-muted-foreground",
@@ -317,7 +314,7 @@ export function SubmitStep({
             </p>
           ) : null}
           {pending ? (
-            <p className="m-0 mt-3 text-[12.5px] leading-[1.45] text-muted-foreground">
+            <p className="m-0 mt-3 text-xs leading-4 text-muted-foreground">
               You have a pending review here with{" "}
               {plural(pending.commentCount, "comment")}.{" "}
               {pendingView?.complete
@@ -344,10 +341,10 @@ export function SubmitStep({
               <SectionHeading variant="title" id="ws-pr-review-pending-summary">
                 Pending review summary
               </SectionHeading>
-              <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+              <p className="m-0 mt-0.5 text-xs leading-4 text-muted-foreground">
                 This stays. The summary below is added after it.
               </p>
-              <div className="mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border bg-background px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
+              <div className="ws-t-body mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border bg-background px-3 py-2.5 text-muted-foreground">
                 <ThreadMentionMarkdown
                   content={pendingSummary}
                   className={CARD_DETAILS_CLASS}
@@ -360,18 +357,15 @@ export function SubmitStep({
               <SectionHeading variant="title" id="ws-pr-review-pending-drafts">
                 In your pending review
               </SectionHeading>
-              <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+              <p className="m-0 mt-0.5 text-xs leading-4 text-muted-foreground">
                 {publishesDrafts
                   ? "Submitting publishes these drafts."
                   : "These stay as drafts."}
               </p>
               <ul className="m-0 mt-1 max-h-48 list-none space-y-1.5 overflow-y-auto p-0">
                 {pending.comments.map((draft) => (
-                  <li
-                    key={draft.id}
-                    className="min-w-0 text-[12.5px] leading-[1.45]"
-                  >
-                    <code className="font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+                  <li key={draft.id} className="min-w-0 text-xs leading-4">
+                    <code className="ws-t-code text-foreground [overflow-wrap:anywhere]">
                       {draft.subjectType === "FILE" || draft.line === null
                         ? draft.path
                         : draft.startLine !== null &&
@@ -413,14 +407,14 @@ export function SubmitStep({
               )}
               renderPreview={() =>
                 envelope.summary.trim() ? (
-                  <div className="px-3 py-2.5 text-[13px] leading-[1.5] text-foreground">
+                  <div className="ws-t-body px-3 py-2.5 text-foreground">
                     <ThreadMentionMarkdown
                       content={envelope.summary}
                       className={CARD_DETAILS_CLASS}
                     />
                   </div>
                 ) : (
-                  <p className="m-0 flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] text-muted-foreground">
+                  <p className="ws-t-body m-0 flex items-center justify-between gap-3 px-3 py-2.5 text-muted-foreground">
                     No summary.
                     <TextButton onClick={() => onSummaryView("markdown")}>
                       Write one
@@ -458,11 +452,11 @@ export function SubmitStep({
                   return (
                     <li
                       key={finding.id}
-                      className="flex min-w-0 items-baseline gap-2 py-2 text-[12.5px] leading-[1.45] first:pt-0 last:pb-0"
+                      className="flex min-w-0 items-baseline gap-2 py-2 text-xs leading-4 first:pt-0 last:pb-0"
                     >
                       <span className="min-w-0 flex-1">
                         {location ? (
-                          <code className="font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+                          <code className="ws-t-code text-foreground [overflow-wrap:anywhere]">
                             {location}
                           </code>
                         ) : (
@@ -511,7 +505,7 @@ export function SubmitStep({
               >
                 Not posting
               </SectionHeading>
-              <ul className="m-0 mt-1 list-none space-y-0.5 p-0 text-[12.5px] text-muted-foreground">
+              <ul className="m-0 mt-1 list-none space-y-0.5 p-0 text-xs text-muted-foreground">
                 {skipped.map((finding) => (
                   <li key={finding.id} className="[overflow-wrap:anywhere]">
                     {finding.title}

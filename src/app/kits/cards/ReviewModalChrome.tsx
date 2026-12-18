@@ -86,7 +86,7 @@ export function ReviewModalHeader({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           {icon}
-          <h2 className="m-0 min-w-0 truncate text-[15px] font-semibold leading-[1.35] tracking-[-0.01em] text-foreground">
+          <h2 className="ws-t-h2 m-0 min-w-0 truncate text-foreground">
             {title}
           </h2>
         </div>
@@ -194,7 +194,7 @@ export function ReviewModalSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
         {groups.map((group) => (
           <div key={group.key} className="mb-4 last:mb-0">
-            <h4 className="m-0 mb-1.5 px-2.5 text-[11.5px] font-medium leading-[1.3] text-muted-foreground">
+            <h4 className="ws-t-label m-0 mb-1.5 px-2.5 text-muted-foreground">
               {group.heading}
             </h4>
             <ul className="m-0 list-none space-y-0.5 p-0">
@@ -224,7 +224,7 @@ export function ReviewModalSidebar({
                     <span className="min-w-0 flex-1">
                       <span
                         className={cn(
-                          "line-clamp-2 block text-[13px] leading-[1.35] [overflow-wrap:anywhere]",
+                          "ws-t-body line-clamp-2 block [overflow-wrap:anywhere]",
                           item.active ? "font-medium" : "font-normal",
                           item.dimmed &&
                             "text-muted-foreground line-through decoration-muted-foreground/60",
@@ -235,7 +235,7 @@ export function ReviewModalSidebar({
                       {item.detail ? (
                         <span
                           className={cn(
-                            "mt-0.5 block truncate text-[11.5px] leading-[1.3]",
+                            "mt-0.5 block truncate text-xs leading-4",
                             item.detailTone === "complete"
                               ? "font-medium text-(--ws-complete-text)"
                               : item.detailTone === "discuss"
@@ -263,7 +263,7 @@ export function ReviewModalSidebar({
           aria-current={terminal.active ? "step" : undefined}
           onClick={terminal.onSelect}
           className={cn(
-            "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            "ws-t-body flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left font-medium transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
             terminal.active
               ? "bg-accent text-foreground"
               : "text-foreground/90 hover:bg-state-hover hover:text-foreground",

@@ -154,7 +154,7 @@ export function ReplyEditor({
         onEscapeView="preview"
         containerClassName="mt-2 rounded-lg bg-background"
         textareaClassName={cn(
-          "resize-y px-3 py-2 font-sans text-[13px] leading-[1.5] max-md:pointer-coarse:text-base",
+          "ws-t-body resize-y px-3 py-2 font-sans max-md:pointer-coarse:text-base",
           docked ? "max-h-40 min-h-16" : "max-h-64 min-h-24",
         )}
         renderAlternateView={() => (
@@ -184,7 +184,7 @@ export function ReplyEditor({
               enterWrite();
             }}
             className={cn(
-              "overflow-y-auto px-3 py-2 text-[13px] leading-[1.5]",
+              "ws-t-body overflow-y-auto px-3 py-2",
               docked ? "max-h-28 min-h-10" : "min-h-14",
               !disabled && "cursor-text",
             )}

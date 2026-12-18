@@ -201,7 +201,7 @@ function StackRail({
       >
         {rootBase ? (
           /* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */
-          <code className="shrink-0 font-mono text-[11.5px] text-muted-foreground">
+          <code className="ws-t-code shrink-0 text-muted-foreground">
             {rootBase}
           </code>
         ) : null}
@@ -240,7 +240,7 @@ function StackRail({
                     aria-current={active ? "step" : undefined}
                     aria-label={ariaLabel}
                     className={cn(
-                      "flex max-w-[200px] cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-medium leading-[1.35] transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                      "flex max-w-[200px] cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium leading-4 transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                       active
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
@@ -333,7 +333,7 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
           }
         }}
         className={cn(
-          "-mx-1.5 block min-h-[calc(1lh+0.25rem+2px)] flex-1 resize-none rounded-md field-sizing-content border border-transparent bg-transparent px-1.5 py-0.5 text-[18px] font-semibold leading-[1.35] tracking-[-0.01em] text-foreground outline-none transition-colors duration-100 placeholder:text-muted-foreground max-md:pointer-coarse:border-border/50 max-md:pointer-coarse:text-[20px]",
+          "ws-t-h1 -mx-1.5 block min-h-[calc(1lh+0.25rem+2px)] flex-1 resize-none rounded-md field-sizing-content border border-transparent bg-transparent px-1.5 py-0.5 text-foreground outline-none transition-colors duration-100 placeholder:text-muted-foreground max-md:pointer-coarse:border-border/50 max-md:pointer-coarse:text-[20px]",
           "hover:border-border/70 hover:bg-background/40",
           "focus-visible:border-ring/50 focus-visible:bg-background/70 focus-visible:ring-1 focus-visible:ring-ring/30",
           "disabled:cursor-default disabled:hover:border-transparent disabled:hover:bg-transparent",
@@ -355,7 +355,7 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
 
 const PrBodyPreview = memo(function PrBodyPreview({ body }: { body: string }) {
   return (
-    <div className="px-4 py-3 text-[13px] leading-[1.55] text-foreground">
+    <div className="ws-t-body px-4 py-3 text-foreground">
       <ThreadMentionMarkdown content={body} className={CARD_DETAILS_CLASS} />
     </div>
   );
@@ -1084,12 +1084,12 @@ export function PrApprovalForm({
                 </span>
                 <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap">
                   {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-                  <code className="inline min-w-0 truncate font-mono text-[11.5px] text-foreground/85">
+                  <code className="ws-t-code inline min-w-0 truncate text-foreground/85">
                     {currentPr.head}
                   </code>
                   <span className="shrink-0">into</span>
                   {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-                  <code className="inline shrink-0 font-mono text-[11.5px] text-foreground/85">
+                  <code className="ws-t-code inline shrink-0 text-foreground/85">
                     {currentPr.base}
                   </code>
                 </span>
@@ -1223,7 +1223,7 @@ export function PrApprovalForm({
 
         {!inDialog ? (
           <>
-            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[12.5px] leading-[1.4]">
+            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs leading-4">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 {prIconNode("size-3.5")}
                 <span className="font-medium text-foreground [overflow-wrap:anywhere]">
@@ -1248,12 +1248,12 @@ export function PrApprovalForm({
                 </span>
                 <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
                   {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-                  <code className="inline font-mono text-[12px] text-foreground">
+                  <code className="ws-t-code inline text-foreground">
                     {currentPr.head}
                   </code>{" "}
                   into{" "}
                   {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-                  <code className="inline font-mono text-[12px] text-foreground">
+                  <code className="ws-t-code inline text-foreground">
                     {currentPr.base}
                   </code>
                 </span>
@@ -1290,11 +1290,9 @@ export function PrApprovalForm({
             className="mt-1.5 shrink-0 text-xs text-(--ws-failed-text)"
           >
             Base branch{" "}
-            <code className="inline font-mono text-[11.5px]">
-              {currentPr.base}
-            </code>{" "}
-            does not match PR {safeIndex} head{" "}
-            <code className="inline font-mono text-[11.5px]">
+            <code className="ws-t-code inline">{currentPr.base}</code> does not
+            match PR {safeIndex} head{" "}
+            <code className="ws-t-code inline">
               {pullRequests[safeIndex - 1]?.head}
             </code>
             .
@@ -1378,7 +1376,7 @@ export function PrApprovalForm({
                 placeholder="Write the pull request description in Markdown…"
                 onChange={(event) => handleBodyDraft(event.target.value)}
                 className={cn(
-                  "block w-full resize-none bg-transparent px-4 py-3 font-mono text-[12.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
+                  "ws-t-code block w-full resize-none bg-transparent px-4 py-3 text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
                   inDialog ? "h-full min-h-64" : "min-h-40",
                 )}
               />

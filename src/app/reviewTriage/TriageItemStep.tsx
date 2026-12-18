@@ -47,7 +47,7 @@ import {
 } from "./review-triage-state.ts";
 
 const PROSE_CLASS =
-  "text-[13px] leading-[1.55] text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
+  "ws-t-body text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
 
 const LONG_COMMENT_CHARS = 340;
 const LONG_COMMENT_LINES = 5;
@@ -70,8 +70,8 @@ function Definition({ term, children }: { term: string; children: ReactNode }) {
     <KeyValueRow
       label={term}
       className="py-1"
-      labelClassName="text-xs font-medium"
-      valueClassName="text-[13px] leading-[1.5] [overflow-wrap:anywhere]"
+      labelClassName="ws-t-label"
+      valueClassName="ws-t-body [overflow-wrap:anywhere]"
     >
       {children}
     </KeyValueRow>
@@ -238,7 +238,7 @@ const AssessmentColumn = memo(function AssessmentColumn({
           {item.lastUserNote ? (
             <div>
               <SectionHeading variant="title">Your note</SectionHeading>
-              <p className="m-0 mt-2 whitespace-pre-wrap text-[13px] leading-[1.55] text-muted-foreground [overflow-wrap:anywhere]">
+              <p className="ws-t-body m-0 mt-2 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
                 <ThreadMentionText text={item.lastUserNote} />
               </p>
             </div>
@@ -367,12 +367,12 @@ export function TriageItemStep({
     >
       <h3
         id={`ws-triage-item-${item.id}`}
-        className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
+        className="ws-t-h1 m-0 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
         <ThreadMentionText text={item.title} />
       </h3>
       {/* slop-ok: 2 Subtitle leads with severity so the item pane stands alone when the rail collapses */}
-      <p className="m-0 mt-1.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+      <p className="m-0 mt-1.5 text-xs leading-4 text-muted-foreground">
         <span
           className={cn(
             "font-medium",
@@ -390,12 +390,12 @@ export function TriageItemStep({
             {subtitle.fixedUrl ? (
               <UrlLink
                 href={subtitle.fixedUrl}
-                className="font-mono text-[0.923em] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+                className="ws-t-code text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
               >
                 {subtitle.fixedSha}
               </UrlLink>
             ) : (
-              <code className="font-mono text-[0.923em] text-foreground">
+              <code className="ws-t-code inline text-foreground">
                 {subtitle.fixedSha}
               </code>
             )}
@@ -409,7 +409,7 @@ export function TriageItemStep({
       {withdrawn ? (
         <div
           role="status"
-          className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]"
+          className="ws-t-body mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5"
         >
           <span className="text-muted-foreground">
             The agent withdrew this item

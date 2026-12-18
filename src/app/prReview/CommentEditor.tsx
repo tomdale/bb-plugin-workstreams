@@ -121,10 +121,10 @@ export const CommentPreview = memo(function CommentPreview({
   return (
     <div
       data-ws-pr-review-preview=""
-      className="min-w-0 px-3 py-2.5 text-[13px] leading-[1.5] text-foreground"
+      className="ws-t-body min-w-0 px-3 py-2.5 text-foreground"
     >
       {segments.length === 0 ? (
-        <p className="m-0 text-[13px] text-muted-foreground">
+        <p className="ws-t-body m-0 text-muted-foreground">
           The comment is empty.
         </p>
       ) : (
@@ -159,7 +159,7 @@ export const CommentPreview = memo(function CommentPreview({
 });
 
 const GUARD_ROW_CLASS =
-  "mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] leading-[1.45]";
+  "mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs leading-4";
 const GUARD_BUTTON_CLASS = "h-7 bg-background/60 text-xs";
 
 function AnchorGuard({
@@ -224,7 +224,7 @@ function AnchorGuard({
           {head ? (
             <>
               {" "}
-              in <code className="font-mono text-[11.5px]">{head}</code>
+              in <code className="ws-t-code inline">{head}</code>
             </>
           ) : (
             " at the current head"
@@ -258,7 +258,7 @@ function AnchorGuard({
             <>
               {" "}
               in{" "}
-              <code className="font-mono text-[11.5px]">
+              <code className="ws-t-code inline">
                 {shortSha(anchor.changedIn)}
               </code>
             </>
@@ -616,7 +616,7 @@ export function CommentEditor({
                 if (onBodyChange) onBodyChange(node.value);
                 else onChange({ ...comment, body: node.value });
               }}
-              className="block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none field-sizing-content placeholder:text-muted-foreground max-md:pointer-coarse:text-base" // slop-ok: 2 Matches the PR approval card's Markdown body editor
+              className="ws-t-code block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 text-foreground outline-none field-sizing-content placeholder:text-muted-foreground max-md:pointer-coarse:text-base" // slop-ok: 2 Matches the PR approval card's Markdown body editor
             />
           ) : activeView === "edits" ? (
             <PrDiffView
@@ -704,7 +704,7 @@ export function CommentEditor({
       {blank ? (
         <p
           role="status"
-          className="m-0 mt-1.5 text-[12.5px] text-(--ws-needs-input-text)"
+          className="m-0 mt-1.5 text-xs text-(--ws-needs-input-text)"
         >
           Write a comment before approving, or skip this finding.
         </p>

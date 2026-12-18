@@ -54,7 +54,7 @@ export function SplitFilePath({
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 max-w-full items-baseline font-mono text-[12px]",
+        "ws-t-code inline-flex min-w-0 max-w-full items-baseline",
         className,
       )}
     >
@@ -526,7 +526,7 @@ export const ExistingThreads = memo(function ExistingThreads({
         const expanded = open[thread.id] === true;
         const url = thread.url ? safeExternalUrl(thread.url) : null;
         return (
-          <li key={thread.id} className="min-w-0 text-[12.5px] leading-[1.45]">
+          <li key={thread.id} className="min-w-0 text-xs leading-4">
             <button
               type="button"
               aria-expanded={expanded}
@@ -549,7 +549,7 @@ export const ExistingThreads = memo(function ExistingThreads({
               </span>
             </button>
             {expanded ? (
-              <div className="ml-4.5 mt-1 min-w-0 text-[13px] text-foreground">
+              <div className="ws-t-body ml-4.5 mt-1 min-w-0 text-foreground">
                 <ThreadMentionMarkdown content={thread.body} />
                 {url ? (
                   <UrlLink
@@ -665,7 +665,7 @@ export const FindingCode = memo(function FindingCode({
   let body: ReactNode;
   if (!shownCode) {
     body = (
-      <p className="m-0 flex items-center gap-2 px-3 py-3 text-[12.5px] text-muted-foreground">
+      <p className="m-0 flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground">
         {loading ? (
           <>
             <Icon
@@ -728,7 +728,7 @@ export const FindingCode = memo(function FindingCode({
     );
   } else {
     body = (
-      <p className="m-0 flex flex-wrap items-center gap-2 px-3 py-3 text-[12.5px] text-muted-foreground">
+      <p className="m-0 flex flex-wrap items-center gap-2 px-3 py-3 text-xs text-muted-foreground">
         <span>
           {shownCode.error ?? "This file has no contents at the reviewed head."}
         </span>

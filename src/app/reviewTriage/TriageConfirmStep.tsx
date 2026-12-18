@@ -38,7 +38,7 @@ export interface TriageConfirmStepProps {
 function ItemLocationLine({ item }: { item: ReviewTriageStoredItem }) {
   if (!item.location) return null;
   return (
-    <span className="font-mono text-[11.5px] text-muted-foreground [overflow-wrap:anywhere]">
+    <span className="ws-t-code text-muted-foreground [overflow-wrap:anywhere]">
       {item.location.path}
       {item.location.line !== undefined ? `:${item.location.line}` : ""}
     </span>
@@ -81,19 +81,16 @@ export function TriageConfirmStep({
       className="min-w-0 max-w-3xl space-y-5"
     >
       <div>
-        <h3
-          id="ws-triage-confirm"
-          className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground"
-        >
+        <h3 id="ws-triage-confirm" className="ws-t-h1 m-0 text-foreground">
           {counts.discuss > 0 ? "Send discussion notes" : "Confirm decisions"}
         </h3>
         {session.summary ? (
-          <p className="m-0 mt-1 text-[13px] leading-[1.5] text-muted-foreground">
+          <p className="ws-t-body m-0 mt-1 text-muted-foreground">
             <ThreadMentionText text={session.summary} />
           </p>
         ) : null}
         {counts.undecided > 0 && firstUndecided ? (
-          <p className="m-0 mt-1.5 flex flex-wrap items-center gap-x-1 text-[13px] text-(--ws-needs-input-text)">
+          <p className="ws-t-body m-0 mt-1.5 flex flex-wrap items-center gap-x-1 text-(--ws-needs-input-text)">
             {plural(counts.undecided, "item")} still undecided and will be
             skipped.{" "}
             <TextButton onClick={() => onJump(firstUndecided)}>
@@ -102,7 +99,7 @@ export function TriageConfirmStep({
           </p>
         ) : null}
         {counts.discuss > 0 ? (
-          <p className="m-0 mt-1.5 text-[13px] text-(--ws-needs-input-text)">
+          <p className="ws-t-body m-0 mt-1.5 text-(--ws-needs-input-text)">
             {plural(counts.discuss, "item")}{" "}
             {counts.discuss === 1 ? "has" : "have"} a note for the agent.
             Sending notes pauses GitHub posts and code changes while keeping
@@ -110,7 +107,7 @@ export function TriageConfirmStep({
           </p>
         ) : null}
         {session.submissionError ? (
-          <InlineError className="mt-1.5 whitespace-pre-wrap text-[13px] [overflow-wrap:anywhere]">
+          <InlineError className="ws-t-body mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
             GitHub rejected a previous call: {session.submissionError}
           </InlineError>
         ) : null}

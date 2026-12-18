@@ -58,7 +58,7 @@ import {
 import { hostProvides } from "../hostRuntime.ts";
 
 const PROSE_CLASS =
-  "text-[13px] leading-[1.5] text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
+  "ws-t-body text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
 
 const OUTCOME: Record<PrReviewVerifierOutcome, string> = {
   confirmed: "Confirmed",
@@ -151,7 +151,7 @@ function NoteDrawer({
         onFeedback(next);
       }}
       onKeyDown={onKeyDown}
-      textareaClassName="text-[13.5px]"
+      textareaClassName="ws-t-body"
       header={
         <>
           <span className="font-medium text-muted-foreground">
@@ -253,7 +253,7 @@ function TraceStep({
         {linked ? (
           <span className="mt-0.5 block min-w-0 text-xs text-muted-foreground">
             {stepPath !== path ? (
-              <code className="inline font-mono text-[11.5px] [overflow-wrap:anywhere]">
+              <code className="ws-t-code inline [overflow-wrap:anywhere]">
                 {stepPath}:{step.line}
               </code>
             ) : (
@@ -271,8 +271,8 @@ function Definition({ term, children }: { term: string; children: ReactNode }) {
     <KeyValueRow
       label={term}
       className="py-1"
-      labelClassName="text-[12.5px] font-medium"
-      valueClassName="text-[13px] leading-[1.5] [overflow-wrap:anywhere]"
+      labelClassName="ws-t-label"
+      valueClassName="ws-t-body [overflow-wrap:anywhere]"
     >
       {children}
     </KeyValueRow>
@@ -350,7 +350,7 @@ const FindingNarrative = memo(function FindingNarrative({
         <KeyValueList divided={false} className="mt-2.5">
           <Definition term="Evidence">
             {verification.command ? (
-              <code className="block font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+              <code className="ws-t-code block text-foreground [overflow-wrap:anywhere]">
                 {verification.command}
               </code>
             ) : null}
@@ -398,7 +398,7 @@ const FindingNarrative = memo(function FindingNarrative({
           {finding.lastUserNote ? (
             <div>
               <SectionHeading variant="title">Your note</SectionHeading>
-              <p className="m-0 mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
+              <p className="ws-t-body m-0 mt-0.5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
                 <ThreadMentionText text={finding.lastUserNote} />
               </p>
             </div>
@@ -411,7 +411,7 @@ const FindingNarrative = memo(function FindingNarrative({
           </div>
           {finding.previousBody !== undefined &&
           finding.previousBody !== finding.comment.body ? (
-            <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
+            <p className="m-0 text-xs text-(--ws-needs-input-text)">
               Revised the comment.
             </p>
           ) : null}
@@ -514,11 +514,11 @@ export function FindingStep({
     >
       <h3
         id={`ws-pr-review-finding-${finding.id}`}
-        className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
+        className="ws-t-h1 m-0 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
         <ThreadMentionText text={finding.title} />
       </h3>
-      <p className="m-0 mt-1.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+      <p className="m-0 mt-1.5 text-xs leading-4 text-muted-foreground">
         <span
           className={cn(
             "font-medium",
@@ -536,7 +536,7 @@ export function FindingStep({
             {disposition.sha ? (
               <>
                 {" "}
-                <code className="inline font-mono text-[11.5px] text-foreground">
+                <code className="ws-t-code inline text-foreground">
                   {disposition.sha}
                 </code>
                 .
@@ -548,7 +548,7 @@ export function FindingStep({
           <>
             {" "}
             In{" "}
-            <code className="inline font-mono text-[11.5px] text-foreground">
+            <code className="ws-t-code inline text-foreground">
               {orientation.symbol}
             </code>
             .
@@ -559,7 +559,7 @@ export function FindingStep({
       {withdrawn ? (
         <div
           role="status"
-          className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]"
+          className="ws-t-body mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5"
         >
           <span className="text-muted-foreground">
             The agent withdrew this finding
@@ -586,7 +586,8 @@ export function FindingStep({
 
       <div
         className={cn(
-          "mt-3 max-w-[var(--ws-measure-prose)] text-[13.5px] leading-[1.55] text-foreground/90 max-md:pointer-coarse:text-sm [text-wrap:pretty]",
+          "mt-3 max-w-[var(--ws-measure-prose)] text-foreground/90",
+          PROSE_CLASS,
         )}
       >
         <InlineMarkdown content={orientation.context} />
