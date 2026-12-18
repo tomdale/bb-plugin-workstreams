@@ -374,19 +374,24 @@ describe.skipIf(browserUnavailable)(
         });
         slot.lifecycle.unmount();
 
-        // Sidebar headers: plain and grouped workstream names both use
-        // semibold at 13px on a 1.2 line.
+        // Sidebar headers: plain and grouped workstream names use semibold
+        // (600) while the group prefix steps down to medium (500), all at 13px
+        // on a 1.2 line.
         expect(type.headerPlain).toMatchObject({
           size: "13px",
           weight: "600",
           line: "15.6px",
         });
-        for (const part of [type.headerOwner, type.headerArea])
-          expect(part).toMatchObject({
-            size: "13px",
-            weight: "600",
-            line: "15.6px",
-          });
+        expect(type.headerOwner).toMatchObject({
+          size: "13px",
+          weight: "500",
+          line: "15.6px",
+        });
+        expect(type.headerArea).toMatchObject({
+          size: "13px",
+          weight: "600",
+          line: "15.6px",
+        });
         // Archived groups keep their smaller 12px semibold names.
         expect(type.archivedPlain).toMatchObject({
           size: "12px",
