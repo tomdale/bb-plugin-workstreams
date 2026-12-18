@@ -71,6 +71,7 @@ export function DebugPromptDialog({
   onPaste,
   composerAttachments,
   composerFooter,
+  composerOptions,
   error,
   footerNote,
   submittingMode,
@@ -103,6 +104,8 @@ export function DebugPromptDialog({
   composerAttachments?: ReactNode;
   /** Toolbar row at the bottom of the composer box. */
   composerFooter?: ReactNode;
+  /** Optional controls rendered below the composer box, above the footer note. */
+  composerOptions?: ReactNode;
   /** Replaces `footerNote` with an error when present. */
   error?: string | null;
   footerNote?: ReactNode;
@@ -222,6 +225,8 @@ export function DebugPromptDialog({
               ) : undefined
             }
           />
+
+          {composerOptions}
 
           {error ? (
             <InlineError>{error}</InlineError>

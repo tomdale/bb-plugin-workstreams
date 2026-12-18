@@ -420,6 +420,9 @@ describe("Debug feedback thread action & command bridge", () => {
       await screen.findByRole("heading", { name: "Workstreams feedback" }),
     ).toBeTruthy();
     expect(
+      screen.queryByRole("checkbox", { name: "Include thread context" }),
+    ).toBeNull();
+    expect(
       screen.getByText(/Includes current view info, recent traces/),
     ).toBeTruthy();
 
@@ -677,6 +680,7 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
     );
     expect(call?.input).toEqual({
       threadId: "thr_99",
+      includeThreadContext: true,
       message: "Recap card overlaps the reply block",
       screenshots: [
         {
@@ -1015,6 +1019,110 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
         ),
       ).toBeNull(),
     );
+    secondMount.unmount();
+  });
+
+  it("includes thread context by default and omits thread details when unchecked, persisting the toggle across reloads", async () => {
+    const firstMount = renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange: vi.fn(),
+      },
+      {
+        settings: {},
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+        } as never,
+      },
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Include thread context",
+    });
+    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/About thr_99/)).toBeTruthy();
+    expect(
+      screen.getByText(/Includes thread state, recent traces/),
+    ).toBeTruthy();
+
+    fireEvent.click(checkbox);
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("General feedback")).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Omits thread context; includes viewport and Workstreams settings/,
+      ),
+    ).toBeTruthy();
+
+    const textarea = screen.getByRole("textbox", {
+      name: "Feedback or question",
+    });
+    fireEvent.change(textarea, {
+      target: { value: "General UX suggestion" },
+    });
+
+    await waitFor(() =>
+      expect(
+        window.sessionStorage.getItem(
+          `ws-feedback-draft:${baseRequest.threadId}`,
+        ),
+      ).toContain('"includeThreadContext":false'),
+    );
+
+    // Simulate reload: unchecked preference and draft text restore cleanly.
+    firstMount.unmount();
+
+    const onOpenChange = vi.fn();
+    const secondMount = renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange,
+      },
+      {
+        settings: {},
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+          debugFeedback: () => ({
+            threadId: "thr_feedback_no_ctx",
+            projectId: "proj_ws_plugin",
+            workstreamId: "ws_plugin",
+          }),
+        } as never,
+      },
+    );
+
+    const restoredCheckbox = await screen.findByRole("checkbox", {
+      name: "Include thread context",
+    });
+    expect(restoredCheckbox.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
+    await waitFor(() =>
+      expect(
+        secondMount.inspection.rpcCalls.some(
+          (c) => c.method === "debugFeedback",
+        ),
+      ).toBe(true),
+    );
+
+    const call = secondMount.inspection.rpcCalls.find(
+      (c) => c.method === "debugFeedback",
+    );
+    expect(call?.input).toEqual({
+      threadId: null,
+      includeThreadContext: false,
+      message: "General UX suggestion",
+      screenshots: [],
+      clientContext: {
+        viewport: { width: 1280, height: 800, devicePixelRatio: 2 },
+        theme: "dark",
+      },
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
     secondMount.unmount();
   });
 });

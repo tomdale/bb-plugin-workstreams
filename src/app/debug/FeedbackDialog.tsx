@@ -10,7 +10,14 @@
  * user on the current screen), Shift+Return inserts a newline, and
  * Cmd/Ctrl+Return submits and switches to the new thread.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   experimental_matchesShortcutKey,
   experimental_useCommandShortcut,
@@ -20,8 +27,12 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
-import type { FeedbackScreenshot } from "../../domain/debug-feedback.ts";
+import {
+  omitThreadClientContext,
+  type FeedbackScreenshot,
+} from "../../domain/debug-feedback.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { hostProvides } from "../hostRuntime.ts";
 import { ActionButton } from "../primitives/index.ts";
@@ -70,6 +81,7 @@ type PersistedScreenshot = {
 type PersistedFeedbackDraft = {
   readonly message: string;
   readonly screenshots?: readonly PersistedScreenshot[];
+  readonly includeThreadContext?: boolean;
 };
 
 function feedbackDraftKey(threadId: string | null): string {
@@ -119,6 +131,10 @@ function readFeedbackDraft(
       return null;
     const record = parsed as Record<string, unknown>;
     const message = typeof record.message === "string" ? record.message : "";
+    const includeThreadContext =
+      typeof record.includeThreadContext === "boolean"
+        ? record.includeThreadContext
+        : undefined;
     const rawShots = Array.isArray(record.screenshots)
       ? record.screenshots
       : [];
@@ -147,10 +163,12 @@ function readFeedbackDraft(
         kind: shot.kind,
       });
     }
-    if (!message && screenshots.length === 0) return null;
+    if (!message && screenshots.length === 0 && includeThreadContext !== false)
+      return null;
     return {
       message,
       ...(screenshots.length > 0 ? { screenshots } : {}),
+      ...(includeThreadContext !== undefined ? { includeThreadContext } : {}),
     };
   } catch {
     return null;
@@ -164,8 +182,9 @@ function writeFeedbackDraft(
   const key = feedbackDraftKey(threadId);
   const hasMessage = draft.message.length > 0;
   const hasShots = (draft.screenshots?.length ?? 0) > 0;
+  const hasContextOptOut = draft.includeThreadContext === false;
   try {
-    if (!hasMessage && !hasShots) {
+    if (!hasMessage && !hasShots && !hasContextOptOut) {
       sessionStorage.removeItem(key);
       return;
     }
@@ -173,8 +192,14 @@ function writeFeedbackDraft(
   } catch {
     // QuotaExceededError on screenshots: fall back to preserving the text draft.
     try {
-      if (hasMessage) {
-        sessionStorage.setItem(key, JSON.stringify({ message: draft.message }));
+      if (hasMessage || hasContextOptOut) {
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({
+            message: draft.message,
+            ...(hasContextOptOut ? { includeThreadContext: false } : {}),
+          }),
+        );
       } else {
         sessionStorage.removeItem(key);
       }
@@ -269,13 +294,21 @@ export function FeedbackDialog({
   const thread = useSidebarThread(request?.threadId ?? "");
 
   const threadId = request?.threadId ?? null;
+  const hasThreadContext = Boolean(threadId);
   const draftScope = request ? (request.threadId ?? "app") : null;
+  const includeContextId = useId();
   const [wasOpen, setWasOpen] = useState(open);
   const [message, setMessage] = useState(() =>
     open && request ? (readFeedbackDraft(threadId)?.message ?? "") : "",
   );
   const [screenshots, setScreenshots] = useState<LocalScreenshot[]>(() =>
     open && request ? restoreScreenshots(readFeedbackDraft(threadId)) : [],
+  );
+  const [includeThreadContext, setIncludeThreadContext] = useState<boolean>(
+    () =>
+      open && request
+        ? (readFeedbackDraft(threadId)?.includeThreadContext ?? true)
+        : true,
   );
   const [activeDraftScope, setActiveDraftScope] = useState<string | null>(() =>
     open ? draftScope : null,
@@ -301,10 +334,12 @@ export function FeedbackDialog({
         const saved = readFeedbackDraft(threadId);
         setMessage(saved?.message ?? "");
         setScreenshots(restoreScreenshots(saved));
+        setIncludeThreadContext(saved?.includeThreadContext ?? true);
         setActiveDraftScope(draftScope);
       } else {
         setMessage("");
         setScreenshots([]);
+        setIncludeThreadContext(true);
         setActiveDraftScope(null);
       }
     }
@@ -362,14 +397,19 @@ export function FeedbackDialog({
   // closing the dialog to inspect the screen do not lose unsent feedback.
   useEffect(() => {
     if (!open || !draftScope || activeDraftScope !== draftScope) return;
+    const contextDraft =
+      hasThreadContext && !includeThreadContext
+        ? { includeThreadContext: false }
+        : {};
     if (screenshots.length === 0) {
-      writeFeedbackDraft(threadId, { message });
+      writeFeedbackDraft(threadId, { message, ...contextDraft });
       return;
     }
     // Synchronously preserve the text first, then upgrade with screenshots if they fit.
     const existing = readFeedbackDraft(threadId);
     writeFeedbackDraft(threadId, {
       message,
+      ...contextDraft,
       ...(existing?.screenshots ? { screenshots: existing.screenshots } : {}),
     });
     const generation = draftGenerationRef.current;
@@ -396,6 +436,7 @@ export function FeedbackDialog({
       if (!cancelled && draftGenerationRef.current === generation) {
         writeFeedbackDraft(threadId, {
           message,
+          ...contextDraft,
           ...(persisted.length > 0 ? { screenshots: persisted } : {}),
         });
       }
@@ -403,7 +444,16 @@ export function FeedbackDialog({
     return () => {
       cancelled = true;
     };
-  }, [activeDraftScope, draftScope, message, open, screenshots, threadId]);
+  }, [
+    activeDraftScope,
+    draftScope,
+    hasThreadContext,
+    includeThreadContext,
+    message,
+    open,
+    screenshots,
+    threadId,
+  ]);
 
   const clearDraft = useCallback(
     (clearStorage = true) => {
@@ -415,6 +465,7 @@ export function FeedbackDialog({
       revokeAll(screenshotsRef.current);
       setScreenshots([]);
       setMessage("");
+      setIncludeThreadContext(true);
       setPreviewId(null);
       setError(null);
     },
@@ -552,11 +603,18 @@ export function FeedbackDialog({
           }),
         );
 
+        const sendThreadContext = hasThreadContext && includeThreadContext;
         const { threadId: createdThreadId } = await rpc.call("debugFeedback", {
-          threadId: request.threadId,
+          threadId: sendThreadContext ? request.threadId : null,
+          ...(hasThreadContext
+            ? { includeThreadContext: sendThreadContext }
+            : {}),
           message: message.trim(),
           screenshots: uploadedShots,
-          clientContext: request.clientContext,
+          clientContext:
+            hasThreadContext && !sendThreadContext
+              ? omitThreadClientContext(request.clientContext)
+              : request.clientContext,
         });
 
         clearDraft();
@@ -587,6 +645,8 @@ export function FeedbackDialog({
     [
       capturing,
       clearDraft,
+      hasThreadContext,
+      includeThreadContext,
       message,
       navigate,
       onOpenChange,
@@ -660,8 +720,10 @@ export function FeedbackDialog({
         ? `${target.projectName} (new worktree)`
         : null;
   const threadLabel = thread?.title || request?.threadId || "";
-  const subtitle = threadLabel
-    ? `About ${threadLabel}`
+  const subtitle = hasThreadContext
+    ? includeThreadContext
+      ? `About ${threadLabel}`
+      : "General feedback"
     : request?.clientContext.pathname
       ? `From ${request.clientContext.pathname}`
       : null;
@@ -813,11 +875,33 @@ export function FeedbackDialog({
             </span>
           </div>
         }
+        composerOptions={
+          hasThreadContext ? (
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={includeContextId}
+                checked={includeThreadContext}
+                disabled={submitting}
+                onCheckedChange={(checked) =>
+                  setIncludeThreadContext(checked === true)
+                }
+              />
+              <label
+                htmlFor={includeContextId}
+                className="cursor-pointer text-xs text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+              >
+                Include thread context
+              </label>
+            </div>
+          ) : null
+        }
         error={target?.error ?? error}
         footerNote={
           <>
-            {request?.threadId
-              ? "Includes thread state, recent traces, and workstream info."
+            {hasThreadContext
+              ? includeThreadContext
+                ? "Includes thread state, recent traces, and workstream info."
+                : "Omits thread context; includes viewport and Workstreams settings."
               : "Includes current view info, recent traces, and Workstreams settings."}
             {destinationLabel
               ? ` Starts a background thread in ${destinationLabel}.`

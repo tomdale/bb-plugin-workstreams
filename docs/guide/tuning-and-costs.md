@@ -158,9 +158,10 @@ strangely, misses an enhanced response, or behaves unexpectedly:
    background thread (or `Cmd/Ctrl+Enter` to start and switch to it).
    Workstreams creates the thread in a fresh git worktree of your debug project
    whose first message includes your note, screenshot, diagnostic context
-   (thread metadata, analysis, recap, linked PRs when on a thread, or the
-   current route and visible surfaces elsewhere), recent Activity, and trace
-   IDs.
+   (thread metadata, analysis, recap, linked PRs, recent Activity, and trace IDs
+   when on a thread unless you uncheck **Include thread context**, or the
+   current route, visible surfaces, recent Activity, and trace IDs elsewhere),
+   and Workstreams settings.
 5. **Inspect specialized debug tabs on the Workstreams page:**
    - **Traces:** Activity filtered to recorded model calls, with kind and
      **Failures only** filters, total cost, and **Delete model traces…** (leaves

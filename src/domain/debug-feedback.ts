@@ -104,6 +104,7 @@ export type FeedbackDiagnosticSnapshot = {
   readonly capturedAt: number;
   readonly pluginVersion: string;
   readonly thread: FeedbackThreadSummary | null;
+  readonly threadContextOmitted?: boolean;
   readonly assignment: WorkstreamAssignment | null;
   readonly workstreamPath: string | null;
   readonly sectionId: string | null;
@@ -122,6 +123,28 @@ export type FeedbackDiagnosticSnapshot = {
   readonly client: FeedbackClientContext | null;
   readonly screenshots: readonly FeedbackScreenshot[];
 };
+
+/**
+ * Strips thread-identifying client fields (`pathname` and `visibleSurfaces`)
+ * when the user opts out of including current thread context, keeping generic
+ * display details (viewport, theme, compact/coarse hints).
+ */
+export function omitThreadClientContext(
+  client: FeedbackClientContext | null | undefined,
+): FeedbackClientContext | null {
+  if (!client) return null;
+  const stripped: FeedbackClientContext = {
+    ...(client.viewport !== undefined ? { viewport: client.viewport } : {}),
+    ...(client.theme !== undefined ? { theme: client.theme } : {}),
+    ...(client.compactViewport !== undefined
+      ? { compactViewport: client.compactViewport }
+      : {}),
+    ...(client.pointerCoarse !== undefined
+      ? { pointerCoarse: client.pointerCoarse }
+      : {}),
+  };
+  return Object.keys(stripped).length > 0 ? stripped : null;
+}
 
 const PREFIX = "Feedback: ";
 const TITLE_MAX = 88;
@@ -241,7 +264,11 @@ export function debugFeedbackMessage(
     );
   } else {
     lines.push("", "### Source view");
-    lines.push("- Thread: none (invoked away from a thread)");
+    lines.push(
+      snapshot.threadContextOmitted
+        ? "- Thread context: omitted"
+        : "- Thread: none (invoked away from a thread)",
+    );
     lines.push(
       `- Captured: ${formatTimestamp(snapshot.capturedAt)} · plugin v${snapshot.pluginVersion}`,
     );

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   debugFeedbackMessage,
   debugFeedbackTitle,
+  omitThreadClientContext,
   type FeedbackDiagnosticSnapshot,
 } from "../../src/domain/debug-feedback.ts";
 
@@ -284,5 +285,60 @@ describe("debugFeedbackMessage", () => {
     expect(body).not.toContain("### Workstreams state");
     expect(body).not.toContain("bb workstreams thread show");
     expect(body).toContain("`bb workstreams log --limit 20`");
+  });
+
+  it("formats feedback when thread context is omitted by the user", () => {
+    const strippedClient = omitThreadClientContext({
+      pathname: "/threads/thr_abc123",
+      viewport: { width: 1440, height: 900, devicePixelRatio: 2 },
+      theme: "dark",
+      compactViewport: false,
+      pointerCoarse: false,
+      visibleSurfaces: ["sticky-goal-header", "recap-card"],
+    });
+    expect(strippedClient).toEqual({
+      viewport: { width: 1440, height: 900, devicePixelRatio: 2 },
+      theme: "dark",
+      compactViewport: false,
+      pointerCoarse: false,
+    });
+    expect(
+      omitThreadClientContext({
+        pathname: "/threads/thr_abc123",
+        visibleSurfaces: ["recap-card"],
+      }),
+    ).toBeNull();
+    expect(omitThreadClientContext(null)).toBeNull();
+
+    const body = debugFeedbackMessage(
+      "Add a toggle to omit thread context",
+      snapshot({
+        thread: null,
+        threadContextOmitted: true,
+        assignment: null,
+        workstreamPath: null,
+        sectionId: null,
+        analysis: null,
+        recap: null,
+        pullRequests: [],
+        watches: [],
+        recentEntries: [],
+        recentTraces: [],
+        client: strippedClient,
+      }),
+    );
+
+    expect(body).toContain("### Source view");
+    expect(body).toContain("- Thread context: omitted");
+    expect(body).toContain("- Client UI: viewport 1440×900 @2x · dark theme");
+    expect(body).not.toContain("invoked away from a thread");
+    expect(body).not.toContain("### Source thread");
+    expect(body).not.toContain("### Workstreams state");
+    expect(body).not.toContain("### Recent Workstreams activity");
+    expect(body).not.toContain("### Recent model traces");
+    expect(body).not.toContain("thr_abc123");
+    expect(body).not.toContain("Visible Workstreams surfaces");
+    expect(body).not.toContain("bb workstreams thread show");
+    expect(body).toContain("### Relevant settings");
   });
 });

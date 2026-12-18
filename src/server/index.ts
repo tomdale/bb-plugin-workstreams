@@ -42,6 +42,7 @@ import { ComposedDrafts, type ComposedIdentity } from "./composed-drafts.ts";
 import {
   debugFeedbackMessage,
   debugFeedbackTitle,
+  omitThreadClientContext,
   type FeedbackDiagnosticSnapshot,
   type FeedbackScreenshot,
 } from "../domain/debug-feedback.ts";
@@ -3784,12 +3785,19 @@ export default async function plugin(bb: BbPluginApi) {
         };
       }
     },
-    debugFeedback: ({ threadId, message, screenshots, clientContext }) =>
+    debugFeedback: ({
+      threadId,
+      includeThreadContext,
+      message,
+      screenshots,
+      clientContext,
+    }) =>
       userFacing(async () => {
         const project = await resolveDebugProject();
         const targetWorkstream = resolveDebugWorkstream(project.id);
         const allWorkstreams = workstreamStore.list();
-        const sourceThreadId = threadId ?? null;
+        const threadContextOmitted = includeThreadContext === false;
+        const sourceThreadId = threadContextOmitted ? null : (threadId ?? null);
         const liveThread = sourceThreadId
           ? await bb.sdk.threads
               .get({ threadId: sourceThreadId })
@@ -3855,27 +3863,31 @@ export default async function plugin(bb: BbPluginApi) {
             pendingInteractions.push("Native BB interaction pending");
           }
         }
-        const recentEntries = journal
-          .list({
-            ...(sourceThreadId ? { threadId: sourceThreadId } : {}),
-            external: true,
-            limit: 8,
-          })
-          .map((entry) => ({
-            id: entry.id,
-            at: entry.at,
-            action: entry.action,
-            source: entry.source,
-            status: entry.status,
-            rationale: entry.rationale,
-            detail: entry.detail ?? null,
-          }));
-        const recentTraces = traces.list({
-          ...(sourceThreadId
-            ? { link: { kind: "thread", ref: sourceThreadId } }
-            : {}),
-          limit: 10,
-        });
+        const recentEntries = threadContextOmitted
+          ? []
+          : journal
+              .list({
+                ...(sourceThreadId ? { threadId: sourceThreadId } : {}),
+                external: true,
+                limit: 8,
+              })
+              .map((entry) => ({
+                id: entry.id,
+                at: entry.at,
+                action: entry.action,
+                source: entry.source,
+                status: entry.status,
+                rationale: entry.rationale,
+                detail: entry.detail ?? null,
+              }));
+        const recentTraces = threadContextOmitted
+          ? []
+          : traces.list({
+              ...(sourceThreadId
+                ? { link: { kind: "thread", ref: sourceThreadId } }
+                : {}),
+              limit: 10,
+            });
         const prefs = currentPrefs();
         const recapPrefs = loadRecapPrefs(db);
         const prefsSummary = [
@@ -3905,6 +3917,7 @@ export default async function plugin(bb: BbPluginApi) {
         const snapshot: FeedbackDiagnosticSnapshot = {
           capturedAt: Date.now(),
           pluginVersion,
+          ...(threadContextOmitted ? { threadContextOmitted: true } : {}),
           thread: sourceThreadId
             ? {
                 id: sourceThreadId,
@@ -3956,7 +3969,9 @@ export default async function plugin(bb: BbPluginApi) {
           recentEntries,
           recentTraces,
           prefsSummary,
-          client: clientContext ?? null,
+          client: threadContextOmitted
+            ? omitThreadClientContext(clientContext)
+            : (clientContext ?? null),
           screenshots: shots,
         };
 

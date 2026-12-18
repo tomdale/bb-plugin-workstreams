@@ -255,6 +255,87 @@ describe("debug feedback RPCs", () => {
     expect(text).not.toContain("@thread:null");
   });
 
+  it("omits source thread context, thread route, activity, and traces when includeThreadContext is false", async () => {
+    const { w, rpc } = await setup({
+      prefs: {
+        advanced: { debugProjectId: "proj_other" },
+      },
+    });
+
+    const source = w.addThread("thr_private", {
+      title: "Secret customer launch plan",
+      projectId: "proj_1",
+    });
+
+    const res = await rpc<{
+      threadId: string;
+      projectId: string;
+      workstreamId: string | null;
+    }>("debugFeedback", {
+      threadId: source.id,
+      includeThreadContext: false,
+      message: "Feedback dialog should support omitting thread context",
+      screenshots: [
+        {
+          path: ".bb/attachments/proj_other/clip.png",
+          name: "clip.png",
+          width: 640,
+          height: 400,
+          kind: "clip",
+          sourceProjectId: "proj_other",
+        },
+      ],
+      clientContext: {
+        pathname: "/threads/thr_private",
+        viewport: { width: 1440, height: 900, devicePixelRatio: 2 },
+        theme: "dark",
+        visibleSurfaces: ["sticky-goal-header", "recap-card"],
+      },
+    });
+
+    expect(res.threadId).toBe("spawn1");
+    const spawned = w.spawned[0]!;
+    expect(spawned).toMatchObject({
+      projectId: "proj_other",
+      title: "Feedback: Feedback dialog should support omitting thread context",
+    });
+    const input = spawned.input as { type: string; text?: string }[];
+    const text = input[0]?.text ?? "";
+    expect(text).toContain(
+      "Feedback dialog should support omitting thread context",
+    );
+    expect(text).toContain("- Thread context: omitted");
+    expect(text).toContain("viewport 1440×900 @2x · dark theme");
+    expect(text).toContain("clip.png (window clip, 640×400)");
+    expect(text).toContain("### Relevant settings");
+    expect(text).not.toContain("thr_private");
+    expect(text).not.toContain("Secret customer launch plan");
+    expect(text).not.toContain("### Source thread");
+    expect(text).not.toContain("### Workstreams state");
+    expect(text).not.toContain("### Recent Workstreams activity");
+    expect(text).not.toContain("### Recent model traces");
+    expect(text).not.toContain("Visible Workstreams surfaces");
+    expect(text).not.toContain("bb workstreams thread show");
+
+    // Screenshot-only feedback with thread context omitted does not leak thread title into the title.
+    await rpc("debugFeedback", {
+      threadId: source.id,
+      includeThreadContext: false,
+      message: "   ",
+      screenshots: [
+        {
+          path: ".bb/attachments/proj_other/clip.png",
+          name: "clip.png",
+          kind: "clip",
+          sourceProjectId: "proj_other",
+        },
+      ],
+    });
+    expect(w.spawned[1]).toMatchObject({
+      title: "Feedback: Workstreams issue",
+    });
+  });
+
   it("returns null instead of falling back to an unrelated leaf when the configured or project-linked workstream is a group", async () => {
     const pluginProject = {
       id: "proj_ws_plugin",

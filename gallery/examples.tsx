@@ -1,5 +1,6 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import {
   Select,
@@ -227,6 +228,7 @@ function IdentityExample() {
 }
 
 const controlsSource = `import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../components/ui/select";
 
@@ -238,6 +240,10 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from ".
     <SelectItem value="full">Full</SelectItem>
   </SelectContent>
 </Select>
+<div className="flex items-center gap-2">
+  <Checkbox id="include-context" checked={includeContext} onCheckedChange={(next) => setIncludeContext(next === true)} />
+  <label htmlFor="include-context" className="text-xs text-foreground">Include thread context</label>
+</div>
 <Button onClick={preview}>Preview</Button>
 <Button variant="outline" onClick={reset}>Reset</Button>
 <Button variant="ghost" onClick={discard}>Discard</Button>
@@ -246,6 +252,8 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from ".
 function ControlsExample() {
   const [name, setName] = useState("Release summary");
   const [density, setDensity] = useState<"compact" | "full">("compact");
+  const [includeContext, setIncludeContext] = useState(true);
+  const checkboxId = useId();
   const [log, setLog] = useState<string[]>([]);
   const record = (message: string) =>
     setLog((items) => [message, ...items].slice(0, 5));
@@ -255,9 +263,10 @@ function ControlsExample() {
         <Stage
           size="lg"
           align="center"
-          label="Buttons, input, and select"
+          label="Buttons, input, select, and checkbox"
           sources={[
             "components/ui/button.tsx",
+            "components/ui/checkbox.tsx",
             "components/ui/input.tsx",
             "components/ui/select.tsx",
           ]}
@@ -284,6 +293,27 @@ function ControlsExample() {
                 <SelectItem value="full">Full</SelectItem>
               </SelectContent>
             </Select>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={checkboxId}
+                checked={includeContext}
+                onCheckedChange={(next) => {
+                  const checked = next === true;
+                  setIncludeContext(checked);
+                  record(
+                    checked
+                      ? "Thread context enabled"
+                      : "Thread context disabled",
+                  );
+                }}
+              />
+              <label
+                htmlFor={checkboxId}
+                className="cursor-pointer text-xs text-foreground select-none"
+              >
+                Include thread context
+              </label>
+            </div>
             <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
@@ -298,6 +328,7 @@ function ControlsExample() {
                 onClick={() => {
                   setName("Release summary");
                   setDensity("compact");
+                  setIncludeContext(true);
                   record("Controls reset");
                 }}
               >
@@ -384,6 +415,45 @@ function ControlsExample() {
         </Stage>
       </Section>
 
+      <Section title="Checkboxes">
+        <Stage>
+          <Variants minWidth="10rem">
+            <Variant label="Checked">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  aria-label="Checked checkbox"
+                  checked
+                  onCheckedChange={() => undefined}
+                />
+                <span className="text-xs text-foreground">
+                  Include thread context
+                </span>
+              </div>
+            </Variant>
+            <Variant label="Unchecked">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  aria-label="Unchecked checkbox"
+                  checked={false}
+                  onCheckedChange={() => undefined}
+                />
+                <span className="text-xs text-foreground">
+                  Include thread context
+                </span>
+              </div>
+            </Variant>
+            <Variant label="Disabled">
+              <div className="flex items-center gap-2">
+                <Checkbox aria-label="Disabled checkbox" checked disabled />
+                <span className="text-xs text-muted-foreground">
+                  Include thread context
+                </span>
+              </div>
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+
       <Section title="Selects">
         <Stage>
           <Variants minWidth="12rem">
@@ -458,7 +528,7 @@ export const examples: GalleryExample[] = [
     id: "bb-controls",
     title: "BB controls",
     group: "Components",
-    description: "Buttons, input, and select.",
+    description: "Buttons, input, select, and checkbox.",
     render: () => <ControlsExample />,
   },
 ];

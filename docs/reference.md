@@ -2455,12 +2455,14 @@ What the UI shows:
   worktree of the **debug threads project** (defaulting to
   `bb-plugin-workstreams`) assigned to the **debug threads workstream**;
   background submissions leave you on the current screen with a toast button to
-  open the new one. When invoked from a thread, the opening message includes
-  your text along with the source thread's BB state, workstream assignment,
-  latest analysis and recap, linked pull requests, recent activity, recent model
-  trace IDs, and client viewport details; when invoked away from a thread, it
-  includes the active route, visible surfaces, recent activity and traces, and
-  Workstreams settings.
+  open the new one. When you open the dialog from a thread, the **Include thread
+  context** checkbox is checked by default and adds the source thread's BB
+  state, workstream assignment, latest analysis and recap, linked pull requests,
+  recent activity, recent model trace IDs, and client viewport details to the
+  opening message; uncheck it to omit thread context and send only your note,
+  screenshots, viewport info, and Workstreams settings. When you open the dialog
+  away from a thread, it includes the active route, visible surfaces, recent
+  activity and traces, and Workstreams settings.
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.
