@@ -13,9 +13,10 @@ import {
   formatArrivalText,
   type ThreadArrival,
 } from "../../domain/arrival.ts";
+import { ArrivalMark } from "../sidebar/StatusMark.tsx";
 
 const ACTION_CLASS =
-  "ws-arrival-action inline-flex h-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent px-2 text-xs font-medium text-[color:var(--ws-arrival-text)] transition-colors";
+  "inline-flex h-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground";
 
 export function ArrivalCrownView({
   arrival,
@@ -53,25 +54,30 @@ export function ArrivalCrownView({
       role="region"
       aria-label={ariaLabel}
       data-ws-arrival-crown={arrival.kind}
-      className="ws-arrival-crown ws-composer-crown relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-xl border border-b-0 px-3 py-2 text-[13px] leading-[1.4]"
+      className="ws-arrival-crown ws-composer-crown relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-xl border border-b-0 px-3 py-1.5 text-xs leading-[1.45]"
     >
-      <p className="m-0 min-w-0 flex-1 text-[color:var(--ws-arrival-text)]">
-        {parts.map((segment, index) =>
-          segment.kind === "text" ? (
-            <Fragment key={index}>{segment.text}</Fragment>
-          ) : (
-            <button
-              key={`${segment.threadId}-${index}`}
-              type="button"
-              onClick={() => onNavigateThread(segment.threadId)}
-              className="inline cursor-pointer border-0 bg-transparent p-0 font-semibold text-[color:var(--ws-arrival-text)] underline underline-offset-2 hover:opacity-85"
-            >
-              {segment.label}
-            </button>
-          ),
-        )}
+      <p className="m-0 flex min-w-0 flex-1 items-start gap-2 text-muted-foreground">
+        <span className="inline-flex h-[1.45em] shrink-0 items-center">
+          <ArrivalMark />
+        </span>
+        <span className="min-w-0">
+          {parts.map((segment, index) =>
+            segment.kind === "text" ? (
+              <Fragment key={index}>{segment.text}</Fragment>
+            ) : (
+              <button
+                key={`${segment.threadId}-${index}`}
+                type="button"
+                onClick={() => onNavigateThread(segment.threadId)}
+                className="inline cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline decoration-muted-foreground/40 underline-offset-2 transition-colors hover:decoration-foreground"
+              >
+                {segment.label}
+              </button>
+            ),
+          )}
+        </span>
       </p>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5">
         <button type="button" onClick={onSkip} className={ACTION_CLASS}>
           Skip
         </button>

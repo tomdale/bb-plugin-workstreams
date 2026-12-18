@@ -23,12 +23,14 @@ const FAILED_PATH =
 const BLOCKED_PATH =
   "m5.965 4.904 9.131 9.131a6.5 6.5 0 0 0-9.131-9.131Zm8.07 10.192L4.904 5.965a6.5 6.5 0 0 0 9.131 9.131ZM4.343 4.343a8 8 0 1 1 11.314 11.314A8 8 0 0 1 4.343 4.343Z";
 
-export function ArrivalMark({ label }: { label: string }) {
+export function ArrivalMark({ label }: { label?: string }) {
+  const a11y = label
+    ? { role: "img" as const, "aria-label": label }
+    : { "aria-hidden": true as const };
   return (
     <span
       className="ws-mark inline-flex items-center justify-center text-[color:var(--ws-arrival)]"
-      role="img"
-      aria-label={label}
+      {...a11y}
     >
       <svg
         width="11"

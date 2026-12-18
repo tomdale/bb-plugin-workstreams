@@ -22,11 +22,12 @@
   background-color: var(--ws-crown-bg, var(--background));
 }
 .ws-arrival-crown {
-  background-color: var(--ws-arrival-surface);
+  background-color: color-mix(
+    in oklab,
+    var(--ws-arrival) 4%,
+    var(--ws-crown-bg, var(--background))
+  );
   border-color: var(--ws-arrival-border);
-}
-.ws-arrival-action:hover {
-  background-color: color-mix(in oklab, var(--ws-arrival) 12%, transparent);
 }
 /* When an arrival crown sits directly above RecapCard, fuse them cleanly with
    squared top corners on the recap crown beneath and a single dividing line. */

@@ -4,13 +4,14 @@
  * in front of the user (unseen background thread, unsnoozed thread, or stale
  * thread with new activity) without any redundant preamble.
  */
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useBbNavigate, useComposer, useRpc } from "@get-bb/plugin-sdk/app";
 import type { ThreadArrival } from "../../domain/arrival.ts";
 import { isArrivalEnabled } from "../../domain/prefs.ts";
 import { isRunning } from "../../domain/upNext.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
+import { useCrownBackground } from "../composer/useCrownBackground.ts";
 import { usePrefsSelector } from "../prefs.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import {
@@ -115,10 +116,16 @@ export function ArrivalCrown() {
       });
   }, [rpc, threadId]);
 
-  if (!threadId || !arrival || isArrivalClearing(threadId)) return null;
+  const clearing = Boolean(threadId && isArrivalClearing(threadId));
+  const visible = Boolean(threadId && arrival && !clearing);
+  const slotRef = useRef<HTMLDivElement>(null);
+  useCrownBackground(slotRef, visible);
+
+  if (!visible || !threadId || !arrival) return null;
 
   return (
     <div
+      ref={slotRef}
       className="flow-root"
       style={ARRIVAL_CROWN_ORDER}
       data-ws-arrival-thread={threadId}

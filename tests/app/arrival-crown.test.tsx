@@ -109,6 +109,9 @@ describe("ArrivalCrown and ArrivalTracker", () => {
     );
     expect(crown).toBeTruthy();
     expect(view.queryByText(/have not viewed/i)).toBeNull();
+    const mark = view.container.querySelector(".ws-mark");
+    expect(mark?.getAttribute("aria-hidden")).toBe("true");
+    expect(mark?.getAttribute("role")).toBeNull();
 
     fireEvent.click(
       view.getByRole("button", { name: "Dismiss arrival notice" }),
@@ -116,6 +119,63 @@ describe("ArrivalCrown and ArrivalTracker", () => {
     await waitFor(() => {
       expect(clearCalls).toEqual(["thr_bg"]);
     });
+  });
+
+  it("mirrors the sibling promptbox background onto --ws-crown-bg", async () => {
+    const now = Date.now();
+    const state = makeState({
+      thr_bg: {
+        kind: "unsnoozed",
+        at: now - 60_000,
+        snoozedAt: now - 3 * 24 * 60 * 60_000,
+        trigger: "event",
+      },
+    });
+
+    function FramedCrownHost() {
+      return (
+        <div data-app-composer="">
+          <CrownHost />
+          <div data-follow-up-composer-anchor="">
+            <div
+              data-promptbox=""
+              style={{ backgroundColor: "rgb(17, 17, 17)" }}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    const view = renderSlot(
+      { component: FramedCrownHost },
+      {},
+      {
+        context: { threadId: "thr_bg", projectId: null },
+        composer: {
+          text: "",
+          scope: {
+            kind: "thread",
+            threadId: "thr_bg",
+            projectId: "proj_1",
+            environmentId: null,
+          },
+        },
+        rpc: {
+          state: async () => state,
+        },
+      },
+    );
+
+    const slot = await waitFor(() => {
+      const el = view.container.querySelector<HTMLElement>(
+        '[data-ws-arrival-thread="thr_bg"]',
+      );
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(slot.style.getPropertyValue("--ws-crown-bg")).toBe(
+      "rgb(17, 17, 17)",
+    );
   });
 
   it("navigates to the spawning thread when clicking a linked thread in the crown", async () => {

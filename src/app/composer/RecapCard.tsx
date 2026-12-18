@@ -68,6 +68,7 @@ import {
 } from "./recapMotion.ts";
 import { WaitingPullRequestWatches } from "./WaitingPullRequestWatches.tsx";
 import { useContinuing } from "./useContinuing.ts";
+import { useCrownBackground } from "./useCrownBackground.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { MentionText } from "../sidebar/MentionText.tsx";
 import {
@@ -2187,36 +2188,7 @@ export function RecapCard() {
         : null;
   const crownStuck = useScrollBelow(slotRef, Boolean(frame?.crown));
 
-  // Match the sibling BB composer's computed background color (for themes like
-  // Vercel Theme that tint `[data-promptbox]` separately from `--background`).
-  useLayoutEffect(() => {
-    const card = cardRef.current;
-    if (!frame?.crown || !card) return;
-    const shell = card.closest("[data-app-composer]");
-    const anchor = shell?.querySelector("[data-follow-up-composer-anchor]");
-    const promptbox = (anchor ?? shell)?.querySelector<HTMLElement>(
-      "[data-promptbox]",
-    );
-    if (!promptbox) return;
-    const sync = () => {
-      const bg = getComputedStyle(promptbox).backgroundColor;
-      if (bg && bg !== "transparent" && !bg.endsWith(", 0)")) {
-        card.style.setProperty("--ws-crown-bg", bg);
-      } else {
-        card.style.removeProperty("--ws-crown-bg");
-      }
-    };
-    sync();
-    const observer =
-      typeof MutationObserver === "undefined"
-        ? null
-        : new MutationObserver(sync);
-    observer?.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "style", "data-theme"],
-    });
-    return () => observer?.disconnect();
-  }, [frame?.crown]);
+  useCrownBackground(cardRef, Boolean(frame?.crown));
 
   // Hide and return transitions are derived during render, so the card's DOM
   // is never removed in a commit that doesn't also add its held slot; any

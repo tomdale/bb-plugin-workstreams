@@ -16,10 +16,18 @@
   --ws-text-max-l: 0.55;
   --ws-pr-merged: #8e4ec6;
   --ws-scrim: rgb(0 0 0 / 0.2);
-  --ws-arrival: #0f766e;
-  --ws-arrival-text: #0d5c56;
-  --ws-arrival-surface: #eef8f7;
-  --ws-arrival-border: #99d5cf;
+  --ws-arrival: #1f7a73;
+  --ws-arrival-text: #286661;
+  --ws-arrival-surface: color-mix(
+    in oklab,
+    var(--ws-arrival) 4.5%,
+    transparent
+  );
+  --ws-arrival-border: color-mix(
+    in oklab,
+    var(--ws-arrival) 18%,
+    var(--border)
+  );
 }
 :where(
   .dark [data-bb-plugin="workstreams"],
@@ -28,10 +36,14 @@
   --ws-text-min-l: 0.78;
   --ws-text-max-l: 1;
   --ws-pr-merged: #b580ea;
-  --ws-arrival: #2dd4bf;
-  --ws-arrival-text: #5eead4;
-  --ws-arrival-surface: #102625;
-  --ws-arrival-border: #235c57;
+  --ws-arrival: #5bb5aa;
+  --ws-arrival-text: #7cc0b7;
+  --ws-arrival-surface: color-mix(in oklab, var(--ws-arrival) 4%, transparent);
+  --ws-arrival-border: color-mix(
+    in oklab,
+    var(--ws-arrival) 14%,
+    var(--border)
+  );
 }
 
 :where(
