@@ -38,6 +38,46 @@ const EXEMPT_FILES = new Set(["src/app/theme/tokens.css"]);
 const EXEMPT_PREFIX = "src/app/layout/";
 
 /**
+ * Review modals and shared card/code kits stay on Workstreams' whole-pixel
+ * `.ws-t-*` type scale (11 / 12 / 13 / 15 / 18px) without half-pixel drift
+ * (`text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`) or fractional `em`
+ * inline-code overrides (`text-[0.923em]`).
+ */
+const REVIEW_MODAL_AND_KIT_PREFIXES = [
+  "src/app/prReview/",
+  "src/app/reviewTriage/",
+  "src/app/prApproval/",
+  "src/app/kits/",
+] as const;
+
+const FRACTIONAL_FONT_SIZE_PATTERN =
+  /(?<![\w-])text-\[(?:\d+\.\d+px|0\.\d+em)\]/g;
+
+function fractionalFontSizeFindings(): Finding[] {
+  const found: Finding[] = [];
+  for (const path of sourceFiles(APP)) {
+    const file = relative(ROOT, path);
+    if (
+      !REVIEW_MODAL_AND_KIT_PREFIXES.some((prefix) => file.startsWith(prefix))
+    ) {
+      continue;
+    }
+    const lines = stripComments(readFileSync(path, "utf8")).split("\n");
+    lines.forEach((line, index) => {
+      for (const match of line.matchAll(FRACTIONAL_FONT_SIZE_PATTERN)) {
+        found.push({
+          file,
+          line: index + 1,
+          rule: "fractional font size",
+          text: match[0],
+        });
+      }
+    });
+  }
+  return found;
+}
+
+/**
  * Permanent layout exemptions grouped by invariant. Active Workstreams UI has
  * zero remaining legacy drift entries; every exemption below must still match
  * in source so the list never accumulates dead entries.
@@ -267,5 +307,27 @@ describe("app layout system", () => {
     expect(RULES.flatMap((rule) => [...sample.matchAll(rule.pattern)])).toEqual(
       [],
     );
+  });
+
+  it("forbids arbitrary fractional font sizes in review modals and shared kits", () => {
+    const foundSizes = fractionalFontSizeFindings();
+    expect(
+      foundSizes.map((f) => `${f.file}:${f.line} ${f.rule} ${f.text}`),
+    ).toEqual([]);
+
+    const bad =
+      'className="text-[11.5px] text-[12.5px] text-[13.5px] [&_code]:!text-[0.923em]"';
+    expect(
+      [...bad.matchAll(FRACTIONAL_FONT_SIZE_PATTERN)].map((m) => m[0]),
+    ).toEqual([
+      "text-[11.5px]",
+      "text-[12.5px]",
+      "text-[13.5px]",
+      "text-[0.923em]",
+    ]);
+
+    const good =
+      'className="ws-t-h1 ws-t-h2 ws-t-body ws-t-code text-xs text-[length:var(--ws-t-code-size)]"';
+    expect([...good.matchAll(FRACTIONAL_FONT_SIZE_PATTERN)]).toEqual([]);
   });
 });

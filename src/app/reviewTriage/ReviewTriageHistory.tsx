@@ -99,7 +99,7 @@ export function ReviewTriageHistoryCard({
                 </span>
               </div>
               {item.path ? (
-                <div className="font-mono text-[11.5px] text-muted-foreground">
+                <div className="ws-t-code text-muted-foreground">
                   {item.path}
                   {item.line !== undefined ? `:${item.line}` : ""}
                 </div>

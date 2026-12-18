@@ -124,7 +124,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                   </div>
                   <p className="m-0 text-xs text-muted-foreground">
                     {location ? (
-                      <code className="font-mono text-[11.5px] [overflow-wrap:anywhere]">
+                      <code className="ws-t-code [overflow-wrap:anywhere]">
                         {location}
                       </code>
                     ) : (

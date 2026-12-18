@@ -99,9 +99,9 @@ export function PrApprovalHistoryCard({
             {pr.repository}
             {pr.number !== undefined ? ` #${pr.number}` : ""}{" "}
             {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-            <code className="font-mono text-[11.5px]">{pr.head}</code> into{" "}
+            <code className="ws-t-code">{pr.head}</code> into{" "}
             {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-            <code className="font-mono text-[11.5px]">{pr.base}</code>
+            <code className="ws-t-code">{pr.base}</code>
           </span>
         </span>
       ))}
@@ -199,14 +199,10 @@ export function PrApprovalHistoryCard({
                 </span>
                 <span>
                   {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-                  <code className="font-mono text-[11.5px] text-foreground">
-                    {pr.head}
-                  </code>{" "}
+                  <code className="ws-t-code text-foreground">{pr.head}</code>{" "}
                   into{" "}
                   {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-                  <code className="font-mono text-[11.5px] text-foreground">
-                    {pr.base}
-                  </code>
+                  <code className="ws-t-code text-foreground">{pr.base}</code>
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2.5">

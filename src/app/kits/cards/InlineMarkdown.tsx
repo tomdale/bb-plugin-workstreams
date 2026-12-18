@@ -30,7 +30,7 @@ export const CARD_DETAILS_INLINE_CLASS =
 
 /** Primary option label scale inside workflow cards. */
 export const CARD_LABEL_CLASS =
-  "text-[13.5px] leading-[1.38] max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";
+  "ws-t-body max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";
 
 /** Secondary option description scale inside workflow cards. */
 export const CARD_DESCRIPTION_CLASS =

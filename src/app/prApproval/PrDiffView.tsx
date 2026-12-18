@@ -103,7 +103,7 @@ export const PrDiffView = memo(function PrDiffView({
       ) : null}
 
       {draftChanged ? (
-        <div className="px-3 py-2 text-[12.5px] leading-[1.45] text-muted-foreground">
+        <div className="px-3 py-2 text-xs leading-4 text-muted-foreground">
           State changed from{" "}
           <span className="font-medium text-foreground">
             {beforeDraft ? "Draft" : "Ready"}
