@@ -536,7 +536,8 @@ function FilteredSettingsView({
     if (entry.id === "style.spinner") return <SpinnerSettings />;
     if (!prefs) return <LoadingState label="Loading settings…" />;
 
-    switch (entry.id) {
+    const settingId = entry.id;
+    switch (settingId) {
       case "sidebar.showUpNext":
         return sectionRow(
           "Up Next",
@@ -649,6 +650,14 @@ function FilteredSettingsView({
               />
             }
           />
+        );
+      case "sidebar.showCategoryHairlines":
+        return switchRow(
+          "Category hairlines",
+          "Draws a subtle divider rule above each category inside a workstream.",
+          prefs.sidebar.showCategoryHairlines,
+          (showCategoryHairlines) =>
+            update({ sidebar: { showCategoryHairlines } }),
         );
       case "sidebar.phoneHome":
         return switchRow(
@@ -992,8 +1001,12 @@ function FilteredSettingsView({
           prefs.advanced.debugUi,
           (debugUi) => update({ advanced: { debugUi } }),
         );
-      default:
-        return null;
+      default: {
+        // Exhaustiveness guard: every SettingId in SETTINGS_INDEX must render
+        // a filtered row so search and Modified never produce an empty block.
+        const exhaustive: never = settingId;
+        return exhaustive;
+      }
     }
   };
 

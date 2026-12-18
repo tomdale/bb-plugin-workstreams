@@ -34,6 +34,16 @@
  *     `primitives/`; no raw `<RadioGroupItem` outside
  *     `primitives/NeutralRadioGroupItem.tsx`; no hand-drawn `×` dismiss SVG
  *     paths (use `<Icon name="X">`).
+ * 14. Interaction-tracking disposer guard: `trackWorkstreamsInteraction()`
+ *     returns a cleanup function and must never be called as a bare statement.
+ * 15. Global `keydown` guard: `window`/`document` `keydown` listeners that call
+ *     `preventDefault()` must check for editable/typing targets.
+ * 16. Static HTML/ARIA validity in JSX: no `aria-label` on roleless
+ *     `<span>`/`<div>`, no block elements inside `<button>`/`<span>`, and no
+ *     interactive elements inside `<summary>`.
+ * 17. Bypass ratchets (shrinking allowlists): no new raw `role="alert"`
+ *     outside `InlineError`/`Callout`, no new raw checkboxes, and no new direct
+ *     `writeClipboard` imports outside `CopyButton`.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, posix, relative, resolve } from "node:path";
@@ -550,6 +560,361 @@ function lintComponentLibraryRatchets(
   return findings;
 }
 
+const BLOCK_HTML_TAGS = new Set([
+  "div",
+  "p",
+  "section",
+  "article",
+  "header",
+  "footer",
+  "main",
+  "aside",
+  "nav",
+  "ul",
+  "ol",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "table",
+  "form",
+  "blockquote",
+  "pre",
+]);
+
+const INTERACTIVE_SUMMARY_TAGS = new Set([
+  "a",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "CopyButton",
+  "ActionButton",
+  "IconButton",
+  "TextButton",
+  "Button",
+]);
+
+/**
+ * Flags bare expression-statement calls to `trackWorkstreamsInteraction(...)`,
+ * which discard its cleanup function and permanently leak the interaction count.
+ */
+function lintDiscardedInteractionTracking(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  if (!rawSource.includes("trackWorkstreamsInteraction")) return [];
+  const sf = ts.createSourceFile(
+    file,
+    rawSource,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const findings: LintFinding[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isExpressionStatement(node) &&
+      ts.isCallExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "trackWorkstreamsInteraction"
+    ) {
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      findings.push({
+        file,
+        line,
+        rule: "trackWorkstreamsInteraction() cleanup discarded (return from useEffect/useLayoutEffect)",
+        snippet: node.getText(sf),
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return findings;
+}
+
+/**
+ * Flags `window` or `document` `keydown` listeners that call `preventDefault()`
+ * without guarding editable/typing targets (`isTypingTarget` or equivalent).
+ */
+function lintGlobalKeydownGuards(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const source = stripComments(rawSource);
+  if (
+    !source.includes("addEventListener") ||
+    !source.includes("keydown") ||
+    !source.includes("preventDefault()")
+  ) {
+    return [];
+  }
+  const hasTypingGuard =
+    /\bisTypingTarget\b|isEditable|tagName|contentEditable|isContentEditable|\.closest\(/.test(
+      source,
+    );
+  if (hasTypingGuard) return [];
+
+  const sf = ts.createSourceFile(
+    file,
+    rawSource,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const findings: LintFinding[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "addEventListener"
+    ) {
+      const target = node.expression.expression.getText(sf);
+      const evt = node.arguments[0];
+      if (
+        (target === "window" || target === "document") &&
+        evt &&
+        ts.isStringLiteral(evt) &&
+        evt.text === "keydown"
+      ) {
+        const line =
+          sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        findings.push({
+          file,
+          line,
+          rule: "global keydown listener calls preventDefault() without isTypingTarget guard",
+          snippet: `${target}.addEventListener("keydown", ...)`,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return findings;
+}
+
+function hasJsxAttr(attrs: ts.JsxAttributes, name: string): boolean {
+  return attrs.properties.some(
+    (prop) => ts.isJsxAttribute(prop) && prop.name.getText() === name,
+  );
+}
+
+/**
+ * Checks JSX trees for roleless `aria-label` on generic containers, invalid
+ * block-in-button/span nesting, and interactive controls inside `<summary>`.
+ */
+function lintAriaAndHtmlStructure(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const sf = ts.createSourceFile(
+    file,
+    rawSource,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const findings: LintFinding[] = [];
+  const lineOf = (node: ts.Node) =>
+    sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+
+  const visit = (node: ts.Node, ancestors: readonly string[]) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(sf);
+      if (tag === "span" || tag === "div") {
+        const hasSpread = node.attributes.properties.some(
+          ts.isJsxSpreadAttribute,
+        );
+        if (
+          hasJsxAttr(node.attributes, "aria-label") &&
+          !hasJsxAttr(node.attributes, "role") &&
+          !hasSpread
+        ) {
+          findings.push({
+            file,
+            line: lineOf(node),
+            rule: `aria-label on roleless <${tag}> (add role or use a semantic element)`,
+            snippet: `<${tag} aria-label=...>`,
+          });
+        }
+      }
+
+      if (BLOCK_HTML_TAGS.has(tag)) {
+        for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+          const ancestor = ancestors[i]!;
+          if (ancestor === "button" || ancestor === "span") {
+            findings.push({
+              file,
+              line: lineOf(node),
+              rule: `invalid HTML nesting: <${tag}> inside <${ancestor}>`,
+              snippet: `<${ancestor}>...<${tag}>`,
+            });
+            break;
+          }
+        }
+      }
+
+      if (INTERACTIVE_SUMMARY_TAGS.has(tag) && ancestors.includes("summary")) {
+        findings.push({
+          file,
+          line: lineOf(node),
+          rule: `interactive <${tag}> nested inside <summary>`,
+          snippet: `<summary>...<${tag}>`,
+        });
+      }
+    }
+
+    if (ts.isJsxElement(node)) {
+      const tag = node.openingElement.tagName.getText(sf);
+      visit(node.openingElement, ancestors);
+      const nextAncestors = [...ancestors, tag];
+      for (const child of node.children) visit(child, nextAncestors);
+      return;
+    }
+
+    ts.forEachChild(node, (child) => visit(child, ancestors));
+  };
+
+  visit(sf, []);
+  return findings;
+}
+
+const RAW_ALERT_HOMES = new Set([
+  "src/app/primitives/InlineError.tsx",
+  "src/app/primitives/Callout.tsx",
+  "src/app/primitives/FloatingRestorePill.tsx",
+]);
+
+const WRITE_CLIPBOARD_HOMES = new Set([
+  "src/app/clipboard.ts",
+  "src/app/primitives/CopyButton.tsx",
+]);
+
+function lintLibraryBypassRatchets(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+
+  if (!RAW_ALERT_HOMES.has(file)) {
+    for (const match of source.matchAll(/\brole\s*=\s*["']alert["']/g)) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: 'raw role="alert" (use InlineError or Callout)',
+        snippet: 'role="alert"',
+      });
+    }
+  }
+
+  for (const match of source.matchAll(
+    /(?:<input\b[^>]*\btype\s*=\s*\{?\s*["']checkbox["']|\brole\s*=\s*["']checkbox["'])/g,
+  )) {
+    findings.push({
+      file,
+      line: lineAt(source, match.index),
+      rule: "raw checkbox control (consolidate onto a shared Checkbox/Switch primitive)",
+      snippet: match[0].includes("role")
+        ? 'role="checkbox"'
+        : 'type="checkbox"',
+    });
+  }
+
+  if (!WRITE_CLIPBOARD_HOMES.has(file)) {
+    for (const match of source.matchAll(/\bimport\b[^;]*\bwriteClipboard\b/g)) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: "direct writeClipboard import (use CopyButton or useCopyFeedback)",
+        snippet: "writeClipboard",
+      });
+    }
+  }
+
+  return findings;
+}
+
+/**
+ * Shrinking allowlists for pre-existing audit findings guarded by rules 14–17.
+ * Every entry must still trigger so fixing a file permanently shrinks its list.
+ */
+const ALLOWED_DISCARDED_TRACKING_FILES = new Set([
+  "src/app/reviewTriage/ReviewTriageCard.tsx",
+]);
+
+const ALLOWED_UNGUARDED_KEYDOWN_FILES = new Set([
+  "src/app/debug/WindowClipOverlay.tsx",
+  "src/app/postTurn/ImageLightbox.tsx",
+]);
+
+const ALLOWED_ARIA_ROLELESS_FILES = new Set([
+  "src/app/composer/RecapCard.tsx",
+  "src/app/page/overview/Overview.tsx",
+  "src/app/postTurn/DocumentView.tsx",
+  "src/app/pullRequests/PullRequestChip.tsx",
+  "src/app/settings/WorkstreamsSettings.tsx",
+  "src/app/thread/ThreadInfoRows.tsx",
+]);
+
+const ALLOWED_BAD_NESTING_FILES = new Set([
+  "src/app/page/PriorityView.tsx",
+  "src/app/page/githubDebug/ReviewApprovalSection.tsx",
+  "src/app/page/githubDebug/TrackedPrSection.tsx",
+  "src/app/page/githubDebug/WatchesSection.tsx",
+  "src/app/page/overview/Overview.tsx",
+  "src/app/search/ThreadSearchDialog.tsx",
+  "src/app/settings/SidebarPreview.tsx",
+  "src/app/sidebar/Row.tsx",
+  "src/app/thread/ThreadWorkstream.tsx",
+]);
+
+const ALLOWED_RAW_ALERT_FILES = new Set([
+  "src/app/commit/CommitTab.tsx",
+  "src/app/composer/NewThreadRouting.tsx",
+  "src/app/debug/Inspector.tsx",
+  "src/app/debug/ThreadActivity.tsx",
+  "src/app/debug/ThreadContextDebug.tsx",
+  "src/app/home/HomeSection.tsx",
+  "src/app/postTurn/DocumentView.tsx",
+  "src/app/prApproval/PrApprovalCard.tsx",
+  "src/app/prApproval/PrApprovalForm.tsx",
+  "src/app/prReview/PrReviewCard.tsx",
+  "src/app/prReview/PrReviewForm.tsx",
+  "src/app/prReview/SubmitStep.tsx",
+  "src/app/pullRequests/LinkPullRequestForm.tsx",
+  "src/app/question/QuestionArtifacts.tsx",
+  "src/app/reviewTriage/ReplyEditor.tsx",
+  "src/app/reviewTriage/ReviewTriageForm.tsx",
+  "src/app/reviewTriage/TriageConfirmStep.tsx",
+  "src/app/sidebar/ThreadList.tsx",
+]);
+
+const ALLOWED_RAW_CHECKBOX_FILES = new Set([
+  "src/app/page/Activity.tsx",
+  "src/app/reviewTriage/ReplyEditor.tsx",
+]);
+
+const ALLOWED_WRITE_CLIPBOARD_FILES = new Set([
+  "src/app/commit/CommitTab.tsx",
+  "src/app/postTurn/EnhancedResponseCommitDisclosures.tsx",
+  "src/app/recap/Sha.tsx",
+]);
+
+function assertWithShrinkingFileAllowlist(
+  findings: readonly LintFinding[],
+  allowlist: ReadonlySet<string>,
+): void {
+  const seen = new Set(findings.map((f) => f.file));
+  const unexpected = findings.filter((f) => !allowlist.has(f.file));
+  const stale = [...allowlist].filter((file) => !seen.has(file)).sort();
+  expect(unexpected.map(formatFinding)).toEqual([]);
+  expect(stale).toEqual([]);
+}
+
 function formatFinding(f: LintFinding): string {
   return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
 }
@@ -623,6 +988,89 @@ describe("BB UI and DOM safety lint", () => {
       );
     }
     expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("forbids new discarded trackWorkstreamsInteraction() cleanup calls across src/app", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, /\.tsx?$/)) {
+      findings.push(
+        ...lintDiscardedInteractionTracking(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    assertWithShrinkingFileAllowlist(
+      findings,
+      ALLOWED_DISCARDED_TRACKING_FILES,
+    );
+  });
+
+  it("requires typing-target guards on global keydown listeners calling preventDefault()", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, /\.tsx?$/)) {
+      findings.push(
+        ...lintGlobalKeydownGuards(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    assertWithShrinkingFileAllowlist(findings, ALLOWED_UNGUARDED_KEYDOWN_FILES);
+  });
+
+  it("forbids new roleless aria-label containers, invalid HTML nesting, and interactive <summary> children", () => {
+    const ariaFindings: LintFinding[] = [];
+    const nestingFindings: LintFinding[] = [];
+    const summaryFindings: LintFinding[] = [];
+
+    for (const full of walk(APP_ROOT, /\.tsx$/)) {
+      const file = relative(ROOT, full);
+      for (const f of lintAriaAndHtmlStructure(
+        file,
+        readFileSync(full, "utf8"),
+      )) {
+        if (f.rule.startsWith("aria-label on roleless")) ariaFindings.push(f);
+        else if (f.rule.startsWith("invalid HTML nesting"))
+          nestingFindings.push(f);
+        else summaryFindings.push(f);
+      }
+    }
+
+    assertWithShrinkingFileAllowlist(ariaFindings, ALLOWED_ARIA_ROLELESS_FILES);
+    assertWithShrinkingFileAllowlist(
+      nestingFindings,
+      ALLOWED_BAD_NESTING_FILES,
+    );
+    expect(summaryFindings.map(formatFinding)).toEqual([]);
+  });
+
+  it("forbids new raw role=alert, raw checkbox, and direct writeClipboard bypasses across src/app", () => {
+    const alertFindings: LintFinding[] = [];
+    const checkboxFindings: LintFinding[] = [];
+    const clipboardFindings: LintFinding[] = [];
+
+    for (const full of walk(APP_ROOT, /\.tsx?$/)) {
+      const file = relative(ROOT, full);
+      for (const f of lintLibraryBypassRatchets(
+        file,
+        readFileSync(full, "utf8"),
+      )) {
+        if (f.snippet === 'role="alert"') alertFindings.push(f);
+        else if (f.snippet === "writeClipboard") clipboardFindings.push(f);
+        else checkboxFindings.push(f);
+      }
+    }
+
+    assertWithShrinkingFileAllowlist(alertFindings, ALLOWED_RAW_ALERT_FILES);
+    assertWithShrinkingFileAllowlist(
+      checkboxFindings,
+      ALLOWED_RAW_CHECKBOX_FILES,
+    );
+    assertWithShrinkingFileAllowlist(
+      clipboardFindings,
+      ALLOWED_WRITE_CLIPBOARD_FILES,
+    );
   });
 
   it("catches each kind of UI and safety violation", () => {
@@ -733,6 +1181,69 @@ describe("BB UI and DOM safety lint", () => {
       "9:<RadioGroupItem",
       '10:d="M4 4l8 8M12 4l-8 8"',
       '11:d="M2.5 2.5l7 7M9.5 2.5l-7 7"',
+    ]);
+
+    expect(
+      lintDiscardedInteractionTracking(
+        "src/app/Example.tsx",
+        [
+          "useLayoutEffect(() => trackWorkstreamsInteraction(id), [id]);",
+          "function onSubmit() { trackWorkstreamsInteraction(id); }",
+        ].join("\n"),
+      ).map((f) => `${f.line}:${f.snippet}`),
+    ).toEqual(["2:trackWorkstreamsInteraction(id);"]);
+
+    expect(
+      lintGlobalKeydownGuards(
+        "src/app/Example.tsx",
+        [
+          "function onKey(e: KeyboardEvent) { e.preventDefault(); }",
+          'window.addEventListener("keydown", onKey);',
+        ].join("\n"),
+      ).map((f) => `${f.line}:${f.snippet}`),
+    ).toEqual(['2:window.addEventListener("keydown", ...)']);
+
+    expect(
+      lintGlobalKeydownGuards(
+        "src/app/Example.tsx",
+        [
+          "function onKey(e: KeyboardEvent) { if (isTypingTarget(e.target)) return; e.preventDefault(); }",
+          'window.addEventListener("keydown", onKey);',
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+
+    expect(
+      lintAriaAndHtmlStructure(
+        "src/app/Example.tsx",
+        [
+          '<span aria-label="Status" />',
+          '<span role="img" aria-label="Status" />',
+          '<button type="button"><div>Row</div></button>',
+          '<summary><button type="button">Copy</button></summary>',
+        ].join("\n"),
+      ).map((f) => `${f.line}:${f.snippet}`),
+    ).toEqual([
+      "1:<span aria-label=...>",
+      "3:<button>...<div>",
+      "4:<summary>...<button>",
+    ]);
+
+    expect(
+      lintLibraryBypassRatchets(
+        "src/app/Example.tsx",
+        [
+          'import { writeClipboard } from "./clipboard.ts";',
+          '<p role="alert">Boom</p>',
+          '<input type="checkbox" />',
+          '<button type="button" role="checkbox" aria-checked="false" />',
+        ].join("\n"),
+      ).map((f) => `${f.line}:${f.snippet}`),
+    ).toEqual([
+      '2:role="alert"',
+      '3:type="checkbox"',
+      '4:role="checkbox"',
+      "1:writeClipboard",
     ]);
   });
 

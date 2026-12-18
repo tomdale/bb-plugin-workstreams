@@ -5,9 +5,9 @@
  * 1. Every textarea in `src/app/` renders through `DraftTextarea` (never raw
  *    `<textarea>`), avoiding React's `defaultValue` rewrites that mutate
  *    `childList` on every keystroke inside BB's thread DOM.
- * 2. Heavy SDK code viewers (`Diff`, `SourceCode`) never receive inline object
- *    literals for `experimental_fullFileContents` or `highlightedLines`, which
- *    invalidate memoization on unrelated re-renders.
+ * 2. Heavy SDK and memoized code viewers (`Diff`, `SourceCode`, `FindingCode`)
+ *    never receive inline object, array, function, or JSX literals as props,
+ *    which invalidate memoization on unrelated re-renders.
  * 3. CSS under `src/app/` never pairs an ancestor `:has()` with a universal or
  *    unattached `:not()` subject (`:has(...) > *`, `:has(...) > :not(...)`,
  *    `:has(...) *`, `:has(...) :not(...)`) or uses an unscoped structural tag
@@ -17,6 +17,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { DraftTextarea } from "../../src/app/DraftTextarea.tsx";
 
@@ -91,6 +92,91 @@ function lintTsxSource(file: string, rawSource: string): LintFinding[] {
   return findings;
 }
 
+const MEMOIZED_CODE_VIEWERS = new Set(["Diff", "SourceCode", "FindingCode"]);
+
+function isUnstableMemoPropExpr(expr: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(expr)) {
+    return isUnstableMemoPropExpr(expr.expression);
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return (
+      isUnstableMemoPropExpr(expr.whenTrue) ||
+      isUnstableMemoPropExpr(expr.whenFalse)
+    );
+  }
+  if (ts.isBinaryExpression(expr)) {
+    return (
+      isUnstableMemoPropExpr(expr.left) || isUnstableMemoPropExpr(expr.right)
+    );
+  }
+  return (
+    ts.isArrowFunction(expr) ||
+    ts.isFunctionExpression(expr) ||
+    ts.isObjectLiteralExpression(expr) ||
+    ts.isArrayLiteralExpression(expr) ||
+    ts.isJsxElement(expr) ||
+    ts.isJsxSelfClosingElement(expr) ||
+    ts.isJsxFragment(expr)
+  );
+}
+
+/**
+ * Flags inline object, array, function, or JSX props passed directly to
+ * memoized heavy code viewers (`Diff`, `SourceCode`, `FindingCode`).
+ */
+function lintUnstableCodeViewerProps(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const sf = ts.createSourceFile(
+    file,
+    rawSource,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const findings: LintFinding[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(sf);
+      if (MEMOIZED_CODE_VIEWERS.has(tag)) {
+        for (const attr of node.attributes.properties) {
+          if (
+            !ts.isJsxAttribute(attr) ||
+            !attr.initializer ||
+            !ts.isJsxExpression(attr.initializer) ||
+            !attr.initializer.expression
+          ) {
+            continue;
+          }
+          if (isUnstableMemoPropExpr(attr.initializer.expression)) {
+            const line =
+              sf.getLineAndCharacterOfPosition(attr.getStart(sf)).line + 1;
+            findings.push({
+              file,
+              line,
+              rule: "unstable inline prop on memoized code viewer (memoize with useMemo/useCallback)",
+              snippet: `<${tag} ${attr.name.getText(sf)}={...}>`,
+            });
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return findings;
+}
+
+/**
+ * Pre-existing unstable inline JSX props on `FindingCode`. Every entry must
+ * still match so memoizing them shrinks this list permanently.
+ */
+const ALLOWED_UNSTABLE_VIEWER_FILES = new Set([
+  "src/app/prReview/FindingStep.tsx",
+  "src/app/reviewTriage/TriageItemStep.tsx",
+]);
+
 function lintCssSource(file: string, rawCss: string): LintFinding[] {
   const findings: LintFinding[] = [];
   const css = stripComments(rawCss);
@@ -159,6 +245,27 @@ describe("typing performance lint", () => {
     expect(findings.map(formatFinding)).toEqual([]);
   });
 
+  it("forbids new unstable inline props on Diff, SourceCode, and FindingCode", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, ".tsx")) {
+      findings.push(
+        ...lintUnstableCodeViewerProps(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    const seen = new Set(findings.map((f) => f.file));
+    const unexpected = findings.filter(
+      (f) => !ALLOWED_UNSTABLE_VIEWER_FILES.has(f.file),
+    );
+    const stale = [...ALLOWED_UNSTABLE_VIEWER_FILES]
+      .filter((file) => !seen.has(file))
+      .sort();
+    expect(unexpected.map(formatFinding)).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
   it("avoids CSS :has() selectors that invalidate whole thread subtrees on edits", () => {
     const findings: LintFinding[] = [];
     for (const full of walk(APP_ROOT, ".css")) {
@@ -183,6 +290,18 @@ describe("typing performance lint", () => {
       "2:raw <textarea> (use DraftTextarea)",
       "3:inline object literal on heavy code viewer prop (memoize with useMemo)",
       "4:inline object literal on heavy code viewer prop (memoize with useMemo)",
+    ]);
+
+    const viewerHits = lintUnstableCodeViewerProps(
+      "src/app/Example.tsx",
+      [
+        "<FindingCode onRetry={() => reload()} headerActions={ok ? <span /> : null} />",
+        "<Diff experimental_fullFileContents={memoized} />",
+      ].join("\n"),
+    );
+    expect(viewerHits.map((f) => `${f.line}:${f.snippet}`)).toEqual([
+      "1:<FindingCode onRetry={...}>",
+      "1:<FindingCode headerActions={...}>",
     ]);
 
     const cssHits = lintCssSource(

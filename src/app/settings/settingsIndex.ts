@@ -37,7 +37,7 @@ export type SettingsSnapshot = {
   snooze: SnoozePrefs | null;
 };
 
-export type SettingIndexEntry = {
+type SettingIndexEntryShape = {
   readonly id: string;
   readonly section: SettingsSectionId;
   readonly group: string;
@@ -53,7 +53,7 @@ const DEFAULT_RECAP = parseRecapPrefs({});
 const sameJson = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
+export const SETTINGS_INDEX = [
   // Sidebar
   {
     id: "sidebar.showUpNext",
@@ -614,7 +614,12 @@ export const SETTINGS_INDEX: readonly SettingIndexEntry[] = [
             DEFAULT_PREFS.advanced.debugWorkstreamId),
       ),
   },
-];
+] as const satisfies readonly SettingIndexEntryShape[];
+
+export type SettingId = (typeof SETTINGS_INDEX)[number]["id"];
+export type SettingIndexEntry = Omit<SettingIndexEntryShape, "id"> & {
+  readonly id: SettingId;
+};
 
 function matchesToken(haystack: string, token: string): boolean {
   const words = haystack.split(/[^a-z0-9]+/).filter(Boolean);

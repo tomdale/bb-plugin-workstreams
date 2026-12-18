@@ -17,6 +17,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize, relative, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../..");
@@ -379,6 +380,131 @@ function lintServerBoundarySource(
   return findings;
 }
 
+/**
+ * Feature files allowed to import `@radix-ui/react-*` directly while their
+ * overlays/menus are being consolidated onto `primitives/` and `@bb/*`. Every
+ * entry must still match so this list can only shrink.
+ */
+const ALLOWED_DIRECT_RADIX_FILES = new Set([
+  "src/app/composer/RecapCard.tsx",
+  "src/app/debug/Inspector.tsx",
+  "src/app/page/ActivityTerm.tsx",
+  "src/app/page/TodosView.tsx",
+  "src/app/page/organize/OrganizeTab.tsx",
+  "src/app/page/overview/Overview.tsx",
+  "src/app/page/queue/QueueItem.tsx",
+  "src/app/search/ThreadSearchDialog.tsx",
+  "src/app/sidebar/Bands.tsx",
+  "src/app/sidebar/HoverActions.tsx",
+  "src/app/sidebar/RowMenu.tsx",
+  "src/app/sidebar/SidebarThreadPopover.tsx",
+  "src/app/sidebar/SidebarTodoRow.tsx",
+  "src/app/sidebar/SuggestionsReview.tsx",
+  "src/app/snooze/SnoozeHeaderAction.tsx",
+  "src/app/snooze/SnoozeMenuItems.tsx",
+]);
+
+function isAllowedRadixHome(file: string): boolean {
+  return (
+    file.startsWith("src/app/primitives/") ||
+    file === "src/app/Hint.tsx" ||
+    file === "src/app/Disclosure.tsx"
+  );
+}
+
+function lintDirectRadixImports(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  if (isAllowedRadixHome(file)) return [];
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+  for (const imp of parseModuleSpecifiers(source)) {
+    if (imp.specifier.startsWith("@radix-ui/react-")) {
+      findings.push({
+        file,
+        line: imp.line,
+        rule: "direct @radix-ui/react-* import in feature code (use primitives/ or components/ui/)",
+        snippet: imp.specifier,
+      });
+    }
+  }
+  return findings;
+}
+
+/**
+ * Shared UI runtime exports in layout/, primitives/, and kits/ that currently
+ * have zero production consumers outside those layers. Every entry must still
+ * be zero-consumer so adopting or deleting one shrinks this list permanently.
+ */
+const ALLOWED_ZERO_CONSUMER_SHARED_EXPORTS = new Set([
+  "src/app/kits/cards/HistoryDisclosureCard.tsx::HISTORY_CARD_CLASS",
+  "src/app/kits/cards/StepRail.tsx::CarouselNav",
+  "src/app/kits/cards/submitHold.ts::clearAllSubmitHolds",
+  "src/app/kits/cards/submitHold.ts::undoSubmitHoldFromToast",
+  "src/app/kits/code/CodeFrame.tsx::CodeFrame",
+  "src/app/kits/code/FileDiffRow.tsx::FileDiffRow",
+  "src/app/layout/AutoGrid.tsx::AutoGrid",
+  "src/app/layout/Cluster.tsx::Cluster",
+  "src/app/layout/Section.tsx::Section",
+  "src/app/layout/Surface.tsx::SurfaceBody",
+  "src/app/layout/Surface.tsx::SurfaceFooter",
+  "src/app/layout/Surface.tsx::SurfaceHeader",
+  "src/app/primitives/Chip.tsx::Chip",
+  "src/app/primitives/Drawer.tsx::DrawerDescription",
+  "src/app/primitives/HoverPopover.tsx::HOVER_CLOSE_DELAY_MS",
+  "src/app/primitives/HoverPopover.tsx::HOVER_OPEN_DELAY_MS",
+  "src/app/primitives/HoverPopover.tsx::HoverPopoverBody",
+  "src/app/primitives/HoverPopover.tsx::HoverPopoverSection",
+  "src/app/primitives/HoverPopover.tsx::isHoverPointer",
+  "src/app/primitives/NeutralRadioGroupItem.tsx::NEUTRAL_RADIO_CLASS",
+  "src/app/primitives/RadioCardGroup.tsx::RADIO_CARD_CLASS",
+  "src/app/primitives/TimeHint.tsx::formatExactTime",
+]);
+
+/**
+ * Shared UI barrel component exports not yet documented by a standalone
+ * gallery/examples/ specimen. Every entry must still be absent from
+ * gallery/examples/ so adding a specimen shrinks this list.
+ */
+const ALLOWED_GALLERY_GAPS = new Set([
+  "src/app/kits/cards/index.ts::AttachmentChipList",
+  "src/app/kits/cards/index.ts::CardActionFooter",
+  "src/app/kits/cards/index.ts::CardModalCloseButton",
+  "src/app/kits/cards/index.ts::CardModalShell",
+  "src/app/kits/cards/index.ts::CarouselNav",
+  "src/app/kits/cards/index.ts::HistoryDisclosureCard",
+  "src/app/kits/cards/index.ts::MarkdownEditor",
+  "src/app/kits/cards/index.ts::NoteComposer",
+  "src/app/kits/cards/index.ts::StepRail",
+  "src/app/layout/index.ts::KeyValueRow",
+  "src/app/layout/index.ts::PageFrame",
+  "src/app/primitives/index.ts::CheckSlot",
+  "src/app/primitives/index.ts::Disclosure",
+  "src/app/primitives/index.ts::DisclosureChevron",
+  "src/app/primitives/index.ts::DisclosureContent",
+  "src/app/primitives/index.ts::DisclosureTrigger",
+  "src/app/primitives/index.ts::DraftTextarea",
+  "src/app/primitives/index.ts::DrawerDescription",
+  "src/app/primitives/index.ts::HoverPopoverSection",
+  "src/app/primitives/index.ts::RadioMenuGroup",
+]);
+
+let cachedProgram: ts.Program | null = null;
+function getTsProgram(): ts.Program {
+  if (cachedProgram) return cachedProgram;
+  const configPath = ts.findConfigFile(
+    ROOT,
+    ts.sys.fileExists,
+    "tsconfig.json",
+  );
+  if (!configPath) throw new Error("tsconfig.json not found");
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, ROOT);
+  cachedProgram = ts.createProgram(parsed.fileNames, parsed.options);
+  return cachedProgram;
+}
+
 function formatFinding(f: LintFinding): string {
   return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
 }
@@ -442,6 +568,164 @@ describe("architecture and subprocess lint", () => {
     expect(findings.map(formatFinding)).toEqual([]);
   });
 
+  it("forbids new direct @radix-ui/react-* imports in feature code", () => {
+    const filesWithRadix = new Set<string>();
+    const unexpected: LintFinding[] = [];
+
+    for (const full of walkTs(join(SRC_ROOT, "app"))) {
+      const file = relative(ROOT, full).replace(/\\/g, "/");
+      const hits = lintDirectRadixImports(file, readFileSync(full, "utf8"));
+      if (hits.length > 0) {
+        filesWithRadix.add(file);
+        if (!ALLOWED_DIRECT_RADIX_FILES.has(file)) unexpected.push(...hits);
+      }
+    }
+
+    const stale = [...ALLOWED_DIRECT_RADIX_FILES]
+      .filter((file) => !filesWithRadix.has(file))
+      .sort();
+
+    expect(unexpected.map(formatFinding)).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
+  it("forbids new zero-consumer runtime exports in layout/, primitives/, and kits/", () => {
+    const program = getTsProgram();
+    const checker = program.getTypeChecker();
+
+    const layerFiles = [
+      ...walkTs(join(SRC_ROOT, "app/layout")),
+      ...walkTs(join(SRC_ROOT, "app/primitives")),
+      ...walkTs(join(SRC_ROOT, "app/kits")),
+    ].map((full) => relative(ROOT, full).replace(/\\/g, "/"));
+
+    const sharedExports = new Map<string, ts.Symbol>();
+    for (const rel of layerFiles) {
+      if (rel.endsWith("/index.ts")) continue;
+      const sf = program.getSourceFile(join(ROOT, rel));
+      if (!sf) continue;
+      const modSym = checker.getSymbolAtLocation(sf);
+      if (!modSym) continue;
+      for (const sym of checker.getExportsOfModule(modSym)) {
+        const target =
+          sym.flags & ts.SymbolFlags.Alias
+            ? checker.getAliasedSymbol(sym)
+            : sym;
+        const isValue = Boolean(
+          target.flags &
+          (ts.SymbolFlags.Value |
+            ts.SymbolFlags.Function |
+            ts.SymbolFlags.Variable |
+            ts.SymbolFlags.Class |
+            ts.SymbolFlags.Enum),
+        );
+        if (isValue) sharedExports.set(`${rel}::${sym.name}`, target);
+      }
+    }
+
+    const usedTargets = new Set<ts.Symbol>();
+    for (const sf of program.getSourceFiles()) {
+      const rel = relative(ROOT, sf.fileName).replace(/\\/g, "/");
+      if (!rel.startsWith("src/app/") || sf.isDeclarationFile) continue;
+      if (
+        rel.startsWith("src/app/layout/") ||
+        rel.startsWith("src/app/primitives/") ||
+        rel.startsWith("src/app/kits/")
+      ) {
+        continue;
+      }
+      const visit = (node: ts.Node) => {
+        if (ts.isImportSpecifier(node) && !node.isTypeOnly) {
+          const impDecl = node.parent?.parent?.parent;
+          if (
+            impDecl &&
+            ts.isImportDeclaration(impDecl) &&
+            !impDecl.importClause?.isTypeOnly
+          ) {
+            const sym = checker.getSymbolAtLocation(node.name);
+            if (sym) {
+              usedTargets.add(
+                sym.flags & ts.SymbolFlags.Alias
+                  ? checker.getAliasedSymbol(sym)
+                  : sym,
+              );
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+
+    const zeroConsumer = new Set<string>();
+    for (const [key, target] of sharedExports) {
+      if (!usedTargets.has(target)) zeroConsumer.add(key);
+    }
+
+    const unexpected = [...zeroConsumer]
+      .filter((key) => !ALLOWED_ZERO_CONSUMER_SHARED_EXPORTS.has(key))
+      .sort();
+    const stale = [...ALLOWED_ZERO_CONSUMER_SHARED_EXPORTS]
+      .filter((key) => !zeroConsumer.has(key))
+      .sort();
+
+    expect(unexpected).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
+  it("requires new shared component exports in layout/, primitives/, and kits/ to appear in gallery/examples/", () => {
+    const program = getTsProgram();
+    const checker = program.getTypeChecker();
+    const galleryDir = join(ROOT, "gallery/examples");
+    const gallerySource = readdirSync(galleryDir)
+      .filter((name) => name.endsWith(".tsx"))
+      .map((name) => readFileSync(join(galleryDir, name), "utf8"))
+      .join("\n");
+
+    const barrels = [
+      "src/app/layout/index.ts",
+      "src/app/primitives/index.ts",
+      "src/app/kits/code/index.ts",
+      "src/app/kits/cards/index.ts",
+    ];
+    const missing = new Set<string>();
+
+    for (const barrel of barrels) {
+      const sf = program.getSourceFile(join(ROOT, barrel));
+      if (!sf) continue;
+      const modSym = checker.getSymbolAtLocation(sf);
+      if (!modSym) continue;
+      for (const sym of checker.getExportsOfModule(modSym)) {
+        if (!/^[A-Z][a-z]/.test(sym.name)) continue;
+        const target =
+          sym.flags & ts.SymbolFlags.Alias
+            ? checker.getAliasedSymbol(sym)
+            : sym;
+        const isValue = Boolean(
+          target.flags &
+          (ts.SymbolFlags.Value |
+            ts.SymbolFlags.Function |
+            ts.SymbolFlags.Variable |
+            ts.SymbolFlags.Class),
+        );
+        if (!isValue) continue;
+        if (!new RegExp(`\\b${sym.name}\\b`).test(gallerySource)) {
+          missing.add(`${barrel}::${sym.name}`);
+        }
+      }
+    }
+
+    const unexpected = [...missing]
+      .filter((key) => !ALLOWED_GALLERY_GAPS.has(key))
+      .sort();
+    const stale = [...ALLOWED_GALLERY_GAPS]
+      .filter((key) => !missing.has(key))
+      .sort();
+
+    expect(unexpected).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
   it("catches each kind of module-boundary and subprocess violation", () => {
     expect(
       lintStreamDeckSource(
@@ -488,6 +772,20 @@ describe("architecture and subprocess lint", () => {
         'import { Badge } from "../primitives/Badge.tsx";',
       ).map((f) => f.snippet),
     ).toEqual(["../primitives/Badge.tsx"]);
+
+    expect(
+      lintDirectRadixImports(
+        "src/app/page/Example.tsx",
+        'import * as Tooltip from "@radix-ui/react-tooltip";',
+      ).map((f) => f.snippet),
+    ).toEqual(["@radix-ui/react-tooltip"]);
+
+    expect(
+      lintDirectRadixImports(
+        "src/app/primitives/Example.tsx",
+        'import * as Dialog from "@radix-ui/react-dialog";',
+      ),
+    ).toEqual([]);
 
     expect(
       lintServerBoundarySource(

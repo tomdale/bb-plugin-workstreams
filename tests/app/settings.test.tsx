@@ -18,6 +18,7 @@ import {
   UpNextSettings,
   WorkingIndicatorSettings,
 } from "../../src/app/settings/FeatureSettings.tsx";
+import { SETTINGS_INDEX } from "../../src/app/settings/settingsIndex.ts";
 import { WorkstreamsSettings } from "../../src/app/settings/WorkstreamsSettings.tsx";
 import { ColorTokenStyle } from "../../src/app/theme/ColorTokenStyle.tsx";
 import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
@@ -1067,6 +1068,11 @@ it("shows one section at a time and searches across all sections", async () => {
     slot.getByRole("switch", { name: "Up Next and workstreams on phones" }),
   ).toBeTruthy();
 
+  // Search "hairline" surfaces Category hairlines (verifies exhaustive renderItem).
+  fireEvent.change(search, { target: { value: "hairline" } });
+  expect(await slot.findByText("1 matching setting")).toBeTruthy();
+  expect(slot.getByRole("switch", { name: "Category hairlines" })).toBeTruthy();
+
   // Search "model" surfaces all co-located models + Where models run together.
   fireEvent.change(search, { target: { value: "model" } });
   expect(await slot.findByText("Thread model", { selector: "p" })).toBeTruthy();
@@ -1115,4 +1121,9 @@ it("installs scoped theme colors and removes them on unmount", async () => {
   expect(styles()[0]!.textContent).toContain("--ws-complete: #228833;");
   custom.lifecycle.unmount();
   expect(styles()).toHaveLength(0);
+});
+
+it("keeps every SETTINGS_INDEX id unique", () => {
+  const ids = SETTINGS_INDEX.map((entry) => entry.id);
+  expect(new Set(ids).size).toBe(ids.length);
 });
