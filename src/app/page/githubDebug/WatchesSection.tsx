@@ -57,7 +57,12 @@ export function WatchesSection({
     () =>
       watches.filter((w) => {
         if (filter === "active" && w.status !== "active") return false;
-        if (filter === "triggered" && w.status !== "triggered") return false;
+        if (
+          filter === "triggered" &&
+          w.status !== "triggered" &&
+          w.triggeredAt === null
+        )
+          return false;
         if (
           filter === "ended" &&
           (w.status === "active" || w.status === "triggered")

@@ -216,12 +216,108 @@ describe("pull request watch lifecycle", () => {
     await restarted.service.start();
     expect(send).toHaveBeenCalledOnce();
     expect(restarted.store.get(watch.id)).toMatchObject({
-      status: "triggered",
+      status: "active",
       triggeredAt: 3000,
     });
     expect(w.usage.rows).toMatchObject([
       { source: "pr-watch", status: "ok", cost: null, threadId },
     ]);
+  });
+  it("stays active across multiple open-PR wakes and ends when the PR merges", async () => {
+    const w = world();
+    const watch = await w.watch([
+      "checks_failed",
+      "checks_settled",
+      "new_comments",
+      "state_changed",
+    ]);
+    const failing = {
+      id: "ci",
+      name: "CI",
+      state: "failed" as const,
+      url: "https://ci.example.test/1",
+      startedAt: null,
+      completedAt: "2026-01-01T00:01Z",
+    };
+    vi.setSystemTime(2000);
+    await w.service.onSnapshot(w.update({ checks: [failing] }));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(w.store.get(watch.id)).toMatchObject({
+      status: "active",
+      triggeredAt: 2000,
+    });
+    // Pushing a new commit with running checks advances baseline without waking.
+    vi.setSystemTime(3000);
+    await w.service.onSnapshot(
+      w.update({
+        headRefOid: "bb22",
+        checks: [{ ...failing, state: "running", completedAt: null }],
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    // Checks settling on the new commit fires a second wake on the same watch.
+    vi.setSystemTime(4000);
+    await w.service.onSnapshot(
+      w.update({
+        checks: [
+          { ...failing, state: "passed", completedAt: "2026-01-01T00:02Z" },
+        ],
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(send.mock.calls[1])).toContain("checks_settled");
+    expect(w.store.get(watch.id)).toMatchObject({
+      status: "active",
+      triggeredAt: 4000,
+    });
+    // Bot comments still wake new_comments on the same persistent watch.
+    vi.setSystemTime(5000);
+    await w.service.onSnapshot(
+      w.update({
+        comments: [
+          {
+            id: "c-bot",
+            author: "vercel",
+            authorIsBot: true,
+            createdAt: null,
+            updatedAt: null,
+            body: "Preview ready",
+          },
+        ],
+        commentsTotal: 1,
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(send.mock.calls[2])).toContain("Preview ready");
+    expect(w.store.get(watch.id)?.status).toBe("active");
+    // Terminal state_changed delivers a final wake and retires the watch.
+    vi.setSystemTime(6000);
+    await w.service.onSnapshot(w.update({ status: "merged" }));
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(w.store.get(watch.id)).toMatchObject({
+      status: "triggered",
+      triggeredAt: 6000,
+    });
+    expect(w.service.pollOverrideMs(w.pr())).toBeNull();
+  });
+  it("supersedes earlier wakes on a user message without blocking later wakes from the same watch", async () => {
+    const w = world();
+    const watch = await w.watch(["new_commits"]);
+    vi.setSystemTime(2000);
+    await w.service.onSnapshot(w.update({ headRefOid: "bb22" }));
+    expect(w.service.wakeWanted(watch.id, threadId, 1)).toBe(true);
+    vi.setSystemTime(3000);
+    w.service.onUserMessage(threadId);
+    expect(w.service.wakeWanted(watch.id, threadId, 1)).toBe(false);
+    expect(w.store.get(watch.id)?.status).toBe("active");
+    vi.setSystemTime(4000);
+    await w.service.onSnapshot(w.update({ headRefOid: "cc33" }));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(w.service.wakeWanted(watch.id, threadId, 1)).toBe(false);
+    expect(w.service.wakeWanted(watch.id, threadId, 2)).toBe(true);
+    // Cancelling the active watch also rejects its queued wake.
+    expect(w.service.cancel(watch.id)).toBe(true);
+    expect(w.service.wakeWanted(watch.id, threadId, 2)).toBe(false);
   });
   it("keeps the original capped match through a transient reversal and restart", async () => {
     const w = world();
@@ -251,7 +347,11 @@ describe("pull request watch lifecycle", () => {
     let finish!: () => void;
     send.mockImplementationOnce(async () => {
       expect(w.usage.admitted).toEqual(["pr-watch"]);
-      expect(w.store.get(watch.id)?.status).toBe("triggered");
+      expect(w.store.get(watch.id)).toMatchObject({
+        status: "active",
+        triggeredAt: 1000,
+      });
+      expect(w.store.get(watch.id)?.baseline.headRefOid).toBe("bb22");
       await new Promise<void>((resolve) => (finish = resolve));
       return {};
     });
@@ -272,7 +372,14 @@ describe("pull request watch lifecycle", () => {
     expect(disposed).toBe(false);
     finish();
     await Promise.all([flight, shutdown]);
-    expect(w.store.markTriggered(watch.id, "again", Date.now())).toBe(false);
+    expect(
+      w.store.claimWake(watch.id, {
+        wakeId: "stale-wake",
+        summary: "again",
+        terminal: false,
+        now: Date.now(),
+      }),
+    ).toBeNull();
     expect(w.usage.rows).toHaveLength(1);
   });
   it("records a rejected SDK attempt without replaying an uncertain delivery", async () => {
@@ -401,7 +508,7 @@ describe("pull request watch lifecycle", () => {
     ]);
   });
 
-  it("does not archive when archiveOnTimeout is false or when the watch fires before expiry", async () => {
+  it("does not archive when archiveOnTimeout is false or when a terminal wake ends the watch before expiry", async () => {
     const w = world();
     const plain = await w.watch(["new_commits"], { timeoutMinutes: 5 });
     expect(plain.archiveOnTimeout).toBe(false);
@@ -409,13 +516,31 @@ describe("pull request watch lifecycle", () => {
     expect(w.store.get(plain.id)?.status).toBe("expired");
     expect(archive).not.toHaveBeenCalled();
 
-    const armed = await w.watch(["new_commits"], {
+    const armed = await w.watch(["state_changed"], {
       timeoutMinutes: 5,
       archiveOnTimeout: true,
     });
-    await w.service.onSnapshot(w.update({ headRefOid: "bb22" }));
+    await w.service.onSnapshot(w.update({ status: "merged" }));
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(w.store.get(armed.id)?.status).toBe("triggered");
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("ends a spend-cap-deferred watch as triggered when delivered past its deadline without archiving", async () => {
+    const w = world();
+    const watch = await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    w.usage.refusing = true;
+    await w.service.onSnapshot(w.update({ headRefOid: "bb22" }));
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(w.store.get(watch.id)?.status).toBe("active");
+    expect(archive).not.toHaveBeenCalled();
+    w.usage.refusing = false;
+    await w.service.sendDeferred();
+    expect(send).toHaveBeenCalledOnce();
+    expect(w.store.get(watch.id)?.status).toBe("triggered");
     expect(archive).not.toHaveBeenCalled();
   });
 

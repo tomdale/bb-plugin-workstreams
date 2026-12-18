@@ -55,6 +55,13 @@ const check = (
   startedAt: null,
   completedAt: null,
 });
+const peerReview = {
+  id: "r1",
+  author: "reviewer",
+  state: "CHANGES_REQUESTED",
+  submittedAt: "2026-01-01T00:00Z",
+  commitOid: "aa11",
+};
 const review = {
   id: "r1",
   author: "reader",
@@ -307,8 +314,8 @@ describe("PR watch transitions", () => {
     matches(
       "review_submitted",
       {},
-      { reviews: [review] },
-      "reader: CHANGES_REQUESTED",
+      { reviews: [peerReview] },
+      "reviewer: CHANGES_REQUESTED",
     );
     for (const delta of [
       { state: "APPROVED" },
@@ -317,17 +324,47 @@ describe("PR watch transitions", () => {
     ])
       matches(
         "review_submitted",
-        { reviews: [review] },
-        { reviews: [{ ...review, ...delta }] },
+        { reviews: [peerReview] },
+        { reviews: [{ ...peerReview, ...delta }] },
       );
-  });
-  it("reports a review that only comments, which no reviewer's latest verdict shows", () => {
-    const commented = { ...review, id: "r2", state: "COMMENTED" };
+    // Viewer-authored reviews (including GitHub's COMMENTED wrapper around the
+    // viewer's own inline replies) do not self-wake persistent watches.
+    expect(
+      compare(
+        "review_submitted",
+        {},
+        {
+          reviews: [review],
+          recentReviews: [{ ...review, id: "r-self", state: "COMMENTED" }],
+          reviewsTotal: 1,
+        },
+      ),
+    ).toEqual({ matched: false });
+    // Bot reviews still wake review_submitted.
     matches(
       "review_submitted",
-      { reviews: [review] },
-      { reviews: [review], recentReviews: [commented], reviewsTotal: 1 },
-      "reader: COMMENTED",
+      {},
+      {
+        recentReviews: [
+          {
+            ...peerReview,
+            id: "r-bot",
+            author: "vercel[bot]",
+            state: "COMMENTED",
+          },
+        ],
+        reviewsTotal: 1,
+      },
+      "vercel[bot]: COMMENTED",
+    );
+  });
+  it("reports a review that only comments, which no reviewer's latest verdict shows", () => {
+    const commented = { ...peerReview, id: "r2", state: "COMMENTED" };
+    matches(
+      "review_submitted",
+      { reviews: [peerReview] },
+      { reviews: [peerReview], recentReviews: [commented], reviewsTotal: 1 },
+      "reviewer: COMMENTED",
     );
     // More new reviews than one read returns still count.
     matches(
@@ -342,7 +379,7 @@ describe("PR watch transitions", () => {
       recentReviews: _,
       reviewsTotal: __,
       ...older
-    } = capturePrWatchBaseline(pr({ reviews: [review] }));
+    } = capturePrWatchBaseline(pr({ reviews: [peerReview] }));
     expect(
       evaluatePrWatch(
         {
@@ -350,7 +387,11 @@ describe("PR watch transitions", () => {
           baseline: prWatchSchema.shape.baseline.parse(older),
           note: null,
         },
-        pr({ reviews: [review], recentReviews: [commented], reviewsTotal: 1 }),
+        pr({
+          reviews: [peerReview],
+          recentReviews: [commented],
+          reviewsTotal: 1,
+        }),
       ),
     ).toEqual({ matched: false });
     // On upgrade, startup first evaluates the stored row, written before
@@ -361,7 +402,7 @@ describe("PR watch transitions", () => {
       reviewsTotal: ____,
       unavailable: _____,
       ...storedRow
-    } = pr({ reviews: [review] });
+    } = pr({ reviews: [peerReview] });
     const cached = trackedPullRequestSchema.parse(
       markMissingDetails(storedRow),
     );
@@ -376,7 +417,11 @@ describe("PR watch transitions", () => {
     expect(
       evaluatePrWatch(
         { ...watch, baseline: advanced },
-        pr({ reviews: [review], recentReviews: [commented], reviewsTotal: 1 }),
+        pr({
+          reviews: [peerReview],
+          recentReviews: [commented],
+          reviewsTotal: 1,
+        }),
       ),
     ).toEqual({ matched: false });
   });
@@ -501,6 +546,38 @@ describe("PR watch transitions", () => {
         { comments: [{ ...first, body: "edited" }] },
       ),
     ).toEqual({ matched: false });
+    // Viewer's own comments and inline replies do not self-wake new_comments.
+    const own = comment("mine", "READER");
+    expect(
+      compare(
+        "new_comments",
+        { comments: [first], commentsTotal: 1 },
+        { comments: [first, own], commentsTotal: 2 },
+      ),
+    ).toEqual({ matched: false });
+    expect(
+      compare(
+        "new_comments",
+        { reviewThreads: [thread(second)], reviewThreadsTotal: 1 },
+        { reviewThreads: [thread(second, own)], reviewThreadsTotal: 1 },
+      ),
+    ).toEqual({ matched: false });
+    expect(
+      compare(
+        "new_comments",
+        { reviewThreads: [], reviewThreadsTotal: 0 },
+        { reviewThreads: [thread(own)], reviewThreadsTotal: 1 },
+      ),
+    ).toEqual({ matched: false });
+    // Another user's comment alongside the viewer's own still triggers.
+    const peer = comment("peer", "author");
+    const mixed = matches(
+      "new_comments",
+      { comments: [first], commentsTotal: 1 },
+      { comments: [first, own, peer], commentsTotal: 3 },
+      'author: "Details for peer"',
+    );
+    expect(mixed.wakeMessage).not.toContain("Details for mine");
   });
   it("wakes the reviewer after changes requested for a new head, a fresh review request, or an author's reply", () => {
     const before = { reviews: [review] };
@@ -571,10 +648,12 @@ describe("PR watch transitions", () => {
   });
   it("reports ready, closing, merging and both draft flips", () => {
     const ready = matches("ready_to_merge", {}, { status: "ready" });
-    expect(ready.wakeMessage).toContain("call WatchPullRequest again");
+    expect(ready.wakeMessage).toContain(
+      "stays active until cancelled, expired, or the PR merges or closes",
+    );
     for (const status of ["closed", "merged"] as const) {
       const terminal = matches("state_changed", {}, { status }, status);
-      expect(terminal.wakeMessage).not.toContain("call WatchPullRequest again");
+      expect(terminal.wakeMessage).not.toContain("stays active until");
     }
     for (const isDraft of [true, false])
       matches("state_changed", { isDraft: !isDraft }, { isDraft });
@@ -586,7 +665,7 @@ describe("PR watch transitions", () => {
     const result = matches(
       "any_change",
       {},
-      { headRefOid: "bb22", reviews: [review] },
+      { headRefOid: "bb22", reviews: [peerReview] },
     );
     expect(result.matches.map((m) => m.event)).toEqual([
       "new_commits",
@@ -598,7 +677,7 @@ describe("PR watch transitions", () => {
       "acme/shelves#7",
       pr().url,
       "bb22",
-      "reader: CHANGES_REQUESTED",
+      "reviewer: CHANGES_REQUESTED",
       "Watch note: Review the label fix",
     ])
       expect(result.wakeMessage).toContain(detail);

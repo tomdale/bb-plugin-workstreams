@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
@@ -206,8 +207,8 @@ export class PrWatchService {
     return this.deps.store.supersedeWakes(threadId, this.deps.now());
   }
   /** Whether a wake BB is about to hand to the agent is still wanted. */
-  wakeWanted(watchId: string, threadId: string) {
-    return this.deps.store.wakeWanted(watchId, threadId);
+  wakeWanted(watchId: string, threadId: string, wakeSeq?: number | null) {
+    return this.deps.store.wakeWanted(watchId, threadId, wakeSeq);
   }
   pollOverrideMs(pr: TrackedPullRequest) {
     return !isTerminalStatus(pr.status) &&
@@ -234,9 +235,12 @@ export class PrWatchService {
       if (pr.lastSuccessAt < w.baseline.capturedAt) continue;
       const result = evaluatePrWatch(w, pr);
       if (result.matched) {
-        const wake = {
+        const wake: PendingWake = {
+          wakeId: randomUUID(),
           summary: result.summary,
           wakeMessage: result.wakeMessage,
+          baseline: capturePrWatchBaseline(pr, w.baseline),
+          terminal: isTerminalStatus(pr.status),
         };
         if (store.remember(w.id, wake))
           sends.push(this.send(w.id, w.threadId, wake));
@@ -274,27 +278,37 @@ export class PrWatchService {
       return;
     }
     const at = now();
-    if (!store.markTriggered(id, wake.summary, at)) return;
+    const seq = store.claimWake(id, {
+      wakeId: wake.wakeId,
+      summary: wake.summary,
+      baseline: wake.baseline,
+      terminal: Boolean(wake.terminal),
+      now: at,
+    });
+    if (seq === null) return;
     this.changed();
     let status: "ok" | "failed" = "failed";
     try {
       await bb.sdk.threads.send({
         threadId,
         mode: "queue-if-active",
-        pluginSubmission: { pluginId: bb.pluginId, data: { prWatchId: id } },
+        pluginSubmission: {
+          pluginId: bb.pluginId,
+          data: { prWatchId: id, prWatchWake: seq },
+        },
         input: [
           {
             type: "text",
             mentions: [],
             visibility: "agent-only",
-            text: `[Workstreams PR watch ${id}]\n${wake.wakeMessage}`,
+            text: `[Workstreams PR watch ${id} #${seq}]\n${wake.wakeMessage}`,
           },
         ],
       });
       status = "ok";
       this.deps.onWake?.(threadId, wake.summary, at);
     } catch (e) {
-      store.markFailed(id);
+      store.markFailed(id, seq);
       log(`Sending pull request watch ${id} failed: ${String(e)}`);
     } finally {
       usage.record(

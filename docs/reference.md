@@ -1535,16 +1535,17 @@ When **Watch opened and reviewed pull requests** is on in **Pull requests**
 settings (the default), Workstreams injects instructions telling the agent to
 subscribe with `WatchPullRequest` for open pull requests the agent creates,
 contributes to (pushes, rebases, CI fixes or reruns, review fixes, PR edits, or
-merge coordination), or submits a review on. The instructions tell the agent to
-re-arm the one-shot watch after each wake while the pull request is open
-(diagnosing CI failures, handling feedback, verifying fixes, resolving addressed
-threads, or re-reviewing as needed), and to leave unrelated pull requests it
-only read or cited unwatched unless you ask (offering to watch an external
-blocking pull request in **Next** when needed). Turn that setting off to keep
+merge coordination), or submits a review on. Each watch keeps running while the
+pull request is open until cancelled, expired, or merged or closed, so the agent
+does not re-arm it after each wake (diagnosing CI failures, handling feedback,
+verifying fixes, resolving addressed threads, or re-reviewing as needed). The
+instructions tell the agent to leave unrelated pull requests it only read or
+cited unwatched unless you ask, offering to watch an external blocking pull
+request in **Next** when needed. Turn that setting off to keep
 `WatchPullRequest` available only when you ask. Workstreams registers
 `WatchPullRequest` on every non-worker, non-side-chat thread across all
 providers, polls GitHub on the server through the thread's connected, active
-machine, and wakes the agent once when a watched event matches so the agent does
+machine, and wakes the agent whenever a watched event matches so the agent does
 not wake on a timer to poll. The agent reports a **Waiting** recap when it will
 resume work on the watched pull request, or **Complete** when the user's request
 is finished and the watch monitors for later updates.
@@ -1559,19 +1560,19 @@ is finished and the watch monitors for later updates.
   do on wake), optional `timeoutMinutes` (`5–10080`, default `10080` minutes or
   `7` days), optional `archiveOnTimeout` (default `false`), and optional
   `archiveOnClose` (default `false`). When `archiveOnTimeout` is `true` and a
-  watch expires without matching an event, Workstreams archives the thread once
-  no active watches remain on it and every watch expiring in that sweep had
-  `archiveOnTimeout` set. When `archiveOnClose` is `true` and the watched pull
-  request merges or closes without firing a watched event (for example when
-  `state_changed` is omitted), Workstreams archives the thread once no active
-  watches remain on it. Both archive paths skip threads that are busy or
-  awaiting user input, and each records a **Thread archived** entry in Activity
-  with **Undo** to unarchive the thread. If any active watch on the thread does
-  not have `archiveOnTimeout` set, expiring another watch does not archive the
-  thread. Omitting `urls` watches every open pull request already linked to the
-  current thread. Workstreams tracks and links any unlinked URL, always
-  refreshes already-linked pull requests before capturing a baseline after reads
-  finish, and rejects archived threads or merged or closed pull requests.
+  watch expires, Workstreams archives the thread once no active watches remain
+  on it and every watch expiring in that sweep had `archiveOnTimeout` set. When
+  `archiveOnClose` is `true` and the watched pull request merges or closes
+  without firing a watched event (for example when `state_changed` is omitted),
+  Workstreams archives the thread once no active watches remain on it. Both
+  archive paths skip threads that are busy or awaiting user input, and each
+  records a **Thread archived** entry in Activity with **Undo** to unarchive the
+  thread. If any active watch on the thread does not have `archiveOnTimeout`
+  set, expiring another watch does not archive the thread. Omitting `urls`
+  watches every open pull request already linked to the current thread.
+  Workstreams tracks and links any unlinked URL, always refreshes already-linked
+  pull requests before capturing a baseline after reads finish, and rejects
+  archived threads or merged or closed pull requests.
 - `list` returns the current thread's active watches.
 - `cancel` cancels one active watch on the current thread by `watchId`, or every
   active watch on that thread when `watchId` is omitted.
@@ -1613,9 +1614,9 @@ unchanged.
 | `merge_conflicts`    | GitHub reports a conflict (`CONFLICTING` or `DIRTY`) after a known non-conflicting merge state; Workstreams ignores `UNKNOWN` and `BEHIND`.                                                                                                                                                                                                                                                  |
 | `conflicts_resolved` | GitHub reports a known non-conflicting merge state after a conflict; Workstreams ignores `UNKNOWN`.                                                                                                                                                                                                                                                                                          |
 | `new_commits`        | GitHub reports a new head commit SHA or a higher commit count.                                                                                                                                                                                                                                                                                                                               |
-| `review_submitted`   | A reviewer submits a new review of any verdict, including one that only comments, or an existing review's state, timestamp, or commit changes.                                                                                                                                                                                                                                               |
+| `review_submitted`   | Another user or bot submits a new review of any verdict, including one that only comments, or an existing review's state, timestamp, or commit changes; Workstreams ignores reviews authored by the machine's signed-in GitHub user so inline replies do not wake the thread.                                                                                                                |
 | `review_requested`   | GitHub adds a new requested reviewer.                                                                                                                                                                                                                                                                                                                                                        |
-| `new_comments`       | New pull request comments or review-thread comments appear.                                                                                                                                                                                                                                                                                                                                  |
+| `new_comments`       | Another user or bot posts new pull request comments or review-thread comments; Workstreams ignores comments authored by the machine's signed-in GitHub user.                                                                                                                                                                                                                                 |
 | `re_review_needed`   | While the pull request is open, GitHub reports new commits or a review request for the machine's signed-in user, another human user comments (ignoring bot accounts), or Workstreams detects that the pull request needs re-review. Merged or closed pull requests never match `re_review_needed`, so `APPROVE` watches archive idle threads on merge or close when `archiveOnClose` is set. |
 | `ready_to_merge`     | The pull request's status changes to `ready`.                                                                                                                                                                                                                                                                                                                                                |
 | `state_changed`      | The pull request merges, closes, or switches between draft and ready for review.                                                                                                                                                                                                                                                                                                             |
@@ -1697,15 +1698,19 @@ watch. When the pause ends, Workstreams sends the original match once, even if
 the deadline passed, the pull request changed again, or the plugin restarted.
 Cancelling the watch discards its pending wake.
 
-Once admitted, Workstreams marks the watch `triggered` before calling BB to send
-the message, preventing duplicate wakes across overlapping polls, manual checks,
-or restarts; if the send fails, Workstreams marks the watch `failed`, logs the
-failure, and records a failed usage entry without replaying it; the thread's
-Waiting recap keeps its status check. A wake sent while the thread is running
-waits in BB's queue; if your own message reaches the thread first, Workstreams
-cancels that queued wake when BB delivers it so it does not collide with your
-message, while active unmatched watches keep running until they match, expire,
-or you or the agent cancel them explicitly (through **Cancel**,
+Once admitted, Workstreams atomically claims the pending wake and advances the
+watch's baseline to the matched snapshot before calling BB to send the message,
+preventing duplicate wakes across overlapping polls, manual checks, or restarts.
+On an open pull request before the deadline, the watch keeps running (`active`);
+on a merged or closed pull request, or when a spend-cap-deferred wake is
+delivered after the deadline, Workstreams marks the watch `triggered`. If the
+send fails, Workstreams marks the watch `failed`, logs the failure, and records
+a failed usage entry without replaying it; the thread's Waiting recap keeps its
+status check. A wake sent while the thread is running waits in BB's queue; if
+your own message reaches the thread first, Workstreams cancels that queued wake
+when BB delivers it so it does not collide with your message, while active
+watches keep running for later events until they expire, the pull request merges
+or closes, or you or the agent cancel them explicitly (through **Cancel**,
 `WatchPullRequest`, or `bb workstreams pr unwatch`). Workstreams cancels active
 watches automatically when you dismiss the Waiting recap or the Waiting turn
 ends interrupted or failed, when you archive or delete the thread, when a

@@ -1096,6 +1096,13 @@ export const MIGRATIONS = [
   "ALTER TABLE ws_agent_recap DROP COLUMN accepted_turn",
   // Split hints were retired: tidy assesses splits directly from visible threads.
   "DELETE FROM ws_meta WHERE key = 'split_requests'",
+  // Persistent pull request watches record how many wakes each watch sent and
+  // which wake sequence was last superseded by a user message
+  // (src/server/prWatch).
+  "ALTER TABLE ws_pr_watch ADD COLUMN wake_count INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE ws_pr_watch ADD COLUMN superseded_wake INTEGER NOT NULL DEFAULT 0",
+  "UPDATE ws_pr_watch SET wake_count = 1 WHERE status = 'triggered' OR triggered_at IS NOT NULL",
+  "UPDATE ws_pr_watch SET superseded_wake = wake_count WHERE superseded_at IS NOT NULL",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

@@ -428,7 +428,7 @@ export class AgentRecaps {
       this.deps.db
         .prepare(
           `SELECT 1 FROM ws_pr_watch WHERE thread_id = ? AND pr_id = ? AND
-           (status = 'active' OR (status = 'triggered' AND superseded_at IS NULL AND triggered_at >= ?))
+           (status = 'active' OR (status = 'triggered' AND wake_count > superseded_wake AND triggered_at >= ?))
            LIMIT 1`,
         )
         .get(threadId, prId, recap.at) !== undefined
@@ -886,9 +886,10 @@ export class AgentRecaps {
       (
         this.deps.db
           .prepare(
-            `SELECT pr_id FROM ws_pr_watch WHERE thread_id = ? AND status = 'active'`,
+            `SELECT pr_id FROM ws_pr_watch WHERE thread_id = ? AND status = 'active'
+               AND (triggered_at IS NULL OR triggered_at < ? OR superseded_wake >= wake_count)`,
           )
-          .all(threadId) as { pr_id: string }[]
+          .all(threadId, recap.at) as { pr_id: string }[]
       ).map((row) => row.pr_id),
     );
     let recheckAt: number | null = null;
@@ -916,7 +917,7 @@ export class AgentRecaps {
     const row = this.deps.db
       .prepare(
         `SELECT MAX(triggered_at) AS at FROM ws_pr_watch WHERE thread_id = ?
-           AND status = 'triggered' AND superseded_at IS NULL
+           AND status IN ('active', 'triggered') AND wake_count > superseded_wake
            AND triggered_at >= ? AND triggered_at > ?`,
       )
       .get(threadId, recap.at, Date.now() - PR_WAKE_DELAY_MS) as {

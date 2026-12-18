@@ -210,7 +210,9 @@ describe("configure", () => {
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "offer to watch blocking external PRs in Next",
     );
-    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(/re-arm/i);
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
+      /stays active.*do not re-arm/i,
+    );
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(/Check CI/);
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
       /do not reopen a fresh review card/i,

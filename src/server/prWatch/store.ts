@@ -24,7 +24,13 @@ const decode = (r: Row): PrWatch => ({
   events: JSON.parse(r.events),
   baseline: JSON.parse(r.baseline),
 });
-export type PendingWake = { summary: string; wakeMessage: string };
+export type PendingWake = {
+  wakeId?: string;
+  summary: string;
+  wakeMessage: string;
+  baseline?: PrWatchBaseline;
+  terminal?: boolean;
+};
 export class PrWatchStore {
   constructor(private readonly db: Database) {}
   create(
@@ -184,21 +190,91 @@ export class PrWatchStore {
       }[]
     ).map((r) => ({ ...r, wake: JSON.parse(r.wake) as PendingWake }));
   }
-  markTriggered(id: string, summary: string, now: number) {
-    return (
-      this.db
+  /**
+   * Atomically claims a pending wake before handing it to BB. On an open PR
+   * whose deadline has not passed, the watch stays active with its baseline
+   * advanced to the matched snapshot; on a terminal PR or after the deadline
+   * (for a spend-cap-deferred wake), the watch ends as `triggered`.
+   */
+  claimWake(
+    id: string,
+    input: {
+      wakeId?: string;
+      summary: string;
+      baseline?: PrWatchBaseline;
+      terminal: boolean;
+      now: number;
+    },
+  ): number | null {
+    return this.db.transaction(() => {
+      const row = this.db
         .prepare(
-          `UPDATE ws_pr_watch SET status='triggered',triggered_at=?,trigger_summary=?,pending_wake=NULL WHERE id=? AND status='active' AND (pending_wake IS NOT NULL OR expires_at IS NULL OR expires_at>?)`,
+          `SELECT status, expires_at AS expiresAt, wake_count AS wakeCount, pending_wake AS pendingWake
+           FROM ws_pr_watch WHERE id = ?`,
         )
-        .run(now, summary, id, now).changes > 0
-    );
+        .get(id) as
+        | {
+            status: string;
+            expiresAt: number | null;
+            wakeCount: number;
+            pendingWake: string | null;
+          }
+        | undefined;
+      if (!row || row.status !== "active") return null;
+      if (input.wakeId !== undefined) {
+        if (!row.pendingWake) return null;
+        try {
+          const parsed = JSON.parse(row.pendingWake) as { wakeId?: unknown };
+          if (parsed.wakeId !== input.wakeId) return null;
+        } catch {
+          return null;
+        }
+      } else if (
+        row.pendingWake === null &&
+        row.expiresAt !== null &&
+        row.expiresAt <= input.now
+      ) {
+        return null;
+      }
+      const endAfterWake =
+        input.terminal ||
+        (row.expiresAt !== null && row.expiresAt <= input.now);
+      const nextSeq = row.wakeCount + 1;
+      const nextStatus = endAfterWake ? "triggered" : "active";
+      const result =
+        input.baseline !== undefined
+          ? this.db
+              .prepare(
+                `UPDATE ws_pr_watch
+                 SET status = ?, baseline = ?, triggered_at = ?, trigger_summary = ?,
+                     wake_count = ?, superseded_at = NULL, pending_wake = NULL
+                 WHERE id = ? AND status = 'active'`,
+              )
+              .run(
+                nextStatus,
+                JSON.stringify(input.baseline),
+                input.now,
+                input.summary,
+                nextSeq,
+                id,
+              )
+          : this.db
+              .prepare(
+                `UPDATE ws_pr_watch
+                 SET status = ?, triggered_at = ?, trigger_summary = ?,
+                     wake_count = ?, superseded_at = NULL, pending_wake = NULL
+                 WHERE id = ? AND status = 'active'`,
+              )
+              .run(nextStatus, input.now, input.summary, nextSeq, id);
+      return result.changes > 0 ? nextSeq : null;
+    })();
   }
-  markFailed(id: string) {
+  markFailed(id: string, wakeSeq: number) {
     this.db
       .prepare(
-        `UPDATE ws_pr_watch SET status='failed' WHERE id=? AND status='triggered'`,
+        `UPDATE ws_pr_watch SET status='failed' WHERE id=? AND status IN ('active','triggered') AND wake_count=?`,
       )
-      .run(id);
+      .run(id, wakeSeq);
   }
   cancel(id: string) {
     return (
@@ -218,34 +294,43 @@ export class PrWatchStore {
   }
   /**
    * The user's own message reached the thread: every wake already sent to it
-   * is superseded. BB runs the dispatch hook on each attempt, before it
-   * decides whether to queue, so an earlier attempt that passed is no proof
-   * the wake reached the agent; a later attempt is refused.
+   * is superseded while active watches keep running. BB runs the dispatch hook
+   * on each attempt, before it decides whether to queue, so an earlier attempt
+   * that passed is no proof the wake reached the agent; a later attempt is
+   * refused.
    */
   supersedeWakes(threadId: string, now: number) {
     return this.db
       .prepare(
-        `UPDATE ws_pr_watch SET superseded_at=? WHERE thread_id=? AND status='triggered' AND superseded_at IS NULL`,
+        `UPDATE ws_pr_watch SET superseded_at=?, superseded_wake=wake_count
+         WHERE thread_id=? AND wake_count > superseded_wake`,
       )
       .run(now, threadId).changes;
   }
   /**
    * Whether BB may hand this watch's wake to the thread's agent: the watch
-   * triggered for this thread and no message of the user's came after it.
+   * sent this wake for this thread, was not cancelled/expired/failed, and no
+   * message of the user's came after it.
    */
-  wakeWanted(id: string, threadId: string) {
+  wakeWanted(id: string, threadId: string, wakeSeq?: number | null) {
     const row = this.db
       .prepare(
-        `SELECT thread_id, status, superseded_at FROM ws_pr_watch WHERE id=?`,
+        `SELECT thread_id, status, wake_count, superseded_wake FROM ws_pr_watch WHERE id=?`,
       )
       .get(id) as
-      | { thread_id: string; status: string; superseded_at: number | null }
+      | {
+          thread_id: string;
+          status: string;
+          wake_count: number;
+          superseded_wake: number;
+        }
       | undefined;
-    return (
-      row?.thread_id === threadId &&
-      row.status === "triggered" &&
-      row.superseded_at === null
-    );
+    if (!row || row.thread_id !== threadId) return false;
+    if (row.status !== "active" && row.status !== "triggered") return false;
+    if (row.wake_count <= 0) return false;
+    if (wakeSeq != null)
+      return wakeSeq <= row.wake_count && wakeSeq > row.superseded_wake;
+    return row.wake_count > row.superseded_wake;
   }
   /**
    * Expires active unmatched watches whose deadline has passed, returning the

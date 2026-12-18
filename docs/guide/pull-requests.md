@@ -192,7 +192,7 @@ Click **Review comments** (or **Triage items**) to open the two-column modal:
 
 Instead of waking an agent on a timer every few minutes to ask "did CI finish
 yet?", **WatchPullRequest** lets Workstreams watch GitHub on the server and wake
-the agent once when a real event occurs.
+the agent whenever a watched event occurs.
 
 With **Settings → Workstreams → GitHub → Watch opened and reviewed pull
 requests** enabled (default), agents automatically subscribe to:
@@ -200,7 +200,7 @@ requests** enabled (default), agents automatically subscribe to:
 - **Created or contributed PRs:** `checks_failed`, `checks_settled`,
   `merge_conflicts`, `review_submitted`, `new_comments`, and `state_changed`.
 - **Reviewed PRs (`COMMENT` / `REQUEST_CHANGES`):** `re_review_needed` and
-  `state_changed`, re-arming after each wake until the PR merges or closes.
+  `state_changed`, monitoring until the PR merges or closes.
 - **Approved PRs (`APPROVE`):** `re_review_needed` only, with
   `archiveOnClose: true` and `archiveOnTimeout: true` (skipping `state_changed`
   so merging, closing, or a 7-day timeout archives the idle thread once no
@@ -208,20 +208,22 @@ requests** enabled (default), agents automatically subscribe to:
 
 ### How watches behave in practice
 
-- **One-shot per PR, multi-PR friendly:** Watching multiple PRs creates an
-  independent watch for each. When one triggers, the thread wakes with the exact
-  matched event details and watch note while the other watches keep running.
+- **Persistent per PR, multi-PR friendly:** Watching multiple PRs creates an
+  independent watch for each. When a watched event matches on an open PR,
+  Workstreams wakes the thread with the matched event details and watch note,
+  advances the watch's baseline, and keeps the watch running until cancelled,
+  expired, or the PR merges or closes.
 - **Replaces noisy countdowns:** When active watches cover everything a
   **Waiting** recap waits on, the Waiting card replaces its **Next check in
   M:SS** bar with the watched PR rows, showing the watched events, note, **Check
   now** (forces an immediate refresh), and **Cancel**.
 - **Respects your steering and spend caps:** Sending your own message to the
-  thread cancels active watches (and cancels any queued watch wake that has not
-  yet delivered) so the agent never acts on stale PR activity after you steer it
-  elsewhere. Archiving the thread or dismissing the Waiting recap cancels
-  watches automatically. If a usage pause threshold is active when a watch
-  matches, Workstreams holds the wake until the pause lifts and delivers the
-  original match once.
+  thread cancels any queued watch wake that has not yet delivered so the agent
+  never acts on stale PR activity, while active watches keep running until
+  cancelled, expired, or the PR ends. Archiving the thread or dismissing the
+  Waiting recap cancels watches automatically. If a usage pause threshold is
+  active when a watch matches, Workstreams holds the wake until the pause lifts
+  and delivers the original match once.
 - **Manage watches from the CLI:** Inspect or control any thread's watches with
   `bb workstreams pr watch <url> --on <events>`,
   `bb workstreams pr watches [--check-now <watch-id>]`, and

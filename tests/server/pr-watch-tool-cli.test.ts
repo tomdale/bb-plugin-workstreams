@@ -146,7 +146,7 @@ describe("PR watch tool and CLI", () => {
     await tool({ action: "cancel" });
     expect(await list()).toEqual([]);
   });
-  it("creates one watch per URL and leaves other watches active when one wakes", async () => {
+  it("creates one watch per URL and keeps open-PR watches active after waking", async () => {
     const { tool, list, w, thread, update } = await setup();
     await tool({
       urls: [url, url.replace("/pull/1", "/pull/2")],
@@ -174,11 +174,18 @@ describe("PR watch tool and CLI", () => {
         input: { text: "Watch matched" },
       }),
     );
-    expect((await list()).map((w) => w.id)).toEqual([two!.id]);
+    expect((await list()).map((w) => w.id)).toEqual([one!.id, two!.id]);
     const state = await w.harness.behavior.callRpc("stateSlices", {
       slices: ["snoozes"],
     });
     expect(state).toHaveProperty(["snoozes", thread.id]);
+    // A subsequent commit wakes the same watch again without re-arming.
+    update({ headRefOid: "ccc" });
+    await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
+      id: one!.id,
+    });
+    expect(w.sent).toHaveLength(2);
+    expect(JSON.stringify(w.sent[1])).toContain("ccc");
   });
   it("re-arms the thread's watch on a pull request instead of adding a second that wakes again", async () => {
     const { tool, list, w, update } = await setup();
@@ -257,15 +264,19 @@ describe("PR watch tool and CLI", () => {
       await dispatch({ ...wakeOf(0), experimental_submission: null }),
     ).toMatchObject({ action: "reject" });
 
-    // Without a user message in between, every attempt goes through.
-    await tool({ urls: [url], events: ["new_commits"] });
+    // Without a user message in between, the same persistent watch wakes again
+    // and every attempt for the fresh wake goes through while wake 0 stays rejected.
     update({ headRefOid: "ccc" });
     await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
       id: (await list())[0]!.id,
     });
     expect(w.sent).toHaveLength(2);
+    expect(await dispatch(wakeOf(0))).toMatchObject({ action: "reject" });
     expect(await dispatch(wakeOf(1))).toMatchObject({ action: "proceed" });
     expect(await dispatch(wakeOf(1))).toMatchObject({ action: "proceed" });
+    expect(
+      await dispatch({ ...wakeOf(1), experimental_submission: null }),
+    ).toMatchObject({ action: "proceed" });
   });
   it("takes the baseline after the thread’s own push, even on a freshly linked PR", async () => {
     const { run, list, update, w } = await setup();
@@ -459,7 +470,7 @@ describe("PR watch tool and CLI", () => {
         { id: watch!.id },
       );
       expect(checked).toMatchObject({
-        watch: { status: outcome === "undispatched" ? "triggered" : "failed" },
+        watch: { status: outcome === "undispatched" ? "active" : "failed" },
       });
       expect(checked).not.toHaveProperty("watch.baseline");
       if (outcome === "undispatched") {
@@ -497,7 +508,12 @@ describe("PR watch tool and CLI", () => {
     await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
       id: commits.id,
     });
-    expect((await list()).map((watch) => watch.id)).toEqual([reviews.id]);
+    expect(new Set((await list()).map((watch) => watch.id))).toEqual(
+      new Set([commits.id, reviews.id]),
+    );
+    await w.harness.behavior.callRpc("pullRequestWatchCancel", {
+      id: commits.id,
+    });
     await w.harness.behavior.callRpc("pullRequestWatchCancel", {
       id: reviews.id,
     });
@@ -716,7 +732,14 @@ describe("PR watch tool and CLI", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(w.sent).toHaveLength(1);
     expect(JSON.stringify(w.sent[0])).toContain("bbb");
-    expect(await list()).toEqual([]);
+    expect(await list()).toMatchObject([
+      {
+        id: watch!.id,
+        status: "active",
+        triggerSummary: "acme/shelves#1: new_commits",
+        pausesStatusCheck: false,
+      },
+    ]);
   });
 
   it("accepts archiveOnTimeout via WatchPullRequest and --archive-on-timeout via CLI and archives on expiry", async () => {

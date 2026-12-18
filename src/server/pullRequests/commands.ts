@@ -269,7 +269,7 @@ export function pullRequestCommands(
         "archive-on-timeout": {
           type: "boolean",
           description:
-            "Archive the thread if this watch expires without matching and no other active watch remains",
+            "Archive the thread when this watch expires and no other active watch remains",
         },
         "archive-on-close": {
           type: "boolean",

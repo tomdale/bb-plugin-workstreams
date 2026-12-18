@@ -290,24 +290,34 @@ export function evaluatePrWatch(
       );
     });
   };
+  const viewer = pr.viewerLogin?.toLowerCase();
+  const isViewer = (author: string | null | undefined) =>
+    Boolean(viewer && author && author.toLowerCase() === viewer);
   // Each reviewer's latest verdict, and the latest reviews of any verdict: a
-  // review that only comments appears only in the second.
-  const changedReviews = new Map(
-    (known("reviews") ? changed(pr.reviews, before.reviews) : []).map((r) => [
-      r.id,
-      r,
-    ]),
-  );
+  // review that only comments appears only in the second. Viewer-authored
+  // reviews (including GitHub's COMMENTED wrapper around the viewer's own
+  // inline thread replies) are excluded so persistent watches do not self-wake.
+  const changedReviews = new Map<
+    string,
+    TrackedPullRequest["reviews"][number]
+  >();
+  const ownReviews = new Set<string>();
+  const addReview = (r: TrackedPullRequest["reviews"][number]) => {
+    if (isViewer(r.author)) ownReviews.add(r.id);
+    else changedReviews.set(r.id, r);
+  };
+  if (known("reviews"))
+    for (const r of changed(pr.reviews, before.reviews)) addReview(r);
   const recentKnown =
     known("recentReviews") &&
     before.recentReviews !== null &&
     before.reviewsTotal !== null;
   if (recentKnown)
     for (const r of changed(pr.recentReviews, before.recentReviews!))
-      changedReviews.set(r.id, r);
+      addReview(r);
   const unseen =
     recentKnown && changedReviews.size === 0
-      ? pr.reviewsTotal - before.reviewsTotal!
+      ? Math.max(0, pr.reviewsTotal - before.reviewsTotal! - ownReviews.size)
       : 0;
   if (changedReviews.size || unseen > 0)
     add(
@@ -325,36 +335,48 @@ export function evaluatePrWatch(
     : [];
   if (newRequests.length)
     add("review_requested", `Review requested from ${shortList(newRequests)}`);
-  const viewer = pr.viewerLogin?.toLowerCase();
   const snippets: string[] = [],
     otherSnippets: string[] = [];
   const collect = (comment: PullRequestComment, location: string) => {
+    if (isViewer(comment.author)) return true;
     const text = `${comment.author ?? "Unknown author"}${location}: ${JSON.stringify(comment.body.replace(/\s+/g, " ").trim().slice(0, 180))}`;
     snippets.push(text);
     const author = comment.author?.toLowerCase();
     // GraphQL reports a bot's login without the `[bot]` suffix REST adds.
     const bot = comment.authorIsBot || author?.endsWith("[bot]");
-    if (viewer && author && author !== viewer && !bot) otherSnippets.push(text);
+    if (viewer && author && !bot) otherSnippets.push(text);
+    return false;
   };
   const commentsKnown = known("comments");
   const threadsKnown = known("reviewThreads");
+  let ownTopLevel = 0;
   if (commentsKnown)
-    for (const c of newComments(pr.comments, before)) collect(c, "");
+    for (const c of newComments(pr.comments, before))
+      if (collect(c, "")) ownTopLevel += 1;
   let threadGrew = false;
+  let ownNewThreads = 0;
   for (const t of threadsKnown ? pr.reviewThreads : []) {
     const last = before.threadCommentCounts[t.id];
-    if (t.commentsCount > (last?.commentsCount ?? 0)) threadGrew = true;
+    let ownInThread = 0;
     for (const c of newComments(t.comments, last))
-      collect(
-        c,
-        t.path ? ` at ${t.path}${t.line == null ? "" : `:${t.line}`}` : "",
-      );
+      if (
+        collect(
+          c,
+          t.path ? ` at ${t.path}${t.line == null ? "" : `:${t.line}`}` : "",
+        )
+      )
+        ownInThread += 1;
+    if (t.commentsCount - (last?.commentsCount ?? 0) > ownInThread)
+      threadGrew = true;
+    if (!last && ownInThread > 0 && t.commentsCount === ownInThread)
+      ownNewThreads += 1;
   }
   if (
     snippets.length ||
     threadGrew ||
-    (commentsKnown && pr.commentsTotal > before.commentsTotal) ||
-    (threadsKnown && pr.reviewThreadsTotal > before.reviewThreadsTotal)
+    (commentsKnown && pr.commentsTotal - before.commentsTotal > ownTopLevel) ||
+    (threadsKnown &&
+      pr.reviewThreadsTotal - before.reviewThreadsTotal > ownNewThreads)
   )
     add(
       "new_comments",
@@ -407,7 +429,7 @@ export function evaluatePrWatch(
       ...(watch.note ? [`Watch note: ${watch.note}`] : []),
       ...(!isTerminalStatus(pr.status)
         ? [
-            "This one-shot watch has fired; call WatchPullRequest again to keep monitoring while this PR stays open.",
+            "This watch stays active until cancelled, expired, or the PR merges or closes; call WatchPullRequest only to change events/note or cancel.",
           ]
         : []),
     ].join("\n"),

@@ -126,10 +126,7 @@ import type { UsageStatus } from "../domain/usage.ts";
 import { runWorker as completeWithWorker } from "./inference/worker.ts";
 import { registerQueueLab } from "./queueLab.ts";
 import { PrWatchStore } from "./prWatch/store.ts";
-import {
-  prWatchWakeId,
-  isPrivateWorkstreamsInput,
-} from "./internalDispatch.ts";
+import { prWatchWake, isPrivateWorkstreamsInput } from "./internalDispatch.ts";
 import { PrWatchService } from "./prWatch/service.ts";
 import { PullRequestStore } from "./pullRequests/store.ts";
 import { parsePullRequestUrl } from "../domain/pullRequests.ts";
@@ -2174,8 +2171,8 @@ export default async function plugin(bb: BbPluginApi) {
     }
     // A wake queued behind a running turn reaches the agent later; the user
     // may have taken the thread elsewhere by then.
-    const wake = prWatchWakeId(ctx, bb.pluginId);
-    if (wake !== null && !watches.wakeWanted(wake, ctx.thread.id))
+    const wake = prWatchWake(ctx, bb.pluginId);
+    if (wake !== null && !watches.wakeWanted(wake.id, ctx.thread.id, wake.seq))
       return {
         action: "reject",
         message:

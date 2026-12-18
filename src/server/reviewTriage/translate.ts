@@ -60,7 +60,7 @@ function buildConfirmInstruction(
   }
   if (watchByDefault && session.pullRequest && (hasGithub || counts.fix > 0)) {
     parts.push(
-      "After pushing fixes or posting replies on the open PR, ensure WatchPullRequest is armed (checks_failed, checks_settled, merge_conflicts, review_submitted, new_comments, state_changed).",
+      "If WatchPullRequest is not already armed on the open PR, arm it (checks_failed, checks_settled, merge_conflicts, review_submitted, new_comments, state_changed).",
     );
   }
   if (parts.length === 0) {
@@ -405,7 +405,7 @@ export function formatDeliveredReviewTriageMessage(
     (Boolean(result.github) || result.counts.fix > 0)
   ) {
     steps.push(
-      "After pushing fixes or posting replies on the open PR, ensure `WatchPullRequest` is armed (`checks_failed`, `checks_settled`, `merge_conflicts`, `review_submitted`, `new_comments`, `state_changed`).",
+      "If `WatchPullRequest` is not already armed on the open PR, arm it (`checks_failed`, `checks_settled`, `merge_conflicts`, `review_submitted`, `new_comments`, `state_changed`).",
     );
   }
 

@@ -42,7 +42,11 @@ function WatchRow({
           const { watch: result } = await rpc.call("pullRequestWatchCheckNow", {
             id: watch.id,
           });
-          if (result?.status === "active" && !result.waitingForSpendCap)
+          if (
+            result?.status === "active" &&
+            !result.waitingForSpendCap &&
+            (result.triggeredAt ?? null) === (watch.triggeredAt ?? null)
+          )
             setMessage("Still watching");
         }
       } else if (onCancel) {

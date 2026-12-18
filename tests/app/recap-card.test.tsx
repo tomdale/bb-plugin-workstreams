@@ -494,6 +494,7 @@ it.each(["full", "minimal"])(
       status: "active",
       events: ["checks_settled", "new_comments"],
       note: "Read the failing build log",
+      triggeredAt: null as number | null,
     };
     let items = [watch, { ...watch, id: "other", threadId: "other" }];
     const check = vi.fn(() => ({ watch }));
@@ -528,6 +529,13 @@ it.each(["full", "minimal"])(
     });
     expect(slot.getByText("Still watching")).toBeTruthy();
     await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(slot.queryByText("Still watching")).toBeNull();
+    // When Check now fires a wake on a persistent active watch, triggeredAt
+    // advances so the row does not falsely say "Still watching".
+    check.mockReturnValueOnce({ watch: { ...watch, triggeredAt: 9999 } });
+    await act(async () => {
+      fireEvent.click(slot.getByRole("button", { name: "Check now" }));
+    });
     expect(slot.queryByText("Still watching")).toBeNull();
     vi.useRealTimers();
     expect(check).toHaveBeenCalledWith({ id: watch.id });

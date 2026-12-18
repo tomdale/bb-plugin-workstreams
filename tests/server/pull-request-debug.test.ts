@@ -125,11 +125,11 @@ describe("collectPullRequestDebugSnapshot", () => {
       archiveOnClose: false,
       createdAt: 12_000,
     });
-    watchStore.markTriggered(
-      pastWatch.id,
-      "org/app#101: state_changed",
-      18_000,
-    );
+    watchStore.claimWake(pastWatch.id, {
+      summary: "org/app#101: state_changed",
+      terminal: true,
+      now: 18_000,
+    });
     watchStore.supersedeWakes("thr_past", 19_000);
 
     const tracker = new PullRequestTracker({
