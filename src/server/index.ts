@@ -113,9 +113,14 @@ import { wakesOnEvents, type WakeEvent } from "../domain/wake.ts";
 import { workView } from "../domain/status.ts";
 import { SnoozeWaker } from "./snoozeWake.ts";
 import { ThreadArrivals } from "./arrivals.ts";
+import { resolveAutomationName } from "./automationOrigin.ts";
 import { deriveUnseenOrigin } from "../domain/arrival.ts";
 import { loadPrefs, savePrefs, seedPrefs } from "./prefs.ts";
-import { gatewayModel, type ModelChoice } from "../domain/prefs.ts";
+import {
+  gatewayModel,
+  isArrivalEnabled,
+  type ModelChoice,
+} from "../domain/prefs.ts";
 import { costText, type Usage } from "../domain/trace.ts";
 import type { UsageStatus } from "../domain/usage.ts";
 import { runWorker as completeWithWorker } from "./inference/worker.ts";
@@ -235,6 +240,24 @@ export default async function plugin(bb: BbPluginApi) {
     service.threads().find((t) => t.id === id)?.title ??
     analyzer.get(id)?.title ??
     null;
+  const attemptedAutomationLookups = new Set<string>();
+  const enrichAutomationOrigin = (
+    threadId: string,
+    projectId: string | null | undefined,
+  ) => {
+    if (attemptedAutomationLookups.has(threadId)) return;
+    attemptedAutomationLookups.add(threadId);
+    void resolveAutomationName(bb.sdk, { threadId, projectId })
+      .then((name) => {
+        if (!name) return;
+        if (
+          arrivals.enrichUnseenOrigin(threadId, { kind: "automation", name })
+        ) {
+          notify({ slices: ["arrivals"], threadIds: [threadId] });
+        }
+      })
+      .catch(() => {});
+  };
   const enrichUnseenOriginFromEvents = (threadId: string) => {
     void bb.sdk.threads.events
       .list({
@@ -267,10 +290,12 @@ export default async function plugin(bb: BbPluginApi) {
     bb.log.info(`Woke ${woke.length} snoozed thread(s): ${event}`);
     const now = Date.now();
     const arrivalChanged: string[] = [];
-    for (const id of woke) {
-      const prior = before[id];
-      if (prior && arrivals.recordUnsnoozed(id, prior, "event", now)) {
-        arrivalChanged.push(id);
+    if (isArrivalEnabled(currentPrefs(), "unsnoozed")) {
+      for (const id of woke) {
+        const prior = before[id];
+        if (prior && arrivals.recordUnsnoozed(id, prior, "event", now)) {
+          arrivalChanged.push(id);
+        }
       }
     }
     notify(SNOOZES);
@@ -301,10 +326,12 @@ export default async function plugin(bb: BbPluginApi) {
     const { ended, timed } = snoozes.sweep(service.threads(), now);
     if (ended.length) {
       const arrivalChanged: string[] = [];
-      for (const id of timed) {
-        const prior = before[id];
-        if (prior && arrivals.recordUnsnoozed(id, prior, "timer", now)) {
-          arrivalChanged.push(id);
+      if (isArrivalEnabled(currentPrefs(), "unsnoozed")) {
+        for (const id of timed) {
+          const prior = before[id];
+          if (prior && arrivals.recordUnsnoozed(id, prior, "timer", now)) {
+            arrivalChanged.push(id);
+          }
         }
       }
       notify(SNOOZES);
@@ -2278,6 +2305,16 @@ export default async function plugin(bb: BbPluginApi) {
           if (arrivalChanged.length) {
             notify({ slices: ["arrivals"], threadIds: arrivalChanged });
           }
+          for (const thread of service.threads()) {
+            const current = arrivals.get(thread.id);
+            if (
+              current?.kind === "unseen" &&
+              current.origin.kind === "automation" &&
+              !current.origin.name
+            ) {
+              enrichAutomationOrigin(thread.id, thread.projectId);
+            }
+          }
           void sweepSnoozes();
           triggerOrganizer(50, since);
         })
@@ -2350,7 +2387,9 @@ export default async function plugin(bb: BbPluginApi) {
       )
     ) {
       notify({ slices: ["arrivals"], threadIds: [thread.id] });
-      if (
+      if (createdMeta.originPluginId === "automations") {
+        enrichAutomationOrigin(thread.id, thread.projectId);
+      } else if (
         !createdMeta.originPluginId &&
         !createdMeta.originKind &&
         !thread.parentThreadId &&
@@ -2383,6 +2422,7 @@ export default async function plugin(bb: BbPluginApi) {
     if (arrivals.forget(thread.id)) {
       notify({ slices: ["arrivals"], threadIds: [thread.id] });
     }
+    attemptedAutomationLookups.delete(thread.id);
   });
   bb.events.on("interaction.pending", ({ thread, interaction }) => {
     archives.onThread(thread, {
@@ -2477,12 +2517,16 @@ export default async function plugin(bb: BbPluginApi) {
     waker?.onIdle(thread);
     if (awaitingEvents()) reconcileSoon();
     if (thread.visibility === "hidden") return;
+    const arrivalPrefs = currentPrefs();
+    const recordStale = isArrivalEnabled(arrivalPrefs, "stale-active");
     if (
+      (arrivals.get(thread.id)?.kind === "unseen" || recordStale) &&
       arrivals.onThreadActivity(thread.id, {
         now: thread.latestAttentionAt ?? Date.now(),
         lastViewedAt: lastViewedAt[thread.id],
         lastReadAt: thread.lastReadAt ?? null,
         isCurrentlyViewing: currentViewingThreadId === thread.id,
+        staleMs: arrivalPrefs.arrivals.staleHours * 60 * 60_000,
       })
     ) {
       notify({ slices: ["arrivals"], threadIds: [thread.id] });

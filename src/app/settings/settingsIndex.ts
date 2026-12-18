@@ -306,6 +306,63 @@ export const SETTINGS_INDEX = [
       ),
   },
   {
+    id: "arrivals.enabled",
+    section: "threads",
+    group: "Arrival notices",
+    label: "Arrival notices",
+    keywords:
+      "arrival crown composer up next cue cues notice notification enter outside active work master",
+    isModified: ({ prefs }) =>
+      Boolean(
+        prefs && prefs.arrivals.enabled !== DEFAULT_PREFS.arrivals.enabled,
+      ),
+  },
+  {
+    id: "arrivals.unseen",
+    section: "threads",
+    group: "Arrival notices",
+    label: "Unseen background threads",
+    keywords:
+      "arrival crown unseen background automation workflow subagent started outside composer not viewed",
+    isModified: ({ prefs }) =>
+      Boolean(prefs && prefs.arrivals.unseen !== DEFAULT_PREFS.arrivals.unseen),
+  },
+  {
+    id: "arrivals.unsnoozed",
+    section: "threads",
+    group: "Arrival notices",
+    label: "Unsnoozed threads",
+    keywords: "arrival crown unsnoozed snooze wake woke timer event",
+    isModified: ({ prefs }) =>
+      Boolean(
+        prefs && prefs.arrivals.unsnoozed !== DEFAULT_PREFS.arrivals.unsnoozed,
+      ),
+  },
+  {
+    id: "arrivals.staleActive",
+    section: "threads",
+    group: "Arrival notices",
+    label: "Stale threads with new activity",
+    keywords: "arrival crown stale resurfaced unviewed new activity old",
+    isModified: ({ prefs }) =>
+      Boolean(
+        prefs &&
+        prefs.arrivals.staleActive !== DEFAULT_PREFS.arrivals.staleActive,
+      ),
+  },
+  {
+    id: "arrivals.staleHours",
+    section: "threads",
+    group: "Arrival notices",
+    label: "Stale after (hours)",
+    keywords: "arrival crown stale hours unviewed threshold days duration",
+    isModified: ({ prefs }) =>
+      Boolean(
+        prefs &&
+        prefs.arrivals.staleHours !== DEFAULT_PREFS.arrivals.staleHours,
+      ),
+  },
+  {
     id: "threads.actions",
     section: "threads",
     group: "Action buttons",

@@ -69,8 +69,11 @@ as a lightning bolt with no warning. Pick from `VERIFIED_BB_ICONS` in
 `tests/app/icons.test.ts`; when none fits, declare an SVG in `package.json`
 `bb.branding.experimental_icons`, export its `workstreams/<key>` name from
 `src/app/workstream-icon.ts`, and use that. Add a name to the verified list only
-after seeing it render in the running app. Record BB Plugin SDK limits in
-tomdale/bb-plugins `docs/bb-sdk-wishlist.md`.
+after seeing it render in the running app. Whenever you add a UI component or
+component variant under `src/app/`, add or update its preview in
+`gallery/examples/` (registered in `gallery/examples.tsx`) and verify with
+`npm run gallery:build`. Record BB Plugin SDK limits in tomdale/bb-plugins
+`docs/bb-sdk-wishlist.md`.
 
 Render every textarea in `src/app/` through `DraftTextarea`
 (`src/app/DraftTextarea.tsx`), never a raw `<textarea>`: React rewrites

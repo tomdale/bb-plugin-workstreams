@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   ARCHIVED_LIMIT,
+  ARRIVAL_STALE_HOURS,
   RECENT_LIMIT,
   SNOOZED_LIMIT,
   UP_NEXT_SHOWN,
@@ -825,6 +826,85 @@ export function ThreadsSettings({
               }}
             />
           </div>
+        </FieldList>
+      </FieldGroup>
+
+      <FieldGroup title="Arrival notices">
+        <FieldList>
+          <FieldRow
+            label="Arrival notices"
+            description="Show a composer crown and Up Next cue when a thread enters outside your active work"
+            control={
+              <Switch
+                size="sm"
+                label="Arrival notices"
+                checked={prefs.arrivals.enabled}
+                onChange={(enabled) => update({ arrivals: { enabled } })}
+              />
+            }
+          />
+          {prefs.arrivals.enabled ? (
+            <>
+              <FieldRow
+                label="Unseen background threads"
+                description="Threads started outside the composer that you haven't viewed"
+                control={
+                  <Switch
+                    size="sm"
+                    label="Unseen background threads"
+                    checked={prefs.arrivals.unseen}
+                    onChange={(unseen) => update({ arrivals: { unseen } })}
+                  />
+                }
+              />
+              <FieldRow
+                label="Unsnoozed threads"
+                description="Snoozed threads that wake on their own"
+                control={
+                  <Switch
+                    size="sm"
+                    label="Unsnoozed threads"
+                    checked={prefs.arrivals.unsnoozed}
+                    onChange={(unsnoozed) =>
+                      update({ arrivals: { unsnoozed } })
+                    }
+                  />
+                }
+              />
+              <FieldRow
+                label="Stale threads with new activity"
+                description="Threads you haven't viewed for a while that get new activity"
+                control={
+                  <Switch
+                    size="sm"
+                    label="Stale threads with new activity"
+                    checked={prefs.arrivals.staleActive}
+                    onChange={(staleActive) =>
+                      update({ arrivals: { staleActive } })
+                    }
+                  />
+                }
+              />
+              {prefs.arrivals.staleActive ? (
+                <FieldRow
+                  label="Stale after (hours)"
+                  description="How long a thread sits unviewed before new activity counts as stale"
+                  control={
+                    <Stepper
+                      size="sm"
+                      label="Stale after (hours)"
+                      value={prefs.arrivals.staleHours}
+                      min={ARRIVAL_STALE_HOURS.min}
+                      max={ARRIVAL_STALE_HOURS.max}
+                      onChange={(staleHours) =>
+                        update({ arrivals: { staleHours } })
+                      }
+                    />
+                  }
+                />
+              ) : null}
+            </>
+          ) : null}
         </FieldList>
       </FieldGroup>
 

@@ -15,6 +15,7 @@ import {
   Variant,
   Variants,
 } from "./ExampleFrame";
+import { arrivalCrownExample } from "./examples/arrivalCrown";
 import { colorsExample } from "./examples/colors";
 import { composerBannersExample } from "./examples/composerBanners";
 import { enhancedResponseExample } from "./examples/enhanced-responses";
@@ -441,6 +442,7 @@ export const examples: GalleryExample[] = [
   sidebarExample,
   hoverCardsExample,
   composerBannersExample,
+  arrivalCrownExample,
   queueHomeExample,
   threadContextExample,
   settingsExample,

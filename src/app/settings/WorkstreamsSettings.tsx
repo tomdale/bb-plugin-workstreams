@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   ARCHIVED_LIMIT,
+  ARRIVAL_STALE_HOURS,
   RECENT_LIMIT,
   SNOOZED_LIMIT,
   UP_NEXT_SHOWN,
@@ -514,12 +515,19 @@ function FilteredSettingsView({
     description: ReactNode,
     checked: boolean,
     onChange: (next: boolean) => void,
+    disabled = false,
   ) => (
     <FieldRow
       label={label}
       description={description}
       control={
-        <Switch size="sm" label={label} checked={checked} onChange={onChange} />
+        <Switch
+          size="sm"
+          label={label}
+          checked={checked}
+          onChange={onChange}
+          disabled={disabled}
+        />
       }
     />
   );
@@ -789,6 +797,57 @@ function FilteredSettingsView({
               checked: prefs.organize.suggestions,
               onChange: (suggestions) => update({ organize: { suggestions } }),
             }}
+          />
+        );
+      case "arrivals.enabled":
+        return switchRow(
+          "Arrival notices",
+          "Show a composer crown and Up Next cue when a thread enters outside your active work",
+          prefs.arrivals.enabled,
+          (enabled) => update({ arrivals: { enabled } }),
+        );
+      case "arrivals.unseen":
+        return switchRow(
+          "Unseen background threads",
+          "Threads started outside the composer that you haven't viewed",
+          prefs.arrivals.unseen,
+          (unseen) => update({ arrivals: { unseen } }),
+          !prefs.arrivals.enabled,
+        );
+      case "arrivals.unsnoozed":
+        return switchRow(
+          "Unsnoozed threads",
+          "Snoozed threads that wake on their own",
+          prefs.arrivals.unsnoozed,
+          (unsnoozed) => update({ arrivals: { unsnoozed } }),
+          !prefs.arrivals.enabled,
+        );
+      case "arrivals.staleActive":
+        return switchRow(
+          "Stale threads with new activity",
+          "Threads you haven't viewed for a while that get new activity",
+          prefs.arrivals.staleActive,
+          (staleActive) => update({ arrivals: { staleActive } }),
+          !prefs.arrivals.enabled,
+        );
+      case "arrivals.staleHours":
+        return (
+          <FieldRow
+            label="Stale after (hours)"
+            description="How long a thread sits unviewed before new activity counts as stale"
+            control={
+              <Stepper
+                size="sm"
+                label="Stale after (hours)"
+                value={prefs.arrivals.staleHours}
+                min={ARRIVAL_STALE_HOURS.min}
+                max={ARRIVAL_STALE_HOURS.max}
+                disabled={
+                  !prefs.arrivals.enabled || !prefs.arrivals.staleActive
+                }
+                onChange={(staleHours) => update({ arrivals: { staleHours } })}
+              />
+            }
           />
         );
       case "threads.actions":

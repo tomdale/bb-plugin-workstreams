@@ -7,6 +7,7 @@
  * Recap, snooze, and working-indicator preferences keep their own stores.
  */
 import { z } from "zod";
+import type { ThreadArrival } from "./arrival.ts";
 import { colorChoiceSchema, DEFAULT_COLORS } from "./colors.ts";
 import {
   UP_NEXT_FRESH_WINDOWS,
@@ -83,6 +84,9 @@ export const SNOOZED_LIMIT = { min: 1, max: 20, fallback: 5 } as const;
 
 export const ARCHIVED_LIMIT = { min: 1, max: 20, fallback: 5 } as const;
 
+/** Hours a thread sits unviewed before new activity counts as a stale arrival. */
+export const ARRIVAL_STALE_HOURS = { min: 1, max: 168, fallback: 24 } as const;
+
 /** Up Next's row count before Show more: one through its Show-more ceiling. */
 export const UP_NEXT_SHOWN = {
   min: 1,
@@ -100,6 +104,7 @@ const recentLimit = clampLimit(RECENT_LIMIT);
 const snoozedLimit = clampLimit(SNOOZED_LIMIT);
 const archivedLimit = clampLimit(ARCHIVED_LIMIT);
 const upNextShown = clampLimit(UP_NEXT_SHOWN);
+const staleHoursLimit = clampLimit(ARRIVAL_STALE_HOURS);
 
 const freshWindows = Object.keys(UP_NEXT_FRESH_WINDOWS) as [
   UpNextFreshWindow,
@@ -223,6 +228,18 @@ const GROUPS = {
     showRowSnoozeButton: [z.boolean(), true],
     /** Archive button on Sidebar and Overview thread row hover. */
     showRowArchiveButton: [z.boolean(), true],
+  },
+  arrivals: {
+    /** Master switch for arrival crowns and Up Next arrival cues. */
+    enabled: [z.boolean(), true],
+    /** Threads started outside the composer that you have not viewed. */
+    unseen: [z.boolean(), true],
+    /** Snoozed threads that wake automatically. */
+    unsnoozed: [z.boolean(), true],
+    /** Threads unviewed for `staleHours` that receive new activity. */
+    staleActive: [z.boolean(), true],
+    /** Unviewed hours before new activity on a thread counts as stale. */
+    staleHours: [staleHoursLimit, ARRIVAL_STALE_HOURS.fallback],
   },
   newWork: {
     /** Preview a draft's workstream and title in the composer while you type. */
@@ -426,6 +443,26 @@ export function parsePrefs(raw: unknown): Prefs {
     ),
   );
   return parsed;
+}
+
+/**
+ * Whether an arrival of `kind` may surface: the master switch and that kind's
+ * own toggle must both be on.
+ */
+export function isArrivalEnabled(
+  prefs: Pick<Prefs, "arrivals">,
+  kind: ThreadArrival["kind"],
+): boolean {
+  const { arrivals } = prefs;
+  if (!arrivals.enabled) return false;
+  switch (kind) {
+    case "unseen":
+      return arrivals.unseen;
+    case "unsnoozed":
+      return arrivals.unsnoozed;
+    case "stale-active":
+      return arrivals.staleActive;
+  }
 }
 
 /** Applies `patch` group by group, then re-parses so values stay in range. */

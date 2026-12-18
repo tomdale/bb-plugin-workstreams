@@ -723,6 +723,70 @@ it("co-locates New threads, Titles & organizing (with 2 models), Action buttons,
   ).toBeTruthy();
 });
 
+it("saves Arrival notices and shows its sub-settings only while enabled", async () => {
+  const slot = await mount("threads");
+  const group = await slot.findByRole("region", { name: "Arrival notices" });
+  const names = () =>
+    within(group)
+      .getAllByRole("switch")
+      .map((toggle) => toggle.getAttribute("aria-label"));
+  expect(names()).toEqual([
+    "Arrival notices",
+    "Unseen background threads",
+    "Unsnoozed threads",
+    "Stale threads with new activity",
+  ]);
+  expect(
+    within(group).getByRole("spinbutton", { name: "Stale after (hours)" }),
+  ).toBeTruthy();
+
+  fireEvent.click(
+    within(group).getByRole("switch", {
+      name: "Stale threads with new activity",
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      within(group).queryByRole("spinbutton", { name: "Stale after (hours)" }),
+    ).toBeNull(),
+  );
+  fireEvent.click(
+    within(group).getByRole("switch", { name: "Unseen background threads" }),
+  );
+  fireEvent.click(
+    within(group).getByRole("switch", { name: "Arrival notices" }),
+  );
+  await waitFor(() => expect(names()).toEqual(["Arrival notices"]));
+  expect(
+    slot.inspection.rpcCalls
+      .filter((call) => call.method === "setPrefs")
+      .map((call) => call.input),
+  ).toEqual([
+    { patch: { arrivals: { staleActive: false } } },
+    { patch: { arrivals: { unseen: false } } },
+    { patch: { arrivals: { enabled: false } } },
+  ]);
+});
+
+it("steps Stale after hours within its bounds", async () => {
+  const slot = await mount("threads", {
+    stored: { arrivals: { staleHours: 168 } },
+  });
+  const stepper = await slot.findByRole("spinbutton", {
+    name: "Stale after (hours)",
+  });
+  expect(stepper.getAttribute("aria-valuemin")).toBe("1");
+  expect(stepper.getAttribute("aria-valuemax")).toBe("168");
+  expect(stepper.getAttribute("aria-valuenow")).toBe("168");
+  fireEvent.keyDown(stepper, { key: "ArrowDown" });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.find((call) => call.method === "setPrefs")
+        ?.input,
+    ).toEqual({ patch: { arrivals: { staleHours: 167 } } }),
+  );
+});
+
 it("tucks Heading transition and Scroll style inside Transition and motion disclosure and hides them on Float", async () => {
   const slot = await mount("threads");
   await slot.findByRole("radiogroup", { name: "Title on scroll" });
@@ -1126,4 +1190,68 @@ it("installs scoped theme colors and removes them on unmount", async () => {
 it("keeps every SETTINGS_INDEX id unique", () => {
   const ids = SETTINGS_INDEX.map((entry) => entry.id);
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+it("indexes every arrivals preference under Threads > Arrival notices", () => {
+  const entries = SETTINGS_INDEX.filter((entry) =>
+    entry.id.startsWith("arrivals."),
+  );
+  expect(entries.map((entry) => entry.id)).toEqual([
+    "arrivals.enabled",
+    "arrivals.unseen",
+    "arrivals.unsnoozed",
+    "arrivals.staleActive",
+    "arrivals.staleHours",
+  ]);
+  for (const entry of entries) {
+    expect(entry.section).toBe("threads");
+    expect(entry.group).toBe("Arrival notices");
+  }
+  const snapshot = (stored: unknown) => ({
+    prefs: parsePrefs(stored),
+    recap: null,
+    presentation: null,
+    spinner: "braille" as never,
+    snooze: null,
+  });
+  const modified = (stored: unknown) =>
+    entries
+      .filter((entry) => entry.isModified(snapshot(stored)))
+      .map((entry) => entry.id);
+  expect(modified({})).toEqual([]);
+  expect(modified({ arrivals: { enabled: false } })).toEqual([
+    "arrivals.enabled",
+  ]);
+  expect(modified({ arrivals: { unseen: false, staleHours: 12 } })).toEqual([
+    "arrivals.unseen",
+    "arrivals.staleHours",
+  ]);
+});
+
+it("searches and filters Modified Arrival notices in Workstreams settings", async () => {
+  const slot = await mount("workstreams", {
+    stored: { arrivals: { enabled: false, staleHours: 48 } },
+  });
+  const search = await slot.findByRole("searchbox", {
+    name: "Search Workstreams settings",
+  });
+  fireEvent.change(search, { target: { value: "arrival crown" } });
+  expect(await slot.findByText("5 matching settings")).toBeTruthy();
+  // The master switch is off, so its sub-settings render disabled.
+  expect(
+    (
+      slot.getByRole("switch", {
+        name: "Unseen background threads",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(slot.getByRole("switch", { name: "Arrival notices" })).toBeTruthy();
+
+  fireEvent.click(slot.getByRole("button", { name: "Clear search" }));
+  fireEvent.click(slot.getByRole("button", { name: "Modified" }));
+  expect(await slot.findByText("2 matching settings")).toBeTruthy();
+  expect(slot.getByRole("switch", { name: "Arrival notices" })).toBeTruthy();
+  expect(
+    slot.getByRole("spinbutton", { name: "Stale after (hours)" }),
+  ).toBeTruthy();
 });

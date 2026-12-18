@@ -17,6 +17,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { Projection } from "../../domain/project.ts";
 import { formatArrivalText } from "../../domain/arrival.ts";
+import { isArrivalEnabled } from "../../domain/prefs.ts";
 import { isRunning } from "../../domain/upNext.ts";
 import { nextUpNextThread } from "../../domain/upNextNavigation.ts";
 import { markArrivalSkipped } from "../arrival/state.ts";
@@ -206,9 +207,12 @@ function AdvanceOnSendActive(): null {
   };
 
   const arrivals = useSharedServerStateSelector((server) => server.arrivals);
+  const arrivalsPrefs = usePrefsSelector((prefs) => prefs?.arrivals ?? null);
   const arrivalsRef = useRef(arrivals);
+  const arrivalsPrefsRef = useRef(arrivalsPrefs);
   useEffect(() => {
     arrivalsRef.current = arrivals;
+    arrivalsPrefsRef.current = arrivalsPrefs;
   });
 
   const openTarget = ({
@@ -223,7 +227,13 @@ function AdvanceOnSendActive(): null {
     goBack: () => void;
   }) => {
     navigateRef.current.toThread(target);
-    const arrival = arrivalsRef.current?.[target];
+    const rawArrival = arrivalsRef.current?.[target];
+    const pref = arrivalsPrefsRef.current;
+    const arrival =
+      rawArrival &&
+      (!pref || isArrivalEnabled({ arrivals: pref }, rawArrival.kind))
+        ? rawArrival
+        : undefined;
     const arrivalText = arrival
       ? formatArrivalText(arrival, {
           now: Date.now(),

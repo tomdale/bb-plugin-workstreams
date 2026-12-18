@@ -343,6 +343,7 @@ export class ThreadArrivals {
       readonly lastViewedAt?: number;
       readonly lastReadAt?: number | null;
       readonly isCurrentlyViewing: boolean;
+      readonly staleMs?: number;
       readonly summary?: string | null;
       readonly actorThreadId?: string | null;
       readonly actorTitle?: string | null;
@@ -365,7 +366,8 @@ export class ThreadArrivals {
 
     const priorView = options.lastViewedAt ?? options.lastReadAt ?? null;
     if (priorView === null) return false;
-    if (now - priorView < STALE_RESURFACE_MS) return false;
+    const staleMs = options.staleMs ?? STALE_RESURFACE_MS;
+    if (now - priorView < staleMs) return false;
 
     const summary = options.summary?.trim() || wakeSummary || null;
     return this.setArrival(threadId, {

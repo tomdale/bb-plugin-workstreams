@@ -11,7 +11,9 @@
 import { useEffect, useRef } from "react";
 import { useBbContext, useRpc } from "@get-bb/plugin-sdk/app";
 import { ARRIVAL_DWELL_MS } from "../../domain/arrival.ts";
+import { isArrivalEnabled } from "../../domain/prefs.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import { usePrefsSelector } from "../prefs.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { subscribeThreadSubmitted } from "../upNext/advanceOnSend.ts";
 import {
@@ -38,11 +40,24 @@ export function ArrivalTrackerCore({
 }): null {
   const rpc = useRpc<RpcContract>();
   const arrivals = useSharedServerStateSelector((server) => server.arrivals);
+  const arrivalsPrefs = usePrefsSelector((prefs) => prefs?.arrivals ?? null);
 
   const arrivalsRef = useRef(arrivals);
   useEffect(() => {
     arrivalsRef.current = arrivals;
   });
+
+  const arrivalsPrefsRef = useRef(arrivalsPrefs);
+  useEffect(() => {
+    arrivalsPrefsRef.current = arrivalsPrefs;
+  });
+
+  const isVisibleArrival = (targetId: string) => {
+    const arrival = arrivalsRef.current?.[targetId];
+    if (!arrival) return false;
+    const pref = arrivalsPrefsRef.current;
+    return pref ? isArrivalEnabled({ arrivals: pref }, arrival.kind) : true;
+  };
 
   const rpcRef = useRef(rpc);
   useEffect(() => {
@@ -87,7 +102,7 @@ export function ArrivalTrackerCore({
     () =>
       subscribeThreadSubmitted((submittedId) => {
         if (!submittedId) return;
-        if (!arrivalsRef.current?.[submittedId]) return;
+        if (!isVisibleArrival(submittedId)) return;
         if (sessionRef.current?.threadId === submittedId) {
           sessionRef.current = null;
         }
@@ -97,7 +112,13 @@ export function ArrivalTrackerCore({
   );
 
   // Track visible dwell on the active thread and settle it on leave.
-  const hasActiveArrival = Boolean(threadId && arrivals?.[threadId]);
+  const currentArrival = threadId ? arrivals?.[threadId] : undefined;
+  const hasActiveArrival = Boolean(
+    currentArrival &&
+    (arrivalsPrefs
+      ? isArrivalEnabled({ arrivals: arrivalsPrefs }, currentArrival.kind)
+      : true),
+  );
   useEffect(() => {
     const previous = sessionRef.current;
     if (previous && previous.threadId !== threadId) {
@@ -112,7 +133,7 @@ export function ArrivalTrackerCore({
       if (
         !skipped &&
         totalMs >= ARRIVAL_DWELL_MS &&
-        arrivalsRef.current?.[previous.threadId]
+        isVisibleArrival(previous.threadId)
       ) {
         clearOnServer(previous.threadId);
       }

@@ -3,6 +3,7 @@ import { useIsActiveThread } from "./activeThread.tsx";
 import { type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { type ServerState } from "../useWorkstreams.ts";
 import { formatArrivalSidebarCue } from "../../domain/arrival.ts";
+import { isArrivalEnabled } from "../../domain/prefs.ts";
 import { workView } from "../../domain/status.ts";
 import { deriveProtectionTier } from "../../domain/upNextSignals.ts";
 import { useClock } from "../clock.ts";
@@ -100,9 +101,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   const upNextSignals = useSharedServerStateSelector(
     (server) => server.upNextSignals?.[thread.id],
   );
-  const arrival = useSharedServerStateSelector(
+  const rawArrival = useSharedServerStateSelector(
     (server) => server.arrivals?.[thread.id],
   );
+  const arrivalEnabled = usePrefsSelector((prefs) =>
+    rawArrival
+      ? prefs
+        ? isArrivalEnabled(prefs, rawArrival.kind)
+        : true
+      : false,
+  );
+  const arrival = arrivalEnabled ? rawArrival : undefined;
   const linkedArrivalThreadId =
     arrival?.kind === "unseen" &&
     (arrival.origin.kind === "thread" || arrival.origin.kind === "fork")
