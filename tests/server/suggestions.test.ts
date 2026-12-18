@@ -247,7 +247,11 @@ describe("split suggestions (unified into tidy)", () => {
       }),
       choice: (prompt) => {
         choicePrompts.push(prompt);
-        return { workstream: "triggers", propose: null, scopeShift: false };
+        return {
+          workstream: "automations/triggers",
+          propose: null,
+          scopeShift: false,
+        };
       },
     });
     const auto = workstreamStore.create("Automations", "The product");
@@ -272,8 +276,8 @@ describe("split suggestions (unified into tidy)", () => {
     });
 
     expect((await decide([split!.id], "accept")).applied).toEqual([split!.id]);
-    expect(choicePrompts[0]).toContain("[planning] Planning");
-    expect(choicePrompts[0]).toContain("[triggers] Triggers");
+    expect(choicePrompts[0]).toContain("[automations/planning] Planning");
+    expect(choicePrompts[0]).toContain("[automations/triggers] Triggers");
     expect(workstreamStore.assignment("t1").label).toBe(
       "Automations › Planning",
     );
@@ -287,7 +291,7 @@ describe("split suggestions (unified into tidy)", () => {
   it("repairs a group that holds visible threads beside workstreams", async () => {
     const { w, workstreamStore, run, decide, rpc } = await setup({
       tidy: (prompt) => {
-        expect(prompt).toContain("[triggers] Triggers");
+        expect(prompt).toContain("[automations/triggers] Triggers");
         return {
           edits: [
             tidyEdit({

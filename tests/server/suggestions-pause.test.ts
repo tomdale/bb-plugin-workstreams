@@ -301,7 +301,7 @@ describe("accepting a suggestion during a pause", () => {
     const s = await setup({
       tidy: () => planningAndTriggers,
       choice: () => ({
-        workstream: "triggers",
+        workstream: "automations/triggers",
         propose: null,
         scopeShift: false,
       }),

@@ -52,7 +52,7 @@ const answer = (fields: Record<string, unknown>) =>
     goal: "Let readers pick a viewer theme.",
     digest: "Atlas viewer themes.",
     title: { verb: "Adding", subject: "Atlas viewer themes" },
-    workstream: "viewer",
+    workstream: "atlas/viewer",
     propose: null,
     scopeShift: false,
     ...fields,
@@ -62,19 +62,24 @@ describe("turn-end call", () => {
   it("asks for the workstream beside the description only when the workstream choice is supplied", () => {
     const prompt = turnEndPrompt(input);
     expect(prompt).toContain("decide which workstream it belongs in now");
-    expect(prompt).toContain("[viewer] Viewer");
+    expect(prompt).toContain("[atlas/viewer] Viewer");
     expect(prompt).toContain("<current_workstream>");
     // The digest appears once, as the call's own memory.
     expect(prompt).not.toContain("A digest placement must not repeat.");
     expect(prompt.match(/<thread_digest>/g)).toHaveLength(1);
-    expect(Object.keys(turnEndSchema(input).properties as object)).toEqual(
+    const schemaKeys = Object.keys(turnEndSchema(input).properties as object);
+    expect(schemaKeys).toEqual(
       expect.arrayContaining([
         "recap",
         "digest",
         "title",
+        "rationale",
         "workstream",
         "propose",
       ]),
+    );
+    expect(schemaKeys.indexOf("rationale")).toBeLessThan(
+      schemaKeys.indexOf("workstream"),
     );
 
     const alone = { ...input, choice: null };

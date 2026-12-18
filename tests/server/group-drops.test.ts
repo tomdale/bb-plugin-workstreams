@@ -34,7 +34,7 @@ describe("moving into a group", () => {
   it("chooses a workstream within the group, overrides the old manual workstream, and moves its child threads", async () => {
     const { w, workstreamStore, group, labels } = await setup(() =>
       JSON.stringify({
-        workstream: "thread-labels",
+        workstream: "workstreams/thread-labels",
         propose: null,
         scopeShift: false,
       }),
@@ -110,7 +110,7 @@ describe("moving into a group", () => {
           ...w.threads.get("parent")!,
           archivedAt: Date.now(),
         });
-      release('{"workstream":"thread-labels","propose":null}');
+      release('{"workstream":"workstreams/thread-labels","propose":null}');
       await rejected;
       expect(workstreamStore.assignment("parent").workstreamId).toBe(
         change === "assignment" ? null : old.id,

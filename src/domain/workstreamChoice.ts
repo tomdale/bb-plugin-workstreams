@@ -76,7 +76,11 @@ export type WorkstreamChoiceInput = {
   readonly digest?: string | null;
 };
 
-export type WorkstreamChoiceOutput = WorkstreamAnswer & { scopeShift: boolean };
+export type WorkstreamChoiceOutput = WorkstreamAnswer & {
+  scopeShift: boolean;
+  /** Brief pre-selection explanation returned by the model before choosing. */
+  rationale?: string;
+};
 
 /** A workstream name as a prompt ID: "Fork & Core" → "fork-core". */
 const slug = (name: string) =>
@@ -88,9 +92,12 @@ const slug = (name: string) =>
     .slice(0, 40) || "workstream";
 
 /**
- * Workstream IDs in tree order, each with its prompt ID: the workstream's name as a
- * slug, which a model copies far more reliably than an opaque counter. A name
- * used twice takes its parent's slug first, then a number.
+ * Workstream IDs in tree order, each with its prompt ID: a top-level entry uses
+ * a slug of its name (`workstreams-plugin`), and a child entry prefixes its
+ * parent's slug (`workstreams-plugin/model-infrastructure`). Prefixing keeps
+ * every child inside its group's token prefix under strict JSON Schema decoding
+ * (so starting an excluded group's slug narrows to its children instead of an
+ * unrelated top-level workstream) and keeps sibling owners unmistakable.
  */
 export function promptIds(
   workstreams: readonly ChoiceWorkstream[],
@@ -109,8 +116,9 @@ export function promptIds(
       .sort(
         (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
       )) {
-      let id = slug(workstream.name);
-      if (taken.has(id) && parentSlug) id = `${parentSlug}-${id}`.slice(0, 60);
+      let id = parentSlug
+        ? `${parentSlug}/${slug(workstream.name)}`
+        : slug(workstream.name);
       for (let n = 2, base = id; taken.has(id); n++) id = `${base}-${n}`;
       taken.add(id);
       ids.set(workstream.id, id);
@@ -269,9 +277,12 @@ export function choiceSections(
   ].filter((section): section is string => section !== null);
 }
 
-/** The workstream fields' rules: what `workstream`, `propose`, and `scopeShift` mean. */
+/** The workstream fields' rules: what `rationale`, `workstream`, `propose`, and `scopeShift` mean. */
 export function choiceFields(input: WorkstreamChoiceOptions): string[] {
   return [
+    input.within
+      ? "- rationale: one brief sentence (at most 25 words) naming the thread's work and which existing workstream inside the destination group covers it."
+      : "- rationale: one brief sentence (at most 25 words) naming the owning product or area from the requests, whether its top-level entry is a group, and why the chosen workstream, proposal, or null fits.",
     `- workstream: the ID in square brackets of the chosen workstream${input.within ? " within the destination group." : ", or null when no single product or area owns the work (unknown owner, using a tool or threads only as a method, or unrelated multi-item triage)."}`,
     `- propose: ${input.within ? "null; moves into a group choose only existing workstreams." : 'null, or {"name": string, "description": string, "parent": string|null} for one new workstream when none fits; parent is the ID of the top-level entry it belongs inside, or null.'}`,
     "- scopeShift: true only when the latest request moved the thread to work with a different primary owner than its current workstream; otherwise false.",
@@ -284,8 +295,14 @@ export function choiceFields(input: WorkstreamChoiceOptions): string[] {
 /** The workstream fields as they appear in a call's `Return {…}` line. */
 export function choiceKeys(input: WorkstreamChoiceOptions): string[] {
   return input.within
-    ? ['"workstream": string', '"propose": null', '"scopeShift": boolean']
+    ? [
+        '"rationale": string',
+        '"workstream": string',
+        '"propose": null',
+        '"scopeShift": boolean',
+      ]
     : [
+        '"rationale": string',
         '"workstream": string|null',
         '"propose": object|null',
         '"scopeShift": boolean',
@@ -335,6 +352,7 @@ export function choiceProperties(
     .filter(([id]) => allowed.has(id))
     .map(([, short]) => short);
   return {
+    rationale: { type: "string" },
     workstream: input.within
       ? { type: "string", enum: choices }
       : { type: ["string", "null"], enum: [null, ...choices] },
@@ -373,6 +391,10 @@ export function choiceProperties(
 }
 
 const outputSchema = z.object({
+  rationale: z
+    .string()
+    .transform((r) => r.replace(/\s+/g, " ").trim().slice(0, 300))
+    .nullish(),
   workstream: z.string().nullish(),
   propose: z
     .object({
@@ -420,14 +442,18 @@ export function parseChoiceFields(
     [...promptIds(input.workstreams)].map(([id, short]) => [short, id]),
   );
   const scopeShift = parsed.scopeShift ?? false;
+  const rationale = parsed.rationale || undefined;
+  const withRationale = (
+    answer: Omit<WorkstreamChoiceOutput, "rationale">,
+  ): WorkstreamChoiceOutput => (rationale ? { ...answer, rationale } : answer);
   if (parsed.workstream) {
     const id = byShort.get(parsed.workstream);
     if (!id || !allowed.has(id))
       throw new Error("The model chose a group, which can't hold threads.");
-    return { workstreamId: id, proposed: null, scopeShift };
+    return withRationale({ workstreamId: id, proposed: null, scopeShift });
   }
   if (!parsed.propose)
-    return { workstreamId: null, proposed: null, scopeShift };
+    return withRationale({ workstreamId: null, proposed: null, scopeShift });
   const { name, description, parent } = parsed.propose;
   const parentId = parent ? byShort.get(parent) : null;
   if (parentId === undefined || name.includes(PATH_MARK))
@@ -449,7 +475,11 @@ export function parseChoiceFields(
   if (resolved.workstreamId !== null) {
     if (!allowed.has(resolved.workstreamId))
       throw new Error("The model chose a group, which can't hold threads.");
-    return { workstreamId: resolved.workstreamId, proposed: null, scopeShift };
+    return withRationale({
+      workstreamId: resolved.workstreamId,
+      proposed: null,
+      scopeShift,
+    });
   }
   assertProposalLevels(resolved.proposed, input.workstreams);
   if (
@@ -457,5 +487,9 @@ export function parseChoiceFields(
     /^(general|other)$/i.test(resolved.proposed.name)
   )
     throw new Error("A workstream in a group needs a meaningful area name.");
-  return { workstreamId: null, proposed: resolved.proposed, scopeShift };
+  return withRationale({
+    workstreamId: null,
+    proposed: resolved.proposed,
+    scopeShift,
+  });
 }

@@ -34,7 +34,7 @@ describe("start call", () => {
   it("names a thread and chooses its workstream by the workstream choice's rules", () => {
     const prompt = startPrompt(root);
     expect(prompt).toContain("and choose its workstream");
-    expect(prompt).toContain("[billing] Billing");
+    expect(prompt).toContain("[atlas/billing] Billing");
     expect(prompt).toContain("<hint>");
     expect(prompt).toContain(
       "The project it runs in:\n<project>\natlas\n</project>",
@@ -43,6 +43,7 @@ describe("start call", () => {
     expect(prompt.match(/<opening_request>/g)).toHaveLength(1);
     expect(Object.keys(startSchema(root).properties as object)).toEqual([
       "title",
+      "rationale",
       "workstream",
       "propose",
       "scopeShift",
@@ -50,13 +51,17 @@ describe("start call", () => {
     const output = parseStart(
       JSON.stringify({
         title: { verb: "Fixing", subject: "Atlas Billing export timeouts" },
-        workstream: "billing",
+        rationale: "Atlas is a group; invoice exports fit Atlas Billing.",
+        workstream: "atlas/billing",
         propose: null,
         scopeShift: false,
       }),
       root,
     );
     expect(output.workstream?.workstreamId).toBe("billing");
+    expect(output.workstream?.rationale).toBe(
+      "Atlas is a group; invoice exports fit Atlas Billing.",
+    );
     // The title drops the names of the workstream the same answer chose.
     expect(output.title).toBe("Fixing export timeouts");
   });
@@ -192,7 +197,7 @@ describe("start call", () => {
       parseStart(
         JSON.stringify({
           title: { verb: "Reviewing", subject: "billing retry PR" },
-          workstream: "billing",
+          workstream: "atlas/billing",
           propose: null,
           scopeShift: false,
           trackPullRequests: ["pr1", "[pr1]", "pr99"],
@@ -204,7 +209,7 @@ describe("start call", () => {
       parseStart(
         JSON.stringify({
           title: { verb: "Reviewing", subject: "billing retry PR" },
-          workstream: "billing",
+          workstream: "atlas/billing",
           propose: null,
           scopeShift: false,
           trackPullRequests: [],

@@ -36,21 +36,23 @@ const input: WorkstreamChoiceInput = {
 };
 
 describe("workstreamChoicePrompt", () => {
-  it("lists workstreams and groups by name slug, marking groups", () => {
+  it("lists workstreams and groups by name slug, prefixing children with their parent and marking groups", () => {
     const ids = promptIds(workstreams);
     expect([...ids.entries()]).toEqual([
       ["auto", "automations"],
-      ["planning", "planning"],
-      ["triggers", "triggers"],
+      ["planning", "automations/planning"],
+      ["triggers", "automations/triggers"],
       ["vercel", "vercel"],
-      ["review", "code-review"],
+      ["review", "vercel/code-review"],
     ]);
     const prompt = workstreamChoicePrompt(input);
     expect(prompt).toContain("- [vercel] Vercel (group)");
     expect(prompt).toContain(
-      "  - [planning] Planning — Design and rollout (2 threads)",
+      "  - [automations/planning] Planning — Design and rollout (2 threads)",
     );
-    expect(prompt).toContain("  - [code-review] Code Review (0 threads)");
+    expect(prompt).toContain(
+      "  - [vercel/code-review] Code Review (0 threads)",
+    );
     expect(prompt).toContain(
       "<hint>\nIt continues a thread in Automations: Planning.\n</hint>",
     );
@@ -132,24 +134,32 @@ describe("workstreamChoicePrompt", () => {
     ]);
     expect([...ids.values()]).toEqual([
       "alpha",
-      "sidebar",
+      "alpha/sidebar",
       "beta",
-      "beta-sidebar",
+      "beta/sidebar",
     ]);
   });
 
-  it("constrains the answer to workstreams that hold threads", () => {
+  it("constrains the answer to workstreams that hold threads, with rationale before workstream", () => {
     const schema = workstreamChoiceSchema(input) as {
       properties: {
+        rationale: { type: string };
         workstream: { enum: unknown[] };
         propose: { anyOf: { properties?: { parent: { enum: unknown[] } } }[] };
       };
     };
+    expect(Object.keys(schema.properties)).toEqual([
+      "rationale",
+      "workstream",
+      "propose",
+      "scopeShift",
+    ]);
+    expect(schema.properties.rationale).toEqual({ type: "string" });
     expect(schema.properties.workstream.enum).toEqual([
       null,
-      "planning",
-      "triggers",
-      "code-review",
+      "automations/planning",
+      "automations/triggers",
+      "vercel/code-review",
     ]);
     expect(schema.properties.propose.anyOf[1]!.properties!.parent.enum).toEqual(
       [null, "automations", "vercel"],
@@ -161,13 +171,30 @@ describe("parseWorkstreamChoice", () => {
   const parse = (answer: object) =>
     parseWorkstreamChoice(JSON.stringify(answer), input);
 
-  it("maps a slug back to its workstream", () => {
+  it("maps a slug back to its workstream and preserves trimmed rationale when returned", () => {
     expect(
-      parse({ workstream: "planning", propose: null, scopeShift: false }),
+      parse({
+        workstream: "automations/planning",
+        propose: null,
+        scopeShift: false,
+      }),
     ).toEqual({
       workstreamId: "planning",
       proposed: null,
       scopeShift: false,
+    });
+    expect(
+      parse({
+        rationale: "  Automations is a group; CLI design fits Planning. \n",
+        workstream: "automations/planning",
+        propose: null,
+        scopeShift: false,
+      }),
+    ).toEqual({
+      workstreamId: "planning",
+      proposed: null,
+      scopeShift: false,
+      rationale: "Automations is a group; CLI design fits Planning.",
     });
   });
 
@@ -311,18 +338,23 @@ describe("the workstream choice within a user-chosen group", () => {
     const schema = workstreamChoiceSchema(scoped) as {
       properties: { workstream: { enum: string[] }; propose: { type: string } };
     };
-    expect(schema.properties.workstream.enum).toEqual(["planning", "triggers"]);
+    expect(schema.properties.workstream.enum).toEqual([
+      "automations/planning",
+      "automations/triggers",
+    ]);
     expect(schema.properties.propose).toEqual({ type: "null" });
     expect(workstreamChoicePrompt(scoped)).toContain(
       '<group id="automations">\nAutomations\n</group>',
     );
     expect(
-      parseWorkstreamChoice('{"workstream":"planning","propose":null}', scoped)
-        .workstreamId,
+      parseWorkstreamChoice(
+        '{"rationale":"CLI design fits Planning.","workstream":"automations/planning","propose":null}',
+        scoped,
+      ).workstreamId,
     ).toBe("planning");
   });
   it.each([
-    { workstream: "code-review", propose: null },
+    { workstream: "vercel/code-review", propose: null },
     { workstream: "automations", propose: null },
     { workstream: null, propose: null },
     {
@@ -330,7 +362,7 @@ describe("the workstream choice within a user-chosen group", () => {
       propose: { name: "CLI", description: "", parent: "automations" },
     },
     {
-      workstream: "planning",
+      workstream: "automations/planning",
       propose: { name: "CLI", description: "", parent: "automations" },
     },
   ])("rejects an answer outside the chosen existing leaves: %j", (answer) => {

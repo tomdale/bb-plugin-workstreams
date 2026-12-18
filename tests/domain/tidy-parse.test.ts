@@ -53,8 +53,11 @@ const parse = (...edits: Record<string, unknown>[]) =>
 describe("parseTidy", () => {
   it("resolves bracketed workstream IDs only when they are in the supplied tree", () => {
     expect(
-      parse({ op: "rename", workstream: "[automations]", name: "Runs" })[0]
-        ?.edit,
+      parse({
+        op: "rename",
+        workstream: "[beacon/automations]",
+        name: "Runs",
+      })[0]?.edit,
     ).toEqual({ op: "rename", workstream: "auto", name: "Runs" });
     expect(
       parse({
@@ -72,7 +75,7 @@ describe("parseTidy", () => {
     expect(
       parse({
         op: "merge",
-        from: "[automations]",
+        from: "[beacon/automations]",
         into: "[beacon-code-review]",
       })[0]?.edit,
     ).toEqual({ op: "merge", from: "auto", into: "review" });
@@ -81,7 +84,7 @@ describe("parseTidy", () => {
         op: "group",
         name: "Tools",
         parent: null,
-        children: ["[automations]", "[beacon-code-review]"],
+        children: ["[beacon/automations]", "[beacon-code-review]"],
       })[0]?.edit,
     ).toEqual({
       op: "group",
@@ -94,7 +97,11 @@ describe("parseTidy", () => {
       parse({ op: "rename", workstream: "[unknown]", name: "Untrusted" }),
     ).toEqual([]);
     expect(
-      parse({ op: "rename", workstream: "[[automations]]", name: "Untrusted" }),
+      parse({
+        op: "rename",
+        workstream: "[[beacon/automations]]",
+        name: "Untrusted",
+      }),
     ).toEqual([]);
   });
 
@@ -166,13 +173,13 @@ describe("parseTidy", () => {
   });
 
   it("reads a move to where the workstream already is as a rename", () => {
-    expect(parse({ workstream: "automations", name: "Runs" })[0]!.edit).toEqual(
-      {
-        op: "rename",
-        workstream: "auto",
-        name: "Runs",
-      },
-    );
+    expect(
+      parse({ workstream: "beacon/automations", name: "Runs" })[0]!.edit,
+    ).toEqual({
+      op: "rename",
+      workstream: "auto",
+      name: "Runs",
+    });
   });
 
   it("drops a rename to the name the workstream has, or an invalid one", () => {
@@ -209,7 +216,7 @@ describe("parseTidy", () => {
           edits: [
             edit({
               op: "rename",
-              workstream: "automations",
+              workstream: "beacon/automations",
               name: "Triggers And Runs",
             }),
             edit({
@@ -229,7 +236,7 @@ describe("parseTidy", () => {
               name: "Books and Editorial",
               description: "Editorial work",
               parent: null,
-              children: ["automations"],
+              children: ["beacon/automations"],
             }),
             edit({
               op: "move-workstream",

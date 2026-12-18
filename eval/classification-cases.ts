@@ -654,4 +654,55 @@ export const cases: Case[] = [
       ],
     },
   },
+  {
+    // Excluded-group prefix trap: Workhub Plugin is a group whose children
+    // don't cover spend alerts, sitting next to an unrelated top-level leaf
+    // (Workfarm) that shares the leading "work" token prefix.
+    id: "excluded-group-prefix-trap",
+    warmOnly: true,
+    expected: null,
+    expectNew: { inside: "workhub" },
+    input: {
+      prompt: "Investigating repeated prompt alert",
+      project: null,
+      workstreams: [
+        ...workstreams,
+        {
+          id: "workfarm",
+          name: "Workfarm",
+          description:
+            "Workspace checkout manager plugin for switching local checkouts and task trees.",
+          parentId: null,
+          aliases: [],
+        },
+        {
+          id: "workhub",
+          name: "Workhub Plugin",
+          description:
+            "Plugin that organizes threads by topic, maintains goal-based titles, and provides recaps.",
+          parentId: null,
+          aliases: [],
+        },
+        {
+          id: "workhub-artifacts",
+          name: "Artifacts & Reports",
+          description:
+            "Owns artifact previews, inline editing, and report presentation.",
+          parentId: "workhub",
+          aliases: [],
+        },
+        {
+          id: "workhub-sidebar",
+          name: "Sidebar & Organization",
+          description:
+            "Maintains sidebar layout, categorization, and organization suggestions.",
+          parentId: "workhub",
+          aliases: [],
+        },
+      ],
+      requests: [
+        "Investigate why the repeated-prompt spend alert fired 10 times in 10 minutes in Workhub Plugin.",
+      ],
+    },
+  },
 ];
