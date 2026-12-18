@@ -173,10 +173,14 @@ export async function fakeWorld(
       | {
           probabilities: Record<string, number>;
           usage: { input: number; output: number; cost: number | null };
+          refused?: string[];
+          parseError?: string;
         }
       | Promise<{
           probabilities: Record<string, number>;
           usage: { input: number; output: number; cost: number | null };
+          refused?: string[];
+          parseError?: string;
         }>;
     /** The host's `embed` handler; absent returns deterministic unit vectors. */
     embed?: (

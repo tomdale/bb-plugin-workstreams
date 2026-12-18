@@ -263,32 +263,43 @@ export type SystemOneQuestion = {
 export type SystemOneResult = {
   readonly probabilities: Record<string, number>;
   readonly usage: Usage;
+  /** Question keys the model declined to answer (`type: "refusal"`). */
+  readonly refused?: string[];
+  /**
+   * Present when an HTTP 200 payload had missing or malformed answers so the
+   * caller can still record `usage` across host RPC.
+   */
+  readonly parseError?: string;
 };
 
-const systemOneResponse = z.object({
-  answers: z.record(
-    z.string(),
-    z.object({
-      type: z.literal("noul"),
-      noul: z.number().finite().min(0).max(1),
-    }),
-  ),
-  usage: z
-    .object({
-      input_tokens: z.number().optional(),
-      output_tokens: z.number().optional(),
-    })
-    .optional(),
-  provider_metadata: z
-    .object({
-      gateway: z
-        .object({
-          gatewayCost: z.union([z.string(), z.number()]).optional(),
-          cost: z.union([z.string(), z.number()]).optional(),
-        })
-        .optional(),
-    })
-    .optional(),
+const gatewayCostMeta = z
+  .object({
+    gateway: z
+      .object({
+        gatewayCost: z.union([z.string(), z.number()]).optional(),
+        cost: z.union([z.string(), z.number()]).optional(),
+      })
+      .optional(),
+  })
+  .optional();
+
+const systemOneUsage = z.object({
+  input_tokens: z.number().finite().optional(),
+  output_tokens: z.number().finite().optional(),
+});
+
+const systemOneAnswer = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("noul"),
+    noul: z.number().finite().min(0).max(1),
+  }),
+  z.object({
+    type: z.literal("refusal"),
+  }),
+]);
+
+const systemOneAnswersEnvelope = z.object({
+  answers: z.record(z.string(), z.unknown()),
 });
 
 /**
@@ -316,22 +327,65 @@ export async function gatewaySystemOne(request: {
     }),
   });
   if (!res.ok) throw new Error(`AI Gateway System One returned ${res.status}.`);
-  const body = systemOneResponse.parse(await res.json());
-  const probabilities: Record<string, number> = {};
-  for (const key of Object.keys(request.questions)) {
-    const answer = body.answers[key];
-    if (!answer)
-      throw new Error(`AI Gateway System One omitted answer for ${key}.`);
-    probabilities[key] = answer.noul;
+  const raw: unknown = await res.json();
+  const record =
+    raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : null;
+  const parsedUsage = record ? systemOneUsage.safeParse(record.usage) : null;
+  const parsedMeta = record
+    ? gatewayCostMeta.safeParse(record.provider_metadata)
+    : null;
+  const gw = parsedMeta?.success ? parsedMeta.data?.gateway : undefined;
+  const usage: Usage = {
+    input: parsedUsage?.success ? (parsedUsage.data.input_tokens ?? 0) : 0,
+    output: parsedUsage?.success ? (parsedUsage.data.output_tokens ?? 0) : 0,
+    cost: reportedCost(gw?.gatewayCost ?? gw?.cost),
+  };
+
+  const envelope = systemOneAnswersEnvelope.safeParse(raw);
+  if (!envelope.success) {
+    return {
+      probabilities: {},
+      usage,
+      parseError: envelope.error.message.slice(0, 4_000),
+    };
   }
-  const gw = body.provider_metadata?.gateway;
+
+  const probabilities: Record<string, number> = {};
+  const refused: string[] = [];
+  for (const key of Object.keys(request.questions)) {
+    if (!Object.hasOwn(envelope.data.answers, key)) {
+      return {
+        probabilities: {},
+        usage,
+        parseError: `AI Gateway System One omitted answer for ${key}.`,
+      };
+    }
+    const answer = systemOneAnswer.safeParse(envelope.data.answers[key]);
+    if (!answer.success) {
+      return {
+        probabilities: {},
+        usage,
+        parseError:
+          `AI Gateway System One returned invalid answer for ${key}: ${answer.error.message}`.slice(
+            0,
+            4_000,
+          ),
+      };
+    }
+    if (answer.data.type === "refusal") {
+      // A refused predicate provides no positive evidence for that signal.
+      probabilities[key] = 0;
+      refused.push(key);
+    } else {
+      probabilities[key] = answer.data.noul;
+    }
+  }
   return {
     probabilities,
-    usage: {
-      input: body.usage?.input_tokens ?? 0,
-      output: body.usage?.output_tokens ?? 0,
-      cost: reportedCost(gw?.gatewayCost ?? gw?.cost),
-    },
+    usage,
+    ...(refused.length ? { refused } : {}),
   };
 }
 
@@ -339,17 +393,6 @@ export type EmbeddingsResult = {
   readonly vectors: number[][];
   readonly usage: Usage;
 };
-
-const gatewayCostMeta = z
-  .object({
-    gateway: z
-      .object({
-        gatewayCost: z.union([z.string(), z.number()]).optional(),
-        cost: z.union([z.string(), z.number()]).optional(),
-      })
-      .optional(),
-  })
-  .optional();
 
 const embeddingsResponse = z.object({
   data: z.array(

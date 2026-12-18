@@ -86,6 +86,8 @@ export const hostContract = defineRpcContract({
     output: z.object({
       probabilities: z.record(z.string(), z.number().finite().min(0).max(1)),
       usage: usageSchema,
+      refused: z.array(z.string()).optional(),
+      parseError: z.string().max(4_000).optional(),
     }),
   },
   /**

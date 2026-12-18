@@ -38,7 +38,8 @@ type Sdk = BbPluginApi["sdk"];
 
 const DEBOUNCE_MS = 5_000;
 const CONCURRENCY = 4;
-const RETRY_LIMIT = 2;
+const MAX_ATTEMPTS = 3;
+/** First retry after a failed call; doubles per failure at the same revision. */
 const RETRY_AFTER_MS = 60_000;
 const CATCH_UP_LIMIT = 40;
 
@@ -226,8 +227,17 @@ export class UpNextSignalsRunner {
       .slice(0, CATCH_UP_LIMIT);
     const existing = this.all();
     for (const thread of candidates) {
+      const revision = revisionOf(thread);
       const current = existing[thread.id];
-      if (current && current.revision >= revisionOf(thread)) continue;
+      if (current && current.revision >= revision) continue;
+      if (this.retryBlocked(thread.id, revision, now)) continue;
+      if (
+        this.timers.has(thread.id) ||
+        this.running.has(thread.id) ||
+        this.waiting.includes(thread.id) ||
+        this.deferred.has(thread.id)
+      )
+        continue;
       this.schedule(thread.id, 1_000);
     }
   }
@@ -322,14 +332,7 @@ export class UpNextSignalsRunner {
     if (reportInfo?.state === "waiting") return;
     const existing = this.get(threadId);
     if (existing && existing.revision >= revision) return;
-    const failed = this.failures.get(threadId);
-    if (
-      failed &&
-      failed.revision === revision &&
-      failed.count >= RETRY_LIMIT &&
-      this.now() - failed.at < RETRY_AFTER_MS
-    )
-      return;
+    if (this.retryBlocked(threadId, revision, this.now())) return;
 
     const context = await this.readContext(thread, revision);
     if (this.disposed || this.forgotten.has(threadId)) return;
@@ -425,6 +428,15 @@ export class UpNextSignalsRunner {
         threadId,
       });
       usage = response.usage;
+      if (response.parseError) {
+        usageStatus = "invalid";
+        traceId = await recordTrace("invalid", { error: response.parseError });
+        this.recordFailure(threadId, revision);
+        this.deps.log(
+          `Up Next signals invalid for ${threadId}: ${response.parseError}`,
+        );
+        return;
+      }
       const parsed = upNextSignalProbsSchema.safeParse(response.probabilities);
       if (!parsed.success) {
         usageStatus = "invalid";
@@ -437,7 +449,11 @@ export class UpNextSignalsRunner {
       usageStatus = "ok";
       traceId = await recordTrace("ok", {
         parsed: probs,
-        outcome: { tier, revision },
+        outcome: {
+          tier,
+          revision,
+          ...(response.refused?.length ? { refused: response.refused } : {}),
+        },
       });
 
       if (this.disposed || this.forgotten.has(threadId)) return;
@@ -486,6 +502,19 @@ export class UpNextSignalsRunner {
         replay: false,
       });
     }
+  }
+
+  private retryBlocked(
+    threadId: string,
+    revision: number,
+    now: number,
+  ): boolean {
+    const failed = this.failures.get(threadId);
+    if (!failed || failed.revision !== revision) return false;
+    return (
+      failed.count >= MAX_ATTEMPTS ||
+      now - failed.at < RETRY_AFTER_MS * 2 ** (failed.count - 1)
+    );
   }
 
   private recordFailure(threadId: string, revision: number): void {

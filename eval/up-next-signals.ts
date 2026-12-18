@@ -512,6 +512,7 @@ for (const test of CASES) {
     apiKey,
   });
   const latencyMs = Date.now() - started;
+  if (res.parseError) throw new Error(res.parseError);
   const probs = upNextSignalProbsSchema.parse(res.probabilities);
   const actual = classifyUpNextSignals(probs);
   const passed =
