@@ -326,27 +326,25 @@ does not disable automatic categories.
   changes (`merge`, `move-workstream`, `rename`, `group`, `move-thread`, or
   `split`), each with a one-line reason. A `split` divides a top-level
   workstream into two or more lasting child workstreams over its visible
-  threads; archived threads stay on the parent group. When thread routing
-  identifies a lasting sub-area inside a populated top-level workstream,
-  Workstreams records a split hint for the next pass to assess. Only acceptance
-  creates the new workstreams; a workstream already in a group cannot be split.
+  threads; archived threads stay on the parent group. Only acceptance creates
+  the new workstreams; a workstream already in a group cannot be split.
   Workstreams automatically retires a split to stale when fewer than two
   proposed workstreams keep visible threads or newer threads outnumber the
   remaining ones. A move into a group drops the words the names share: "Vercel
   Agent Code Review" moves into "Vercel Agent" as "Code Review", keeping the old
   name as an alias. With organizing suggestions on, Workstreams runs a pass
-  after changes to your workstreams, visible thread membership, or split hints
-  settle, even while earlier suggestions await review. Automatic passes pause
-  while the Organizing suggestions pane is open so proposed changes do not shift
-  while you review them, and resume when you close it; a suggestion still
-  retires if its thread or workstream changes state. Checks wait two seconds for
-  changes to settle, while titles and statuses alone do not start a pass. Once a
-  pass answers for the current tree, it updates pending changes (keeping
-  matching edits in place); a failed, paused, or superseded pass leaves them
-  pending. **Suggest now** runs a pass right away. A pass shows up to `24`
-  visible threads per top-level workstream, `12` per nested workstream or Other
-  (with stored summaries when available), and up to `3` archived context samples
-  for sparse workstreams, tightening automatically to stay within a
+  after changes to your workstreams or visible thread membership settle, even
+  while earlier suggestions await review. Automatic passes pause while the
+  Organizing suggestions pane is open so proposed changes do not shift while you
+  review them, and resume when you close it; a suggestion still retires if its
+  thread or workstream changes state. Checks wait two seconds for changes to
+  settle, while titles and statuses alone do not start a pass. Once a pass
+  answers for the current tree, it updates pending changes (keeping matching
+  edits in place); a failed, paused, or superseded pass leaves them pending.
+  **Suggest now** runs a pass right away. A pass shows up to `24` visible
+  threads per top-level workstream, `12` per nested workstream or Other (with
+  stored summaries when available), and up to `3` archived context samples for
+  sparse workstreams, tightening automatically to stay within a
   `240,000`-character prompt budget; it can propose thread moves and splits only
   for the visible threads shown in that call. Passes also see whether you
   created a workstream and can suggest clearer, more concise names in context

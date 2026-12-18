@@ -1094,6 +1094,8 @@ export const MIGRATIONS = [
   "ALTER TABLE ws_agent_recap DROP COLUMN reminder_token",
   "ALTER TABLE ws_agent_recap DROP COLUMN proven",
   "ALTER TABLE ws_agent_recap DROP COLUMN accepted_turn",
+  // Split hints were retired: tidy assesses splits directly from visible threads.
+  "DELETE FROM ws_meta WHERE key = 'split_requests'",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

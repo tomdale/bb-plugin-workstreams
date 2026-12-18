@@ -158,17 +158,17 @@ production does. Each case in `eval/tidy-cases.ts` lists edits that must appear
 product's group rather than a third level, renames that remove a repeated parent
 name, one home for a near-duplicate, refiling a clearly misfiled thread using
 its work summary, splitting a broad top-level product into lasting child
-workstreams over visible threads, honoring supported split hints, combining
-splits with other edits in one pass, and repairing groups holding stray visible
-threads) and edits that must not (moving a personal tool into a work product,
-merging distinct archived-only products, moving user-created top-level plugin
-workstreams into a group whose description keeps them outside, splitting a
-single-purpose tool or nested workstream, or acting on a stage-only split hint).
-Every case is a valid two-level tree. A run fails when any edit would be refused
-by production rules (`refused`), when any reason fails to mention a workstream
-or thread from its own edit (`offWorkstream`), when a split's thread partition
-or child naming misses expectations (`badSplits`), when a clean-tree case
-exceeds `maxEdits`, or when a rename misses its expected name.
+workstreams over visible threads, combining splits with other edits in one pass,
+and repairing groups holding stray visible threads) and edits that must not
+(moving a personal tool into a work product, merging distinct archived-only
+products, moving user-created top-level plugin workstreams into a group whose
+description keeps them outside, or splitting a single-purpose tool, busy
+single-plugin workstream, or nested workstream). Every case is a valid two-level
+tree. A run fails when any edit would be refused by production rules
+(`refused`), when any reason fails to mention a workstream or thread from its
+own edit (`offWorkstream`), when a split's thread partition or child naming
+misses expectations (`badSplits`), when a clean-tree case exceeds `maxEdits`, or
+when a rename misses its expected name.
 
 - `EVAL_MODEL`: model ID; default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `medium`

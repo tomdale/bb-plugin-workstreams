@@ -56,13 +56,6 @@ export type SplitWorkstream = {
   readonly threadIds: readonly string[];
 };
 
-/** A proposed sub-area recorded by thread routing for the organizing pass to assess. */
-export type SplitHint = {
-  readonly workstreamId: string;
-  readonly name: string;
-  readonly description: string;
-};
-
 /** A workstream created earlier in the same pass, referenced by name. */
 type NewRef = `new:${string}`;
 type WorkstreamRef = string;
@@ -185,8 +178,6 @@ export type TidyInput = {
   readonly coordination: readonly string[];
   readonly decisions: readonly string[];
   readonly declined: readonly string[];
-  /** Newly proposed lasting areas inside populated top-level workstreams to assess. */
-  readonly splitHints?: readonly SplitHint[];
 };
 
 const TIDY_RULES = `You maintain the workstreams and groups that organize someone's agent threads in a sidebar. A workstream holds threads; a group holds workstreams. Propose at most ${TIDY_EDITS_MAX} edits that make them a clean, stable map of their work, or none when they are already clean. Prefer returning {"edits": []} over speculative or low-value changes: each edit is shown to the user with your reason, so make each one clearly worth a click.
@@ -328,23 +319,9 @@ function renderTidyPrompt(
         .map((t) => threadLine(rIds.get(t.id)!, t, budget.workMax))
         .join("\n")}`,
     );
-  const hints = (input.splitHints ?? []).filter((hint) =>
-    ids.has(hint.workstreamId),
-  );
   const sections = [
     `The workstreams and groups, where indentation shows the group an entry is in:\n${tagged("workstream_tree", treeBlock(input.workstreams, input.held, ids, budget.descriptionMax))}`,
     `Threads by workstream:\n${tagged("threads", listed.join("\n\n") || "(none)")}`,
-    hints.length
-      ? `Newly proposed areas inside existing top-level workstreams to assess (not established splits; propose a split only if the workstream's visible threads clearly support two or more lasting areas):\n${tagged(
-          "split_hints",
-          hints
-            .map(
-              (hint) =>
-                `- [${ids.get(hint.workstreamId)!}] proposed child "${line(hint.name, 80)}" — ${line(hint.description, 240)}`,
-            )
-            .join("\n"),
-        )}`
-      : null,
     input.coordination.length
       ? `These checkouts coordinate work in other repositories, so a workstream named after one isn't an area:\n${tagged("coordination", input.coordination.map((c) => `- ${line(c, 120)}`).join("\n"))}`
       : null,

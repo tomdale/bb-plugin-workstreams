@@ -571,10 +571,7 @@ export class WorkstreamStore {
    * the proposal was classified. A proposal that names an existing workstream
    * returns it unchanged.
    */
-  rememberProposal(
-    draft: DraftWorkstreamProposal,
-    options: { recordSplitRequest?: boolean } = {},
-  ): Workstream {
+  rememberProposal(draft: DraftWorkstreamProposal): Workstream {
     return this.db.transaction(() => {
       if (draft.parentId && !this.getById(draft.parentId))
         throw new Error(`Unknown group: ${draft.parentId}`);
@@ -584,23 +581,11 @@ export class WorkstreamStore {
       const proposal = resolved.proposed;
       assertProposalLevels(proposal, this.list());
       let parent = proposal.parentId ?? null;
-      // Adding a child to a workstream that holds visible threads needs a
-      // reviewed split; historical archived threads on a group don't block it.
-      if (parent !== null && this.visibleHeldThreads(parent) > 0) {
-        if (options.recordSplitRequest !== false) {
-          const requests = this.divisionRequests();
-          const scope = {
-            name: proposal.name,
-            description: proposal.description,
-          };
-          if (JSON.stringify(requests[parent]) !== JSON.stringify(scope)) {
-            requests[parent] = scope;
-            setMeta(this.db, "split_requests", JSON.stringify(requests));
-            this.bumpRevision();
-          }
-        }
+      // Adding a child to a workstream that holds visible threads requires a
+      // reviewed split; route to the parent instead and let tidy assess splits
+      // directly from visible threads.
+      if (parent !== null && this.visibleHeldThreads(parent) > 0)
         return this.getById(parent)!;
-      }
       for (const ancestor of proposal.ancestors ?? [])
         parent = this.insertDiscovered(
           ancestor.name,
@@ -878,9 +863,7 @@ export class WorkstreamStore {
       const workstream = answer.workstreamId
         ? this.getById(answer.workstreamId)
         : answer.proposed
-          ? this.rememberProposal(answer.proposed, {
-              recordSplitRequest: true,
-            })
+          ? this.rememberProposal(answer.proposed)
           : null;
       // A workstream that is unavailable or can't hold threads preserves the
       // current one. Retain the request basis so unrelated turns do not repeat
@@ -1066,43 +1049,9 @@ export class WorkstreamStore {
             .run(workstream.id, threadId);
         result.push(workstream);
       }
-      this.consumeDivisionRequest(workstreamId);
       this.bumpRevision();
       return result;
     })();
-  }
-
-  divisionRequests(): Record<string, { name: string; description: string }> {
-    try {
-      const parsed = JSON.parse(getMeta(this.db, "split_requests") ?? "{}");
-      if (
-        typeof parsed !== "object" ||
-        parsed === null ||
-        Array.isArray(parsed)
-      )
-        return {};
-      return Object.fromEntries(
-        Object.entries(parsed).filter(([, value]) => {
-          const scope = value as {
-            name?: unknown;
-            description?: unknown;
-          } | null;
-          return (
-            scope &&
-            typeof scope.name === "string" &&
-            typeof scope.description === "string"
-          );
-        }),
-      ) as Record<string, { name: string; description: string }>;
-    } catch {
-      return {};
-    }
-  }
-
-  consumeDivisionRequest(workstreamId: string): void {
-    const requests = this.divisionRequests();
-    delete requests[workstreamId];
-    setMeta(this.db, "split_requests", JSON.stringify(requests));
   }
 
   /** The basis the thread's automatic workstream was settled from, if any. */

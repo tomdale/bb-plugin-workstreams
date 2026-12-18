@@ -747,9 +747,6 @@ describe("WorkstreamStore", () => {
       evidence: "new-request",
     });
     expect(workstreamStore.workstreams(product.id)).toBe(0);
-    expect(workstreamStore.divisionRequests()[product.id]?.name).toBe(
-      "Billing",
-    );
   });
 
   it("lets the turn-end analysis narrow an inherited workstream without a scope shift", () => {
@@ -793,9 +790,7 @@ describe("WorkstreamStore", () => {
       ),
     ).toBe(false);
     expect(workstreamStore.assignment("j").workstreamId).toBe(product.id);
-    expect(workstreamStore.divisionRequests()[product.id]?.name).toBe(
-      "CLI commands",
-    );
+    expect(workstreamStore.workstreams(product.id)).toBe(1);
   });
 
   it("inherits a workstream only into a thread with none or a quick guess", () => {
@@ -876,9 +871,5 @@ describe("WorkstreamStore", () => {
       provenance: "automatic",
     });
     expect(workstreamStore.workstreams(guide.id)).toBe(0);
-    expect(workstreamStore.divisionRequests()[guide.id]).toEqual({
-      name: "Read Aloud",
-      description: "Audio reading controls for the guide.",
-    });
   });
 });

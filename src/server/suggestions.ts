@@ -27,7 +27,6 @@ import {
   splitNow,
   type Held,
   type Split,
-  type SplitHint,
   type SuggestThread,
   type TidyEdit,
   type TreeState,
@@ -556,15 +555,12 @@ export class Suggestions {
   }
 
   /**
-   * Workstream definitions, visible threads' workstreams, and pending split
-   * hints — excluding titles and status.
+   * Workstream definitions and visible threads' workstreams, excluding titles
+   * and status.
    */
   private fingerprint(): string {
     const workstreams = this.deps.workstreamStore.list();
     const assignments = this.deps.workstreamStore.assignments();
-    const hints = Object.entries(this.deps.workstreamStore.divisionRequests())
-      .map(([id, scope]) => [id, scope.name, scope.description])
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     return JSON.stringify([
       workstreams
         .map((t) => [
@@ -582,7 +578,6 @@ export class Suggestions {
           assignments[thread.id]?.workstreamId ?? null,
         ])
         .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-      hints,
     ]);
   }
 
@@ -590,15 +585,11 @@ export class Suggestions {
     const memo = this.memo();
     const workstreams = this.deps.workstreamStore.list();
     const threads = this.deps.threads();
-    const requests = this.deps.workstreamStore.divisionRequests();
     const fingerprint = this.fingerprint();
     if (!manual) {
       // Older installations have no fingerprint. Adopt the current snapshot
       // as the baseline instead of turning an upgrade into a model call.
-      if (
-        memo.fingerprint === undefined &&
-        Object.keys(requests).length === 0
-      ) {
+      if (memo.fingerprint === undefined) {
         setMeta(
           this.deps.db,
           TIDY_KEY,
@@ -627,13 +618,6 @@ export class Suggestions {
           activeCheckouts.has(path) ||
           workstreamNames.some((name) => path.toLowerCase().includes(name)),
       );
-    const splitHints: SplitHint[] = Object.entries(requests).map(
-      ([workstreamId, scope]) => ({
-        workstreamId,
-        name: scope.name,
-        description: scope.description,
-      }),
-    );
     const input = {
       workstreams,
       held,
@@ -641,7 +625,6 @@ export class Suggestions {
       coordination,
       decisions: this.decisions(),
       declined: this.declined(),
-      ...(splitHints.length ? { splitHints } : {}),
     };
     let value: Awaited<ReturnType<Inference["run"]>>["value"];
     let traceId: string | null = null;
@@ -673,8 +656,6 @@ export class Suggestions {
       return;
     }
     this.deps.db.transaction(() => {
-      for (const workstreamId of Object.keys(requests))
-        this.deps.workstreamStore.consumeDivisionRequest(workstreamId);
       // Replace waiting edits only once the fresh pass has answered for the
       // current tree, keeping the existing row ID when the fresh pass proposes
       // the same edit key so open review panes do not churn unchanged items.

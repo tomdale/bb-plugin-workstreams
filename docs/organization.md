@@ -147,10 +147,10 @@ control-only requests do not move a thread.
 
 Only workstreams within the two-level limit can be chosen, never a group. A new
 top-level proposal uses the owner's recognizable product name. Inside a known
-top-level workstream or group, the call may propose a supported lasting
-workstream. A proposed workstream inside a top-level workstream that already
-holds threads records a split request and leaves the threads where they are,
-rather than adding a workstream beside them.
+group, the call may propose a supported lasting workstream. A proposal inside a
+top-level workstream that already holds visible threads routes the thread to
+that parent rather than adding a child workstream beside its threads; `tidy`
+assesses splits directly from the visible threads.
 
 Sources follow `manual > inherited > automatic > composer`. Manual choices
 survive automatic analysis. An automatic choice can replace an inherited one
@@ -178,9 +178,7 @@ useful split has:
 - A complete, supported assignment for every visible thread shown under that
   workstream, with meaningful names rather than catch-alls.
 
-Archived threads stay on the parent group and do not move during a split. When
-thread routing proposes a new sub-area inside a populated top-level workstream,
-Workstreams records a split hint for the next organizing pass to assess.
+Archived threads stay on the parent group and do not move during a split.
 Acceptance rechecks the current visible threads, leaves out threads that moved
 or archived since, and routes any newly arrived visible threads into the split's
 child workstreams with the **Thread model** before applying. A workstream inside
@@ -188,26 +186,25 @@ a group cannot be split. Changes to workstreams and groups wait for acceptance;
 categories update independently even when organizing suggestions are off.
 
 Automatic checks debounce changes for two seconds. A change to the workstreams
-and groups, to which visible threads are in them, or to pending split hints
-starts a pass, even when pending edits await review. While the Organizing
-suggestions review pane is open, it renews a pause lease so automatic passes
-defer until the pane closes or the lease expires; state-driven retirement still
-runs when a thread or workstream changes. Once a new pass answers for the
-current tree, it replaces removed pending edits and updates matching ones in
-place, while a failed, paused, or superseded pass leaves them pending. Titles
-and statuses alone do not trigger a pass. **Suggest now** runs a pass
-explicitly. Each pass shows up to twenty-four visible threads per top-level
-workstream, twelve per nested workstream or No workstream (with stored summaries
-when available), and up to three non-movable archived context samples for sparse
-workstreams. The prompt builder tightens work-summary length and thread caps
-automatically to stay within a 240,000-character budget. Passes also see
-user-created markers, still-matching accepted decisions, recent manual moves,
-and declined suggestions. Tidy favors concise, meaningful names in context
-without losing recognizable identities or distinctions between workstreams, and
-suggests disambiguating renames when distinct sibling workstreams share a base
-name. Workstreams automatically retires a split to stale when fewer than two
-proposed workstreams keep visible threads or newer threads outnumber the
-remaining ones.
+and groups or to which visible threads are in them starts a pass, even when
+pending edits await review. While the Organizing suggestions review pane is
+open, it renews a pause lease so automatic passes defer until the pane closes or
+the lease expires; state-driven retirement still runs when a thread or
+workstream changes. Once a new pass answers for the current tree, it replaces
+removed pending edits and updates matching ones in place, while a failed,
+paused, or superseded pass leaves them pending. Titles and statuses alone do not
+trigger a pass. **Suggest now** runs a pass explicitly. Each pass shows up to
+twenty-four visible threads per top-level workstream, twelve per nested
+workstream or No workstream (with stored summaries when available), and up to
+three non-movable archived context samples for sparse workstreams. The prompt
+builder tightens work-summary length and thread caps automatically to stay
+within a 240,000-character budget. Passes also see user-created markers,
+still-matching accepted decisions, recent manual moves, and declined
+suggestions. Tidy favors concise, meaningful names in context without losing
+recognizable identities or distinctions between workstreams, and suggests
+disambiguating renames when distinct sibling workstreams share a base name.
+Workstreams automatically retires a split to stale when fewer than two proposed
+workstreams keep visible threads or newer threads outnumber the remaining ones.
 
 Each waiting suggestion reaches the app with its `change` (what moves, as the
 sentence and the CLI state it) and a `delta`: the workstreams the change
