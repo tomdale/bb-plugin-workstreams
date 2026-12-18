@@ -99,6 +99,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function firstArray(
+  record: Record<string, unknown>,
+  ...keys: readonly string[]
+): unknown[] | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (Array.isArray(value)) return value;
+  }
+  return undefined;
+}
+
 function optString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -494,8 +505,9 @@ function normalizeFindingBlock(
     }
     case "rows": {
       const title = parseRich(value.title, prs);
-      const items = Array.isArray(value.items)
-        ? value.items
+      const rawItems = firstArray(value, "items", "rows");
+      const items = rawItems
+        ? rawItems
             .map((item) => normalizeRowItem(item, prs))
             .filter((item) => item !== undefined)
         : [];
@@ -581,8 +593,9 @@ function normalizeFindingSection(
   const title = parseRich(value.title, prs);
   const severity = optString(value.severity);
   const ordered = optBool(value.ordered);
-  const items = Array.isArray(value.items)
-    ? value.items
+  const rawItems = firstArray(value, "items", "findings");
+  const items = rawItems
+    ? rawItems
         .map((item) => normalizeFindingItem(item, prs))
         .filter((item) => item !== undefined)
     : undefined;
@@ -593,8 +606,9 @@ function normalizeFindingSection(
           const gTitle = parseRich(group.title, prs);
           const gSummary = parseRich(group.summary, prs);
           const collapsed = optBool(group.collapsed);
-          const gItems = Array.isArray(group.items)
-            ? group.items
+          const rawGroupItems = firstArray(group, "items", "findings");
+          const gItems = rawGroupItems
+            ? rawGroupItems
                 .map((item) => normalizeFindingItem(item, prs))
                 .filter((item) => item !== undefined)
             : [];
@@ -636,8 +650,9 @@ function normalizeModule(
   switch (type) {
     case "prose": {
       const title = parseRich(raw.title, prs);
-      const blocks = Array.isArray(raw.blocks)
-        ? raw.blocks
+      const rawBlocks = firstArray(raw, "blocks", "paragraphs");
+      const blocks = rawBlocks
+        ? rawBlocks
             .map((b) => normalizeProseBlock(b, prs))
             .filter((b) => b !== undefined)
         : [];
@@ -652,8 +667,9 @@ function normalizeModule(
     }
     case "rows": {
       const title = parseRich(raw.title, prs);
-      const items = Array.isArray(raw.items)
-        ? raw.items
+      const rawItems = firstArray(raw, "items", "rows");
+      const items = rawItems
+        ? rawItems
             .map((item) => normalizeRowItem(item, prs))
             .filter((item) => item !== undefined)
         : [];
@@ -687,8 +703,9 @@ function normalizeModule(
     case "checks": {
       const title = parseRich(raw.title, prs);
       const scope = parseRich(raw.scope, prs);
-      const items = Array.isArray(raw.items)
-        ? raw.items
+      const rawItems = firstArray(raw, "items", "checks");
+      const items = rawItems
+        ? rawItems
             .map((item) => {
               if (!isRecord(item)) return undefined;
               const name = parseRich(item.name, prs);
@@ -732,15 +749,16 @@ function normalizeModule(
       };
     }
     case "findings": {
+      const flatItems = firstArray(raw, "items", "findings");
       const rawSections = Array.isArray(raw.sections)
         ? raw.sections
-        : Array.isArray(raw.items) || Array.isArray(raw.groups)
+        : flatItems !== undefined || Array.isArray(raw.groups)
           ? [
               {
                 title: raw.title,
                 severity: raw.severity,
                 ordered: raw.ordered,
-                items: raw.items,
+                items: flatItems,
                 groups: raw.groups,
               },
             ]
@@ -811,8 +829,9 @@ function normalizeModule(
             .map((c) => parseRich(c, prs))
             .filter((c): c is RichText => c !== undefined)
         : [];
-      const rows = Array.isArray(raw.rows)
-        ? raw.rows
+      const rawRows = firstArray(raw, "rows", "items");
+      const rows = rawRows
+        ? rawRows
             .map((row) => {
               const rawCells = Array.isArray(row)
                 ? row
@@ -865,8 +884,9 @@ function normalizeModule(
     }
     case "review": {
       const title = parseRich(raw.title, prs);
-      const items = Array.isArray(raw.items)
-        ? raw.items
+      const rawItems = firstArray(raw, "items", "steps");
+      const items = rawItems
+        ? rawItems
             .map((item) => parseRich(item, prs))
             .filter((item): item is RichText => item !== undefined)
         : [];
@@ -891,8 +911,9 @@ function normalizeModule(
               .map((p) => parseRich(p, prs))
               .filter((p): p is RichText => p !== undefined)
           : undefined;
-      const items = Array.isArray(raw.items)
-        ? raw.items
+      const rawItems = firstArray(raw, "items", "rows");
+      const items = rawItems
+        ? rawItems
             .map((item) => normalizeRowItem(item, prs))
             .filter((item) => item !== undefined)
         : undefined;
@@ -909,11 +930,11 @@ function normalizeModule(
     case "decisions": {
       const title = parseRich(raw.title, prs);
       const intro = parseRich(raw.intro, prs);
-      const rawItems = Array.isArray(raw.items)
-        ? raw.items
-        : raw.prompt !== undefined && Array.isArray(raw.options)
+      const rawItems =
+        firstArray(raw, "items", "decisions") ??
+        (raw.prompt !== undefined && Array.isArray(raw.options)
           ? [{ prompt: raw.prompt, options: raw.options }]
-          : [];
+          : []);
       const items = rawItems
         .map((item) => {
           if (!isRecord(item)) return undefined;
@@ -953,8 +974,9 @@ function normalizeModule(
     }
     case "links": {
       const title = parseRich(raw.title, prs);
-      const items = Array.isArray(raw.items)
-        ? raw.items
+      const rawItems = firstArray(raw, "items", "links");
+      const items = rawItems
+        ? rawItems
             .map((item) => normalizeLinkItem(item))
             .filter((item) => item !== undefined)
         : [];
@@ -977,8 +999,9 @@ function normalizeModule(
             .map((h) => optString(h))
             .filter((h): h is string => h !== undefined)
         : undefined;
-      const messages = Array.isArray(raw.messages)
-        ? raw.messages
+      const rawMessages = firstArray(raw, "messages", "items");
+      const messages = rawMessages
+        ? rawMessages
             .map((msg) => {
               if (!isRecord(msg)) return undefined;
               const author = optString(msg.author);
@@ -1066,8 +1089,9 @@ function normalizePlan(
   const source = isRecord(raw.plan) ? raw.plan : raw;
   const title = parseRich(source.title, prs);
   const summary = parseRich(source.summary, prs);
-  const steps = Array.isArray(source.steps)
-    ? source.steps
+  const rawSteps = firstArray(source, "steps", "items");
+  const steps = rawSteps
+    ? rawSteps
         .map((step) => {
           if (typeof step === "string") {
             const t = parseRich(step, prs);

@@ -232,6 +232,191 @@ describe("parseInlineComponent", () => {
     }
   });
 
+  it("accepts natural array-key aliases across ws-* fences and nested finding blocks", () => {
+    const rows = parseInlineComponent(
+      "ws-rows",
+      JSON.stringify({
+        title: "Phase 1 workers",
+        rows: [
+          {
+            label: "Worker 1",
+            value: "Correctness & callers (@thread:thr_demo123)",
+          },
+          { label: "Worker 2", text: "Auth & routing" },
+        ],
+      }),
+    );
+    expect(rows.ok).toBe(true);
+    if (rows.ok && rows.component.kind === "modules") {
+      const mod = rows.component.modules[0];
+      expect(mod?.type).toBe("rows");
+      if (mod?.type === "rows") {
+        expect(mod.items).toHaveLength(2);
+        expect(mod.items[0]?.label).toBe("Worker 1");
+      }
+    }
+
+    const checks = parseInlineComponent(
+      "ws-checks",
+      JSON.stringify({
+        title: "Local checks",
+        checks: [{ name: "`npm test`", status: "pass" }],
+      }),
+    );
+    expect(checks.ok).toBe(true);
+
+    const flatFindings = parseInlineComponent(
+      "ws-findings",
+      JSON.stringify({
+        title: "Audit",
+        findings: [
+          {
+            kind: "bug",
+            severity: "high",
+            summary: "Missing tenant scope",
+            blocks: [
+              {
+                type: "rows",
+                title: "Affected keys",
+                rows: [{ label: "Cache", value: "`session:<id>`" }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(flatFindings.ok).toBe(true);
+    if (flatFindings.ok && flatFindings.component.kind === "modules") {
+      const mod = flatFindings.component.modules[0];
+      expect(mod?.type).toBe("findings");
+      if (mod?.type === "findings") {
+        const block = mod.sections[0]?.items?.[0]?.blocks?.[0];
+        expect(block?.type).toBe("rows");
+        if (block?.type === "rows") {
+          expect(block.items).toHaveLength(1);
+        }
+      }
+    }
+
+    const sectionedFindings = parseInlineComponent(
+      "ws-findings",
+      JSON.stringify({
+        sections: [
+          {
+            title: "Blocking",
+            findings: [{ kind: "bug", summary: "Drops write on retry" }],
+          },
+          {
+            title: "Grouped",
+            groups: [
+              {
+                title: "Auth",
+                findings: [{ kind: "risk", summary: "Missing audience check" }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(sectionedFindings.ok).toBe(true);
+
+    const links = parseInlineComponent(
+      "ws-links",
+      JSON.stringify({
+        links: [{ label: "Source", file: "src/app.ts", line: 10 }],
+      }),
+    );
+    expect(links.ok).toBe(true);
+
+    const review = parseInlineComponent(
+      "ws-review",
+      JSON.stringify({
+        title: "How to verify",
+        steps: ["Open Settings", "Reload plugin"],
+      }),
+    );
+    expect(review.ok).toBe(true);
+
+    const decisions = parseInlineComponent(
+      "ws-decisions",
+      JSON.stringify({
+        decisions: [
+          {
+            prompt: "Rollout?",
+            options: [{ label: "Canary" }, { label: "Full" }],
+          },
+        ],
+      }),
+    );
+    expect(decisions.ok).toBe(true);
+
+    const discussion = parseInlineComponent(
+      "ws-discussion",
+      JSON.stringify({
+        title: "Context",
+        paragraphs: ["Background notes."],
+        rows: [{ label: "Owner", value: "Core" }],
+      }),
+    );
+    expect(discussion.ok).toBe(true);
+
+    const comparison = parseInlineComponent(
+      "ws-comparison",
+      JSON.stringify({
+        columns: ["Option", "Latency"],
+        items: [
+          ["SQLite", "1 ms"],
+          { cells: ["Postgres", "12 ms"], recommended: true },
+        ],
+      }),
+    );
+    expect(comparison.ok).toBe(true);
+
+    const prose = parseInlineComponent(
+      "ws-prose",
+      JSON.stringify({
+        title: "Summary",
+        paragraphs: ["First paragraph.", "Second paragraph."],
+      }),
+    );
+    expect(prose.ok).toBe(true);
+
+    const slack = parseInlineComponent(
+      "ws-slack",
+      JSON.stringify({
+        channel: "#eng",
+        items: [{ author: "Alice", text: "Looks good to ship." }],
+      }),
+    );
+    expect(slack.ok).toBe(true);
+
+    const plan = parseInlineComponent(
+      "ws-plan",
+      JSON.stringify({
+        title: "Ship migration",
+        items: ["Add table", { title: "Backfill", detail: "Run in batches" }],
+      }),
+    );
+    expect(plan.ok).toBe(true);
+
+    // Canonical key takes precedence over alias when both are present.
+    const canonicalWins = parseInlineComponent(
+      "ws-rows",
+      JSON.stringify({
+        items: [{ label: "Canonical", text: "Used" }],
+        rows: [{ label: "Alias", text: "Ignored" }],
+      }),
+    );
+    expect(canonicalWins.ok).toBe(true);
+    if (canonicalWins.ok && canonicalWins.component.kind === "modules") {
+      const mod = canonicalWins.component.modules[0];
+      if (mod?.type === "rows") {
+        expect(mod.items).toHaveLength(1);
+        expect(mod.items[0]?.label).toBe("Canonical");
+      }
+    }
+  });
+
   it("enforces validateDocument security checks and rejects images/invalid JSON", () => {
     expect(parseInlineComponent("ws-checks", "{not json").ok).toBe(false);
     expect(
