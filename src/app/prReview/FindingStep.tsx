@@ -35,7 +35,12 @@ import {
 } from "../../server/prReview/contracts.ts";
 import { CARD_DETAILS_CLASS, NoteComposer } from "../kits/cards/index.ts";
 import { CommentEditor, type CommentView } from "./CommentEditor.tsx";
-import { ExistingThreads, FindingCode, type CodeView } from "./FindingCode.tsx";
+import {
+  ExistingThreads,
+  FindingCode,
+  SplitFilePath,
+  type CodeView,
+} from "./FindingCode.tsx";
 import {
   anchorRange,
   dispositionSentence,
@@ -246,9 +251,9 @@ function TraceStep({
       <span className="min-w-0 flex-1">
         <InlineMarkdown content={step.text} />
         {linked ? (
-          <span className="mt-0.5 block text-xs text-muted-foreground">
+          <span className="mt-0.5 block min-w-0 text-xs text-muted-foreground">
             {stepPath !== path ? (
-              <code className="font-mono text-[11.5px]">
+              <code className="inline font-mono text-[11.5px] [overflow-wrap:anywhere]">
                 {stepPath}:{step.line}
               </code>
             ) : (
@@ -332,14 +337,17 @@ const FindingNarrative = memo(function FindingNarrative({
         </ol>
       </section>
 
-      <section aria-labelledby={`ws-pr-review-why-${finding.id}`}>
+      <section
+        aria-labelledby={`ws-pr-review-why-${finding.id}`}
+        className="border-t border-border/60 pt-4"
+      >
         <SectionHeading variant="title" id={`ws-pr-review-why-${finding.id}`}>
           Why it matters
         </SectionHeading>
-        <div className={cn("mt-1", PROSE_CLASS)}>
+        <div className={cn("mt-1.5", PROSE_CLASS)}>
           <InlineMarkdown content={assessment.impact} />
         </div>
-        <KeyValueList divided={false} className="mt-2">
+        <KeyValueList divided={false} className="mt-2.5">
           <Definition term="Evidence">
             {verification.command ? (
               <code className="block font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
@@ -347,9 +355,9 @@ const FindingNarrative = memo(function FindingNarrative({
               </code>
             ) : null}
             {verification.result ? (
-              <span className="block">
-                <ThreadMentionText text={verification.result} />
-              </span>
+              <div className="block">
+                <InlineMarkdown content={verification.result} />
+              </div>
             ) : !verification.command ? (
               <span className="block text-muted-foreground">
                 {verification.method === "executed"
@@ -385,7 +393,7 @@ const FindingNarrative = memo(function FindingNarrative({
         <section
           aria-label="Discussion"
           data-ws-pr-review-reply=""
-          className="space-y-2"
+          className="space-y-3 border-t border-border/60 pt-4"
         >
           {finding.lastUserNote ? (
             <div>
@@ -456,8 +464,8 @@ export function FindingStep({
   );
   const withdrawn = isWithdrawn(finding, draft);
   const headerLeading = useMemo(() => {
-    const fileLink =
-      environmentId && hostProvides("experimental_FileLink") ? (
+    if (environmentId && hostProvides("experimental_FileLink")) {
+      return (
         <FileLink
           target={{
             kind: "workspace",
@@ -470,34 +478,18 @@ export function FindingStep({
             startLine: highlight.start,
             endLine: highlight.end,
           }}
-          className="min-w-0 font-mono text-[12px] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground [overflow-wrap:anywhere]"
+          className="inline-flex min-w-0 max-w-full items-baseline underline decoration-border underline-offset-2 hover:decoration-foreground"
         >
-          {orientation.path}
+          <SplitFilePath path={orientation.path} />
         </FileLink>
-      ) : (
-        <code className="min-w-0 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
-          {orientation.path}
-        </code>
       );
-    return (
-      <>
-        {fileLink}
-        {orientation.symbol ? (
-          <span className="ml-1.5 text-muted-foreground">
-            in{" "}
-            <code className="font-mono text-[0.923em] text-foreground">
-              {orientation.symbol}
-            </code>
-          </span>
-        ) : null}
-      </>
-    );
+    }
+    return <SplitFilePath path={orientation.path} />;
   }, [
     environmentId,
     highlight.end,
     highlight.start,
     orientation.path,
-    orientation.symbol,
     session.pullRequest.headSha,
   ]);
 
@@ -522,11 +514,11 @@ export function FindingStep({
     >
       <h3
         id={`ws-pr-review-finding-${finding.id}`}
-        className="m-0 text-[16px] font-semibold leading-[1.35] tracking-[-0.005em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
+        className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
         <ThreadMentionText text={finding.title} />
       </h3>
-      <p className="m-0 mt-0.5 text-[12.5px] text-muted-foreground">
+      <p className="m-0 mt-1.5 text-[12.5px] leading-[1.45] text-muted-foreground">
         <span
           className={cn(
             "font-medium",
@@ -544,12 +536,22 @@ export function FindingStep({
             {disposition.sha ? (
               <>
                 {" "}
-                <code className="font-mono text-[11.5px] text-foreground">
+                <code className="inline font-mono text-[11.5px] text-foreground">
                   {disposition.sha}
                 </code>
                 .
               </>
             ) : null}
+          </>
+        ) : null}
+        {orientation.symbol ? (
+          <>
+            {" "}
+            In{" "}
+            <code className="inline font-mono text-[11.5px] text-foreground">
+              {orientation.symbol}
+            </code>
+            .
           </>
         ) : null}
       </p>
@@ -582,11 +584,15 @@ export function FindingStep({
         </div>
       ) : null}
 
-      <div className={cn("mt-2 max-w-[var(--ws-measure-prose)]", PROSE_CLASS)}>
+      <div
+        className={cn(
+          "mt-3 max-w-[var(--ws-measure-prose)] text-[13.5px] leading-[1.55] text-foreground/90 max-md:pointer-coarse:text-sm [text-wrap:pretty]",
+        )}
+      >
         <InlineMarkdown content={orientation.context} />
       </div>
 
-      <Split ratio="60-40" stackAt="wide" gap="module" className="mt-4">
+      <Split ratio="60-40" stackAt="wide" gap="module" className="mt-5">
         <div
           className={cn(
             "min-w-0 @min-[44rem]/finding:sticky @min-[44rem]/finding:self-start",
@@ -615,11 +621,14 @@ export function FindingStep({
           ) : null}
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-5">
           <FindingNarrative finding={finding} onPeek={onPeek} />
 
           {withdrawn ? null : (
-            <section aria-labelledby={`ws-pr-review-comment-${finding.id}`}>
+            <section
+              aria-labelledby={`ws-pr-review-comment-${finding.id}`}
+              className="border-t border-border/60 pt-4"
+            >
               <CommentEditor
                 headingId={`ws-pr-review-comment-${finding.id}`}
                 finding={finding}

@@ -33,14 +33,22 @@ import {
   type ReviewTriageSession,
   type ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
-import { safeExternalUrl } from "../pullRequests/model.ts";
+import {
+  pullRequestShape,
+  pullRequestTone,
+  safeExternalUrl,
+  statusHeading,
+} from "../pullRequests/model.ts";
+import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import type { CodeView } from "../prReview/FindingCode.tsx";
-import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
+import { PrContextMetaItems } from "../prReview/PrContextHeader.tsx";
+import { shortSha, stripInlineMarkdown } from "../prReview/pr-review-state.ts";
 import {
   CardActionFooter,
-  CardModalCloseButton,
   CardModalShell,
   NoteComposer,
+  ReviewModalHeader,
+  ReviewModalNavButtons,
   cancelSubmitHold,
   isTypingTarget,
   setSubmitHoldUndoHandler,
@@ -1063,276 +1071,282 @@ export function ReviewTriageForm({
       ? stripInlineMarkdown(firstLine(currentDraft.reply.body))
       : null;
 
-  const renderDockedTray = () => (
-    <div
-      data-ws-triage-tray=""
-      className="shrink-0 border-t border-border bg-surface-recessed px-6 py-3"
-    >
-      <div className="mx-auto w-full max-w-6xl space-y-3">
-        {showDockedNote && current && currentDraft ? (
-          <DockedNoteComposer
-            key={`${current.id}:${current.revision}`}
-            feedback={currentDraft.feedback}
-            feedbackVersion={noteVersion}
-            scope={currentDraft.feedbackScope}
-            undecidedCount={counts.undecided}
-            replyPreview={currentReplyPreview}
-            noteRef={noteRef}
-            disabled={busy}
-            onFeedback={(feedback) => {
-              patchDraftText(current, { feedback });
-            }}
-            onScope={(feedbackScope: TriageFeedbackScope) => {
-              patchDraft(current, { feedbackScope }, true);
-            }}
-            onSave={() => saveNote(false)}
-            onSend={() => saveNote(true)}
-            onClose={closeNote}
-          />
-        ) : showDockedReply && current && currentDraft ? (
-          <section aria-labelledby={`ws-triage-reply-${current.id}`}>
-            <ReplyEditor
-              headingId={`ws-triage-reply-${current.id}`}
-              session={session}
-              item={current}
-              draft={currentDraft}
-              view={replyView}
-              onViewChange={(nextView) => {
-                setDrafts(draftsRef.current);
-                setReplyView(nextView);
-              }}
-              onReplyChange={(reply: ReviewTriageReplyDraft) => {
-                patchDraft(current, { reply }, true);
-              }}
-              onReplyBodyChange={(body: string) => {
-                const base =
-                  draftsRef.current[current.id] ??
-                  effectiveDraft(session, current);
-                patchDraftText(current, { reply: { ...base.reply, body } });
-              }}
-              textareaRef={replyRef}
+  const renderDockedTray = () => {
+    if (!showDockedNote && !showDockedReply) return null;
+    return (
+      <div
+        data-ws-triage-tray=""
+        className="shrink-0 border-t border-border/70 bg-surface-recessed/40 px-7 py-3.5"
+      >
+        <div className="mx-auto w-full max-w-[72rem]">
+          {showDockedNote && current && currentDraft ? (
+            <DockedNoteComposer
+              key={`${current.id}:${current.revision}`}
+              feedback={currentDraft.feedback}
+              feedbackVersion={noteVersion}
+              scope={currentDraft.feedbackScope}
+              undecidedCount={counts.undecided}
+              replyPreview={currentReplyPreview}
+              noteRef={noteRef}
               disabled={busy}
-              docked
+              onFeedback={(feedback) => {
+                patchDraftText(current, { feedback });
+              }}
+              onScope={(feedbackScope: TriageFeedbackScope) => {
+                patchDraft(current, { feedbackScope }, true);
+              }}
+              onSave={() => saveNote(false)}
+              onSend={() => saveNote(true)}
+              onClose={closeNote}
             />
-          </section>
-        ) : null}
+          ) : showDockedReply && current && currentDraft ? (
+            <section aria-labelledby={`ws-triage-reply-${current.id}`}>
+              <ReplyEditor
+                headingId={`ws-triage-reply-${current.id}`}
+                session={session}
+                item={current}
+                draft={currentDraft}
+                view={replyView}
+                onViewChange={(nextView) => {
+                  setDrafts(draftsRef.current);
+                  setReplyView(nextView);
+                }}
+                onReplyChange={(reply: ReviewTriageReplyDraft) => {
+                  patchDraft(current, { reply }, true);
+                }}
+                onReplyBodyChange={(body: string) => {
+                  const base =
+                    draftsRef.current[current.id] ??
+                    effectiveDraft(session, current);
+                  patchDraftText(current, { reply: { ...base.reply, body } });
+                }}
+                textareaRef={replyRef}
+                disabled={busy}
+                docked
+              />
+            </section>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
-              disabled={busy || (step.kind === "item" && currentIndex <= 0)}
-              onClick={() => move(-1)}
-            >
-              Prev
-              <KeyChip variant="quiet">K</KeyChip>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className={cn("px-2", FOOTER_BUTTON_CLASS)}
-              disabled={busy || step.kind === "confirm"}
-              onClick={() => move(1)}
-            >
-              Next
-              <KeyChip variant="quiet">J</KeyChip>
-            </Button>
-          </div>
-
+  const renderModalFooter = () => (
+    <CardActionFooter
+      variant="modal"
+      leftClassName={footerError ? "flex-1 gap-1.5" : undefined}
+      left={
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className={cn(
+              "-ml-2 px-2 text-muted-foreground",
+              FOOTER_BUTTON_CLASS,
+            )}
+            disabled={busy}
+            onClick={() => {
+              cancelHold();
+              setExpanded(false);
+              onDismiss();
+            }}
+          >
+            Dismiss
+          </Button>
+          <ReviewModalNavButtons
+            onPrev={() => move(-1)}
+            onNext={() => move(1)}
+            prevDisabled={busy || (step.kind === "item" && currentIndex <= 0)}
+            nextDisabled={busy || step.kind === "confirm"}
+          />
           {footerError ? (
-            <InlineError className="line-clamp-2 min-w-0 flex-1">
+            <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
               {footerError}
             </InlineError>
           ) : null}
-
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {holdRemaining !== null ? (
-              <>
-                {holdStatus}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-                  onClick={cancelHold}
-                >
-                  Undo
-                  <KeyChip variant="quiet">Esc</KeyChip>
-                </Button>
-              </>
-            ) : step.kind === "confirm" ? (
-              <>
-                {busy ? holdStatus : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  className={FOOTER_BUTTON_CLASS}
-                  disabled={busy || !submittable}
-                  onClick={startConfirm}
-                >
-                  {confirmLabel(counts)}
-                  <KeyChip variant="quiet" className="text-current opacity-70">
-                    ⌘↩
-                  </KeyChip>
-                </Button>
-              </>
-            ) : current && currentDraft ? (
+        </>
+      }
+      right={
+        holdRemaining !== null ? (
+          <>
+            {holdStatus}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+              onClick={cancelHold}
+            >
+              Undo
+              <KeyChip variant="quiet">Esc</KeyChip>
+            </Button>
+          </>
+        ) : step.kind === "confirm" ? (
+          <>
+            {busy ? holdStatus : null}
+            <Button
+              type="button"
+              size="sm"
+              className={FOOTER_BUTTON_CLASS}
+              disabled={busy || !submittable}
+              onClick={startConfirm}
+            >
+              {confirmLabel(counts)}
+              <KeyChip variant="quiet" className="text-current opacity-70">
+                ⌘↩
+              </KeyChip>
+            </Button>
+          </>
+        ) : current && currentDraft ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant={currentDraft.decision === "skip" ? "secondary" : "ghost"}
+              className={FOOTER_BUTTON_CLASS}
+              disabled={busy}
+              onClick={() => decide("skip", { advance: true })}
+            >
+              Skip
+              <KeyChip variant="quiet">S</KeyChip>
+            </Button>
+            {!currentWithdrawn ? (
               <>
                 <Button
                   type="button"
                   size="sm"
                   variant={
-                    currentDraft.decision === "skip" ? "secondary" : "ghost"
+                    currentDraft.decision === "discuss" || noteOpen[current.id]
+                      ? "secondary"
+                      : "outline"
                   }
-                  className={FOOTER_BUTTON_CLASS}
+                  className={cn(
+                    currentDraft.decision !== "discuss" &&
+                      !noteOpen[current.id] &&
+                      "bg-background/60",
+                    FOOTER_BUTTON_CLASS,
+                  )}
                   disabled={busy}
-                  onClick={() => decide("skip", { advance: true })}
+                  onClick={openNote}
                 >
-                  Skip
-                  <KeyChip variant="quiet">S</KeyChip>
+                  Discuss
+                  <KeyChip variant="quiet">D</KeyChip>
                 </Button>
-                {!currentWithdrawn ? (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={
-                        currentDraft.decision === "discuss" ||
-                        noteOpen[current.id]
-                          ? "secondary"
-                          : "outline"
-                      }
-                      className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-                      disabled={busy}
-                      onClick={openNote}
-                    >
-                      Discuss
-                      <KeyChip variant="quiet">D</KeyChip>
-                    </Button>
-                    {(() => {
-                      const deferPrimary =
-                        currentDraft.decision === "defer" ||
-                        (current.recommendedAction === "defer" &&
-                          currentDraft.decision === "undecided");
-                      const fixPrimary =
-                        currentDraft.decision === "fix" ||
-                        (current.recommendedAction === "fix" &&
-                          currentDraft.decision === "undecided");
-                      const replyPrimary =
-                        currentDraft.decision === "reply" ||
-                        (current.recommendedAction === "reply" &&
-                          currentDraft.decision === "undecided");
-                      const deferHint =
-                        current.recommendedAction === "defer" && deferPrimary
-                          ? "A"
-                          : "L";
-                      const fixHint =
-                        current.recommendedAction === "fix" && fixPrimary
-                          ? "A"
-                          : "F";
-                      const replyHint =
-                        current.recommendedAction === "reply" && replyPrimary
-                          ? "A"
-                          : "R";
-                      return (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={deferPrimary ? "default" : "outline"}
-                            className={cn(
-                              !deferPrimary && "bg-background/60",
-                              FOOTER_BUTTON_CLASS,
-                            )}
-                            disabled={busy}
-                            onClick={() => decide("defer", { advance: true })}
-                          >
-                            Defer
-                            <KeyChip
-                              variant="quiet"
-                              className={
-                                deferPrimary
-                                  ? "text-current opacity-70"
-                                  : undefined
-                              }
-                            >
-                              {deferHint}
-                            </KeyChip>
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                              fixPrimary
-                                ? "default"
-                                : currentAlreadyFixed
-                                  ? "ghost"
-                                  : "outline"
+                {(() => {
+                  const deferPrimary =
+                    currentDraft.decision === "defer" ||
+                    (current.recommendedAction === "defer" &&
+                      currentDraft.decision === "undecided");
+                  const fixPrimary =
+                    currentDraft.decision === "fix" ||
+                    (current.recommendedAction === "fix" &&
+                      currentDraft.decision === "undecided");
+                  const replyPrimary =
+                    currentDraft.decision === "reply" ||
+                    (current.recommendedAction === "reply" &&
+                      currentDraft.decision === "undecided");
+                  const deferHint =
+                    current.recommendedAction === "defer" && deferPrimary
+                      ? "A"
+                      : "L";
+                  const fixHint =
+                    current.recommendedAction === "fix" && fixPrimary
+                      ? "A"
+                      : "F";
+                  const replyHint =
+                    current.recommendedAction === "reply" && replyPrimary
+                      ? "A"
+                      : "R";
+                  return (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={deferPrimary ? "default" : "outline"}
+                        className={cn(
+                          !deferPrimary && "bg-background/60",
+                          FOOTER_BUTTON_CLASS,
+                        )}
+                        disabled={busy}
+                        onClick={() => decide("defer", { advance: true })}
+                      >
+                        Defer
+                        <KeyChip
+                          variant="quiet"
+                          className={
+                            deferPrimary ? "text-current opacity-70" : undefined
+                          }
+                        >
+                          {deferHint}
+                        </KeyChip>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          fixPrimary
+                            ? "default"
+                            : currentAlreadyFixed
+                              ? "ghost"
+                              : "outline"
+                        }
+                        className={cn(
+                          !fixPrimary &&
+                            !currentAlreadyFixed &&
+                            "bg-background/60",
+                          !fixPrimary &&
+                            currentAlreadyFixed &&
+                            "text-muted-foreground",
+                          FOOTER_BUTTON_CLASS,
+                        )}
+                        disabled={busy}
+                        onClick={() => decide("fix", { advance: true })}
+                      >
+                        Fix
+                        <KeyChip
+                          variant="quiet"
+                          className={
+                            fixPrimary ? "text-current opacity-70" : undefined
+                          }
+                        >
+                          {fixHint}
+                        </KeyChip>
+                      </Button>
+                      {allowReply ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={replyPrimary ? "default" : "outline"}
+                          className={cn(
+                            !replyPrimary && "bg-background/60",
+                            FOOTER_BUTTON_CLASS,
+                          )}
+                          disabled={busy}
+                          onClick={() => decide("reply", { advance: true })}
+                        >
+                          {currentReplyLabel}
+                          <KeyChip
+                            variant="quiet"
+                            className={
+                              replyPrimary
+                                ? "text-current opacity-70"
+                                : undefined
                             }
-                            className={cn(
-                              !fixPrimary &&
-                                !currentAlreadyFixed &&
-                                "bg-background/60",
-                              !fixPrimary &&
-                                currentAlreadyFixed &&
-                                "text-muted-foreground",
-                              FOOTER_BUTTON_CLASS,
-                            )}
-                            disabled={busy}
-                            onClick={() => decide("fix", { advance: true })}
                           >
-                            Fix
-                            <KeyChip
-                              variant="quiet"
-                              className={
-                                fixPrimary
-                                  ? "text-current opacity-70"
-                                  : undefined
-                              }
-                            >
-                              {fixHint}
-                            </KeyChip>
-                          </Button>
-                          {allowReply ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={replyPrimary ? "default" : "outline"}
-                              className={cn(
-                                !replyPrimary && "bg-background/60",
-                                FOOTER_BUTTON_CLASS,
-                              )}
-                              disabled={busy}
-                              onClick={() => decide("reply", { advance: true })}
-                            >
-                              {currentReplyLabel}
-                              <KeyChip
-                                variant="quiet"
-                                className={
-                                  replyPrimary
-                                    ? "text-current opacity-70"
-                                    : undefined
-                                }
-                              >
-                                {replyHint}
-                              </KeyChip>
-                            </Button>
-                          ) : null}
-                        </>
-                      );
-                    })()}
-                  </>
-                ) : null}
+                            {replyHint}
+                          </KeyChip>
+                        </Button>
+                      ) : null}
+                    </>
+                  );
+                })()}
               </>
             ) : null}
-          </div>
-        </div>
-      </div>
-    </div>
+          </>
+        ) : null
+      }
+    />
   );
 
   const currentRetryCode = useCallback(() => {
@@ -1367,6 +1381,39 @@ export function ReviewTriageForm({
       />
     ) : null;
 
+  const prShape = trackedPullRequest
+    ? pullRequestShape(trackedPullRequest.status)
+    : "open";
+  const prTone = trackedPullRequest
+    ? pullRequestTone(trackedPullRequest)
+    : "muted";
+  const prStatusLabel = trackedPullRequest
+    ? statusHeading(trackedPullRequest, Date.now())
+    : null;
+  const prBranches =
+    trackedPullRequest &&
+    trackedPullRequest.headRefName &&
+    trackedPullRequest.baseRefName
+      ? {
+          head: trackedPullRequest.headRefName,
+          base: trackedPullRequest.baseRefName,
+        }
+      : null;
+  const prDiffstat =
+    trackedPullRequest &&
+    (trackedPullRequest.changedFiles > 0 ||
+      trackedPullRequest.additions > 0 ||
+      trackedPullRequest.deletions > 0)
+      ? {
+          files: trackedPullRequest.changedFiles,
+          additions: trackedPullRequest.additions,
+          deletions: trackedPullRequest.deletions,
+        }
+      : null;
+  const prHeadSha = session.pullRequest?.headSha
+    ? shortSha(session.pullRequest.headSha)
+    : null;
+
   const modalSurface = expanded ? (
     // Captures bubbled keyboard shortcuts inside the triage modal.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -1378,40 +1425,50 @@ export function ReviewTriageForm({
       onKeyDown={handleKeyDown}
       className="flex h-full min-h-0 flex-1 flex-col text-foreground outline-none"
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface-recessed px-5 py-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h2 className="m-0 text-[15px] font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">
-              <ThreadMentionText text={session.title} />
-            </h2>
-            {session.pullRequest ? (
-              prUrl ? (
-                <UrlLink
-                  href={prUrl}
-                  className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                >
-                  {triagePrLabel(session.pullRequest)}
-                </UrlLink>
-              ) : (
-                <span className="shrink-0 text-xs font-medium text-muted-foreground">
-                  {triagePrLabel(session.pullRequest)}
+      <ReviewModalHeader
+        icon={
+          session.pullRequest ? (
+            <span
+              data-tone={prTone}
+              aria-hidden="true"
+              className="ws-pr-toned inline-flex shrink-0 items-center text-[color:var(--ws-pr-tone)]"
+            >
+              <Icon name={PULL_REQUEST_ICON[prShape]} className="size-4" />
+            </span>
+          ) : undefined
+        }
+        title={<ThreadMentionText text={session.title} />}
+        meta={
+          session.pullRequest ? (
+            <>
+              <PrContextMetaItems
+                label={triagePrLabel(session.pullRequest)}
+                url={prUrl}
+                tracked={trackedPullRequest}
+                statusLabel={prStatusLabel}
+                tone={prTone}
+                branches={prBranches}
+                diffstat={prDiffstat}
+                reviewedSha={prHeadSha}
+                shaPrefix="Head"
+              />
+              {!trackedPullRequest && prTitle && prTitle !== session.title ? (
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {prTitle}
                 </span>
-              )
-            ) : null}
-          </div>
-          {prTitle && prTitle !== session.title ? (
-            <p className="m-0 mt-0.5 line-clamp-1 text-xs text-muted-foreground">
-              {prTitle}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-3">
-          {progressReadout}
-          <CardModalCloseButton onClose={() => setExpanded(false)} />
-        </div>
-      </header>
+              ) : null}
+            </>
+          ) : session.summary ? (
+            <span className="min-w-0 truncate text-muted-foreground">
+              <ThreadMentionText text={session.summary} />
+            </span>
+          ) : undefined
+        }
+        trailing={progressReadout}
+        onClose={() => setExpanded(false)}
+      />
 
-      <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 lg:hidden">
+      <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 min-[1100px]:hidden">
         <TriageRail
           session={session}
           drafts={effectiveDrafts}
@@ -1422,7 +1479,7 @@ export function ReviewTriageForm({
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div className="hidden min-h-0 w-64 shrink-0 border-r border-border/70 bg-surface-recessed/40 lg:flex">
+        <div className="hidden min-h-0 min-[1100px]:flex">
           <TriageList
             session={session}
             drafts={effectiveDrafts}
@@ -1434,7 +1491,7 @@ export function ReviewTriageForm({
           <div
             role="presentation"
             ref={scrollRef}
-            className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
+            className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-7 py-6"
             onKeyDown={(event) => {
               if (
                 event.target !== event.currentTarget &&
@@ -1445,12 +1502,14 @@ export function ReviewTriageForm({
               }
             }}
           >
-            <div className="mx-auto w-full max-w-6xl">{stepContent}</div>
+            <div className="mx-auto w-full max-w-[72rem]">{stepContent}</div>
           </div>
 
           {renderDockedTray()}
         </div>
       </div>
+
+      {renderModalFooter()}
     </div>
   ) : null;
 

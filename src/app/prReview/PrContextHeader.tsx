@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { ReviewModalHeader } from "../kits/cards/index.ts";
 import { Diffstat } from "../kits/code/index.ts";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type { PrReviewTarget } from "../../server/prReview/contracts.ts";
@@ -161,12 +162,12 @@ export function PrBranchesAndStats({
       )}
     >
       {branches ? (
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          <code className="font-mono text-[11.5px] text-foreground/85">
+        <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap">
+          <code className="inline min-w-0 truncate font-mono text-[11.5px] text-foreground/85">
             {branches.head}
-          </code>{" "}
-          into{" "}
-          <code className="font-mono text-[11.5px] text-foreground/85">
+          </code>
+          <span className="shrink-0">into</span>
+          <code className="inline shrink-0 font-mono text-[11.5px] text-foreground/85">
             {branches.base}
           </code>
         </span>
@@ -182,12 +183,97 @@ export function PrBranchesAndStats({
   );
 }
 
+/**
+ * Reusable pull request metadata strip (repo#number with hover card, live
+ * check/merge status, branch pair, diffstat, and commit SHA) for modal headers
+ * across `PrReviewForm` and `ReviewTriageForm`.
+ */
+export function PrContextMetaItems({
+  label,
+  url,
+  tracked,
+  statusLabel,
+  tone,
+  branches,
+  diffstat,
+  reviewedSha,
+  movedSha,
+  shaPrefix = "Reviewed",
+  showLabel = true,
+}: {
+  label: string;
+  url: string | null;
+  tracked: TrackedPullRequest | null | undefined;
+  statusLabel: string | null;
+  tone: ReturnType<typeof pullRequestTone>;
+  branches: ResolvedPrContext["branches"];
+  diffstat: ResolvedPrContext["diffstat"];
+  reviewedSha?: string | null;
+  movedSha?: string | null;
+  shaPrefix?: string;
+  showLabel?: boolean;
+}) {
+  return (
+    <>
+      {showLabel ? (
+        <PrRefLink
+          label={label}
+          url={url}
+          tracked={tracked}
+          className="shrink-0 font-medium text-foreground/85"
+        />
+      ) : null}
+      {statusLabel ? (
+        <span
+          data-tone={tone}
+          className="ws-pr-toned shrink-0 whitespace-nowrap font-medium text-[color:var(--ws-pr-tone)]"
+        >
+          {statusLabel}
+        </span>
+      ) : null}
+      {branches ? (
+        <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap">
+          <code className="inline min-w-0 truncate font-mono text-[11.5px] text-foreground/85">
+            {branches.head}
+          </code>
+          <span className="shrink-0">into</span>
+          <code className="inline shrink-0 font-mono text-[11.5px] text-foreground/85">
+            {branches.base}
+          </code>
+        </span>
+      ) : null}
+      {diffstat ? (
+        <Diffstat
+          additions={diffstat.additions}
+          deletions={diffstat.deletions}
+          showZero
+        />
+      ) : null}
+      {movedSha ? (
+        <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap font-medium text-(--ws-needs-input-text)">
+          <span>Head moved to</span>
+          <code className="inline font-mono text-[11.5px]">{movedSha}</code>
+        </span>
+      ) : reviewedSha ? (
+        <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap">
+          <span>{shaPrefix}</span>
+          <code className="inline font-mono text-[11.5px] text-foreground/85">
+            {reviewedSha}
+          </code>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export interface PrContextHeaderProps {
   variant: "card" | "modal";
   pullRequest: PrReviewTarget;
   currentHeadSha?: string | null;
   trackedPullRequest?: TrackedPullRequest | null;
   trailing?: ReactNode;
+  /** Optional close handler for the modal header's standard close button. */
+  onClose?: () => void;
   /** Optional follow-up / prior-review notice shown inside the modal header. */
   notice?: ReactNode;
 }
@@ -198,6 +284,7 @@ export function PrContextHeader({
   currentHeadSha,
   trackedPullRequest = null,
   trailing,
+  onClose,
   notice,
 }: PrContextHeaderProps) {
   const ctx = resolvePrContext(pullRequest, currentHeadSha, trackedPullRequest);
@@ -232,20 +319,22 @@ export function PrContextHeader({
           {ctx.statusLabel ? (
             <span
               data-tone={ctx.tone}
-              className="ws-pr-toned shrink-0 font-medium text-[color:var(--ws-pr-tone)]"
+              className="ws-pr-toned shrink-0 whitespace-nowrap font-medium text-[color:var(--ws-pr-tone)]"
             >
               {ctx.statusLabel}
             </span>
           ) : null}
           {ctx.movedSha ? (
-            <span className="shrink-0 font-medium text-(--ws-needs-input-text)">
-              Head moved to{" "}
-              <code className="font-mono text-[11.5px]">{ctx.movedSha}</code>
+            <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap font-medium text-(--ws-needs-input-text)">
+              <span>Head moved to</span>
+              <code className="inline font-mono text-[11.5px]">
+                {ctx.movedSha}
+              </code>
             </span>
           ) : (
-            <span className="shrink-0 text-muted-foreground">
-              at{" "}
-              <code className="font-mono text-[11.5px] text-foreground/80">
+            <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap text-muted-foreground">
+              <span>at</span>
+              <code className="inline font-mono text-[11.5px] text-foreground/80">
                 {ctx.reviewedSha}
               </code>
             </span>
@@ -261,80 +350,38 @@ export function PrContextHeader({
   }
 
   return (
-    <header
-      data-ws-pr-review-context="modal"
-      className="flex shrink-0 items-start justify-between gap-4 border-b border-border/70 bg-surface-recessed px-5 py-3"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          {prIcon("size-4")}
-          {ctx.title ? (
-            <h2 className="m-0 min-w-0 truncate text-[15px] font-semibold leading-[1.35] tracking-[-0.008em] text-foreground">
-              {ctx.title}
-            </h2>
-          ) : (
-            <PrRefLink
-              label={ctx.label}
-              url={ctx.url}
-              tracked={trackedPullRequest}
-              className="truncate text-[15px] font-semibold leading-[1.35] tracking-[-0.008em] text-foreground"
-            />
-          )}
-        </div>
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pl-6 text-xs text-muted-foreground">
-          {ctx.title ? (
-            <PrRefLink
-              label={ctx.label}
-              url={ctx.url}
-              tracked={trackedPullRequest}
-              className="font-medium text-foreground/85"
-            />
-          ) : null}
-          {ctx.statusLabel ? (
-            <span
-              data-tone={ctx.tone}
-              className="ws-pr-toned shrink-0 font-medium text-[color:var(--ws-pr-tone)]"
-            >
-              {ctx.statusLabel}
-            </span>
-          ) : null}
-          {ctx.branches ? (
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              <code className="font-mono text-[11.5px] text-foreground/85">
-                {ctx.branches.head}
-              </code>{" "}
-              into{" "}
-              <code className="font-mono text-[11.5px] text-foreground/85">
-                {ctx.branches.base}
-              </code>
-            </span>
-          ) : null}
-          {ctx.diffstat ? (
-            <Diffstat
-              additions={ctx.diffstat.additions}
-              deletions={ctx.diffstat.deletions}
-              showZero
-            />
-          ) : null}
-          {ctx.movedSha ? (
-            <span className="shrink-0 font-medium text-(--ws-needs-input-text)">
-              Head moved to{" "}
-              <code className="font-mono text-[11.5px]">{ctx.movedSha}</code>
-            </span>
-          ) : (
-            <span className="shrink-0">
-              Reviewed{" "}
-              <code className="font-mono text-[11.5px] text-foreground/85">
-                {ctx.reviewedSha}
-              </code>
-            </span>
-          )}
-        </div>
-        {notice ? <div className="mt-1 pl-6">{notice}</div> : null}
-      </div>
-      {trailing ? (
-        <div className="flex shrink-0 items-center gap-3">{trailing}</div>
-      ) : null}
-    </header>
+    <ReviewModalHeader
+      dataContext="modal"
+      icon={prIcon("size-4")}
+      title={
+        ctx.title ? (
+          ctx.title
+        ) : (
+          <PrRefLink
+            label={ctx.label}
+            url={ctx.url}
+            tracked={trackedPullRequest}
+            className="truncate text-foreground"
+          />
+        )
+      }
+      meta={
+        <PrContextMetaItems
+          label={ctx.label}
+          url={ctx.url}
+          tracked={trackedPullRequest}
+          statusLabel={ctx.statusLabel}
+          tone={ctx.tone}
+          branches={ctx.branches}
+          diffstat={ctx.diffstat}
+          reviewedSha={ctx.reviewedSha}
+          movedSha={ctx.movedSha}
+          showLabel={Boolean(ctx.title)}
+        />
+      }
+      notice={notice}
+      trailing={trailing}
+      onClose={onClose}
+    />
   );
 }

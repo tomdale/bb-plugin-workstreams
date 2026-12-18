@@ -7,7 +7,6 @@ export {
   type CardActionFooterHold,
 } from "./CardActionFooter.tsx";
 export {
-  CardModalCloseButton,
   CardModalShell,
   isTypingTarget,
   type CardModalSize,
@@ -26,6 +25,16 @@ export {
 } from "./InlineMarkdown.tsx";
 export { MarkdownEditor, type MarkdownEditorView } from "./MarkdownEditor.tsx";
 export { NoteComposer } from "./NoteComposer.tsx";
+export {
+  ReviewModalHeader,
+  ReviewModalNavButtons,
+  ReviewModalSidebar,
+  type ReviewModalHeaderProps,
+  type ReviewModalSidebarGroup,
+  type ReviewModalSidebarItem,
+  type ReviewModalSidebarProps,
+  type ReviewModalSidebarTerminal,
+} from "./ReviewModalChrome.tsx";
 export {
   CarouselNav,
   StepRail,

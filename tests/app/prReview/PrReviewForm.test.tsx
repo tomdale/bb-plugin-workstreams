@@ -843,7 +843,7 @@ describe("PrReviewForm submit step", () => {
       />,
     );
     expect(view.getByText("Final summary.")).toBeTruthy();
-    fireEvent.click(view.getByRole("radio", { name: "Markdown" }));
+    fireEvent.click(view.getByRole("radio", { name: "Write" }));
     fireEvent.change(view.getByLabelText("Review summary markdown"), {
       target: { value: "Edited." },
     });

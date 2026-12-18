@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  CardActionFooter,
+  ReviewModalHeader,
+  ReviewModalNavButtons,
+  ReviewModalSidebar,
+} from "../../src/app/kits/cards/index";
 import { INLINE_REVIEW_CARD_CLASS } from "../../src/app/prReview/PrReviewCard";
 import {
   PrReviewForm,
@@ -683,6 +689,85 @@ function PrReviewExample() {
               <PrReviewHistoryCard record={historyDiscuss} />
             </Variant>
           </Variants>
+        </Stage>
+      </Section>
+
+      <Section
+        title="Shared modal chrome"
+        description="Recessed header, grouped step sidebar, and footer navigation shared across PR review, review triage, and PR approval modals."
+      >
+        <Stage sources={["src/app/kits/cards/ReviewModalChrome.tsx"]}>
+          <div className="overflow-hidden rounded-lg border border-border bg-background">
+            <ReviewModalHeader
+              title="Shorten flag cache keys"
+              meta={<span>kestrel-dev/flag-router#214</span>}
+              trailing={
+                <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                  1 of 2 decided
+                </span>
+              }
+              onClose={() => record("Closed preview")}
+            />
+            <div className="flex h-56 min-h-0">
+              <ReviewModalSidebar
+                ariaLabel="Preview findings"
+                stepDataAttr="data-ws-preview-step"
+                groups={[
+                  {
+                    key: "blocking",
+                    heading: "Blocking",
+                    items: [
+                      {
+                        id: "tenant-key",
+                        title: "Cache key drops the tenant",
+                        ariaLabel: "Cache key drops the tenant, approved",
+                        tone: "complete",
+                        mark: "post",
+                        active: true,
+                        detail: "Approved",
+                        detailTone: "complete",
+                        onSelect: () => record("Selected tenant-key"),
+                      },
+                      {
+                        id: "rollout",
+                        title: "Percentage rollout uses Math.random",
+                        ariaLabel:
+                          "Percentage rollout uses Math.random, skipped",
+                        tone: "skip",
+                        mark: "skip",
+                        active: false,
+                        dimmed: true,
+                        detail: "Skipped",
+                        detailTone: "muted",
+                        onSelect: () => record("Selected rollout"),
+                      },
+                    ],
+                  },
+                ]}
+                terminal={{
+                  label: "Submit review",
+                  active: false,
+                  count: 1,
+                  shortcut: "G",
+                  onSelect: () => record("Selected submit"),
+                }}
+              />
+              <div className="flex min-w-0 flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
+                Step content renders here.
+              </div>
+            </div>
+            <CardActionFooter
+              variant="modal"
+              left={
+                <ReviewModalNavButtons
+                  onPrev={() => record("Prev")}
+                  onNext={() => record("Next")}
+                  prevDisabled
+                  nextDisabled={false}
+                />
+              }
+            />
+          </div>
         </Stage>
       </Section>
     </>

@@ -514,9 +514,9 @@ export function CommentEditor({
       />
       <section
         aria-label="Draft comment"
-        className="min-w-0 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50"
+        className="min-w-0 overflow-hidden rounded-lg border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30"
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface-recessed py-1.5 pl-1.5 pr-1.5 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface-recessed px-2 py-1.5 text-xs">
           <SegmentedControl<PrReviewCommentTarget["kind"]>
             label="Comment on"
             variant="subtle"
@@ -656,6 +656,50 @@ export function CommentEditor({
             </div>
           )}
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-surface-recessed px-2 py-1.5">
+          <div className="flex flex-wrap items-center gap-1">
+            <Hint
+              label={
+                suggestReason ??
+                "Insert a GitHub suggestion with the anchored lines"
+              }
+            >
+              <span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={disabled || suggestReason !== null}
+                  onClick={suggest}
+                  className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Suggest change
+                </Button>
+              </span>
+            </Hint>
+            {edited ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={disabled}
+                onClick={() => {
+                  onChange(finding.comment);
+                  if (activeView === "edits") onViewChange("preview");
+                }}
+                className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                Reset
+              </Button>
+            ) : null}
+          </div>
+          {edited && target.kind !== finding.comment.target.kind ? (
+            <span className="px-1 text-xs text-muted-foreground">
+              Moved from {targetDescription(finding.comment.target)}
+            </span>
+          ) : null}
+        </div>
       </section>
       {blank ? (
         <p
@@ -665,47 +709,6 @@ export function CommentEditor({
           Write a comment before approving, or skip this finding.
         </p>
       ) : null}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1">
-        <Hint
-          label={
-            suggestReason ??
-            "Insert a GitHub suggestion with the anchored lines"
-          }
-        >
-          <span>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={disabled || suggestReason !== null}
-              onClick={suggest}
-              className="-ml-2 h-7 px-2 text-xs"
-            >
-              Suggest change
-            </Button>
-          </span>
-        </Hint>
-        {edited ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => {
-              onChange(finding.comment);
-              if (activeView === "edits") onViewChange("preview");
-            }}
-            className="h-7 px-2 text-xs"
-          >
-            Reset
-          </Button>
-        ) : null}
-        {edited && target.kind !== finding.comment.target.kind ? (
-          <span className="text-xs text-muted-foreground">
-            Moved from {targetDescription(finding.comment.target)}
-          </span>
-        ) : null}
-      </div>
     </div>
   );
 }

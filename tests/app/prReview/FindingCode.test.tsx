@@ -5,6 +5,7 @@ import { createElement, useEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FindingCode,
+  SplitFilePath,
   scrollElementsIntoView,
 } from "../../../src/app/prReview/FindingCode.tsx";
 import type { PrReviewCode } from "../../../src/server/prReview/contracts.ts";
@@ -353,5 +354,28 @@ describe("FindingCode host viewer reveal", () => {
     } finally {
       host.pluginSdkApp = original;
     }
+  });
+});
+
+describe("SplitFilePath", () => {
+  it("separates a long monorepo directory prefix from its non-shrinking filename", () => {
+    const { container } = render(
+      <SplitFilePath path="packages/web/app/settings/workspace/flags/rule-evaluation-sheet.tsx" />,
+    );
+    const spans = container.querySelectorAll("span > span");
+    expect(spans).toHaveLength(2);
+    expect(spans[0]!.textContent).toBe(
+      "packages/web/app/settings/workspace/flags/",
+    );
+    expect(spans[0]!.className).toContain("truncate");
+    expect(spans[1]!.textContent).toBe("rule-evaluation-sheet.tsx");
+    expect(spans[1]!.className).toContain("shrink-0");
+  });
+
+  it("renders a root-level filename without an empty directory span", () => {
+    const { container } = render(<SplitFilePath path="README.md" />);
+    const spans = container.querySelectorAll("span > span");
+    expect(spans).toHaveLength(1);
+    expect(spans[0]!.textContent).toBe("README.md");
   });
 });

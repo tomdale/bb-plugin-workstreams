@@ -20,7 +20,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
-import { FindingCode, type CodeView } from "../prReview/FindingCode.tsx";
+import {
+  FindingCode,
+  SplitFilePath,
+  type CodeView,
+} from "../prReview/FindingCode.tsx";
 import { SectionHeading, TextButton } from "../primitives/index.ts";
 import { hostProvides } from "../hostRuntime.ts";
 import { CARD_DETAILS_CLASS } from "../kits/cards/index.ts";
@@ -97,7 +101,7 @@ const ReviewerPromptBand = memo(function ReviewerPromptBand({
     <section
       aria-labelledby={`ws-triage-source-${item.id}`}
       data-ws-expand-anchor=""
-      className="mt-5 max-w-[var(--ws-measure-prose)]"
+      className="mt-4 max-w-[var(--ws-measure-prose)] border-t border-border/60 pt-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4
@@ -229,7 +233,7 @@ const AssessmentColumn = memo(function AssessmentColumn({
         <section
           aria-label="Discussion"
           data-ws-triage-discussion=""
-          className="space-y-4"
+          className="space-y-3 border-t border-border/60 pt-4"
         >
           {item.lastUserNote ? (
             <div>
@@ -331,14 +335,12 @@ export function TriageItemStep({
                   }
                 : undefined
             }
-            className="min-w-0 font-mono text-[0.923em] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+            className="inline-flex min-w-0 max-w-full items-baseline underline decoration-border underline-offset-2 hover:decoration-foreground"
           >
-            {location.path}
+            <SplitFilePath path={location.path} />
           </FileLink>
         ) : (
-          <code className="min-w-0 font-mono text-[0.923em] text-foreground">
-            {location.path}
-          </code>
+          <SplitFilePath path={location.path} />
         )
       ) : null,
     [environmentId, highlight, location, session.pullRequest?.headSha],
@@ -365,12 +367,12 @@ export function TriageItemStep({
     >
       <h3
         id={`ws-triage-item-${item.id}`}
-        className="m-0 text-[16px] font-semibold leading-[1.35] tracking-[-0.005em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
+        className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
         <ThreadMentionText text={item.title} />
       </h3>
       {/* slop-ok: 2 Subtitle leads with severity so the item pane stands alone when the rail collapses */}
-      <p className="m-0 mt-1 text-xs text-muted-foreground">
+      <p className="m-0 mt-1.5 text-[12.5px] leading-[1.45] text-muted-foreground">
         <span
           className={cn(
             "font-medium",

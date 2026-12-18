@@ -25,7 +25,6 @@ import {
   CARD_PROMPT_CLASS,
   CARD_SURFACE_CLASS,
   CardActionFooter,
-  CardModalCloseButton,
   CardModalShell,
   CarouselNav,
   HistoryDisclosureCard,
@@ -33,6 +32,9 @@ import {
   NoteComposer,
   OPTION_TEXT_INDENT,
   QUESTION_CARD_CLASS,
+  ReviewModalHeader,
+  ReviewModalNavButtons,
+  ReviewModalSidebar,
   StepRail,
   isTypingTarget,
   moveStepFocus,
@@ -237,27 +239,6 @@ describe("CardModalShell", () => {
       key: "Escape",
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-});
-
-describe("CardModalCloseButton", () => {
-  it("closes on click and labels itself", () => {
-    const onClose = vi.fn();
-    render(<CardModalCloseButton onClose={onClose} />);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalledOnce();
-  });
-
-  it("takes a custom label and class", () => {
-    render(
-      <CardModalCloseButton
-        onClose={() => {}}
-        label="Close review"
-        className="extra"
-      />,
-    );
-    const button = screen.getByRole("button", { name: "Close review" });
-    expect(classes(button)).toContain("extra");
   });
 });
 
@@ -1584,5 +1565,121 @@ describe("AttachmentChipList", () => {
       />,
     );
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+});
+
+describe("ReviewModalChrome", () => {
+  it("renders ReviewModalHeader with icon indentation, meta, notice, trailing, and close button", () => {
+    const onClose = vi.fn();
+    render(
+      <ReviewModalHeader
+        icon={<span data-testid="icon" />}
+        title="Review pull request"
+        meta={<span>repo#42</span>}
+        notice={<p>Prior review exists</p>}
+        trailing={<span>2 of 4 decided</span>}
+        onClose={onClose}
+        closeLabel="Collapse"
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Review pull request" }),
+    ).toBeTruthy();
+    expect(screen.getByText("repo#42")).toBeTruthy();
+    expect(screen.getByText("Prior review exists")).toBeTruthy();
+    expect(screen.getByText("2 of 4 decided")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("renders ReviewModalSidebar groups, details, dimmed skipped items, and pinned terminal step", () => {
+    const onSelectA = vi.fn();
+    const onSelectB = vi.fn();
+    const onTerminal = vi.fn();
+    render(
+      <ReviewModalSidebar
+        ariaLabel="Findings"
+        stepDataAttr="data-ws-step"
+        groups={[
+          {
+            key: "blocking",
+            heading: "Blocking",
+            items: [
+              {
+                id: "a",
+                title: "First finding",
+                ariaLabel: "First finding, comment approved",
+                tone: "complete",
+                mark: "post",
+                active: true,
+                detail: "Approved",
+                detailTone: "complete",
+                onSelect: onSelectA,
+              },
+              {
+                id: "b",
+                title: "Second finding",
+                ariaLabel: "Second finding, skipped",
+                tone: "skip",
+                mark: "skip",
+                active: false,
+                dimmed: true,
+                detail: "Skipped",
+                detailTone: "muted",
+                onSelect: onSelectB,
+              },
+            ],
+          },
+        ]}
+        terminal={{
+          label: "Submit review",
+          active: false,
+          count: 1,
+          shortcut: "G",
+          onSelect: onTerminal,
+        }}
+      />,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Findings" });
+    expect(within(nav).getByText("Blocking")).toBeTruthy();
+    expect(within(nav).getByText("Approved")).toBeTruthy();
+    expect(
+      within(nav)
+        .getByRole("button", { name: "First finding, comment approved" })
+        .getAttribute("aria-current"),
+    ).toBe("step");
+
+    fireEvent.click(
+      within(nav).getByRole("button", { name: "Second finding, skipped" }),
+    );
+    expect(onSelectB).toHaveBeenCalledOnce();
+
+    fireEvent.click(within(nav).getByRole("button", { name: /Submit review/ }));
+    expect(onTerminal).toHaveBeenCalledOnce();
+  });
+
+  it("wires Prev and Next actions and disabled states in ReviewModalNavButtons", () => {
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    render(
+      <ReviewModalNavButtons
+        onPrev={onPrev}
+        onNext={onNext}
+        prevDisabled={true}
+        nextDisabled={false}
+      />,
+    );
+    const prev = screen.getByRole("button", {
+      name: "Prev",
+    }) as HTMLButtonElement;
+    const next = screen.getByRole("button", {
+      name: "Next",
+    }) as HTMLButtonElement;
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(onNext).toHaveBeenCalledOnce();
+    expect(onPrev).not.toHaveBeenCalled();
   });
 });

@@ -28,8 +28,10 @@ import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import {
   AttachmentChipList,
   CARD_DETAILS_CLASS,
+  CardActionFooter,
   CardModalShell,
   NoteComposer,
+  ReviewModalHeader,
 } from "../kits/cards/index.ts";
 import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Hint } from "../Hint.tsx";
@@ -353,8 +355,8 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
 
 const PrBodyPreview = memo(function PrBodyPreview({ body }: { body: string }) {
   return (
-    <div className="px-3 py-2.5">
-      <ThreadMentionMarkdown content={body} />
+    <div className="px-4 py-3 text-[13px] leading-[1.55] text-foreground">
+      <ThreadMentionMarkdown content={body} className={CARD_DETAILS_CLASS} />
     </div>
   );
 });
@@ -825,11 +827,226 @@ export function PrApprovalForm({
         fileLabel: "Your edits",
       };
 
+  const prIconNode = (sizeClass: string) => (
+    /* slop-ok: 2 matches RowPullRequestBadge PR icon and tone */
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center",
+        isDraftState
+          ? "text-muted-foreground"
+          : currentPr.action === "update"
+            ? "text-(--ws-complete-text)"
+            : "text-(--ws-needs-input-text)",
+      )}
+    >
+      <Icon
+        name={isDraftState ? PULL_REQUEST_ICON.draft : PULL_REQUEST_ICON.open}
+        className={sizeClass}
+        aria-hidden
+      />
+    </span>
+  );
+
+  const readyDraftControl =
+    currentPr.draft !== undefined ? (
+      /* slop-ok: 1 user requested interactive Ready/Draft toggle */
+      <SegmentedControl<"ready" | "draft">
+        label="Pull request state"
+        variant="subtle"
+        value={isDraftState ? "draft" : "ready"}
+        disabled={disabled}
+        onChange={(next) =>
+          updateCurrentDraft((draft) => ({
+            ...draft,
+            draft: next === "draft",
+          }))
+        }
+        options={[
+          { value: "ready", label: "Ready" },
+          { value: "draft", label: "Draft" },
+        ]}
+      />
+    ) : null;
+
+  const resetEditsButton = currentEdited ? (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() =>
+        updateCurrentDraft((draft) => ({
+          ...draft,
+          title: currentPr.title,
+          body: currentPr.body,
+          draft: currentPr.draft,
+          mode:
+            draft.mode === "diff" && !hasExistingBaseline
+              ? "preview"
+              : draft.mode,
+        }))
+      }
+      className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
+    >
+      Reset edits
+    </button>
+  ) : null;
+
+  const evidenceSummaryNode = showEvidenceStrip ? (
+    <>
+      {hasCodeEvidence(currentPr) ? (
+        showEvidenceTab ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() =>
+              updateCurrentDraft((draft) => ({
+                ...draft,
+                mode: activeMode === "evidence" ? "preview" : "evidence",
+              }))
+            }
+            className="inline-flex shrink-0 cursor-pointer items-baseline gap-1 rounded text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default"
+          >
+            {commitCount > 0 ? (
+              <span className="tabular-nums">
+                {commitCount} {commitCount === 1 ? "commit" : "commits"}
+                {fileCount > 0 || currentPr.stats ? "," : ""}
+              </span>
+            ) : null}
+            {fileCount > 0 ? (
+              <span className="tabular-nums">
+                {fileCount} {fileCount === 1 ? "file" : "files"}
+                {currentPr.stats ? "," : ""}
+              </span>
+            ) : null}
+            {currentPr.stats ? (
+              <Diffstat
+                additions={currentPr.stats.additions}
+                deletions={currentPr.stats.deletions}
+                showZero
+              />
+            ) : null}
+          </button>
+        ) : (
+          <span className="inline-flex shrink-0 items-baseline gap-1 tabular-nums">
+            {commitCount > 0
+              ? `${commitCount} ${commitCount === 1 ? "commit" : "commits"},`
+              : ""}
+            {fileCount} {fileCount === 1 ? "file" : "files"}
+            {currentPr.stats ? (
+              <>
+                ,
+                <Diffstat
+                  additions={currentPr.stats.additions}
+                  deletions={currentPr.stats.deletions}
+                  showZero
+                />
+              </>
+            ) : null}
+          </span>
+        )
+      ) : null}
+      {currentPr.pushed === false ? (
+        <span className="shrink-0 font-medium text-(--ws-needs-input-text)">
+          Not pushed
+        </span>
+      ) : null}
+    </>
+  ) : null;
+
+  const footerActions = formState.requestingChanges ? (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+        disabled={disabled}
+        onClick={closeRequestChanges}
+      >
+        Back
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        className={FOOTER_BUTTON_CLASS}
+        disabled={disabled || !changesSubmittable}
+        onClick={handleSendChanges}
+      >
+        {disabled && submittingKind === "changes_requested" ? (
+          <Icon name="Spinner" className="size-3 animate-spin" />
+        ) : null}
+        {disabled && submittingKind === "changes_requested"
+          ? "Sending…"
+          : "Send changes"}
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+        disabled={disabled}
+        onClick={openRequestChanges}
+      >
+        Request changes
+      </Button>
+      {isStack && nextUnviewed >= 0 ? (
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={cn(
+              "bg-background/60 max-sm:hidden",
+              FOOTER_BUTTON_CLASS,
+            )}
+            disabled={disabled || !titlesValid}
+            onClick={handleApprove}
+          >
+            {disabled && submittingKind === "approved" ? (
+              <Icon name="Spinner" className="size-3 animate-spin" />
+            ) : null}
+            {disabled && submittingKind === "approved"
+              ? "Approving…"
+              : `Approve all ${pullRequests.length}`}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className={FOOTER_BUTTON_CLASS}
+            disabled={disabled}
+            onClick={() => selectPr(nextUnviewed)}
+          >
+            Next: PR {nextUnviewed + 1} of {pullRequests.length}
+          </Button>
+        </>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          className={FOOTER_BUTTON_CLASS}
+          disabled={disabled || !titlesValid}
+          onClick={handleApprove}
+        >
+          {disabled && submittingKind === "approved" ? (
+            <Icon name="Spinner" className="size-3 animate-spin" />
+          ) : null}
+          {disabled && submittingKind === "approved"
+            ? "Approving…"
+            : approveText}
+        </Button>
+      )}
+    </>
+  );
+
   const renderSurface = (inDialog: boolean) => (
     // Captures bubbled keyboard shortcuts from focusable controls inside the approval card.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-ws-pr-approval-form=""
+      data-ws-pr-approval-layout={inDialog ? "dialog" : "docked"}
       onKeyDown={handleCardKeyDown}
       className={cn(
         "flex min-h-0 flex-col text-foreground",
@@ -838,45 +1055,135 @@ export function PrApprovalForm({
           : "max-h-[min(34rem,max(16rem,calc(100dvh-21rem)))]",
       )}
     >
-      {/* Action header */}
-      <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-(--ws-needs-input-text)">
-          {heading}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setExpandedSynced(!inDialog)}
-          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-        >
-          {inDialog ? "Collapse" : "Expand"}
-        </Button>
-      </div>
-
-      {/* Stack-wide summary sits above the rail so it reads as stack context. */}
-      {summary ? (
-        <div className="mb-2 shrink-0 text-[13px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
-          <ThreadMentionMarkdown
-            content={summary}
-            className={CARD_DETAILS_CLASS}
-            preserveSoftBreaks
+      {inDialog ? (
+        <>
+          <ReviewModalHeader
+            icon={prIconNode("size-4")}
+            title={heading}
+            meta={
+              <>
+                <span className="shrink-0 font-medium text-foreground/85 [overflow-wrap:anywhere]">
+                  {currentPr.repository}
+                  {currentPr.number !== undefined ? (
+                    <>
+                      {" "}
+                      {prUrl ? (
+                        <UrlLink
+                          href={prUrl}
+                          className="tabular-nums underline decoration-border underline-offset-2 hover:decoration-foreground"
+                        >
+                          #{currentPr.number}
+                        </UrlLink>
+                      ) : (
+                        <span className="tabular-nums">
+                          #{currentPr.number}
+                        </span>
+                      )}
+                    </>
+                  ) : null}
+                </span>
+                <span className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap">
+                  {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
+                  <code className="inline min-w-0 truncate font-mono text-[11.5px] text-foreground/85">
+                    {currentPr.head}
+                  </code>
+                  <span className="shrink-0">into</span>
+                  {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
+                  <code className="inline shrink-0 font-mono text-[11.5px] text-foreground/85">
+                    {currentPr.base}
+                  </code>
+                </span>
+                {compareUrl ? (
+                  <UrlLink
+                    href={compareUrl}
+                    className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+                  >
+                    Compare
+                  </UrlLink>
+                ) : null}
+                {evidenceSummaryNode ? (
+                  <span
+                    data-ws-pr-evidence-summary=""
+                    className="inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5"
+                  >
+                    {evidenceSummaryNode}
+                  </span>
+                ) : null}
+              </>
+            }
+            trailing={readyDraftControl}
+            onClose={() => setExpandedSynced(false)}
+            closeLabel="Collapse"
           />
-        </div>
-      ) : null}
 
-      {isStack ? (
-        <StackRail
-          currentIndex={safeIndex}
-          pullRequests={pullRequests}
-          state={formState}
-          onSelect={selectPr}
-        />
-      ) : null}
+          {summary || isStack ? (
+            <div className="shrink-0 border-b border-border/70 bg-background px-5 pt-2.5 pb-1">
+              {summary ? (
+                <div className="mb-2 text-[13px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
+                  <ThreadMentionMarkdown
+                    content={summary}
+                    className={CARD_DETAILS_CLASS}
+                    preserveSoftBreaks
+                  />
+                </div>
+              ) : null}
+              {isStack ? (
+                <StackRail
+                  currentIndex={safeIndex}
+                  pullRequests={pullRequests}
+                  state={formState}
+                  onSelect={selectPr}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {/* Action header */}
+          <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-(--ws-needs-input-text)">
+              {heading}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setExpandedSynced(true)}
+              className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              Expand
+            </Button>
+          </div>
+
+          {/* Stack-wide summary sits above the rail so it reads as stack context. */}
+          {summary ? (
+            <div className="mb-2 shrink-0 text-[13px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
+              <ThreadMentionMarkdown
+                content={summary}
+                className={CARD_DETAILS_CLASS}
+                preserveSoftBreaks
+              />
+            </div>
+          ) : null}
+
+          {isStack ? (
+            <StackRail
+              currentIndex={safeIndex}
+              pullRequests={pullRequests}
+              state={formState}
+              onSelect={selectPr}
+            />
+          ) : null}
+        </>
+      )}
 
       <div
         role="presentation"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-1"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain",
+          inDialog ? "px-6 py-5" : "pb-1",
+        )}
         onKeyDown={(event) => {
           if (
             event.target !== event.currentTarget &&
@@ -886,194 +1193,95 @@ export function PrApprovalForm({
           }
         }}
       >
-        <div className="shrink-0 pt-0.5">
-          <PrTitleField
-            key={currentPr.id}
-            value={currentDraft.title}
-            disabled={disabled}
-            onChange={handleTitleDraft}
-          />
-          {currentTitleBlank ? (
-            <InlineError className="mt-1">
-              Title is required before approving.
-            </InlineError>
-          ) : currentDraft.title.length >= TITLE_COUNT_THRESHOLD ? (
-            <p className="mt-0.5 text-right text-xs tabular-nums text-muted-foreground">
-              {currentDraft.title.length}/{MAX_PR_TITLE_LENGTH}
-            </p>
+        <div
+          className={cn(
+            "shrink-0",
+            inDialog ? "flex items-start justify-between gap-3" : "pt-0.5",
+          )}
+        >
+          <div className="min-w-0 flex-1">
+            <PrTitleField
+              key={currentPr.id}
+              value={currentDraft.title}
+              disabled={disabled}
+              onChange={handleTitleDraft}
+            />
+            {currentTitleBlank ? (
+              <InlineError className="mt-1">
+                Title is required before approving.
+              </InlineError>
+            ) : currentDraft.title.length >= TITLE_COUNT_THRESHOLD ? (
+              <p className="mt-0.5 text-right text-xs tabular-nums text-muted-foreground">
+                {currentDraft.title.length}/{MAX_PR_TITLE_LENGTH}
+              </p>
+            ) : null}
+          </div>
+          {inDialog && resetEditsButton ? (
+            <div className="pt-1">{resetEditsButton}</div>
           ) : null}
         </div>
 
-        <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[12.5px] leading-[1.4]">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {/* slop-ok: 2 matches RowPullRequestBadge PR icon and tone */}
-            <span
-              aria-hidden="true"
-              className={cn(
-                "flex size-4 shrink-0 items-center justify-center",
-                isDraftState
-                  ? "text-muted-foreground"
-                  : currentPr.action === "update"
-                    ? "text-(--ws-complete-text)"
-                    : "text-(--ws-needs-input-text)",
-              )}
-            >
-              <Icon
-                name={
-                  isDraftState
-                    ? PULL_REQUEST_ICON.draft
-                    : PULL_REQUEST_ICON.open
-                }
-                className="size-3.5"
-                aria-hidden
-              />
-            </span>
-            <span className="font-medium text-foreground [overflow-wrap:anywhere]">
-              {currentPr.repository}
-              {currentPr.number !== undefined ? (
-                <>
-                  {" "}
-                  {prUrl ? (
-                    <UrlLink
-                      href={prUrl}
-                      className="tabular-nums underline decoration-border underline-offset-2 hover:decoration-foreground"
-                    >
-                      #{currentPr.number}
-                    </UrlLink>
-                  ) : (
-                    <span className="tabular-nums">#{currentPr.number}</span>
-                  )}
-                </>
-              ) : null}
-            </span>
-            <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
-              {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-              <code className="font-mono text-[12px] text-foreground">
-                {currentPr.head}
-              </code>{" "}
-              into{" "}
-              {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
-              <code className="font-mono text-[12px] text-foreground">
-                {currentPr.base}
-              </code>
-            </span>
-            {compareUrl ? (
-              <UrlLink
-                href={compareUrl}
-                className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-              >
-                Compare
-              </UrlLink>
-            ) : null}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {currentEdited ? (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() =>
-                  updateCurrentDraft((draft) => ({
-                    ...draft,
-                    title: currentPr.title,
-                    body: currentPr.body,
-                    draft: currentPr.draft,
-                    mode:
-                      draft.mode === "diff" && !hasExistingBaseline
-                        ? "preview"
-                        : draft.mode,
-                  }))
-                }
-                className="cursor-pointer rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
-              >
-                Reset edits
-              </button>
-            ) : null}
-            {currentPr.draft !== undefined ? (
-              /* slop-ok: 1 user requested interactive Ready/Draft toggle */
-              <SegmentedControl<"ready" | "draft">
-                label="Pull request state"
-                variant="subtle"
-                value={isDraftState ? "draft" : "ready"}
-                disabled={disabled}
-                onChange={(next) =>
-                  updateCurrentDraft((draft) => ({
-                    ...draft,
-                    draft: next === "draft",
-                  }))
-                }
-                options={[
-                  { value: "ready", label: "Ready" },
-                  { value: "draft", label: "Draft" },
-                ]}
-              />
-            ) : null}
-          </div>
-        </div>
-
-        {showEvidenceStrip ? (
-          <div
-            data-ws-pr-evidence-summary=""
-            className="mt-1 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-          >
-            {hasCodeEvidence(currentPr) ? (
-              showEvidenceTab ? (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() =>
-                    updateCurrentDraft((draft) => ({
-                      ...draft,
-                      mode: activeMode === "evidence" ? "preview" : "evidence",
-                    }))
-                  }
-                  className="cursor-pointer rounded text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default"
-                >
-                  {commitCount > 0 ? (
-                    <span className="tabular-nums">
-                      {commitCount} {commitCount === 1 ? "commit" : "commits"}
-                      {fileCount > 0 || currentPr.stats ? ", " : ""}
-                    </span>
-                  ) : null}
-                  {fileCount > 0 ? (
-                    <span className="tabular-nums">
-                      {fileCount} {fileCount === 1 ? "file" : "files"}
-                      {currentPr.stats ? ", " : ""}
-                    </span>
-                  ) : null}
-                  {currentPr.stats ? (
-                    <Diffstat
-                      additions={currentPr.stats.additions}
-                      deletions={currentPr.stats.deletions}
-                      showZero
-                    />
-                  ) : null}
-                </button>
-              ) : (
-                <span className="tabular-nums">
-                  {commitCount > 0
-                    ? `${commitCount} ${commitCount === 1 ? "commit" : "commits"}, `
-                    : ""}
-                  {fileCount} {fileCount === 1 ? "file" : "files"}
-                  {currentPr.stats ? (
+        {!inDialog ? (
+          <>
+            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[12.5px] leading-[1.4]">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {prIconNode("size-3.5")}
+                <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                  {currentPr.repository}
+                  {currentPr.number !== undefined ? (
                     <>
-                      ,{" "}
-                      <Diffstat
-                        additions={currentPr.stats.additions}
-                        deletions={currentPr.stats.deletions}
-                        showZero
-                      />
+                      {" "}
+                      {prUrl ? (
+                        <UrlLink
+                          href={prUrl}
+                          className="tabular-nums underline decoration-border underline-offset-2 hover:decoration-foreground"
+                        >
+                          #{currentPr.number}
+                        </UrlLink>
+                      ) : (
+                        <span className="tabular-nums">
+                          #{currentPr.number}
+                        </span>
+                      )}
                     </>
                   ) : null}
                 </span>
-              )
+                <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
+                  {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
+                  <code className="inline font-mono text-[12px] text-foreground">
+                    {currentPr.head}
+                  </code>{" "}
+                  into{" "}
+                  {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
+                  <code className="inline font-mono text-[12px] text-foreground">
+                    {currentPr.base}
+                  </code>
+                </span>
+                {compareUrl ? (
+                  <UrlLink
+                    href={compareUrl}
+                    className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+                  >
+                    Compare
+                  </UrlLink>
+                ) : null}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                {resetEditsButton}
+                {readyDraftControl}
+              </div>
+            </div>
+
+            {showEvidenceStrip ? (
+              <div
+                data-ws-pr-evidence-summary=""
+                className="mt-1 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+              >
+                {evidenceSummaryNode}
+              </div>
             ) : null}
-            {currentPr.pushed === false ? (
-              <span className="font-medium text-(--ws-needs-input-text)">
-                Not pushed
-              </span>
-            ) : null}
-          </div>
+          </>
         ) : null}
 
         {chainBroken ? (
@@ -1082,9 +1290,11 @@ export function PrApprovalForm({
             className="mt-1.5 shrink-0 text-xs text-(--ws-failed-text)"
           >
             Base branch{" "}
-            <code className="font-mono text-[11.5px]">{currentPr.base}</code>{" "}
+            <code className="inline font-mono text-[11.5px]">
+              {currentPr.base}
+            </code>{" "}
             does not match PR {safeIndex} head{" "}
-            <code className="font-mono text-[11.5px]">
+            <code className="inline font-mono text-[11.5px]">
               {pullRequests[safeIndex - 1]?.head}
             </code>
             .
@@ -1095,11 +1305,20 @@ export function PrApprovalForm({
           aria-label="Pull request description"
           data-ws-pr-description=""
           className={cn(
-            "mt-3 flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-background/60",
-            inDialog ? "min-h-0 flex-1" : DOCKED_BODY_PANEL_CLASS,
+            "flex min-w-0 flex-col overflow-hidden border border-border bg-background",
+            inDialog
+              ? "mt-4 min-h-0 flex-1 rounded-lg"
+              : cn("mt-3 rounded-md bg-background/60", DOCKED_BODY_PANEL_CLASS),
           )}
         >
-          <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border/70 py-1 pl-3 pr-1.5 text-xs">
+          <div
+            className={cn(
+              "flex min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border/70 text-xs",
+              inDialog
+                ? "min-h-9 bg-surface-recessed py-1.5 pl-3 pr-2"
+                : "py-1 pl-3 pr-1.5",
+            )}
+          >
             <div className="flex min-w-0 items-center gap-2">
               <span className="font-medium text-foreground">
                 {activeMode === "evidence" ? evidenceLabel : "Description"}
@@ -1134,7 +1353,7 @@ export function PrApprovalForm({
               currentDraft.body.trim().length > 0 ? (
                 <PrBodyPreview body={currentDraft.body} />
               ) : (
-                <div className="flex items-center justify-between gap-3 px-3 py-3 text-[13px] text-muted-foreground">
+                <div className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] text-muted-foreground">
                   <span>No description.</span>
                   <Button
                     type="button"
@@ -1159,7 +1378,7 @@ export function PrApprovalForm({
                 placeholder="Write the pull request description in Markdown…"
                 onChange={(event) => handleBodyDraft(event.target.value)}
                 className={cn(
-                  "block w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
+                  "block w-full resize-none bg-transparent px-4 py-3 font-mono text-[12.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
                   inDialog ? "h-full min-h-64" : "min-h-40",
                 )}
               />
@@ -1170,7 +1389,7 @@ export function PrApprovalForm({
         {formState.requestingChanges ? (
           <NoteComposer
             dataAttr="data-ws-pr-changes-box"
-            className="mt-2.5 shrink-0"
+            className="mt-3 shrink-0"
             textareaRef={feedbackRef}
             ariaLabel="Requested changes"
             rows={2}
@@ -1280,124 +1499,66 @@ export function PrApprovalForm({
         ) : null}
       </div>
 
-      <div
-        className={cn(
-          "mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) px-4 py-1.5",
-          inDialog
-            ? "-mx-4 -mb-4 rounded-b-lg"
-            : "-mx-4 -mb-3 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)]",
-        )}
-      >
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
-          disabled={cancelDisabled}
-          onClick={() => {
-            setExpanded(false);
-            onCancel();
-          }}
-        >
-          Dismiss
-        </Button>
-        {error ? (
-          <Hint label={error}>
-            <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
-              {error}
-            </InlineError>
-          </Hint>
-        ) : null}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {formState.requestingChanges ? (
+      {inDialog ? (
+        <CardActionFooter
+          variant="modal"
+          leftClassName={error ? "flex-1 gap-2" : undefined}
+          left={
             <>
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
-                className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-                disabled={disabled}
-                onClick={closeRequestChanges}
+                variant="ghost"
+                className={cn(
+                  "-ml-2 px-2 text-muted-foreground",
+                  FOOTER_BUTTON_CLASS,
+                )}
+                disabled={cancelDisabled}
+                onClick={() => {
+                  setExpanded(false);
+                  onCancel();
+                }}
               >
-                Back
+                Dismiss
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                className={FOOTER_BUTTON_CLASS}
-                disabled={disabled || !changesSubmittable}
-                onClick={handleSendChanges}
-              >
-                {disabled && submittingKind === "changes_requested" ? (
-                  <Icon name="Spinner" className="size-3 animate-spin" />
-                ) : null}
-                {disabled && submittingKind === "changes_requested"
-                  ? "Sending…"
-                  : "Send changes"}
-              </Button>
+              {error ? (
+                <Hint label={error}>
+                  <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
+                    {error}
+                  </InlineError>
+                </Hint>
+              ) : null}
             </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-                disabled={disabled}
-                onClick={openRequestChanges}
-              >
-                Request changes
-              </Button>
-              {isStack && nextUnviewed >= 0 ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className={cn(
-                      "bg-background/60 max-sm:hidden",
-                      FOOTER_BUTTON_CLASS,
-                    )}
-                    disabled={disabled || !titlesValid}
-                    onClick={handleApprove}
-                  >
-                    {disabled && submittingKind === "approved" ? (
-                      <Icon name="Spinner" className="size-3 animate-spin" />
-                    ) : null}
-                    {disabled && submittingKind === "approved"
-                      ? "Approving…"
-                      : `Approve all ${pullRequests.length}`}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className={FOOTER_BUTTON_CLASS}
-                    disabled={disabled}
-                    onClick={() => selectPr(nextUnviewed)}
-                  >
-                    Next: PR {nextUnviewed + 1} of {pullRequests.length}
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  className={FOOTER_BUTTON_CLASS}
-                  disabled={disabled || !titlesValid}
-                  onClick={handleApprove}
-                >
-                  {disabled && submittingKind === "approved" ? (
-                    <Icon name="Spinner" className="size-3 animate-spin" />
-                  ) : null}
-                  {disabled && submittingKind === "approved"
-                    ? "Approving…"
-                    : approveText}
-                </Button>
-              )}
-            </>
-          )}
+          }
+          right={footerActions}
+        />
+      ) : (
+        <div className="-mx-4 -mb-3 mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) px-4 py-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
+            disabled={cancelDisabled}
+            onClick={() => {
+              setExpanded(false);
+              onCancel();
+            }}
+          >
+            Dismiss
+          </Button>
+          {error ? (
+            <Hint label={error}>
+              <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
+                {error}
+              </InlineError>
+            </Hint>
+          ) : null}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {footerActions}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 

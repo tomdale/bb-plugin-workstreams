@@ -83,7 +83,7 @@ export function TriageConfirmStep({
       <div>
         <h3
           id="ws-triage-confirm"
-          className="m-0 text-[16px] font-semibold leading-[1.35] text-foreground"
+          className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground"
         >
           {counts.discuss > 0 ? "Send discussion notes" : "Confirm decisions"}
         </h3>
@@ -119,7 +119,7 @@ export function TriageConfirmStep({
       {discussed.length > 0 ? (
         <section
           aria-labelledby="ws-triage-confirm-discuss"
-          className="space-y-2"
+          className="space-y-2 border-t border-border/60 pt-4"
         >
           <SectionHeading variant="title" id="ws-triage-confirm-discuss">
             Notes to send
@@ -153,7 +153,7 @@ export function TriageConfirmStep({
       {replies.length > 0 ? (
         <section
           aria-labelledby="ws-triage-confirm-replies"
-          className="space-y-2"
+          className="space-y-2 border-t border-border/60 pt-4"
         >
           <SectionHeading variant="title" id="ws-triage-confirm-replies">
             Replies to post on GitHub
@@ -214,7 +214,7 @@ export function TriageConfirmStep({
       {fixes.length > 0 ? (
         <section
           aria-labelledby="ws-triage-confirm-fixes"
-          className="space-y-2"
+          className="space-y-2 border-t border-border/60 pt-4"
         >
           <SectionHeading variant="title" id="ws-triage-confirm-fixes">
             Items to fix in code
@@ -248,7 +248,7 @@ export function TriageConfirmStep({
       {deferred.length > 0 ? (
         <section
           aria-labelledby="ws-triage-confirm-defer"
-          className="space-y-2"
+          className="space-y-2 border-t border-border/60 pt-4"
         >
           <SectionHeading variant="title" id="ws-triage-confirm-defer">
             Deferred as follow-ups
@@ -275,7 +275,7 @@ export function TriageConfirmStep({
       {skipped.length > 0 ? (
         <section
           aria-labelledby="ws-triage-confirm-skip"
-          className="space-y-1.5"
+          className="space-y-1.5 border-t border-border/60 pt-4"
         >
           <SectionHeading variant="title" id="ws-triage-confirm-skip">
             Skipped

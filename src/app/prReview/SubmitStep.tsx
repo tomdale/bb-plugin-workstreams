@@ -125,10 +125,10 @@ export function SubmitStep({
       data-ws-pr-review-submit=""
       className="min-w-0 space-y-4"
     >
-      <div>
+      <div className="space-y-1">
         <h3
           id="ws-pr-review-submit"
-          className="m-0 text-[16px] font-semibold leading-[1.35] text-foreground"
+          className="m-0 text-[17px] font-semibold leading-[1.3] tracking-[-0.015em] text-foreground"
         >
           Submit review
         </h3>
@@ -394,8 +394,8 @@ export function SubmitStep({
               view={summaryView}
               onViewChange={onSummaryView}
               viewOptions={[
+                { value: "markdown", label: "Write" },
                 { value: "preview", label: "Preview" },
-                { value: "markdown", label: "Markdown" },
               ]}
               value={envelope.summary}
               onChange={(summary) => onEnvelope({ summary })}
@@ -404,7 +404,7 @@ export function SubmitStep({
               disabled={disabled}
               onEscapeView="preview"
               containerClassName={cn(
-                "min-w-0 overflow-x-hidden overflow-y-auto rounded-md bg-background",
+                "min-w-0 overflow-x-hidden overflow-y-auto rounded-lg bg-background",
                 tall
                   ? "max-h-[min(40dvh,24rem)]"
                   : inline
@@ -431,7 +431,10 @@ export function SubmitStep({
             />
           </section>
 
-          <section aria-labelledby="ws-pr-review-posted">
+          <section
+            aria-labelledby="ws-pr-review-posted"
+            className="border-t border-border/60 pt-4"
+          >
             <SectionHeading variant="title" id="ws-pr-review-posted">
               {pending
                 ? posted.length > 0
@@ -442,7 +445,7 @@ export function SubmitStep({
                   : "No comments to post"}
             </SectionHeading>
             {posted.length > 0 ? (
-              <ul className="m-0 mt-1 list-none space-y-1 p-0">
+              <ul className="m-0 mt-2 list-none divide-y divide-border/60 p-0">
                 {posted.map((finding) => {
                   const draft = drafts[finding.id]!;
                   const location = targetLocation(draft.comment.target);
@@ -455,7 +458,7 @@ export function SubmitStep({
                   return (
                     <li
                       key={finding.id}
-                      className="flex min-w-0 items-baseline gap-2 text-[12.5px] leading-[1.45]"
+                      className="flex min-w-0 items-baseline gap-2 py-2 text-[12.5px] leading-[1.45] first:pt-0 last:pb-0"
                     >
                       <span className="min-w-0 flex-1">
                         {location ? (
@@ -497,7 +500,10 @@ export function SubmitStep({
           </section>
 
           {skipped.length > 0 ? (
-            <section aria-labelledby="ws-pr-review-skipped">
+            <section
+              aria-labelledby="ws-pr-review-skipped"
+              className="border-t border-border/60 pt-4"
+            >
               <SectionHeading
                 variant="title"
                 id="ws-pr-review-skipped"

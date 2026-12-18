@@ -1,9 +1,6 @@
 import type { ReactNode, RefObject } from "react";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { Hint, KeyChip } from "../../primitives/index.ts";
 
 /** Whether an event target is an editable field where Escape/single-key shortcuts belong to the field. */
 export function isTypingTarget(target: EventTarget | null): boolean {
@@ -18,7 +15,7 @@ export type CardModalSize = "wide" | "medium";
 const SIZE_CLASS: Record<CardModalSize, string> = {
   wide: "flex h-[min(92dvh,64rem)] w-[min(96vw,84rem)] max-w-[84rem] flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-[84rem]",
   medium:
-    "flex h-[min(85dvh,56rem)] w-[min(92vw,56rem)] max-w-4xl flex-col overflow-hidden border-(--ws-needs-input-border) bg-background p-4 sm:max-w-4xl",
+    "flex h-[min(86dvh,56rem)] w-[min(92vw,56rem)] max-w-4xl flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-4xl",
 };
 
 /**
@@ -88,41 +85,5 @@ export function CardModalShell({
         {children}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Standard modal header close button with `Esc` shortcut hint. */
-export function CardModalCloseButton({
-  onClose,
-  label = "Close",
-  className,
-}: {
-  onClose: () => void;
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <Hint
-      label={
-        <>
-          {label}
-          <KeyChip variant="quiet">Esc</KeyChip>
-        </>
-      }
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        onClick={onClose}
-        className={cn(
-          "size-7 text-muted-foreground hover:text-foreground",
-          className,
-        )}
-      >
-        <Icon name="X" className="size-4" aria-hidden />
-      </Button>
-    </Hint>
   );
 }

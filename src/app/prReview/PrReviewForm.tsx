@@ -36,8 +36,8 @@ import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import {
   CardActionFooter,
-  CardModalCloseButton,
   CardModalShell,
+  ReviewModalNavButtons,
   cancelSubmitHold,
   isTypingTarget,
   setSubmitHoldUndoHandler,
@@ -1329,14 +1329,17 @@ export function PrReviewForm({
   const renderModalFooter = () => (
     <CardActionFooter
       variant="modal"
-      leftClassName={footerError ? "flex-1 gap-2" : undefined}
+      leftClassName={footerError ? "flex-1 gap-1.5" : undefined}
       left={
         <>
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
+            className={cn(
+              "-ml-2 px-2 text-muted-foreground",
+              FOOTER_BUTTON_CLASS,
+            )}
             disabled={busy}
             onClick={() => {
               cancelHold();
@@ -1346,6 +1349,16 @@ export function PrReviewForm({
           >
             Dismiss
           </Button>
+          {findings.length > 0 ? (
+            <ReviewModalNavButtons
+              onPrev={() => move(-1)}
+              onNext={() => move(1)}
+              prevDisabled={
+                disabled || (step.kind === "finding" && stepIndex <= 0)
+              }
+              nextDisabled={disabled || step.kind === "submit"}
+            />
+          ) : null}
           {footerError ? (
             <InlineError className="line-clamp-2 min-w-0 flex-1 leading-snug">
               {footerError}
@@ -1366,21 +1379,10 @@ export function PrReviewForm({
               aria-keyshortcuts="Escape"
             >
               Undo
+              <KeyChip variant="quiet">Esc</KeyChip>
             </Button>
           ) : step.kind === "submit" ? (
             <>
-              {findings.length > 0 ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-                  disabled={disabled}
-                  onClick={() => move(-1)}
-                >
-                  Back
-                </Button>
-              ) : null}
               <Hint
                 label={
                   blockedReason ??
@@ -1406,6 +1408,12 @@ export function PrReviewForm({
                           reviewEvent,
                           submitCommentCount(reviewEvent, counts, session),
                         )}
+                    <KeyChip
+                      variant="quiet"
+                      className="text-current opacity-70"
+                    >
+                      ⌘↩
+                    </KeyChip>
                   </Button>
                 </span>
               </Hint>
@@ -1422,18 +1430,17 @@ export function PrReviewForm({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant={
+                    currentDraft.decision === "skip" ? "secondary" : "ghost"
+                  }
                   aria-pressed={currentDraft.decision === "skip"}
                   aria-keyshortcuts="S"
-                  className={cn(
-                    "bg-background/60",
-                    FOOTER_BUTTON_CLASS,
-                    currentDraft.decision === "skip" && "bg-accent",
-                  )}
+                  className={FOOTER_BUTTON_CLASS}
                   disabled={disabled}
                   onClick={() => decide("skip", { advance: true })}
                 >
                   {currentDraft.decision === "skip" ? "Skipped" : "Skip"}
+                  <KeyChip variant="quiet">S</KeyChip>
                 </Button>
               </Hint>
               <Hint
@@ -1447,18 +1454,24 @@ export function PrReviewForm({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant={
+                    currentDraft.decision === "discuss" || noteOpen[current.id]
+                      ? "secondary"
+                      : "outline"
+                  }
                   aria-pressed={currentDraft.decision === "discuss"}
                   aria-keyshortcuts="D"
                   className={cn(
-                    "bg-background/60",
+                    currentDraft.decision !== "discuss" &&
+                      !noteOpen[current.id] &&
+                      "bg-background/60",
                     FOOTER_BUTTON_CLASS,
-                    currentDraft.decision === "discuss" && "bg-accent",
                   )}
                   disabled={disabled || isWithdrawn(current, currentDraft)}
                   onClick={() => openNote()}
                 >
                   Discuss
+                  <KeyChip variant="quiet">D</KeyChip>
                 </Button>
               </Hint>
               <Hint
@@ -1492,6 +1505,12 @@ export function PrReviewForm({
                     {currentDraft.decision === "post"
                       ? "Approved"
                       : "Approve comment"}
+                    <KeyChip
+                      variant="quiet"
+                      className="text-current opacity-70"
+                    >
+                      A
+                    </KeyChip>
                   </Button>
                 </span>
               </Hint>
@@ -1797,12 +1816,8 @@ export function PrReviewForm({
         currentHeadSha={session.currentHeadSha}
         trackedPullRequest={trackedPullRequest}
         notice={priorNoticeElement}
-        trailing={
-          <>
-            {progressReadout}
-            <CardModalCloseButton onClose={() => setExpanded(false)} />
-          </>
-        }
+        trailing={progressReadout}
+        onClose={() => setExpanded(false)}
       />
 
       <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 min-[1100px]:hidden">
@@ -1842,7 +1857,7 @@ export function PrReviewForm({
         <div
           role="presentation"
           ref={scrollRef}
-          className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
+          className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-7 py-6"
           onKeyDown={(event) => {
             // Enter and Escape inside a field stay with that field.
             if (
@@ -1853,7 +1868,7 @@ export function PrReviewForm({
               event.stopPropagation();
           }}
         >
-          <div className="mx-auto w-full max-w-6xl">{stepContent}</div>
+          <div className="mx-auto w-full max-w-[72rem]">{stepContent}</div>
         </div>
       </div>
 

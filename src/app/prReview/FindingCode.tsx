@@ -32,9 +32,39 @@ import type {
 } from "../../server/prReview/contracts.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { fileLines, lineRangeLabel } from "./pr-review-state.ts";
+import { Hint } from "../Hint.tsx";
 import { KeyChip, SegmentedControl, TextButton } from "../primitives/index.ts";
 import { hostProvides } from "../hostRuntime.ts";
 import { PLAIN_CODE_CLASS, parsePatch } from "../kits/code/index.ts";
+
+/**
+ * Renders a repository-relative file path so long monorepo directories truncate
+ * before the filename disappears, while exposing the full path on hover.
+ */
+export function SplitFilePath({
+  path,
+  className,
+}: {
+  path: string;
+  className?: string;
+}) {
+  const slash = path.lastIndexOf("/");
+  const dir = slash >= 0 ? path.slice(0, slash + 1) : "";
+  const file = slash >= 0 ? path.slice(slash + 1) : path;
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-baseline font-mono text-[12px]",
+        className,
+      )}
+    >
+      {dir ? (
+        <span className="min-w-0 truncate text-muted-foreground">{dir}</span>
+      ) : null}
+      <span className="shrink-0 font-medium text-foreground">{file}</span>
+    </span>
+  );
+}
 
 export type CodeView = "diff" | "file";
 
@@ -713,27 +743,35 @@ export const FindingCode = memo(function FindingCode({
     <section
       aria-label={`Code in ${shownPath}`}
       data-ws-pr-review-code=""
-      className="min-w-0 overflow-hidden rounded-md border border-border bg-background"
+      className="min-w-0 overflow-hidden rounded-lg border border-border bg-background"
     >
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed py-1.5 pl-3 pr-1.5 text-xs">
-        <span className="flex min-w-0 flex-1 items-baseline gap-x-2 truncate text-muted-foreground">
+      <div className="flex min-h-9 min-w-0 items-center justify-between gap-3 border-b border-border/70 bg-surface-recessed py-1.5 pl-3 pr-2 text-xs">
+        <span className="flex min-w-0 flex-1 items-baseline gap-x-2.5 text-muted-foreground">
           {peek ? (
             <>
-              {peek.path !== path ? (
-                <code className="font-mono text-[0.923em] text-foreground">
-                  {peek.path}
-                </code>
-              ) : (
-                headerLeading
-              )}
-              <span className="shrink-0">{lineRangeLabel(peek.line)}</span>
+              <Hint label={shownPath}>
+                <span className="inline-flex min-w-0 max-w-full items-baseline">
+                  {peek.path !== path ? (
+                    <SplitFilePath path={peek.path} />
+                  ) : (
+                    headerLeading
+                  )}
+                </span>
+              </Hint>
+              <span className="shrink-0 tabular-nums">
+                {lineRangeLabel(peek.line)}
+              </span>
             </>
           ) : (
             <>
               {headerLeading ? (
-                <span className="min-w-0 truncate">{headerLeading}</span>
+                <Hint label={shownPath}>
+                  <span className="inline-flex min-w-0 max-w-full items-baseline">
+                    {headerLeading}
+                  </span>
+                </Hint>
               ) : null}
-              <span className="shrink-0">
+              <span className="shrink-0 tabular-nums">
                 {range ? lineRangeLabel(range.end, range.start) : "Whole file"}
               </span>
             </>

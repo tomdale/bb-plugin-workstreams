@@ -438,8 +438,6 @@ function lintDirectRadixImports(
  */
 const ALLOWED_GALLERY_GAPS = new Set([
   "src/app/kits/cards/index.ts::AttachmentChipList",
-  "src/app/kits/cards/index.ts::CardActionFooter",
-  "src/app/kits/cards/index.ts::CardModalCloseButton",
   "src/app/kits/cards/index.ts::CardModalShell",
   "src/app/kits/cards/index.ts::CarouselNav",
   "src/app/kits/cards/index.ts::HistoryDisclosureCard",
