@@ -117,6 +117,39 @@ describe.skipIf(browserUnavailable)(
     );
 
     browserTest(
+      "applies grayscale font smoothing and disables weight synthesis on sidebar text in dark mode",
+      async ({ page }) => {
+        await page.setContent(`<style>${styles}</style>
+          <div class="ws-list"><span class="ws-text-thread">Thread</span></div>
+          <div class="ws-sidebar-preview"><span class="ws-text-thread">Preview</span></div>`);
+        for (const dark of [false, true]) {
+          await page.evaluate(
+            (dark) => document.documentElement.classList.toggle("dark", dark),
+            dark,
+          );
+          const text = await page.evaluate(() =>
+            [
+              ".ws-list .ws-text-thread",
+              ".ws-sidebar-preview .ws-text-thread",
+            ].map((selector) => {
+              const cs = getComputedStyle(document.querySelector(selector)!);
+              return {
+                smoothing: (
+                  cs as CSSStyleDeclaration & { webkitFontSmoothing: string }
+                ).webkitFontSmoothing,
+                synthesisWeight: cs.fontSynthesisWeight,
+              };
+            }),
+          );
+          for (const sample of text) {
+            expect(sample.smoothing).toBe(dark ? "antialiased" : "auto");
+            expect(sample.synthesisWeight).toBe(dark ? "none" : "auto");
+          }
+        }
+      },
+    );
+
+    browserTest(
       "reveals hover timestamps on pointer hover and keyboard focus without reserving space",
       async ({ page }) => {
         await page.setContent(`<style>${styles}</style>

@@ -548,6 +548,15 @@
 .ws-list {
   overflow-anchor: none;
 }
+/* In dark mode, grayscale antialiasing keeps macOS CoreGraphics from thickening
+   light-on-dark strokes (matching Geist's dark-mode text), and disabling weight
+   synthesis prevents faux-bolding variable fonts. */
+.dark .ws-list,
+.dark .ws-sidebar-preview {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-synthesis-weight: none;
+}
 
 /* Keep the top bands — Up Next, then Pinned — visible while the workstreams
    scroll beneath them. The list is the sidebar's own scroll container, so this
