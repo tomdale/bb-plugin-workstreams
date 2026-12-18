@@ -17,6 +17,7 @@ export const STATE_SLICES = [
   "analysis",
   "upNextSignals",
   "lastViewedAt",
+  "arrivals",
   "recaps",
   "questions",
   "order",

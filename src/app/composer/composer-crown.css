@@ -21,6 +21,22 @@
 .ws-composer-crown {
   background-color: var(--ws-crown-bg, var(--background));
 }
+.ws-arrival-crown {
+  background-color: var(--ws-arrival-surface);
+  border-color: var(--ws-arrival-border);
+}
+.ws-arrival-action:hover {
+  background-color: color-mix(in oklab, var(--ws-arrival) 12%, transparent);
+}
+/* When an arrival crown sits directly above RecapCard, fuse them cleanly with
+   squared top corners on the recap crown beneath and a single dividing line. */
+[data-app-composer]:has(.ws-arrival-crown) .ws-recap-crown {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+[data-app-composer]:has(.ws-arrival-crown) .ws-recap-crown::before {
+  display: none;
+}
 .ws-floating-link {
   background-color: color-mix(
     in oklab,

@@ -16,6 +16,7 @@ it("publishes the archive response while only the newer tree is outstanding", as
     revisions: {
       analysis: 0,
       lastViewedAt: 0,
+      arrivals: 0,
       upNextSignals: 0,
       recaps: 0,
       questions: 0,

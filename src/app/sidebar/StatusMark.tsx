@@ -23,6 +23,31 @@ const FAILED_PATH =
 const BLOCKED_PATH =
   "m5.965 4.904 9.131 9.131a6.5 6.5 0 0 0-9.131-9.131Zm8.07 10.192L4.904 5.965a6.5 6.5 0 0 0 9.131 9.131ZM4.343 4.343a8 8 0 1 1 11.314 11.314A8 8 0 0 1 4.343 4.343Z";
 
+export function ArrivalMark({ label }: { label: string }) {
+  return (
+    <span
+      className="ws-mark inline-flex items-center justify-center text-[color:var(--ws-arrival)]"
+      role="img"
+      aria-label={label}
+    >
+      <svg
+        width="11"
+        height="11"
+        viewBox="0 0 12 12"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M6 1L11 6L6 11L1 6L6 1Z"
+          stroke="currentColor"
+          strokeWidth="1.4"
+        />
+        <circle cx="6" cy="6" r="1.6" fill="currentColor" />
+      </svg>
+    </span>
+  );
+}
+
 /**
  * The mark in a thread row's leading slot (see `slotMarkFor`): an
  * exclamation circle for a failed turn, a struck-through circle for a blocked

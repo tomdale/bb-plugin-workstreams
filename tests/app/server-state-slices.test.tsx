@@ -48,6 +48,7 @@ function server() {
     state: {
       analysis: {},
       lastViewedAt: {},
+      arrivals: {},
       upNextSignals: {},
       recaps: {},
       pullRequestWatches: [],
@@ -85,6 +86,7 @@ function server() {
   const fields: Record<StateSlice, (keyof typeof world.state)[]> = {
     analysis: ["analysis"],
     lastViewedAt: ["lastViewedAt"],
+    arrivals: ["arrivals"],
     upNextSignals: ["upNextSignals"],
     recaps: ["recaps", "dismissedRecaps"],
     questions: [

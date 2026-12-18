@@ -1,12 +1,14 @@
-import { memo, useEffect, useReducer } from "react";
+import { memo, useCallback, useEffect, useMemo, useReducer } from "react";
 import { useIsActiveThread } from "./activeThread.tsx";
 import { type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { type ServerState } from "../useWorkstreams.ts";
+import { formatArrivalSidebarCue } from "../../domain/arrival.ts";
 import { workView } from "../../domain/status.ts";
 import { deriveProtectionTier } from "../../domain/upNextSignals.ts";
 import { useClock } from "../clock.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { usePrefsSelector } from "../prefs.ts";
+import { useSidebarThreadsById } from "../useStableSidebarThreads.ts";
 import { rowDetail } from "./presentation.ts";
 import { Row, type RowSnoozeAction, type RowWorkstream } from "./Row.tsx";
 import {
@@ -98,6 +100,34 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   const upNextSignals = useSharedServerStateSelector(
     (server) => server.upNextSignals?.[thread.id],
   );
+  const arrival = useSharedServerStateSelector(
+    (server) => server.arrivals?.[thread.id],
+  );
+  const linkedArrivalThreadId =
+    arrival?.kind === "unseen" &&
+    (arrival.origin.kind === "thread" || arrival.origin.kind === "fork")
+      ? arrival.origin.threadId
+      : arrival?.kind === "stale-active"
+        ? (arrival.actorThreadId ?? null)
+        : null;
+  const linkedArrivalIds = useMemo(
+    () => (linkedArrivalThreadId ? [linkedArrivalThreadId] : []),
+    [linkedArrivalThreadId],
+  );
+  const threadsById = useSidebarThreadsById(linkedArrivalIds);
+  const resolveThreadTitle = useCallback(
+    (id: string) => threadsById.get(id)?.displayTitle ?? null,
+    [threadsById],
+  );
+  const arrivalCue = useClock((now) =>
+    arrival
+      ? formatArrivalSidebarCue(arrival, {
+          now,
+          threadTitle: thread.displayTitle,
+          resolveThreadTitle,
+        })
+      : null,
+  );
   const protectWaiting = usePrefsSelector(
     (prefs) => prefs?.upNext.protectWaiting ?? true,
   );
@@ -160,9 +190,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
           work={work}
           slotWidth={slotWidth}
           multiline={showSubtitle}
+          arrivalCue={arrivalCue}
           subtitle={
             showSubtitle
-              ? rowDetail(thread, work, pendingPrompt, protection)
+              ? placement === "up-next" && arrivalCue
+                ? arrivalCue
+                : rowDetail(thread, work, pendingPrompt, protection)
               : null
           }
           snoozeAction={snoozeAction}

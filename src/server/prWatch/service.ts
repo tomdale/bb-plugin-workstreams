@@ -48,6 +48,8 @@ type Deps = {
   bb: Pick<BbPluginApi, "sdk" | "pluginId">;
   usage: UsageGate;
   now: () => number;
+  /** Called when a PR watch successfully delivers a wake message to a thread. */
+  onWake?: (threadId: string, summary: string, at: number) => void;
   changed: () => void;
   log: (message: string) => void;
 };
@@ -290,6 +292,7 @@ export class PrWatchService {
         ],
       });
       status = "ok";
+      this.deps.onWake?.(threadId, wake.summary, at);
     } catch (e) {
       store.markFailed(id);
       log(`Sending pull request watch ${id} failed: ${String(e)}`);

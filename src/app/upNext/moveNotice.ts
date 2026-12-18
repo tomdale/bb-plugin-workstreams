@@ -47,9 +47,33 @@ export type SendAdvance = {
   readonly openedTitle: string;
   /** Reopens the thread the user started or sent from (or the New thread screen). */
   readonly goBack: () => void;
+  /** Arrival context sentence when the target thread has an active arrival crown. */
+  readonly arrivalText?: string | null;
+  /** Skips past the target arrival thread without clearing its arrival crown. */
+  readonly onSkip?: () => void;
 };
 
 export function announceSendAdvance(advance: SendAdvance): void {
+  if (advance.arrivalText) {
+    toast(quote(advance.openedTitle), {
+      id: ADVANCE_ON_SEND_TOAST_ID,
+      description: advance.arrivalText,
+      action: advance.onSkip
+        ? {
+            label: "Skip",
+            onClick: () => {
+              advance.onSkip?.();
+            },
+          }
+        : {
+            label: "Go back",
+            onClick: () => {
+              advance.goBack();
+            },
+          },
+    });
+    return;
+  }
   toast(`Opened ${quote(advance.openedTitle)}`, {
     id: ADVANCE_ON_SEND_TOAST_ID,
     description:

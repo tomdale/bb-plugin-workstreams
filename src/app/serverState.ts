@@ -36,6 +36,7 @@ function emptyState(): ServerState {
   return {
     analysis: {},
     lastViewedAt: {},
+    arrivals: {},
     upNextSignals: {},
     recaps: {},
     pullRequestWatches: [],
@@ -61,6 +62,7 @@ function emptyState(): ServerState {
 const SLICE_FIELDS: Record<StateSlice, readonly (keyof ServerState)[]> = {
   analysis: ["analysis"],
   lastViewedAt: ["lastViewedAt"],
+  arrivals: ["arrivals"],
   upNextSignals: ["upNextSignals"],
   recaps: [
     "recaps",

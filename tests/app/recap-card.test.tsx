@@ -2155,6 +2155,7 @@ it("re-reads its recap only for changes that can concern its thread", async () =
       analysis: 1,
       upNextSignals: 1,
       lastViewedAt: 1,
+      arrivals: 0,
       recaps: 1,
       questions: 0,
       order: 0,

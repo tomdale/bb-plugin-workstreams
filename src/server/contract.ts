@@ -78,6 +78,7 @@ import { pullRequestDebugSnapshotSchema } from "../domain/pullRequestDebug.ts";
 import { prWatchSchema } from "../domain/prWatch.ts";
 import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
+import { threadArrivalSchema } from "../domain/arrival.ts";
 import { storedUpNextSignalsSchema } from "../domain/upNextSignals.ts";
 import {
   TODO_NOTES_MAX,
@@ -416,6 +417,8 @@ const stateFields = {
   analysis: z.record(z.string(), analysisSchema),
   /** System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt. */
   lastViewedAt: z.record(z.string(), z.number()),
+  /** Active arrival crowns for unseen, unsnoozed, and resurfaced stale threads. */
+  arrivals: z.record(z.string(), threadArrivalSchema),
   upNextSignals: z.record(z.string(), storedUpNextSignalsSchema),
   /** Agent recaps for each thread's latest turn, dismissed ones included. */
   recaps: z.record(z.string(), recapSchema),
@@ -458,6 +461,7 @@ const stateFields = {
 const stateSchema = z.object({
   ...stateFields,
   lastViewedAt: stateFields.lastViewedAt.default({}),
+  arrivals: stateFields.arrivals.default({}),
   upNextSignals: stateFields.upNextSignals.default({}),
   recaps: stateFields.recaps.default({}),
   dismissedRecaps: stateFields.dismissedRecaps.default([]),
@@ -1069,6 +1073,21 @@ export const rpcContract = defineRpcContract({
     input: z
       .object({ threadId: z.string().min(1).max(200).nullable() })
       .strict(),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  /** Clears a thread's arrival crown after Dismiss, interaction, or ≥5s dwell on leave. */
+  clearArrival: {
+    input: z.object({ threadId: z.string().min(1).max(200) }).strict(),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  /** Notes that the user just submitted BB's new-thread composer so it is not marked unseen. */
+  noteNewThreadSubmit: {
+    input: z.null().default(null),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  /** Marks a specific thread ID as started directly by the user in the UI. */
+  markThreadUserStarted: {
+    input: z.object({ threadId: z.string().min(1).max(200) }).strict(),
     output: z.object({ ok: z.literal(true) }),
   },
   organizeStatus: {

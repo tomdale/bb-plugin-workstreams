@@ -16,6 +16,10 @@
   --ws-text-max-l: 0.55;
   --ws-pr-merged: #8e4ec6;
   --ws-scrim: rgb(0 0 0 / 0.2);
+  --ws-arrival: #0f766e;
+  --ws-arrival-text: #0d5c56;
+  --ws-arrival-surface: #eef8f7;
+  --ws-arrival-border: #99d5cf;
 }
 :where(
   .dark [data-bb-plugin="workstreams"],
@@ -24,6 +28,10 @@
   --ws-text-min-l: 0.78;
   --ws-text-max-l: 1;
   --ws-pr-merged: #b580ea;
+  --ws-arrival: #2dd4bf;
+  --ws-arrival-text: #5eead4;
+  --ws-arrival-surface: #102625;
+  --ws-arrival-border: #235c57;
 }
 
 :where(

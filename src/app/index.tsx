@@ -7,6 +7,8 @@ import { StickyGoalHeader } from "./StickyGoalHeader.tsx";
 import { ArchiveHeaderAction } from "./header/ArchiveHeaderAction.tsx";
 import { PinHeaderAction } from "./header/PinHeaderAction.tsx";
 import { RecapCard } from "./composer/RecapCard.tsx";
+import { ArrivalCrown } from "./arrival/ArrivalCrown.tsx";
+import { ArrivalTracker } from "./arrival/ArrivalTracker.tsx";
 import { PostTurnDocuments } from "./postTurn/PostTurnDocuments.tsx";
 import {
   QuestionAnchor,
@@ -209,6 +211,10 @@ export default definePluginApp((app) => {
     component: AdvanceOnSend,
   });
   app.slots.experimental_appOverlay({
+    id: "arrival-tracker",
+    component: ArrivalTracker,
+  });
+  app.slots.experimental_appOverlay({
     id: "debug-command",
     component: DebugCommandBridge,
   });
@@ -228,6 +234,7 @@ export default definePluginApp((app) => {
     id: "recap",
     scopes: ["thread"],
     banners: [
+      { id: "arrival", chrome: "bare", component: ArrivalCrown },
       { id: "recap", chrome: "bare", component: RecapCard },
       { id: "question", chrome: "bare", component: QuestionAnchor },
       { id: "pull-requests", chrome: "bare", component: ThreadPullRequests },

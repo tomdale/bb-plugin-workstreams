@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyChip } from "../primitives/index.ts";
-import { relativeAge } from "../../domain/presentation.ts";
+import { dotMark, relativeAge } from "../../domain/presentation.ts";
 import {
   workstreamColorStyle,
   type WorkstreamColor,
@@ -25,7 +25,7 @@ import { useClock } from "../clock.ts";
 import type { WorkView } from "../useWorkstreams.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { MentionText } from "./MentionText.tsx";
-import { StatusMark } from "./StatusMark.tsx";
+import { ArrivalMark, StatusMark } from "./StatusMark.tsx";
 import { usePrefsSelector } from "../prefs.ts";
 import { requestArchive } from "../archive/actions.ts";
 import { toggleThreadPin } from "../thread/pinAction.ts";
@@ -87,6 +87,7 @@ export function Row({
   work,
   slotWidth,
   subtitle,
+  arrivalCue,
   multiline,
   snoozeAction,
   disclosure,
@@ -120,6 +121,8 @@ export function Row({
   slotWidth?: number;
   /** Description line under the title, such as what the thread asks of Tom. */
   subtitle?: string | null;
+  /** Concise arrival cue when the thread has an active arrival crown. */
+  arrivalCue?: string | null;
   /**
    * Render the multi-line Micro-Dense layout even when `subtitle` is absent,
    * so Full rows keep a uniform height per zone without collapsing when detail
@@ -282,16 +285,20 @@ export function Row({
       : undefined),
   };
 
+  const showArrivalMark =
+    Boolean(arrivalCue) && (!slotMark || dotMark(slotMark.kind));
   const statusSlotEl = (
     <span
       className={cn(
         "ws-status-slot",
-        disclosure && slotMark && "ws-has-disclosure",
+        disclosure && (slotMark || showArrivalMark) && "ws-has-disclosure",
       )}
       data-collapsed={explicitSlot && slotWidth === 0 ? true : undefined}
       style={slotVars}
     >
-      {slotMark ? (
+      {showArrivalMark && arrivalCue ? (
+        <ArrivalMark label={arrivalCue} />
+      ) : slotMark ? (
         <StatusMark mark={slotMark} isUnread={thread.isUnread} />
       ) : null}
       {disclosure ? (
@@ -578,11 +585,16 @@ export function Row({
               <div className="relative flex min-w-0 flex-1 items-end">
                 <span
                   className={cn(
-                    "ws-row-sub ws-hover-mask min-h-4 min-w-0 flex-1 text-[12px] font-normal leading-4",
+                    "ws-row-sub ws-hover-mask min-h-4 min-w-0 flex-1 text-[12px] leading-4",
                     isUpNext ? "ws-upnext-clamp" : "truncate",
-                    bright
-                      ? "text-muted-foreground/85"
-                      : "text-muted-foreground/65",
+                    arrivalCue && isUpNext
+                      ? "font-medium text-[color:var(--ws-arrival-text)]"
+                      : cn(
+                          "font-normal",
+                          bright
+                            ? "text-muted-foreground/85"
+                            : "text-muted-foreground/65",
+                        ),
                   )}
                 >
                   {subtitle ? <MentionText text={subtitle} /> : null}

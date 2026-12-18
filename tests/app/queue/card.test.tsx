@@ -151,6 +151,7 @@ it("replaces the countdown when a watch starts and refreshes the queue card afte
       analysis: 0,
       upNextSignals: 0,
       lastViewedAt: 0,
+      arrivals: 0,
       recaps: revision,
       questions: 0,
       order: 0,

@@ -40,6 +40,7 @@ import type {
 } from "../domain/upNextSignals.ts";
 import { endedReviewThreadIds } from "../domain/pullRequests.ts";
 import type { Todo } from "../domain/todos.ts";
+import type { ThreadArrival } from "../domain/arrival.ts";
 import { useServerStateReader, useSharedServerState } from "./serverState.ts";
 import { usePrefsRealtime, usePrefs, usePrefsSelector } from "./prefs.ts";
 import {
@@ -80,6 +81,8 @@ export type ServerState = {
   analysis: Record<string, StoredAnalysis>;
   /** System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt. */
   lastViewedAt?: Record<string, number>;
+  /** Active arrival crowns for unseen, unsnoozed, and resurfaced stale threads. */
+  arrivals?: Record<string, ThreadArrival>;
   upNextSignals?: Record<string, StoredUpNextSignals>;
   /** Agent recaps for each thread's latest turn. */
   recaps: Record<string, Recap>;

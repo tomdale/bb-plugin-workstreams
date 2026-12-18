@@ -112,6 +112,7 @@ export function NewThreadRouting() {
     const unsubscribe = composer.onSubmitted(() => {
       nativeModel.markSubmitted();
       notifyNewThreadSubmitted();
+      void rpc.call("noteNewThreadSubmit", null).catch(() => {});
     });
     return () => {
       live = false;

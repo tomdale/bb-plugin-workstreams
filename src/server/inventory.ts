@@ -20,6 +20,8 @@ export type InventoryThread = WorkstreamThread & {
   readonly lastReadAt?: number | null;
   /** Set on forks: the thread this one was forked from. */
   readonly sourceThreadId: string | null;
+  readonly originKind?: string | null;
+  readonly originPluginId?: string | null;
   readonly environmentId: string | null;
   /** `status` refined by machine state, e.g. "waiting-for-host". */
   readonly runtimeStatus: string;
@@ -49,6 +51,15 @@ function toInventoryThread(thread: ThreadResponse): InventoryThread {
     projectId: thread.projectId,
     status: thread.status,
     sourceThreadId: thread.sourceThreadId ?? null,
+    originKind:
+      typeof (thread as { originKind?: unknown }).originKind === "string"
+        ? ((thread as { originKind?: string }).originKind ?? null)
+        : null,
+    originPluginId:
+      typeof (thread as { originPluginId?: unknown }).originPluginId ===
+      "string"
+        ? ((thread as { originPluginId?: string }).originPluginId ?? null)
+        : null,
     parentThreadId: thread.parentThreadId ?? null,
     sectionId: thread.sectionId ?? null,
     isHidden: thread.visibility === "hidden",

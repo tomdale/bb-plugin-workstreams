@@ -24,7 +24,11 @@ import { categoryEvidence } from "./categoryEvidence.ts";
 import { WorkstreamMigration } from "./workstreamMigration.ts";
 import { buildForest } from "../domain/tree.ts";
 import { WorkstreamChoice } from "./workstreamChoice.ts";
-import { isSubstantiveRequest, requestEvidence } from "./requests.ts";
+import {
+  isSubstantiveRequest,
+  requestEvidence,
+  senderOfStart,
+} from "./requests.ts";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 import { Suggestions } from "./suggestions.ts";
 import { unanimousThreadProjects } from "../domain/workstreamProject.ts";
@@ -108,6 +112,8 @@ import {
 import { wakesOnEvents, type WakeEvent } from "../domain/wake.ts";
 import { workView } from "../domain/status.ts";
 import { SnoozeWaker } from "./snoozeWake.ts";
+import { ThreadArrivals } from "./arrivals.ts";
+import { deriveUnseenOrigin } from "../domain/arrival.ts";
 import { loadPrefs, savePrefs, seedPrefs } from "./prefs.ts";
 import { gatewayModel, type ModelChoice } from "../domain/prefs.ts";
 import { costText, type Usage } from "../domain/trace.ts";
@@ -187,8 +193,10 @@ export default async function plugin(bb: BbPluginApi) {
   let lastViewedAt: Record<string, number> = JSON.parse(
     getMeta(db, "last-viewed-at") ?? "{}",
   );
+  let currentViewingThreadId: string | null = null;
   const saveViews = () =>
     setMeta(db, "last-viewed-at", JSON.stringify(lastViewedAt));
+  const arrivals = new ThreadArrivals(db);
   const journal = new Journal(db);
   // Set once everything Up Next reads from exists; it reads again on changes.
   let streamDeck: StreamDeck | null = null;
@@ -223,15 +231,52 @@ export default async function plugin(bb: BbPluginApi) {
           bb.log.warn(`Marking ${threadId} unread failed: ${String(error)}`),
         );
   };
+  const resolveThreadTitle = (id: string): string | null =>
+    service.threads().find((t) => t.id === id)?.title ??
+    analyzer.get(id)?.title ??
+    null;
+  const enrichUnseenOriginFromEvents = (threadId: string) => {
+    void bb.sdk.threads.events
+      .list({
+        threadId,
+        types: ["client/turn/requested"],
+        order: "asc",
+        limit: "4",
+      })
+      .then((events) => {
+        const senderId = senderOfStart(events);
+        if (!senderId) return;
+        const origin = deriveUnseenOrigin({
+          senderThreadId: senderId,
+          resolveThreadTitle,
+        });
+        if (arrivals.enrichUnseenOrigin(threadId, origin)) {
+          notify({ slices: ["arrivals"], threadIds: [threadId] });
+        }
+      })
+      .catch(() => {});
+  };
   /** Ends snoozes a wake event ended; the threads return marked unread. */
   const wakeOnEvent = async (
     set: { id: string; at: number }[],
     event: WakeEvent,
   ) => {
+    const before = snoozes.all();
     const woke = snoozes.clearSet(set);
     if (!woke.length) return;
     bb.log.info(`Woke ${woke.length} snoozed thread(s): ${event}`);
+    const now = Date.now();
+    const arrivalChanged: string[] = [];
+    for (const id of woke) {
+      const prior = before[id];
+      if (prior && arrivals.recordUnsnoozed(id, prior, "event", now)) {
+        arrivalChanged.push(id);
+      }
+    }
     notify(SNOOZES);
+    if (arrivalChanged.length) {
+      notify({ slices: ["arrivals"], threadIds: arrivalChanged });
+    }
     await markUnread(woke);
   };
   // Set below, once analysis and recaps exist.
@@ -251,9 +296,21 @@ export default async function plugin(bb: BbPluginApi) {
     // Before the first reconcile there's no inventory to judge against, and
     // every snooze would look like one on a thread that's gone.
     if (service.reconciledAt() === null) return;
-    const { ended, timed } = snoozes.sweep(service.threads(), Date.now());
+    const now = Date.now();
+    const before = snoozes.all();
+    const { ended, timed } = snoozes.sweep(service.threads(), now);
     if (ended.length) {
+      const arrivalChanged: string[] = [];
+      for (const id of timed) {
+        const prior = before[id];
+        if (prior && arrivals.recordUnsnoozed(id, prior, "timer", now)) {
+          arrivalChanged.push(id);
+        }
+      }
       notify(SNOOZES);
+      if (arrivalChanged.length) {
+        notify({ slices: ["arrivals"], threadIds: arrivalChanged });
+      }
       await markUnread(timed);
     }
     await checkWakeEvents();
@@ -2213,6 +2270,14 @@ export default async function plugin(bb: BbPluginApi) {
           presenter.resumePending(service.threads(), {
             reconciledAt: reconcileStarted,
           });
+          const arrivalChanged = arrivals.reconcileInventory(
+            service.threads(),
+            lastViewedAt,
+            resolveThreadTitle,
+          );
+          if (arrivalChanged.length) {
+            notify({ slices: ["arrivals"], threadIds: arrivalChanged });
+          }
           void sweepSnoozes();
           triggerOrganizer(50, since);
         })
@@ -2265,6 +2330,35 @@ export default async function plugin(bb: BbPluginApi) {
       thread.title ?? thread.titleFallback ?? undefined,
       true,
     );
+    const createdMeta = thread as typeof thread & {
+      originKind?: string | null;
+      originPluginId?: string | null;
+    };
+    if (
+      arrivals.onThreadCreated(
+        {
+          id: thread.id,
+          createdAt: thread.createdAt,
+          latestAttentionAt: thread.latestAttentionAt ?? null,
+          lastReadAt: thread.lastReadAt ?? null,
+          originKind: createdMeta.originKind ?? null,
+          originPluginId: createdMeta.originPluginId ?? null,
+          parentThreadId: thread.parentThreadId ?? null,
+          sourceThreadId: thread.sourceThreadId ?? null,
+        },
+        { resolveThreadTitle },
+      )
+    ) {
+      notify({ slices: ["arrivals"], threadIds: [thread.id] });
+      if (
+        !createdMeta.originPluginId &&
+        !createdMeta.originKind &&
+        !thread.parentThreadId &&
+        !thread.sourceThreadId
+      ) {
+        enrichUnseenOriginFromEvents(thread.id);
+      }
+    }
     // A fork starts with the workstream of the thread it was forked from, even
     // before it is sent a message.
     if (
@@ -2286,6 +2380,9 @@ export default async function plugin(bb: BbPluginApi) {
           bb.log.warn(`Unpinning archived thread failed: ${String(error)}`),
         );
     if (snoozes.clear(thread.id)) notify(SNOOZES);
+    if (arrivals.forget(thread.id)) {
+      notify({ slices: ["arrivals"], threadIds: [thread.id] });
+    }
   });
   bb.events.on("interaction.pending", ({ thread, interaction }) => {
     archives.onThread(thread, {
@@ -2332,6 +2429,9 @@ export default async function plugin(bb: BbPluginApi) {
       saveViews();
       notify({ slices: ["lastViewedAt"], threadIds: [thread.id] });
     }
+    if (arrivals.forget(thread.id)) {
+      notify({ slices: ["arrivals"], threadIds: [thread.id] });
+    }
     embeddings.forget(thread.id);
     starts.forget(thread.id);
     workstreamChoice.forget(thread.id);
@@ -2377,6 +2477,16 @@ export default async function plugin(bb: BbPluginApi) {
     waker?.onIdle(thread);
     if (awaitingEvents()) reconcileSoon();
     if (thread.visibility === "hidden") return;
+    if (
+      arrivals.onThreadActivity(thread.id, {
+        now: thread.latestAttentionAt ?? Date.now(),
+        lastViewedAt: lastViewedAt[thread.id],
+        lastReadAt: thread.lastReadAt ?? null,
+        isCurrentlyViewing: currentViewingThreadId === thread.id,
+      })
+    ) {
+      notify({ slices: ["arrivals"], threadIds: [thread.id] });
+    }
     analyzer.onIdle(thread, lastAssistantText);
     upNextSignals.onIdle(thread, lastAssistantText);
     if (!threadResponses.finish(thread.id))
@@ -2459,6 +2569,7 @@ export default async function plugin(bb: BbPluginApi) {
     analysis: () => ({ analysis: analyzer.all() }),
     upNextSignals: () => ({ upNextSignals: upNextSignals.all() }),
     lastViewedAt: () => ({ lastViewedAt }),
+    arrivals: () => ({ arrivals: arrivals.all() }),
     recaps: () => {
       const visible = recaps.visible();
       const enhancedResponseRecaps: string[] = [];
@@ -2697,6 +2808,9 @@ export default async function plugin(bb: BbPluginApi) {
     bb,
     usage: usageGate,
     now: () => Date.now(),
+    onWake: (threadId, summary, at) => {
+      arrivals.recordWakeSummary(threadId, summary, at);
+    },
     changed: () => {
       watchSummaries = prWatchStore.activeSummaries();
       recaps.onPrWatchesChanged();
@@ -3179,6 +3293,7 @@ export default async function plugin(bb: BbPluginApi) {
       ...readSlice.analysis(),
       ...readSlice.upNextSignals(),
       ...readSlice.lastViewedAt(),
+      ...readSlice.arrivals(),
       ...readSlice.recaps(),
       ...readSlice.questions(),
       ...readSlice.order(),
@@ -3418,12 +3533,29 @@ export default async function plugin(bb: BbPluginApi) {
       return { ok: true as const };
     },
     streamDeckViewing: async ({ threadId }) => {
+      currentViewingThreadId = threadId;
       if (threadId) {
         lastViewedAt = { ...lastViewedAt, [threadId]: Date.now() };
         saveViews();
         notify({ slices: ["lastViewedAt"], threadIds: [threadId] });
       }
       streamDeck?.view(threadId);
+      return { ok: true as const };
+    },
+    clearArrival: async ({ threadId }) => {
+      if (arrivals.clear(threadId)) {
+        notify({ slices: ["arrivals"], threadIds: [threadId] });
+      }
+      return { ok: true as const };
+    },
+    noteNewThreadSubmit: async () => {
+      arrivals.noteUserNewThreadSubmit();
+      return { ok: true as const };
+    },
+    markThreadUserStarted: async ({ threadId }) => {
+      if (arrivals.markUserStarted(threadId)) {
+        notify({ slices: ["arrivals"], threadIds: [threadId] });
+      }
       return { ok: true as const };
     },
     suggestions: async () => ({ state: suggestions.state() }),

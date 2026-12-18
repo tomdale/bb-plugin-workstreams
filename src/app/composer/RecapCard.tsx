@@ -2339,7 +2339,7 @@ export function RecapCard() {
                 aria-label="Suggested next actions"
               >
                 <div ref={bodyRef}>
-                  <div className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
+                  <div className="@container/crown ws-composer-crown ws-recap-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
                     <CrownBody
                       next={frame.next}
                       state={frame.state}
@@ -2379,7 +2379,7 @@ export function RecapCard() {
                           />
                         ) : null}
                         {hasCrownActions ? (
-                          <div className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
+                          <div className="@container/crown ws-composer-crown ws-recap-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
                             <CrownBody
                               next={frame.recap.next}
                               state={frame.recap.state}

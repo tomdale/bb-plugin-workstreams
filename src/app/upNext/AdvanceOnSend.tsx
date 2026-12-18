@@ -16,8 +16,11 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { Projection } from "../../domain/project.ts";
+import { formatArrivalText } from "../../domain/arrival.ts";
 import { isRunning } from "../../domain/upNext.ts";
 import { nextUpNextThread } from "../../domain/upNextNavigation.ts";
+import { markArrivalSkipped } from "../arrival/state.ts";
+import { openNextUpThread } from "./NextUpCommand.tsx";
 import { usePrefsRealtime, usePrefsSelector, useSavePrefs } from "../prefs.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -202,6 +205,12 @@ function AdvanceOnSendActive(): null {
     return { id: fallback, title: titleOf(current.projection, fallback) };
   };
 
+  const arrivals = useSharedServerStateSelector((server) => server.arrivals);
+  const arrivalsRef = useRef(arrivals);
+  useEffect(() => {
+    arrivalsRef.current = arrivals;
+  });
+
   const openTarget = ({
     fromTitle,
     target,
@@ -214,10 +223,27 @@ function AdvanceOnSendActive(): null {
     goBack: () => void;
   }) => {
     navigateRef.current.toThread(target);
+    const arrival = arrivalsRef.current?.[target];
+    const arrivalText = arrival
+      ? formatArrivalText(arrival, {
+          now: Date.now(),
+          threadTitle: openedTitle,
+          resolveThreadTitle: (id) =>
+            readUpNextRef.current().projection.rowOf.get(id)?.thread
+              .displayTitle ?? null,
+        })
+      : null;
     announceSendAdvance({
       fromTitle,
       openedTitle,
       goBack,
+      arrivalText,
+      onSkip: arrival
+        ? () => {
+            markArrivalSkipped(target);
+            openNextUpThread(target);
+          }
+        : undefined,
     });
   };
 

@@ -1122,6 +1122,7 @@ it("re-reads the queue's suggestions only for writes beyond recaps and analysis"
       analysis: 1,
       upNextSignals: 1,
       lastViewedAt: 1,
+      arrivals: 0,
       recaps: 1,
       questions: 0,
       order: 0,
